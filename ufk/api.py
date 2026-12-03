@@ -1,10 +1,13 @@
-"""Panel HTTP API on a unix socket. UniFi's nginx sits in front and enforces the UniFi admin login.
+"""Panel HTTP API on a unix socket. UniFi's nginx sits in front and enforces the UniFi login.
 
-Mutating requests additionally need `X-UFK-Request: 1` with a JSON body: a cross-site page cannot
-set that header without a CORS preflight, and we never answer preflights. Requests the browser marks
-as cross-site or same-site (Sec-Fetch-Site) are refused as well.
+UniFi's auth.conf passes the user on as X-UserId / X-UserRole and the session's CSRF token as
+X-Expected-Csrf-Token next to the one the browser sent (X-Provided-Csrf-Token). Every API call needs
+an administrator role (the panel controls a root service and hands out WireGuard keys); mutating
+calls need both CSRF tokens, equal, plus `X-UFK-Request: 1` with a JSON body, and are refused when
+the browser marks them cross-site (Sec-Fetch-Site). The same rules DjGreeZ/UniFi-AmneziaWG uses.
 """
 import grp
+import hmac
 import http.server
 import json
 import os
@@ -21,6 +24,7 @@ from .links import LinkError, parse_link
 from .wgconf import WgConfError, needs_forkop_core, parse_conf
 
 MAX_BODY = 512 * 1024
+ADMIN_ROLES = ("owner", "super_admin", "admin")
 PANEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "panel", "index.html")
 
 
@@ -78,6 +82,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except ValueError:
             raise UfkError("тело запроса — не JSON")
 
+    def is_admin(self):
+        return bool(self.headers.get("X-UserId")) and \
+            (self.headers.get("X-UserRole") or "").lower() in ADMIN_ROLES
+
     def mutation_allowed(self):
         if self.headers.get("X-UFK-Request") != "1":
             return False
@@ -86,13 +94,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         # Browsers set Sec-Fetch-Site themselves; unlike Host it survives UniFi's proxy unchanged.
         if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
             return False
-        # UniFi's auth.conf forwards the session's CSRF token and the one the browser sent
-        # (X-Csrf-Token). When the browser sent one, it has to be the session's.
+        # The session's token (from UniFi's auth.conf) and the one the browser sent (X-Csrf-Token)
+        # must both be there and match.
         expected = self.headers.get("X-Expected-Csrf-Token", "")
         provided = self.headers.get("X-Provided-Csrf-Token", "")
-        if expected and provided and expected != provided:
-            return False
-        return True
+        return bool(expected) and hmac.compare_digest(expected.encode(), provided.encode())
 
     def route(self):
         path = urllib.parse.urlsplit(self.path).path
@@ -117,9 +123,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             if self.read_body() is None:
                 return self.fail(413, "слишком большой или некорректный запрос")
-            if method != "GET" and not self.mutation_allowed():
-                return self.fail(403, "запрос отклонён (CSRF)")
             path, parts = self.route()
+            if parts[:1] == ["api"] and not self.is_admin():
+                return self.fail(403, "нужны права администратора UniFi")
+            if method != "GET" and not self.mutation_allowed():
+                return self.fail(403, "запрос отклонён (CSRF) — обновите страницу")
             if method == "GET" and path in ("/", "/index.html"):
                 with open(PANEL, "rb") as f:
                     return self.send(200, f.read(), "text/html; charset=utf-8",
@@ -144,6 +152,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.fail(500, "внутренняя ошибка, смотрите journalctl -u unifi-forkop-api")
 
     # ---------------------------------------------------------- endpoints
+
+    def h_get_ping(self, rest):
+        """Cheap call the panel makes before a change: UniFi answers it with a fresh X-Csrf-Token."""
+        self.send(200, {"ok": True})
 
     def h_get_state(self, rest):
         try:
@@ -173,11 +185,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send(200, uipatch.status())
 
     def h_get_history(self, rest):
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        try:
+            hours = float((q.get("hours") or ["6"])[0])
+        except ValueError:
+            raise UfkError("hours: нужно число")
+        hours = min(24.0, max(0.25, hours)) if hours == hours else 6.0  # NaN -> default
         hist = getattr(self.server, "history", None)
         if hist is None:
             return self.send(200, {"interval": 60, "series": {}, "events": []})
-        q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-        hours = min(24.0, max(0.25, float((q.get("hours") or ["6"])[0])))
         self.send(200, hist.snapshot(since=int(time.time() - hours * 3600)))
 
     def h_post_core(self, rest):
@@ -284,6 +300,11 @@ def make_server(path):
 
 
 def serve(path):
+    import signal
+
+    def stop(signum, frame):
+        raise SystemExit(0)  # systemd stops us with SIGTERM: run the finally below, keep the history
+    signal.signal(signal.SIGTERM, stop)
     server = make_server(path)
     server.history = History(os.path.join(core.P.run, "history.json"))
     server.history.start()

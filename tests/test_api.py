@@ -86,9 +86,12 @@ class Api(unittest.TestCase):
         cls.clash.server_close()
         cls.tmp.cleanup()
 
-    def req(self, method, path, body=None, headers=None, csrf=True):
+    def req(self, method, path, body=None, headers=None, csrf=True, admin=True):
         conn = UnixConn(self.sock)
         h = {"Host": "192.168.1.1"}
+        if admin:  # what UniFi's auth.conf adds for an administrator's session
+            h.update({"X-UserId": "u1", "X-UserRole": "admin", "X-Expected-Csrf-Token": "tok",
+                      "X-Provided-Csrf-Token": "tok"})
         data = None
         if body is not None:
             data = json.dumps(body).encode()
@@ -122,6 +125,25 @@ class Api(unittest.TestCase):
         self.assertEqual(body["config"]["entries"][0]["id"], "main")
         self.assertEqual(body["status"]["entries"][0]["port"], 51821)
 
+    def test_malformed_input_is_400_not_500(self):
+        cfg = self.req("GET", "/api/state")[1]["config"]
+        for bad in (dict(cfg, version="2"), dict(cfg, sections="x"),
+                    dict(cfg, sections=[{"name": "A", "connections": ["x"]}]),
+                    dict(cfg, sections=[{"name": "A", "fallback": {"groups": ["x"]}}])):
+            code, body, _ = self.req("POST", "/api/validate", bad)
+            self.assertEqual(code, 400, bad)
+            self.assertTrue(body.get("error"))
+        self.assertEqual(self.req("GET", "/api/history?hours=abc")[0], 400)
+        self.assertEqual(self.req("GET", "/api/history?hours=nan")[0], 200)
+
+    def test_local_paths_outside_data_refused(self):
+        cfg = self.req("GET", "/api/state")[1]["config"]
+        for url in ("/etc/shadow", "/data/../etc/shadow", "/data/unifi-forkop/keys.json"):
+            bad = dict(cfg, sections=[{"name": "R", "action": "bypass", "rule_sets": [{"url": url}]}])
+            self.assertEqual(self.req("POST", "/api/validate", bad)[0], 400, url)
+            bad = dict(cfg, sections=[{"name": "S", "connections": [{"type": "subscription", "name": "x", "url": url}]}])
+            self.assertEqual(self.req("POST", "/api/validate", bad)[0], 400, url)
+
     def test_csrf_guards(self):
         cfg = self.req("GET", "/api/state")[1]["config"]
         self.assertEqual(self.req("PUT", "/api/config", cfg, csrf=False)[0], 403)
@@ -136,6 +158,10 @@ class Api(unittest.TestCase):
         self.assertEqual(code, 403)
         code, _, _ = self.req("PUT", "/api/config", cfg, headers={"X-Expected-Csrf-Token": "a", "X-Provided-Csrf-Token": "a"})
         self.assertEqual(code, 200)
+        code, _, _ = self.req("PUT", "/api/config", cfg, headers={"X-Expected-Csrf-Token": "", "X-Provided-Csrf-Token": ""})
+        self.assertEqual(code, 403)  # no session token at all: refused, not waved through
+        code, _, _ = self.req("PUT", "/api/config", cfg, headers={"X-Expected-Csrf-Token": "a", "X-Provided-Csrf-Token": ""})
+        self.assertEqual(code, 403)
         conn = UnixConn(self.sock)  # preflight never succeeds: no CORS grant
         conn.request("OPTIONS", "/api/config", headers={"Origin": "https://evil.example",
                                                         "Access-Control-Request-Headers": "x-ufk-request"})
@@ -148,6 +174,17 @@ class Api(unittest.TestCase):
         conn.request("POST", "/api/apply", body="x=1", headers={"X-UFK-Request": "1", "Content-Type": "text/plain"})
         self.assertEqual(conn.getresponse().status, 403)
         conn.close()
+
+    def test_admin_role_required(self):
+        self.assertEqual(self.req("GET", "/api/state", admin=False)[0], 403)
+        for role in ("viewer", "readonly", ""):
+            code, _, _ = self.req("GET", "/api/entries/main/conf", headers={"X-UserRole": role})
+            self.assertEqual(code, 403, role)
+        self.assertEqual(self.req("GET", "/api/state", headers={"X-UserId": ""})[0], 403)
+        for role in ("owner", "SUPER_ADMIN", "admin"):
+            self.assertEqual(self.req("GET", "/api/state", headers={"X-UserRole": role})[0], 200, role)
+        self.assertEqual(self.req("GET", "/", admin=False)[0], 200)  # the page itself is static
+        self.assertEqual(self.req("GET", "/api/ping")[0], 200)
 
     def test_save_validates_and_creates_keys(self):
         cfg = self.req("GET", "/api/state")[1]["config"]
@@ -228,7 +265,7 @@ class Api(unittest.TestCase):
         first = conn.getresponse()
         first.read()
         self.assertEqual(first.status, 403)
-        conn.request("GET", "/api/state")  # same kept-alive connection
+        conn.request("GET", "/api/state", headers={"X-UserId": "u1", "X-UserRole": "admin"})  # same kept-alive connection
         second = conn.getresponse()
         self.assertEqual(second.status, 200)
         json.loads(second.read())

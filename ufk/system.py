@@ -153,12 +153,12 @@ def nginx_enable():
     text = nginx_block()
     previous = _read(NGINX_CONF) if os.path.exists(NGINX_CONF) else None
     _drop_legacy_block()
+    if previous != text:
+        write_atomic(NGINX_CONF, text, 0o644)
+        _reload_or_restore(NGINX_CONF, previous)
+    # Only once nginx took it: a marker left by a failed enable would make the timer retry every 30 s.
     write_atomic(web_marker(), "1\n", 0o600)
-    if previous == text:
-        return False
-    write_atomic(NGINX_CONF, text, 0o644)
-    _reload_or_restore(NGINX_CONF, previous)
-    return True
+    return previous != text
 
 
 def nginx_disable():

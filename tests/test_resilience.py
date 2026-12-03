@@ -185,7 +185,8 @@ class ApplyRollback(Root):
         super().setUp()
         core.init(log=lambda *_: None)
         self.saved = (core.guard, core.restart, core.check_ports, core.service_state, core.udp_listening,
-                      core.singbox_check, sidecar.apply)
+                      core.singbox_check, sidecar.apply, sidecar.rollback)
+        sidecar.rollback = lambda: None
         core.guard = lambda: None
         core.check_ports = lambda: []
         core.singbox_check = lambda path: None
@@ -195,7 +196,7 @@ class ApplyRollback(Root):
 
     def tearDown(self):
         (core.guard, core.restart, core.check_ports, core.service_state, core.udp_listening,
-         core.singbox_check, sidecar.apply) = self.saved
+         core.singbox_check, sidecar.apply, sidecar.rollback) = self.saved
         super().tearDown()
 
     def test_failed_restart_restores_previous_config(self):

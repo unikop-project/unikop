@@ -205,8 +205,12 @@ async function api(path, opts = {}) {
     init.headers["Content-Type"] = "application/json";
   }
   if (init.method !== "GET") {
+    // UniFi hands out the session's CSRF token on responses; take a fresh one right before a change.
+    const ping = await fetch("api/ping", { credentials: "same-origin", cache: "no-store" });
+    const fresh = ping.headers.get("X-Csrf-Token");
+    if (fresh) S.csrf = fresh;
     init.headers["X-UFK-Request"] = "1";
-    if (S.csrf) init.headers["X-Csrf-Token"] = S.csrf;  // UniFi's session token, checked by its auth
+    if (S.csrf) init.headers["X-Csrf-Token"] = S.csrf;  // compared by UniFi's auth.conf and by us
   }
   const res = await fetch("api/" + path, init);
   const token = res.headers.get("X-Csrf-Token");

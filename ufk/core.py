@@ -14,6 +14,7 @@ import subprocess
 import tarfile
 import tempfile
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -169,6 +170,27 @@ def section_subscriptions(cfg):
     return out
 
 
+def read_local(path, limit):
+    """A user-supplied local file (subscription or rule set): only inside /data, never our own folder,
+    symlinks resolved. Anything else is refused before it is opened."""
+    from .model import LOCAL_DIR, local_path_ok
+    real = os.path.realpath(path)
+    root = os.path.realpath(P.root)
+    if not local_path_ok(path) or not real.startswith(os.path.realpath(LOCAL_DIR) + "/") \
+            or real == root or real.startswith(root + "/"):
+        raise ValueError("локальный файл допускается только в %s, кроме %s" % (LOCAL_DIR, P.root))
+    with open(real, "rb") as f:
+        return f.read(limit)
+
+
+class _HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
+    """Subscriptions and lists are https-only; a redirect must not quietly downgrade to http."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.lower().startswith("https://"):
+            raise urllib.error.HTTPError(newurl, code, "редирект на не-https адрес отклонён", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _proxy_opener():
     """Downloads go through «Скачивать списки через секцию» when it is set and the core runs."""
     try:
@@ -179,19 +201,19 @@ def _proxy_opener():
         return None
     from .generator import LISTS_PROXY_PORT
     proxy = "http://127.0.0.1:%d" % LISTS_PROXY_PORT
-    return urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+    return urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}),
+                                       _HttpsOnlyRedirects)
 
 
 def _open(req, timeout, via_proxy=False):
-    opener = _proxy_opener() if via_proxy else None
-    return (opener.open if opener else urllib.request.urlopen)(req, timeout=timeout)
+    opener = (_proxy_opener() if via_proxy else None) or urllib.request.build_opener(_HttpsOnlyRedirects)
+    return opener.open(req, timeout=timeout)
 
 
 def fetch_subscription(conn, via_proxy=False):
     url = conn.get("url", "")
     if url.startswith("/"):
-        with open(url, encoding="utf-8", errors="replace") as f:
-            return f.read(SUB_MAX_BYTES)
+        return read_local(url, SUB_MAX_BYTES).decode("utf-8", "replace")
     if not url.startswith("https://"):
         raise ValueError("нужен https-адрес")
     headers = {"User-Agent": conn.get("user_agent") or "Happ"}
@@ -217,7 +239,9 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None):
             try:
                 links, errs = parse_subscription(fetch(conn))
                 if not links:
-                    raise ValueError("; ".join(errs) or "пустая подписка")
+                    # A local file's lines are not echoed back: the panel shows these warnings.
+                    local = str(conn.get("url", "")).startswith("/")
+                    raise ValueError("в файле нет ссылок" if local else ("; ".join(errs) or "пустая подписка"))
                 text = "\n".join(links) + "\n"
                 old = None
                 if os.path.exists(path):
@@ -267,9 +291,10 @@ def _parse_interval_hours(value, default=24.0):
     return n * {"s": 1 / 3600.0, "m": 1 / 60.0, "h": 1.0, "d": 24.0}[unit]
 
 
-def convert_rule_set(data, with_ips):
+def convert_rule_set(data, with_ips, local=False):
     """Downloaded bytes -> (bytes, ext). .srs stays binary; a sing-box source .json and a plain text
-    list (Forkop's format) become source .json, without addresses unless with_ips."""
+    list (Forkop's format) become source .json, without addresses unless with_ips. For a local file
+    errors name the line but do not quote it (warnings reach the panel)."""
     if data[:3] == b"SRS":
         return data, "srs"
     text = data.decode("utf-8", "replace").lstrip("﻿")
@@ -277,7 +302,7 @@ def convert_rule_set(data, with_ips):
         try:
             doc = json.loads(text)
         except ValueError as exc:
-            raise ValueError("JSON набора правил не читается: %s" % exc)
+            raise ValueError("JSON набора правил не читается" + ("" if local else ": %s" % exc))
         if not with_ips:
             for rule in doc.get("rules") or []:
                 for key in ("ip_cidr", "source_ip_cidr"):
@@ -301,7 +326,7 @@ def convert_rule_set(data, with_ips):
         else:
             host, target = (low[2:] if low.startswith("+.") else low), suffix
         if not DOMAIN_RE.match(host):
-            raise ValueError("строка %d не похожа на домен или подсеть: %r" % (n, line[:60]))
+            raise ValueError("строка %d не похожа на домен или подсеть%s" % (n, "" if local else ": %r" % line[:60]))
         target.append(host)
     rule = {}
     if suffix or only_sub:
@@ -319,8 +344,7 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
     if fetch is None:
         def fetch(url):
             if url.startswith("/"):
-                with open(url, "rb") as f:
-                    return f.read(RULESET_MAX_BYTES + 1)
+                return read_local(url, RULESET_MAX_BYTES + 1)
             req = urllib.request.Request(url, headers={"User-Agent": "unifi-forkop"})
             with _open(req, 30, via) as resp:
                 return resp.read(RULESET_MAX_BYTES + 1)
@@ -338,7 +362,7 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
                     raise ValueError("больше 20 МБ")
                 if not data:
                     raise ValueError("пустой ответ")
-                data, ext = convert_rule_set(data, with_ips or kind == "list")
+                data, ext = convert_rule_set(data, with_ips or kind == "list", local=url.startswith("/"))
                 path = os.path.join(folder, key + "." + ext)
                 old = None
                 if os.path.exists(path):
@@ -490,13 +514,32 @@ def service_state():
         return "unknown"
 
 
-def restart():
+def unit_state(unit=SERVICE + ".service"):
+    """(ActiveState, MainPID) of a unit; ("unknown", "") when systemctl cannot say."""
+    p = run("systemctl", "show", unit, "-p", "ActiveState", "-p", "MainPID", check=False)
+    props = dict(line.split("=", 1) for line in (p.stdout or "").splitlines() if "=" in line)
+    return props.get("ActiveState", "unknown"), props.get("MainPID", "")
+
+
+def restart(stable=2.0, timeout=12.0, sleep=time.sleep, clock=time.monotonic):
+    """Restart the core and wait until it has stayed up with the same PID for `stable` seconds.
+
+    With Restart=on-failure a core that dies right away is brought back after RestartSec and looks
+    "active" again for a moment; the first "active" proves nothing. A new MainPID means it crashed."""
     run("systemctl", "restart", SERVICE + ".service")
-    for _ in range(10):
-        time.sleep(0.5)
-        if service_state() == "active":
-            return
-    raise UfkError("сервис не запустился, смотрите: journalctl -u %s -n 50" % SERVICE)
+    deadline = clock() + timeout
+    pid, since = None, None
+    while clock() < deadline:
+        state, main_pid = unit_state()
+        if state == "active" and main_pid not in ("", "0"):
+            if main_pid != pid:
+                pid, since = main_pid, clock()
+            elif clock() - since >= stable:
+                return
+        else:
+            pid, since = None, None
+        sleep(0.5)
+    raise UfkError("сервис не запустился или перезапускается, смотрите: journalctl -u %s -n 50" % SERVICE)
 
 
 def apply(force_subs=False, dry_run=False, log=print):
@@ -520,8 +563,10 @@ def apply(force_subs=False, dry_run=False, log=print):
         # (say, sing-box-forkop cannot be downloaded without internet) must not block the main core:
         # those nodes then fail health checks and their sections fall back to direct.
         from . import sidecar
+        sidecar_applied = False
         try:
             warnings += sidecar.apply(items, cfg["settings"].get("log_level", "warn"), log=log)
+            sidecar_applied = True
         except UfkError as exc:
             warnings.append("AmneziaWG/xhttp не запущены: %s" % exc)
         had_prev = os.path.exists(P.run_config)
@@ -537,6 +582,11 @@ def apply(force_subs=False, dry_run=False, log=print):
             # The new config passed `check` but the core would not run it: bring the old one back.
             shutil.copy2(P.run_config, P.run_config + ".failed")
             os.replace(P.run_config + ".prev", P.run_config)
+            if sidecar_applied:
+                try:
+                    sidecar.rollback()
+                except UfkError:
+                    pass
             try:
                 restart()
             except UfkError:
@@ -840,8 +890,7 @@ def health_tick(now=None, probe=None, log=print):
                 choice = m
                 break
         choice = choice or (order[0] if order else None)
-        if choice and choice != p.get("now"):
-            select(tag, choice)
+        if choice and choice != p.get("now") and _try_select(tag, choice, events):
             events.append("%s: переключение %s → %s" % (tag[3:], p.get("now"), choice))
             p["now"] = choice
     for tag, p in proxies.items():
@@ -861,14 +910,12 @@ def health_tick(now=None, probe=None, log=print):
         current = p.get("now")
         if alive:
             st["fails"] = 0
-            if current != target:
-                select(tag, target)
+            if current != target and _try_select(tag, target, events):
                 st.update(mode="target", since=now)
                 events.append("%s снова доступен — секции вернулись на него" % target)
         else:
             st["fails"] = st.get("fails", 0) + 1
-            if current != "direct" and st["fails"] >= FAILS_TO_SWITCH:
-                select(tag, "direct")
+            if current != "direct" and st["fails"] >= FAILS_TO_SWITCH and _try_select(tag, "direct", events):
                 st.update(mode="direct", since=now)
                 events.append("%s не отвечает — его секции временно идут напрямую" % target)
     for tag in list(state):
@@ -879,6 +926,17 @@ def health_tick(now=None, probe=None, log=print):
     for e in events:
         log(e)
     return events
+
+
+def _try_select(group, name, events):
+    """select() that reports instead of raising: the core may be restarting under us (an apply from
+    the panel), and the rest of the tick, and its saved state, must survive that."""
+    try:
+        select(group, name)
+        return True
+    except UfkError as exc:
+        events.append("%s: не удалось переключить на %s — %s" % (group, name, exc))
+        return False
 
 
 def failover_state():

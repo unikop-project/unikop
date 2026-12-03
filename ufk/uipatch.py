@@ -186,21 +186,40 @@ def enable(js_dir=None):
         with open(NGINX_UI_CONF, encoding="utf-8") as f:
             previous = f.read()
     text = nginx_text(manifest)
+    if text != previous:
+        write_atomic(NGINX_UI_CONF, text, 0o644)
+        if run("nginx", "-t", check=False).returncode != 0:
+            if previous is None:
+                os.unlink(NGINX_UI_CONF)
+            else:
+                write_atomic(NGINX_UI_CONF, previous, 0o644)
+            raise UiPatchError("nginx -t не прошёл, встраивание откатано")
+        run("nginx", "-s", "reload")
     write_atomic(os.path.join(core.P.root, "ui.enabled"), "1\n", 0o600)
-    if text == previous:
-        return manifest
-    write_atomic(NGINX_UI_CONF, text, 0o644)
-    if run("nginx", "-t", check=False).returncode != 0:
-        if previous is None:
-            os.unlink(NGINX_UI_CONF)
-        else:
-            write_atomic(NGINX_UI_CONF, previous, 0o644)
-        raise UiPatchError("nginx -t не прошёл, встраивание откатано")
-    run("nginx", "-s", "reload")
+    _clear_failure()
     return manifest
 
 
+def _failure_path():
+    return os.path.join(core.P.root, "ui.failed")
+
+
+def _clear_failure():
+    if os.path.exists(_failure_path()):
+        os.unlink(_failure_path())
+
+
+def _chunk_signature(js_dir=None):
+    """Names of the Network chunks now on disk: a failed patch is retried only when they change."""
+    try:
+        names = sorted(os.listdir(js_dir or JS_DIR))
+    except OSError:
+        return ""
+    return ",".join(n for n in names if any(rx.match(n) for rx in CHUNKS.values()))
+
+
 def disable():
+    _clear_failure()
     marker = os.path.join(core.P.root, "ui.enabled")
     if os.path.exists(marker):
         os.unlink(marker)
@@ -228,6 +247,13 @@ def maint(js_dir=None):
     st = status(js_dir)
     if not st["enabled"] or st["current"]:
         return None
+    signature = _chunk_signature(js_dir)
+    try:
+        with open(_failure_path(), encoding="utf-8") as f:
+            if f.read() == signature:
+                return None  # already failed on exactly these chunks; said so once
+    except OSError:
+        pass
     try:
         enable(js_dir)
         return "встраивание обновлено под новую версию Network"
@@ -235,6 +261,7 @@ def maint(js_dir=None):
         if os.path.exists(NGINX_UI_CONF):
             os.unlink(NGINX_UI_CONF)
             run("nginx", "-s", "reload", check=False)
+        write_atomic(_failure_path(), signature, 0o600)
         return "встраивание выключено: %s. Панель доступна по %s" % (exc, PANEL_URL)
 
 

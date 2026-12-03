@@ -34,6 +34,7 @@ Version 1 configs (global connections and groups) are migrated on load.
 """
 import copy
 import ipaddress
+import os
 import re
 
 VERSION = 2
@@ -93,6 +94,24 @@ RU_BLOCKED_PARTS["ru_blocked_all"] = RU_BLOCKED_PARTS["ru_blocked_rkn"] | RU_BLO
 
 class ModelError(ValueError):
     pass
+
+
+# Local files (subscriptions, rule sets) may only come from /data, and never from our own folder:
+# it holds the WireGuard keys and the Clash secret. Tests point LOCAL_DIR elsewhere.
+LOCAL_DIR = "/data"
+
+
+def private_root():
+    return os.path.normpath(os.environ.get("UFK_ROOT", "/data/unifi-forkop"))
+
+
+def local_path_ok(path):
+    """Is a user-supplied local path acceptable? Plain normalized path, inside LOCAL_DIR, outside our root."""
+    path = str(path)
+    if not path.startswith(LOCAL_DIR.rstrip("/") + "/") or os.path.normpath(path) != path:
+        return False
+    root = private_root()
+    return path != root and not path.startswith(root + "/")
 
 
 def list_url(name):
@@ -263,17 +282,25 @@ def normalize(cfg):
     """Fill defaults, migrate v1, validate. Returns a new dict; raises ModelError."""
     if not isinstance(cfg, dict):
         raise ModelError("конфиг должен быть объектом")
-    if cfg.get("version", 1) < 2:
+    version = cfg.get("version", 1)
+    if not isinstance(version, int) or isinstance(version, bool):
+        raise ModelError("version должен быть числом")
+    if version < 2:
         cfg = migrate_v1(cfg)
     cfg = copy.deepcopy(cfg)
     cfg["version"] = VERSION
+    _expect(cfg.get("settings") or {}, dict, "settings")
     settings = dict(DEFAULT_SETTINGS)
     settings.update(cfg.get("settings") or {})
     cfg["settings"] = settings
     cfg.setdefault("entries", [{"id": "main", "name": "Основной", "port": 51821}])
+    _expect(cfg["entries"], list, "entries")
+    for e in cfg["entries"]:
+        _expect(e, dict, "точка входа")
     if cfg.get("core", "sing-box") not in ("sing-box", "forkop"):
         raise ModelError("ядро %r: допустимо sing-box или forkop" % cfg["core"])
     sections = cfg.get("sections") or []
+    _expect(sections, list, "sections")
     names = set()
     for i, s in enumerate(sections):
         if not isinstance(s, dict):
@@ -292,8 +319,10 @@ def normalize(cfg):
         if s["action"] not in ACTIONS:
             raise ModelError("секция %r: действие %r — допустимо connection, bypass, block" % (name, s["action"]))
         s.setdefault("connections", [])
+        _expect(s["connections"], list, "секция %r: connections" % name)
         child = set()
         for c in s["connections"]:
+            _expect(c, dict, "секция %r: подключение" % name)
             ctype, cname = c.get("type"), str(c.get("name", "")).strip()
             if ctype not in CONNECTION_TYPES:
                 raise ModelError("секция %r: неизвестный тип подключения %r" % (name, ctype))
@@ -307,19 +336,26 @@ def normalize(cfg):
                 c.setdefault("user_agent", "Happ")
                 c.setdefault("update_interval", "1h")
                 c.setdefault("filter", {"mode": "all"})
-                if not str(c.get("url", "")).startswith(("https://", "/")):
-                    raise ModelError("подписка %r: нужен https-адрес или путь к файлу" % cname)
+                url = str(c.get("url", ""))
+                if not (url.startswith("https://") or local_path_ok(url)):
+                    raise ModelError("подписка %r: нужен https-адрес или путь к файлу в %s" % (cname, LOCAL_DIR))
                 parse_rename(c.get("rename", ""))
                 _check_filter(c["filter"], "подписка %r" % cname)
         ut = s.setdefault("urltest", {"enabled": False})
+        _expect(ut, dict, "URLTest секции %r" % name)
         _check_filter(ut.get("filter"), "URLTest секции %r" % name)
         fb = s.setdefault("fallback", {"enabled": False, "groups": []})
+        _expect(fb, dict, "Fallback секции %r" % name)
+        _expect(fb.get("groups") or [], list, "Fallback секции %r: groups" % name)
         for g in fb.get("groups") or []:
+            _expect(g, dict, "Fallback секции %r: группа" % name)
             if g.get("mode", "only") not in FALLBACK_MODES:
                 raise ModelError("Fallback секции %r: режим группы %r" % (name, g.get("mode")))
             _check_filter(dict(g, mode="only" if g.get("mode") == "only" else "except"), "Fallback секции %r" % name)
         parse_destinations(s.get("destinations", ""), "секция %r, «Домены и IP-адреса»" % name)
         lists = s.setdefault("lists", [])
+        _expect(lists, list, "секция %r: lists" % name)
+        _expect(s.setdefault("rule_sets", []), list, "секция %r: rule_sets" % name)
         for l in lists:
             if l not in COMMUNITY_LISTS:
                 raise ModelError("секция %r: неизвестный встроенный список %r" % (name, l))
@@ -330,9 +366,11 @@ def normalize(cfg):
                     raise ModelError("секция %r: %s уже входят в %s — выберите их в отдельной секции выше"
                                      % (name, ", ".join(COMMUNITY_LISTS[c][0] for c in clash), COMMUNITY_LISTS[big][0]))
         for rs in s.setdefault("rule_sets", []):
+            if not isinstance(rs, dict):
+                raise ModelError("секция %r: набор правил должен быть объектом" % name)
             url = str(rs.get("url", ""))
-            if not (url.startswith("https://") or url.startswith("/data/")):
-                raise ModelError("секция %r: набор правил %r — нужен https-адрес или путь в /data" % (name, url))
+            if not (url.startswith("https://") or local_path_ok(url)):
+                raise ModelError("секция %r: набор правил %r — нужен https-адрес или путь в %s" % (name, url, LOCAL_DIR))
         parse_ports(s.get("ports", ""), "секция %r, «Порты»" % name)
         parse_devices(s.get("devices"), "секция %r, «Только для устройств»" % name)
         parse_devices(s.get("all_traffic_devices"), "секция %r, «Весь трафик устройств»" % name)
@@ -354,8 +392,14 @@ def normalize(cfg):
     return cfg
 
 
+def _expect(value, kind, where):
+    if not isinstance(value, kind):
+        raise ModelError("%s: ожидается %s" % (where, {dict: "объект", list: "список"}[kind]))
+
+
 def _check_filter(f, where):
     f = f or {}
+    _expect(f, dict, where)
     if f.get("mode", "all") not in FILTER_MODES:
         raise ModelError("%s: режим фильтра %r" % (where, f.get("mode")))
     for key in ("include_regex", "exclude_regex"):

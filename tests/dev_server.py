@@ -73,7 +73,21 @@ def main(port):
     class TCP(socketserver.ThreadingMixIn, http.server.HTTPServer):
         daemon_threads = True
     print("http://127.0.0.1:%d/  (root %s)" % (port, root), flush=True)
-    srv = TCP(("127.0.0.1", port), api.Handler)
+    class AsAdmin(api.Handler):
+        """Stands in for UniFi's auth.conf: an admin session with a fixed CSRF token."""
+        def parse_request(self):
+            ok = super().parse_request()
+            if ok:
+                for k, v in (("X-UserId", "dev"), ("X-UserRole", "admin"), ("X-Expected-Csrf-Token", "dev")):
+                    self.headers[k] = v
+                self.headers["X-Provided-Csrf-Token"] = self.headers.get("X-Csrf-Token", "")
+            return ok
+
+        def end_headers(self):
+            self.send_header("X-Csrf-Token", "dev")
+            super().end_headers()
+
+    srv = TCP(("127.0.0.1", port), AsAdmin)
     srv.history = hist
     srv.serve_forever()
 

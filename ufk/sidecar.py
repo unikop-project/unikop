@@ -132,11 +132,19 @@ def ns_up():
     firewall()
 
 
+# Our own chains in shared parents. Their rules never overlap, so their order among themselves does
+# not matter: each only has to come before UniFi's rules. Without this, srcip and the sidecar would
+# keep moving each other out of first place and logging a "restore" every time.
+OUR_CHAINS = ("UFK_GUARD", "UFK_SRC", FWD_CHAIN, NAT_CHAIN)
+
+
 def _ensure_first_jump(table, parent, chain):
     listed = run("iptables", "-w", "-t", table, "-S", parent).stdout.splitlines()
     jump = "-A %s -j %s" % (parent, chain)
     rules = [l.strip() for l in listed if l.startswith("-A %s" % parent)]
-    if not rules or rules[0] != jump or rules.count(jump) != 1:
+    ours = {"-A %s -j %s" % (parent, c) for c in OUR_CHAINS}
+    pos = rules.index(jump) if jump in rules else -1
+    if pos < 0 or rules.count(jump) != 1 or any(r not in ours for r in rules[:pos]):
         for _ in range(rules.count(jump)):
             run("iptables", "-w", "-t", table, "-D", parent, "-j", chain, check=False)
         run("iptables", "-w", "-t", table, "-I", parent, "1", "-j", chain)
@@ -149,6 +157,9 @@ def firewall():
     run("iptables", "-w", "-A", FWD_CHAIN, "-i", VETH_ROOT, "-s", "%s/32" % NS_IP, "-j", "ACCEPT")
     run("iptables", "-w", "-A", FWD_CHAIN, "-o", VETH_ROOT, "-m", "conntrack", "--ctstate",
         "RELATED,ESTABLISHED", "-j", "ACCEPT")
+    # The namespace's SOCKS inbounds have no auth. The main core reaches them from the gateway itself
+    # (OUTPUT, not FORWARD); nothing routed from the LAN may open a connection to them.
+    run("iptables", "-w", "-A", FWD_CHAIN, "-o", VETH_ROOT, "-j", "DROP")
     _ensure_first_jump("filter", "FORWARD", FWD_CHAIN)
     run("iptables", "-w", "-t", "nat", "-N", NAT_CHAIN, check=False)
     run("iptables", "-w", "-t", "nat", "-F", NAT_CHAIN)
@@ -207,14 +218,29 @@ def install_unit():
     run("systemctl", "daemon-reload")
 
 
+def prev_path():
+    return config_path() + ".prev"
+
+
 def apply(tunnels, log_level="warn", log=print):
-    """Bring the sidecar in line with the main config. `tunnels` are sidecar items. Returns warnings."""
+    """Bring the sidecar in line with the main config. `tunnels` are sidecar items. Returns warnings.
+
+    The config it replaces is kept as config.json.prev until the next apply, so rollback() can put
+    the sidecar back if the main core then refuses its new config."""
     import json
+    import shutil
     warnings = []
+    if os.path.exists(prev_path()):
+        os.unlink(prev_path())
     if not tunnels:
         from .system import SYSTEMD_DIR
         if os.path.exists(os.path.join(SYSTEMD_DIR, SERVICE + ".service")):
+            if os.path.exists(config_path()) and \
+                    run("systemctl", "is-active", SERVICE, check=False).stdout.strip() == "active":
+                shutil.copy2(config_path(), prev_path())
             run("systemctl", "disable", "--now", SERVICE, check=False)
+        if _exists_ns() or firewall_present():
+            ns_down()  # no forwarding or NAT left behind for a namespace nobody uses
         return warnings
     if not os.access(core.core_path("forkop"), os.X_OK):
         core.install_core("forkop", log=log)
@@ -225,12 +251,25 @@ def apply(tunnels, log_level="warn", log=print):
     p = run(core.core_path("forkop"), "check", "-c", staged, "-D", run_dir(), check=False)
     if p.returncode != 0:
         raise UfkError("sing-box-forkop отклонил конфиг AmneziaWG:\n" + p.stdout.strip())
+    if os.path.exists(config_path()):
+        shutil.copy2(config_path(), prev_path())
     os.replace(staged, config_path())
     install_unit()
     ns_up()
     run("systemctl", "enable", SERVICE, check=False)
     run("systemctl", "restart", SERVICE)
     return warnings
+
+
+def rollback():
+    """Undo the last apply(): the previous config back and running, or the sidecar stopped if there
+    was none. The main core's old config addresses the old SOCKS port layout."""
+    if os.path.exists(prev_path()):
+        os.replace(prev_path(), config_path())
+        run("systemctl", "enable", SERVICE, check=False)
+        run("systemctl", "restart", SERVICE, check=False)
+    else:
+        run("systemctl", "disable", "--now", SERVICE, check=False)
 
 
 def maint():

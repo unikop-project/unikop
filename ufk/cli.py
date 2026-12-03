@@ -126,20 +126,25 @@ def cmd_srcip(args):
         print("ИТОГ: соединений через точку входа не было. Проверьте Policy Engine и повторите.")
 
 
-def cmd_maint(args):
-    core.guard()
+def _maint_step(fn):
+    """One maintenance step; its failure is reported and does not cancel the others."""
     try:
-        if system.maint_web():
-            print("маршрут панели в nginx восстановлен")
-        from . import sidecar, uipatch
-        from . import srcip
-        for note in (uipatch.maint(), sidecar.maint(), srcip.maint()):
-            if note:
-                print(note)
-    except UfkError as exc:
+        note = fn()
+    except (UfkError, OSError) as exc:
         print("предупреждение: " + str(exc))
+        return
+    if note:
+        print(note)
+
+
+def cmd_maint(args):
+    from . import sidecar, srcip, uipatch
+    core.guard()
+    _maint_step(lambda: system.maint_web() and "маршрут панели в nginx восстановлен")
+    for step in (uipatch.maint, sidecar.maint, srcip.maint):
+        _maint_step(step)
     if core.service_state() == "active":
-        core.health_tick()
+        _maint_step(lambda: core.health_tick() and None)
     try:
         cfg = core.load_config()
     except UfkError:

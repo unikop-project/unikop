@@ -1,0 +1,348 @@
+"""Regression tests for the issues found in AUDIT.md."""
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+
+from ufk import core, links, model, sidecar, srcip  # noqa: E402
+from tests.test_tunnels import FakeIptables  # noqa: E402
+
+
+class LocalFiles(unittest.TestCase):
+    """Audit 1: local subscription / rule-set paths must not read arbitrary files or echo them."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.data = os.path.join(self.tmp.name, "data")
+        os.makedirs(self.data)
+        self.saved = (model.LOCAL_DIR, os.environ.get("UFK_ROOT"))
+        model.LOCAL_DIR = self.data
+        os.environ["UFK_ROOT"] = os.path.join(self.data, "unifi-forkop")
+        core.set_root(os.environ["UFK_ROOT"])
+        core.init(log=lambda *_: None)
+
+    def tearDown(self):
+        model.LOCAL_DIR = self.saved[0]
+        if self.saved[1] is None:
+            os.environ.pop("UFK_ROOT", None)
+        else:
+            os.environ["UFK_ROOT"] = self.saved[1]
+        self.tmp.cleanup()
+
+    def test_paths(self):
+        ok = os.path.join(self.data, "lists", "my.txt")
+        self.assertTrue(model.local_path_ok(ok))
+        for bad in ("/etc/shadow", self.data + "/../etc/shadow", self.data + "/./x", self.data + "/x/",
+                    os.environ["UFK_ROOT"], os.environ["UFK_ROOT"] + "/keys.json"):
+            self.assertFalse(model.local_path_ok(bad), bad)
+
+    def test_normalize_refuses(self):
+        for url in ("/etc/shadow", self.data + "/../etc/shadow", os.environ["UFK_ROOT"] + "/keys.json"):
+            with self.assertRaises(model.ModelError):
+                model.normalize({"version": 2, "sections": [{"name": "R", "action": "bypass",
+                                                             "rule_sets": [{"url": url}]}]})
+            with self.assertRaises(model.ModelError):
+                model.normalize({"version": 2, "sections": [{"name": "S", "connections": [
+                    {"type": "subscription", "name": "x", "url": url}]}]})
+
+    def test_symlink_out_of_data_refused(self):
+        secret = os.path.join(self.tmp.name, "secret")
+        with open(secret, "w") as f:
+            f.write("root:$6$salt$hash:19000:0:99999:7:::\n")
+        link = os.path.join(self.data, "innocent.txt")
+        os.symlink(secret, link)
+        with self.assertRaises(ValueError):
+            core.read_local(link, 100)
+        keys_link = os.path.join(self.data, "keys.txt")
+        os.symlink(core.P.keys, keys_link)
+        with self.assertRaises(ValueError):
+            core.read_local(keys_link, 100)
+
+    def test_local_rule_set_errors_do_not_quote_the_file(self):
+        path = os.path.join(self.data, "list.txt")
+        with open(path, "w") as f:
+            f.write("root:$6$salt$hash:19000:0:99999:7:::\n")
+        cfg = model.normalize({"version": 2, "sections": [{"name": "R", "action": "bypass",
+                                                           "rule_sets": [{"url": path}]}]})
+        _, warnings, _ = core.refresh_rule_sets(cfg, force=True)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("строка 1", warnings[0])
+        self.assertNotIn("$6$", warnings[0])
+        # downloads still say what is wrong with the line
+        with self.assertRaises(ValueError) as ctx:
+            core.convert_rule_set(b"not a domain!\n", True)
+        self.assertIn("not a domain", str(ctx.exception))
+
+    def test_local_subscription_errors_do_not_quote_the_file(self):
+        path = os.path.join(self.data, "sub.txt")
+        with open(path, "w") as f:
+            f.write("password=hunter2 note=see https://x\nadmin:secret\n")
+        cfg = model.normalize({"version": 2, "sections": [{"name": "S", "connections": [
+            {"type": "subscription", "name": "x", "url": path}]}]})
+        subs, warnings, _ = core.refresh_subscriptions(cfg, force=True)
+        self.assertEqual(subs["S/x"], [])
+        self.assertNotIn("hunter2", " ".join(warnings))
+        self.assertNotIn("secret", " ".join(warnings))
+
+
+class Links(unittest.TestCase):
+    def test_only_scheme_shaped_lines_are_links(self):
+        got, errs = links.parse_subscription("vless://u@h:443#a\npassword=x url=https://y\n")
+        self.assertEqual(got, ["vless://u@h:443#a"])
+        self.assertEqual(len(errs), 1)
+
+    def test_unknown_scheme_not_echoed_unless_scheme_shaped(self):
+        with self.assertRaises(links.LinkError) as ctx:
+            links.parse_link("socks5://h:1")
+        self.assertIn("socks5", str(ctx.exception))
+        with self.assertRaises(links.LinkError) as ctx:
+            links.parse_link("secret token here://x")
+        self.assertNotIn("secret", str(ctx.exception))
+
+
+class Redirects(unittest.TestCase):
+    def test_https_to_http_refused(self):
+        import urllib.request
+        h = core._HttpsOnlyRedirects()
+        req = urllib.request.Request("https://a.example/sub")
+        with self.assertRaises(urllib.error.HTTPError):
+            h.redirect_request(req, None, 302, "Found", {}, "http://a.example/sub")
+        self.assertIsNotNone(h.redirect_request(req, None, 302, "Found", {}, "https://b.example/sub"))
+
+
+class Restart(unittest.TestCase):
+    """Audit 3: the first "active" after a restart is not proof the core runs."""
+
+    def setUp(self):
+        self.saved = (core.run, core.unit_state)
+        core.run = lambda *a, **k: None
+        self.t = [0.0]
+
+    def tearDown(self):
+        core.run, core.unit_state = self.saved
+
+    def clock(self):
+        return self.t[0]
+
+    def sleep(self, s):
+        self.t[0] += s
+
+    def test_stable_core_passes(self):
+        core.unit_state = lambda: ("active", "100")
+        core.restart(sleep=self.sleep, clock=self.clock)
+        self.assertLess(self.t[0], 4)
+
+    def test_crash_loop_fails(self):
+        # dies at once, systemd brings it back every ~3.5 s with a new PID
+        def state():
+            cycle = self.t[0] % 3.5
+            return ("active", str(int(self.t[0] // 3.5) + 100)) if cycle < 1.0 else ("activating", "0")
+        core.unit_state = state
+        with self.assertRaises(core.UfkError):
+            core.restart(sleep=self.sleep, clock=self.clock)
+
+    def test_slow_start_passes(self):
+        core.unit_state = lambda: ("activating", "0") if self.t[0] < 3 else ("active", "7")
+        core.restart(sleep=self.sleep, clock=self.clock)
+
+
+class HealthSurvivesClashErrors(unittest.TestCase):
+    """Audit 5: a failed select must not abort the tick or lose the failure count."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        core.set_root(self.tmp.name)
+        os.makedirs(core.P.run)
+        self.saved = (core.clash, core.select)
+        proxies = {"fo:nl": {"type": "Selector", "now": "nl", "all": ["nl", "direct"]}, "nl": {"type": "VLESS"}}
+        core.clash = lambda path, *a, **k: {"proxies": proxies}
+
+        def select(group, name):
+            raise core.UfkError("Clash API недоступен")
+        core.select = select
+
+    def tearDown(self):
+        core.clash, core.select = self.saved
+        self.tmp.cleanup()
+
+    def test_tick_completes(self):
+        down = lambda tag: False  # noqa: E731
+        core.health_tick(now=1, probe=down, log=lambda *_: None)
+        events = core.health_tick(now=2, probe=down, log=lambda *_: None)
+        self.assertTrue(any("не удалось переключить" in e for e in events))
+        with open(core.health_path()) as f:
+            self.assertEqual(json.load(f)["fo:nl"]["fails"], 2)
+
+
+class SidecarFirewall(unittest.TestCase):
+    """Audit 4, 9, 10."""
+
+    def setUp(self):
+        self.fake = FakeIptables()
+        self.saved = (sidecar.run, core.write_atomic)
+        sidecar.run = self.fake
+        self.tmp = tempfile.TemporaryDirectory()
+        core.set_root(self.tmp.name)
+        saved_write = core.write_atomic
+        core.write_atomic = lambda path, text, mode=0o600: None if path.startswith("/etc/netns") else saved_write(path, text, mode)
+
+    def tearDown(self):
+        sidecar.run, core.write_atomic = self.saved
+        self.tmp.cleanup()
+
+    def test_new_connections_from_lan_dropped(self):
+        sidecar.firewall()
+        fwd = self.fake.chains[("filter", "UFK_AWG_FWD")]
+        self.assertEqual(fwd[-1], "-o ufk-awg0 -j DROP")
+        self.assertLess(fwd.index("-o ufk-awg0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT"),
+                        fwd.index("-o ufk-awg0 -j DROP"))
+
+    def test_srcip_and_sidecar_do_not_fight_for_first_place(self):
+        sidecar.firewall()
+        self.fake.chains[("nat", "POSTROUTING")].append("-j UBIOS_POSTROUTING")
+        sidecar._ensure_first_jump("nat", "POSTROUTING", srcip.CHAIN)
+        first = list(self.fake.chains[("nat", "POSTROUTING")])
+        n = len(self.fake.cmds)
+        sidecar._ensure_first_jump("nat", "POSTROUTING", sidecar.NAT_CHAIN)
+        sidecar._ensure_first_jump("nat", "POSTROUTING", srcip.CHAIN)
+        self.assertEqual(self.fake.chains[("nat", "POSTROUTING")], first)
+        self.assertFalse(any("-I" in c or "-D" in c for c in self.fake.cmds[n:]))
+        self.assertEqual(first[-1], "-j UBIOS_POSTROUTING")
+        # but UniFi's rule in front still gets us moved up
+        self.fake.chains[("nat", "POSTROUTING")].insert(0, "-j UBIOS_FIRST")
+        sidecar._ensure_first_jump("nat", "POSTROUTING", sidecar.NAT_CHAIN)
+        self.assertEqual(self.fake.chains[("nat", "POSTROUTING")][0], "-j UFK_AWG_NAT")
+
+
+class SidecarApplyRollback(unittest.TestCase):
+    """Audit 6 and 9: the sidecar follows a main-core rollback; no leftovers without tunnels."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        core.set_root(self.tmp.name)
+        self.cmds = []
+        self.saved = (sidecar.run, sidecar.install_unit, sidecar.ns_up, sidecar.ns_down, sidecar._exists_ns,
+                      sidecar.firewall_present)
+
+        def run(*args, check=True):
+            self.cmds.append(" ".join(args))
+
+            class R:
+                returncode, stdout = 0, "active" if args[:2] == ("systemctl", "is-active") else ""
+            return R()
+        sidecar.run = run
+        sidecar.install_unit = lambda: None
+        sidecar.ns_up = lambda: self.cmds.append("ns_up")
+        sidecar.ns_down = lambda: self.cmds.append("ns_down")
+        self.ns = True
+        sidecar._exists_ns = lambda: self.ns
+        sidecar.firewall_present = lambda: False
+        os.makedirs(core.P.bin)
+        exe = core.core_path("forkop")
+        with open(exe, "w") as f:
+            f.write("#!/bin/sh\n")
+        os.chmod(exe, 0o755)
+        self.unit_dir = os.path.join(self.tmp.name, "systemd")
+        os.makedirs(self.unit_dir)
+        from ufk import system
+        self.saved_dir = system.SYSTEMD_DIR
+        system.SYSTEMD_DIR = self.unit_dir
+
+    def tearDown(self):
+        (sidecar.run, sidecar.install_unit, sidecar.ns_up, sidecar.ns_down, sidecar._exists_ns,
+         sidecar.firewall_present) = self.saved
+        from ufk import system
+        system.SYSTEMD_DIR = self.saved_dir
+        self.tmp.cleanup()
+
+    def item(self, n):
+        return ("S/n%d" % n, "link", "vless://u@h%d:443?type=xhttp#n%d" % (n, n))
+
+    def test_rollback_restores_previous_layout(self):
+        sidecar.apply([self.item(1)])
+        with open(sidecar.config_path()) as f:
+            first = f.read()
+        sidecar.apply([self.item(2), self.item(1)])
+        self.assertTrue(os.path.exists(sidecar.prev_path()))
+        sidecar.rollback()
+        with open(sidecar.config_path()) as f:
+            self.assertEqual(f.read(), first)
+        self.assertIn("systemctl restart %s" % sidecar.SERVICE, self.cmds)
+
+    def test_rollback_of_first_apply_stops_it(self):
+        sidecar.apply([self.item(1)])
+        self.cmds.clear()
+        sidecar.rollback()
+        self.assertIn("systemctl disable --now %s" % sidecar.SERVICE, self.cmds)
+
+    def test_no_tunnels_takes_namespace_down_and_can_roll_back(self):
+        sidecar.apply([self.item(1)])
+        open(os.path.join(self.unit_dir, sidecar.SERVICE + ".service"), "w").close()
+        sidecar.apply([])
+        self.assertIn("ns_down", self.cmds)
+        self.cmds.clear()
+        sidecar.rollback()
+        self.assertIn("systemctl restart %s" % sidecar.SERVICE, self.cmds)
+
+    def test_main_rollback_calls_sidecar_rollback(self):
+        saved = (core.guard, core.restart, core.check_ports, core.service_state, core.singbox_check,
+                 sidecar.apply, sidecar.rollback)
+        try:
+            core.init(log=lambda *_: None)
+            core.guard = lambda: None
+            core.check_ports = lambda: []
+            core.singbox_check = lambda path: None
+            core.service_state = lambda: "active"
+            sidecar.apply = lambda items, level="warn", log=print: []
+            core.restart = lambda: None
+            core.apply(log=lambda *_: None)
+            calls = []
+            sidecar.rollback = lambda: calls.append("rollback")
+
+            def restart():
+                calls.append("restart")
+                if calls.count("restart") == 1:
+                    raise core.UfkError("сервис не запустился")
+            core.restart = restart
+            with self.assertRaises(core.UfkError):
+                core.apply(log=lambda *_: None)
+            self.assertEqual(calls, ["restart", "rollback", "restart"])
+        finally:
+            (core.guard, core.restart, core.check_ports, core.service_state, core.singbox_check,
+             sidecar.apply, sidecar.rollback) = saved
+
+
+class UiPatchRetry(unittest.TestCase):
+    """Audit 8: a patch that fails on given chunks is reported once, not every 30 s."""
+
+    def test_reported_once_per_chunk_set(self):
+        from ufk import uipatch
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        core.set_root(os.path.join(tmp.name, "root"))
+        os.makedirs(core.P.root)
+        js = os.path.join(tmp.name, "js")
+        os.makedirs(js)
+        for name in ("settings.0123456789abcdef.js", "settings-vpn-layout.0123456789abcdef.js"):
+            with open(os.path.join(js, name), "w") as f:
+                f.write("var x=1;")  # no anchors: patching fails
+        with open(os.path.join(core.P.root, "ui.enabled"), "w") as f:
+            f.write("1\n")
+        saved = (uipatch.NGINX_UI_CONF, uipatch.run)
+        uipatch.NGINX_UI_CONF = os.path.join(tmp.name, "ui.conf")
+        uipatch.run = lambda *a, **k: None
+        try:
+            self.assertIn("встраивание выключено", uipatch.maint(js))
+            self.assertIsNone(uipatch.maint(js))
+            os.rename(os.path.join(js, "settings.0123456789abcdef.js"), os.path.join(js, "settings.fedcba9876543210.js"))
+            self.assertIn("встраивание выключено", uipatch.maint(js))  # new Network build: tried again
+        finally:
+            uipatch.NGINX_UI_CONF, uipatch.run = saved
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -7,11 +7,15 @@ connection explicitly opts in with "allow_insecure": true.
 import base64
 import binascii
 import json
+import re
 from urllib.parse import parse_qs, unquote, urlsplit
 
 
 class LinkError(ValueError):
     pass
+
+
+SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]{0,19}://")
 
 
 def _b64decode(text):
@@ -358,7 +362,8 @@ def parse_link(link, allow_insecure=False):
     scheme = link.split("://", 1)[0].lower() if "://" in link else ""
     parser = PARSERS.get(scheme)
     if not parser:
-        raise LinkError("протокол %r не поддерживается" % (scheme or link[:16]))
+        # Only a scheme-shaped prefix is echoed: these errors end up in the panel's warnings.
+        raise LinkError("протокол %r не поддерживается" % (scheme if SCHEME_RE.match(link) else "?"))
     return parser(link, allow_insecure)
 
 
@@ -412,7 +417,7 @@ def parse_subscription(body):
         line = line.strip()
         if not line or line.startswith("#"):
             continue
-        if "://" not in line:
+        if not SCHEME_RE.match(line):
             errors.append("пропущена строка без схемы: %s" % line[:40])
             continue
         links.append(line)
