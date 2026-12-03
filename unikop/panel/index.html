@@ -7,8 +7,8 @@
 <link rel="icon" href="data:,">
 <style>
 :root{
-  --bg:#f4f5f6;--surface:#fff;--surface-2:#f9fafa;--text:#212327;--muted:#50565e;--faint:#676e78;
-  --border:#e4e6e9;--border-strong:#c9cdd2;--blue:#0062e0;--blue-btn:#0062e0;--blue-soft:#e6f0ff;--green:#1aa35c;--orange:#e88a00;--red:#e0382e;
+  --bg:#f4f5f6;--surface:#fff;--surface-2:#f9fafa;--text:#212327;--muted:#50565e;--faint:#636a74;
+  --border:#e4e6e9;--border-strong:#c9cdd2;--blue:#0062e0;--blue-btn:#0062e0;--blue-soft:#e6f0ff;--green:#1aa35c;--orange:#e88a00;--red:#cf3027;
   --radius:6px;--shadow:0 8px 24px rgba(20,24,30,.12);
   --font:"UI Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Lato,Roboto,"Helvetica Neue",Arial,sans-serif;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
@@ -28,6 +28,10 @@ html,body{margin:0;height:100%}
 body{font:14px/1.45 var(--font);color:var(--text);background:var(--bg);-webkit-font-smoothing:antialiased}
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--blue)}
+::selection{background:var(--blue-soft);color:var(--text)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none}
+.visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100%}
 .side{background:var(--surface);border-right:1px solid var(--border);padding:18px 10px;position:sticky;top:0;height:100vh;overflow:auto}
 .brand{display:flex;align-items:center;gap:10px;padding:2px 10px 18px;font-weight:600}
@@ -72,23 +76,32 @@ td.actions{text-align:right;white-space:nowrap;width:1%}
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--faint);margin-right:7px;vertical-align:1px}
 .dot.ok{background:var(--green)}.dot.warn{background:var(--orange)}.dot.err{background:var(--red)}
 .empty{padding:28px 18px;text-align:center;color:var(--faint)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
-.tile{border:1px solid var(--border);border-radius:var(--radius);padding:14px;background:var(--surface-2)}
-.tile .label{font-size:12px;color:var(--faint)}
-.tile .value{font-size:20px;font-weight:600;margin-top:2px}
-.tile .sub{font-size:12px;color:var(--muted);margin-top:4px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1px;background:var(--border);border-radius:0 0 var(--radius) var(--radius);overflow:hidden}
+.stat{padding:16px 18px;background:var(--surface)}
+.stat .label{font-size:12px;color:var(--faint)}
+.stat .value{font-size:22px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+.stat .sub{font-size:12px;color:var(--muted);margin-top:4px}
 .banner{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:var(--radius);background:var(--blue-soft);color:var(--text);margin-bottom:18px}
 .banner.warn{background:color-mix(in srgb,var(--orange) 14%,var(--surface))}
-.order{display:inline-flex;flex-direction:column;gap:2px;margin-right:4px}
-.order button{border:0;background:none;color:var(--faint);cursor:pointer;line-height:8px;padding:0 4px;font-size:10px}
-.order button:hover{color:var(--blue)}
-.switch{position:relative;width:32px;height:18px;display:inline-block;flex:none}
+.order{display:inline-flex;gap:2px}
+.order button{display:grid;place-items:center;width:24px;height:24px;border:0;border-radius:4px;background:none;color:var(--faint);cursor:pointer;padding:0}
+.order button:hover{color:var(--blue);background:var(--surface-2)}
+.order button:disabled{opacity:.35;cursor:default}
+.icon{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;display:block}
+.row-link{border:0;background:none;padding:2px 0;min-width:24px;margin:0;color:inherit;text-align:left;cursor:pointer;border-radius:3px}
+.row-link:hover{color:var(--blue)}
+.table-wrap{overflow-x:auto;overscroll-behavior-x:contain}
+.show-sm{display:none}
+@media (max-width:600px){.hide-sm{display:none}.show-sm{display:block;margin-top:4px}td .chip{white-space:normal}}
+.side.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
+.switch{position:relative;width:32px;height:24px;display:inline-block;flex:none}
 .checks .switch{margin-right:6px}
 .switch input{opacity:0;width:0;height:0;position:absolute}
-.switch span{position:absolute;inset:0;background:var(--border-strong);border-radius:9px;transition:.15s;cursor:pointer}
+.switch span{position:absolute;inset:3px 0;background:var(--border-strong);border-radius:9px;transition:.15s;cursor:pointer}
 .switch span:before{content:"";position:absolute;width:14px;height:14px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.15s}
 .switch input:checked+span{background:var(--blue-btn)}
 .switch input:checked+span:before{transform:translateX(14px)}
+.switch input:focus-visible+span{outline:2px solid var(--blue);outline-offset:2px}
 .drawer-shade{position:fixed;inset:0;background:rgba(10,12,16,.25);z-index:20}
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100vw);background:var(--surface);border-left:1px solid var(--border);box-shadow:var(--shadow);z-index:21;display:flex;flex-direction:column}
 .drawer header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border)}
@@ -169,10 +182,10 @@ body.embed .content{padding:0 0 40px;max-width:none}
       <h1 id="title">Обзор</h1>
       <div class="top-actions" id="top-actions"></div>
     </div>
-    <div class="content" id="content"><div class="loading">Загрузка…</div></div>
+    <main class="content" id="content"><div class="loading">Загрузка…</div></main>
   </div>
 </div>
-<div class="toasts" id="toasts"></div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <script>
 // English texts of the panel: Russian text (as written in the code below) -> English.
 const EN = /*EN-BEGIN*/{
@@ -217,6 +230,7 @@ const EN = /*EN-BEGIN*/{
 "»": "\"",
 "» уже есть": "\" already exists",
 "Адрес может смениться: закрепите его в UniFi (Fixed IP)": "The address may change: set a Fixed IP for it in UniFi",
+"Адрес набора правил": "Rule set address",
 "Адрес подписки": "Subscription URL",
 "Адрес проверки": "Test URL",
 "Адрес проверки задержки": "Latency test URL",
@@ -366,6 +380,7 @@ const EN = /*EN-BEGIN*/{
 "Секция": "Section",
 "Секция ": "Section ",
 "Секция «": "Section \"",
+"Секция включена": "Section enabled",
 "Серверы": "Servers",
 "Серверы загрузятся после «Сохранить и применить».": "Servers will load after \"Save and apply\".",
 "Сессия UniFi истекла — обновите страницу и войдите снова": "UniFi session expired. Refresh the page and sign in again.",
@@ -414,6 +429,8 @@ const EN = /*EN-BEGIN*/{
 "Убирает NAT UniFi только для своего VPN Client. Перед включением проверьте на роутере: unikop srcip check": "Removes UniFi NAT only for its own VPN Client. Before enabling, check on the router: unikop srcip check",
 "Убрать из интерфейса UniFi": "Remove from UniFi UI",
 "Удалить": "Delete",
+"Удалить группу": "Delete group",
+"Удалить набор правил": "Delete rule set",
 "Уже входит в ": "Already included in ",
 "Укажите имя": "Enter a name",
 "Укажите название секции": "Enter a section name",
@@ -423,6 +440,7 @@ const EN = /*EN-BEGIN*/{
 "Условия выше действуют только для этих устройств.": "The conditions above apply only to these devices.",
 "Устройство": "Device",
 "Фильтр серверов": "Server filter",
+"Фильтр соединений": "Filter connections",
 "Фильтр: домен, устройство, секция…": "Filter: domain, device, section…",
 "Цепочка": "Chain",
 "Ядро": "Core",
@@ -488,6 +506,16 @@ function h(tag, attrs, ...kids) {
   }
   return el;
 }
+// replaceChildren() would print null and false as text; h() skips them, and so does this.
+const fill = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
+const ICONS = { up: "M4 10l4-4 4 4", down: "M4 6l4 4 4-4", close: "M4 4l8 8M12 4l-8 8" };
+function icon(name) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path");
+  svg.setAttribute("viewBox", "0 0 16 16"); svg.setAttribute("class", "icon"); svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", ICONS[name]); svg.append(path);
+  return svg;
+}
 const $ = (id) => document.getElementById(id);
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const textLines = (t) => String(t || "").split("\n").map((s) => s.trim()).filter(Boolean);
@@ -520,7 +548,7 @@ async function api(path, opts = {}) {
 }
 
 function toast(msg, kind = "") {
-  const el = h("div", { class: "toast " + kind }, msg);
+  const el = h("div", { class: "toast " + kind, role: kind === "err" ? "alert" : null }, msg);
   $("toasts").append(el);
   setTimeout(() => el.remove(), kind === "err" ? 9000 : 4500);
 }
@@ -641,10 +669,20 @@ const PAGES = [
 ];
 
 function renderNav() {
-  $("nav").replaceChildren(...PAGES.map((p) => p === "-" ? h("hr") :
+  fill($("nav"), ...PAGES.map((p) => p === "-" ? h("hr") :
     h("button", { "aria-current": S.page === p[0] ? "page" : null, onclick: () => go(p[0]) },
       h("span", {}, T(p[1])), p[2] ? h("span", { class: "count" }, p[2]()) : null)));
+  const cur = $("nav").querySelector("[aria-current]");
+  if (cur && document.querySelector(".side").scrollWidth > document.querySelector(".side").clientWidth) cur.scrollIntoView({ block: "nearest", inline: "nearest" });
+  navEdge();
 }
+// On a phone the menu is a scrolling strip: fade its right edge while more items wait there.
+function navEdge() {
+  const side = document.querySelector(".side");
+  side.classList.toggle("more", side.scrollWidth - side.scrollLeft - side.clientWidth > 4);
+}
+document.querySelector(".side").addEventListener("scroll", navEdge, { passive: true });
+window.addEventListener("resize", navEdge);
 
 function renderTop() {
   const state = S.status ? S.status.service : "unknown";
@@ -656,14 +694,14 @@ function renderTop() {
   } else if (S.status && (S.status.config_changed || !S.status.applied_at)) {
     kids.push(h("button", { class: "btn primary", onclick: saveAndApply, disabled: S.busy }, S.busy ? T("Применяю…") : T("Применить")));
   }
-  $("top-actions").replaceChildren(...kids);
+  fill($("top-actions"), ...kids);
   $("title").textContent = T((PAGES.find((p) => p[0] === S.page) || [, ""])[1]);
 }
 
 function render() {
   renderNav(); renderTop();
   if (!VIEWS[S.page]) S.page = "overview";
-  $("content").replaceChildren(...[].concat(VIEWS[S.page]()));
+  fill($("content"), ...[].concat(VIEWS[S.page]()));
 }
 
 let monitorTimer = null;
@@ -672,19 +710,39 @@ function go(page) {
   if (monitorTimer) { clearInterval(monitorTimer); monitorTimer = null; }
   if (page === "monitor" || page === "overview") {
     loadRuntime().then(render);
-    if (page === "monitor") monitorTimer = setInterval(() => { if (!document.hidden) loadRuntime().then(() => S.page === "monitor" && render()); }, 3000);
+    if (page === "monitor") monitorTimer = setInterval(() => { if (!document.hidden) loadRuntime().then(() => S.page === "monitor" && paintMonitor()); }, 3000);
   }
   history.replaceState(null, "", "#" + page);
   render();
 }
 
 // ------------------------------------------------------------------ drawers (two levels: section, then its connection)
+// Only the top drawer takes input; the page and a lower drawer wait behind it.
+function syncInert() {
+  const open = [...document.querySelectorAll(".drawer")];
+  document.querySelector(".app").inert = open.length > 0;
+  open.forEach((d, i) => { d.inert = i < open.length - 1; });
+}
+// Focus goes back where the drawer was opened from. A save re-renders the page, so the opener may be a
+// new element by then: data-focus-key finds its successor.
+function focusBack(el) {
+  if (!el || el === document.body) return;
+  const key = el.dataset && el.dataset.focusKey;
+  setTimeout(() => {
+    const target = el.isConnected ? el : key ? document.querySelector('[data-focus-key="' + CSS.escape(key) + '"]') : null;
+    if (target && !target.closest("[inert]")) target.focus();
+  });
+}
 function closeDrawer(all) {
   const open = [...document.querySelectorAll(".drawer")];
   const top = all ? open : open.slice(-1);
   for (const d of top) { d.remove(); const shade = document.querySelector(".drawer-shade" + (d.classList.contains("l2") ? ".l2" : ":not(.l2)")); if (shade) shade.remove(); }
+  syncInert();
+  if (!all && top.length) focusBack(top[0]._opener);
 }
+let drawerSeq = 0;
 function drawer(title, body, { onSave, onDelete, saveLabel = T("Готово"), level = 1, wide = false } = {}) {
+  const opener = document.activeElement;
   if (level === 1) closeDrawer(true);
   const cls = level === 2 ? " l2" : "";
   const shade = h("div", { class: "drawer-shade" + cls, onclick: () => closeDrawer() });
@@ -694,38 +752,73 @@ function drawer(title, body, { onSave, onDelete, saveLabel = T("Готово"), 
     h("div", { class: "toolbar" },
       h("button", { class: "btn", onclick: () => closeDrawer() }, T("Отмена")),
       h("button", { class: "btn primary", onclick: async () => { try { if ((await onSave()) !== false) { closeDrawer(); if (level === 1) render(); } } catch (e) { toast(e.message, "err"); } } }, saveLabel)));
-  const el = h("div", { class: "drawer" + cls + (wide ? " wide" : ""), role: "dialog", "aria-label": title },
-    h("header", {}, h("h3", {}, title), h("button", { class: "btn ghost", onclick: () => closeDrawer(), "aria-label": T("Закрыть") }, "✕")),
+  const hid = "drawer-title-" + (++drawerSeq);
+  const el = h("div", { class: "drawer" + cls + (wide ? " wide" : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": hid, tabindex: "-1" },
+    h("header", {}, h("h3", { id: hid }, title), h("button", { class: "btn ghost", type: "button", onclick: () => closeDrawer(), "aria-label": T("Закрыть") }, icon("close"))),
     bodyEl, foot);
+  el._opener = opener;
   document.body.append(shade, el);
-  const first = el.querySelector("input,select,textarea"); if (first) first.focus();
+  syncInert();
+  // Callers fill the body after this returns: look for the first field on the next turn.
+  setTimeout(() => {
+    if (!el.isConnected) return;
+    const first = el.querySelector(".body input:not([type=hidden]):not([type=checkbox]):not([type=radio]),.body select,.body textarea");
+    (first || el).focus();
+  });
   return bodyEl;
 }
 
 // ------------------------------------------------------------------ form helpers, bound to an object
-const field = (label, control, hint) => h("div", { class: "field" }, h("label", {}, label), control, hint ? h("div", { class: "hint" }, hint) : null);
+let fieldSeq = 0;
+function field(label, control, hint) {
+  const id = "f" + (++fieldSeq);
+  const lab = h("label", { id: id + "-l" }, label);
+  const hintEl = hint ? h("div", { class: "hint", id: id + "-h" }, hint) : null;
+  const ctl = control && control.nodeType === 1 ? control : null;
+  const inputs = !ctl ? [] : ctl.matches("input,select,textarea") ? [ctl] : [...ctl.querySelectorAll("input,select,textarea")];
+  if (inputs.length === 1 && !inputs[0].closest("label")) {  // one control: an ordinary label
+    inputs[0].id = inputs[0].id || id;
+    lab.htmlFor = inputs[0].id;
+    if (hintEl) inputs[0].setAttribute("aria-describedby", hintEl.id);
+  } else if (ctl) {  // several controls or a custom one: a named group
+    if (!ctl.getAttribute("role")) ctl.setAttribute("role", "group");
+    ctl.setAttribute("aria-labelledby", lab.id);
+    if (hintEl) ctl.setAttribute("aria-describedby", hintEl.id);
+  }
+  return h("div", { class: "field" }, lab, control, hintEl);
+}
 function select(value, options, attrs = {}) {
   return h("select", attrs, options.map((o) => h("option", { value: o.v, selected: o.v === value ? "selected" : null }, o.t)));
 }
-function toggle(checked, onchange) {
-  return h("label", { class: "switch", onclick: (e) => e.stopPropagation() },
-    h("input", { type: "checkbox", checked, onchange: (e) => onchange(e.target.checked) }), h("span"));
+function toggle(checked, onchange, { name = null, inLabel = false } = {}) {
+  return h(inLabel ? "span" : "label", { class: "switch", onclick: inLabel ? null : (e) => e.stopPropagation() },
+    h("input", { type: "checkbox", checked, "aria-label": name, onchange: (e) => onchange(e.target.checked) }), h("span", { "aria-hidden": "true" }));
 }
 const bText = (o, k, attrs = {}) => h("input", Object.assign({ type: "text", value: o[k] ?? "", oninput: (e) => { o[k] = e.target.value; } }, attrs));
 const bArea = (o, k, attrs = {}) => h("textarea", Object.assign({ spellcheck: "false", oninput: (e) => { o[k] = e.target.value; } }, attrs), o[k] || "");
 const bList = (o, k, attrs = {}) => h("textarea", Object.assign({ spellcheck: "false", oninput: (e) => { o[k] = textLines(e.target.value); } }, attrs), (o[k] || []).join("\n"));
 const bSelect = (o, k, options, after) => select(o[k], options, { onchange: (e) => { o[k] = e.target.value; if (after) after(); } });
-const bCheck = (o, k, label, after) => h("label", { class: "checks", style: "margin-bottom:12px" }, toggle(!!o[k], (v) => { o[k] = v; if (after) after(); }), label);
+const bCheck = (o, k, label, after) => h("label", { class: "checks", style: "margin-bottom:12px" }, toggle(!!o[k], (v) => { o[k] = v; if (after) after(); }, { inLabel: true }), label);
 function card(title, desc, action, body) {
   return h("div", { class: "card" },
     h("div", { class: "card-head" }, h("div", {}, h("h2", {}, title), desc ? h("p", {}, desc) : null), action || null),
-    body);
+    body && body.tagName === "TABLE" ? h("div", { class: "table-wrap" }, body) : body);
 }
 function move(list, i, d, after) { const j = i + d; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; (after || render)(); }
-function orderButtons(list, i, after) {
-  return h("span", { class: "order", onclick: (e) => e.stopPropagation() },
-    h("button", { title: T("Выше"), onclick: () => move(list, i, -1, after) }, "▲"), h("button", { title: T("Ниже"), onclick: () => move(list, i, 1, after) }, "▼"));
+let orderFocus = null;  // which arrow to focus after the list re-renders
+function orderButtons(list, i, after, name) {
+  const what = name ? ": " + name : "";
+  const press = (d) => () => { orderFocus = { list, i: i + d, d }; move(list, i, d, after); };
+  const up = h("button", { type: "button", title: T("Выше"), "aria-label": T("Выше") + what, disabled: i === 0, onclick: press(-1) }, icon("up"));
+  const down = h("button", { type: "button", title: T("Ниже"), "aria-label": T("Ниже") + what, disabled: i === list.length - 1, onclick: press(1) }, icon("down"));
+  if (orderFocus && orderFocus.list === list && orderFocus.i === i) {
+    const want = orderFocus.d < 0 ? up : down;
+    orderFocus = null;
+    setTimeout(() => (want.disabled ? (want === up ? down : up) : want).focus());
+  }
+  return h("span", { class: "order", onclick: (e) => e.stopPropagation() }, up, down);
 }
+const rowLink = (text, onclick, key) => h("button", { type: "button", class: "row-link", "data-focus-key": key, onclick: (e) => { e.stopPropagation(); onclick(); } }, text);
 function secret(o, k, placeholder) {
   const inp = h("input", { type: "password", value: o[k] || "", placeholder, autocomplete: "off", oninput: (e) => { o[k] = e.target.value; } });
   return h("div", { class: "secret" }, inp, h("button", { class: "btn small", type: "button", onclick: (e) => { const show = inp.type === "password"; inp.type = show ? "text" : "password"; e.target.textContent = show ? T("Скрыть") : T("Показать"); } }, T("Показать")));
@@ -776,18 +869,18 @@ VIEWS.overview = () => {
   const on = S.cfg.sections.filter((s) => s.enabled !== false);
   const nodes = Object.values(st.subscriptions || {}).reduce((a, s) => a + s.nodes, 0);
   const manual = S.cfg.sections.reduce((a, s) => a + (s.connections || []).filter((c) => c.type !== "subscription").length, 0);
-  const tiles = h("div", { class: "grid" },
-    h("div", { class: "tile" }, h("div", { class: "label" }, T("Служба")), h("div", { class: "value" }, h("span", { class: "dot " + (st.service === "active" ? "ok" : "err") }), st.service === "active" ? T("Работает") : T("Остановлена")), h("div", { class: "sub" }, T("применено ") + fmtAgo(st.applied_at))),
-    h("div", { class: "tile" }, h("div", { class: "label" }, T("Соединения")), h("div", { class: "value" }, rt && rt.total ? rt.total.count : "—"), h("div", { class: "sub" }, rt && rt.total ? "↑ " + fmtBytes(rt.total.up) + " · ↓ " + fmtBytes(rt.total.down) : T("нет данных"))),
-    h("div", { class: "tile" }, h("div", { class: "label" }, T("Секции")), h("div", { class: "value" }, on.length), h("div", { class: "sub" }, T("остальное — напрямую"))),
-    h("div", { class: "tile" }, h("div", { class: "label" }, T("Серверы")), h("div", { class: "value" }, manual + nodes), h("div", { class: "sub" }, manual + T(" вручную, ") + nodes + T(" из подписок"))));
-  out.push(card(T("Состояние"), null, null, h("div", { class: "card-body" }, tiles)));
+  const tiles = h("div", { class: "stats" },
+    h("div", { class: "stat" }, h("div", { class: "label" }, T("Служба")), h("div", { class: "value" }, h("span", { class: "dot " + (st.service === "active" ? "ok" : "err") }), st.service === "active" ? T("Работает") : T("Остановлена")), h("div", { class: "sub" }, T("применено ") + fmtAgo(st.applied_at))),
+    h("div", { class: "stat" }, h("div", { class: "label" }, T("Соединения")), h("div", { class: "value" }, rt && rt.total ? rt.total.count : "—"), h("div", { class: "sub" }, rt && rt.total ? "↑ " + fmtBytes(rt.total.up) + " · ↓ " + fmtBytes(rt.total.down) : T("нет данных"))),
+    h("div", { class: "stat" }, h("div", { class: "label" }, T("Секции")), h("div", { class: "value" }, on.length), h("div", { class: "sub" }, T("остальное — напрямую"))),
+    h("div", { class: "stat" }, h("div", { class: "label" }, T("Серверы")), h("div", { class: "value" }, manual + nodes), h("div", { class: "sub" }, manual + T(" вручную, ") + nodes + T(" из подписок"))));
+  out.push(card(T("Состояние"), null, null, tiles));
   out.push(groupsRuntimeCard());
   out.push(eventsCard());
-  const entries = h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Точка входа")), h("th", {}, T("Порт")), h("th", { class: "num" }, ""))),
+  const entries = h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Точка входа")), h("th", { class: "hide-sm" }, T("Порт")), h("th", { class: "num" }, ""))),
     h("tbody", {}, st.entries.map((e) => h("tr", {},
-      h("td", {}, h("div", {}, e.name || e.id), h("div", { class: "muted mono" }, e.id)),
-      h("td", { class: "mono" }, "127.0.0.1:" + e.port),
+      h("td", {}, h("div", {}, e.name || e.id), h("div", { class: "muted mono" }, e.id, h("span", { class: "show-sm" }, "127.0.0.1:" + e.port))),
+      h("td", { class: "mono hide-sm" }, "127.0.0.1:" + e.port),
       h("td", { class: "actions" }, h("a", { class: "btn small", href: "api/entries/" + encodeURIComponent(e.id) + "/conf" }, T("Скачать .conf")))))));
   out.push(card(T("Точки входа в UniFi"), T("Загрузите .conf в Settings → VPN → VPN Client → WireGuard, затем направьте устройства в него через Policy Engine."), null, entries));
   return out;
@@ -829,17 +922,18 @@ function eventsCard() {
 VIEWS.sections = () => {
   const list = S.cfg.sections;
   const body = list.length ? h("table", {},
-    h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, T("Секция")), h("th", {}, T("Условия")), h("th", {}, T("Действие")), h("th", { class: "num" }, T("Вкл.")))),
+    h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, T("Секция")), h("th", { class: "hide-sm" }, T("Условия")), h("th", { class: "hide-sm" }, T("Действие")), h("th", { class: "num" }, T("Вкл.")))),
     h("tbody", {}, list.map((s, i) => h("tr", { class: "clickable" + (s.enabled === false ? " off" : ""), onclick: () => editSection(s) },
-      h("td", { style: "width:1%" }, orderButtons(list, i)),
-      h("td", {}, s.name),
-      h("td", { class: "muted" }, condSummary(s)),
-      h("td", {}, h("span", { class: "chip " + (s.action === "connection" ? "blue" : "") }, routeSummary(s))),
-      h("td", { class: "actions" }, toggle(s.enabled !== false, (v) => { s.enabled = v; render(); }))))))
+      h("td", { style: "width:1%" }, orderButtons(list, i, null, s.name)),
+      h("td", {}, rowLink(s.name, () => editSection(s), "sec:" + i),
+        h("div", { class: "show-sm" }, h("span", { class: "chip " + (s.action === "connection" ? "blue" : "") }, routeSummary(s)))),
+      h("td", { class: "muted hide-sm" }, condSummary(s)),
+      h("td", { class: "hide-sm" }, h("span", { class: "chip " + (s.action === "connection" ? "blue" : "") }, routeSummary(s))),
+      h("td", { class: "actions" }, toggle(s.enabled !== false, (v) => { s.enabled = v; render(); }, { name: T("Секция включена") + ": " + s.name }))))))
     : h("div", { class: "empty" }, T("Секций пока нет. Секция — это правило: «такие сайты или устройства → через такие подключения / напрямую / блокировать»."));
   return [
     h("div", { class: "banner" }, h("span", {}, T("Секции проверяются сверху вниз, срабатывает первая подходящая. Всё, что не подошло ни в одну, идёт "), h("b", {}, T("напрямую")), ".")),
-    card(T("Секции"), null, h("button", { class: "btn primary", onclick: () => editSection(null) }, T("Добавить секцию")), body),
+    card(T("Секции"), null, h("button", { class: "btn primary", onclick: () => editSection(null), "data-focus-key": "add-section" }, T("Добавить секцию")), body),
   ];
 };
 
@@ -851,7 +945,7 @@ function editSection(orig) {
   w.urltest = w.urltest || { enabled: false }; w.fallback = w.fallback || { enabled: false, groups: [] };
   let tab = "route";
   let bodyEl;
-  const paint = () => bodyEl.replaceChildren(...sectionBody(w, tab, (t) => { tab = t; paint(); }, paint));
+  const paint = () => fill(bodyEl, ...sectionBody(w, tab, (t) => { tab = t; paint(); }, paint));
   bodyEl = drawer(isNew ? T("Новая секция") : T("Секция «") + orig.name + T("»"), [], {
     wide: true,
     onDelete: isNew ? null : () => {
@@ -891,7 +985,7 @@ function routeTab(w, paint) {
   const add = h("div", { class: "toolbar" }, Object.entries(CONN_TYPES).map(([k, t]) => h("button", { class: "btn small", onclick: () => editConnection(w, null, k, paint) }, "+ " + T(t))));
   out.push(h("div", { class: "sub-h" }, T("Подключения")));
   out.push(h("div", { class: "list" }, w.connections.length ? w.connections.map((c, i) => h("div", { class: "item" },
-    orderButtons(w.connections, i, paint),
+    orderButtons(w.connections, i, paint, c.name),
     h("div", { class: "grow" }, h("div", {}, c.name), h("div", { class: "muted mono", style: "font-size:12px" }, connSummary(w, c))),
     h("span", { class: "chip" }, T(CONN_TYPES[c.type])),
     h("button", { class: "btn small", onclick: () => editConnection(w, c, c.type, paint) }, T("Изменить"))))
@@ -900,7 +994,7 @@ function routeTab(w, paint) {
 
   // URLTest
   const ut = w.urltest;
-  out.push(h("div", { class: "sub-h" }, "URLTest", toggle(!!ut.enabled, (v) => { ut.enabled = v; paint(); })));
+  out.push(h("div", { class: "sub-h" }, "URLTest", toggle(!!ut.enabled, (v) => { ut.enabled = v; paint(); }, { name: "URLTest" })));
   if (!ut.enabled) out.push(h("div", { class: "muted", style: "font-size:13px" }, T("Сам выбирает самый быстрый из работающих серверов секции.")));
   else out.push(h("div", { class: "box" },
     h("div", { class: "row" }, field(T("Интервал"), bText(ut, "interval", { placeholder: "3m" })), field(T("Допуск, мс"), bText(ut, "tolerance", { placeholder: "50", oninput: (e) => { ut.tolerance = +e.target.value || 0; } })), field(T("Простой до сна"), bText(ut, "idle_timeout", { placeholder: "30m" }))),
@@ -910,13 +1004,13 @@ function routeTab(w, paint) {
 
   // Fallback
   const fb = w.fallback;
-  out.push(h("div", { class: "sub-h" }, "Fallback", toggle(!!fb.enabled, (v) => { fb.enabled = v; if (v && !fb.groups.length) fb.groups = [{ name: T("Все серверы"), mode: "rest" }]; paint(); })));
+  out.push(h("div", { class: "sub-h" }, "Fallback", toggle(!!fb.enabled, (v) => { fb.enabled = v; if (v && !fb.groups.length) fb.groups = [{ name: T("Все серверы"), mode: "rest" }]; paint(); }, { name: "Fallback" })));
   if (!fb.enabled) out.push(h("div", { class: "muted", style: "font-size:13px" }, T("Группы по приоритету: пока работает первая — трафик идёт через неё, иначе через следующую. Проверка каждые 30 секунд.")));
   else {
     out.push(h("div", { class: "list" }, fb.groups.map((g, i) => {
       const names = g.mode === "only" ? "include" : "exclude";
       const rx = g.mode === "only" ? "include_regex" : "exclude_regex";
-      return h("div", { class: "item", style: "align-items:flex-start" }, orderButtons(fb.groups, i, paint),
+      return h("div", { class: "item", style: "align-items:flex-start" }, orderButtons(fb.groups, i, paint, g.name),
         h("div", { class: "grow" },
           h("div", { class: "row" }, field(T("Группа"), bText(g, "name", { placeholder: T("Основные") })),
             field(T("Серверы"), bSelect(g, "mode", [{ v: "only", t: T("Только выбранные") }, { v: "except", t: T("Все, кроме") }, { v: "rest", t: T("Остальные") }, { v: "direct", t: T("Напрямую") }], paint))),
@@ -924,7 +1018,7 @@ function routeTab(w, paint) {
             field(g.mode === "only" ? T("Имена") : T("Кроме имён"), bList(g, names, { style: "min-height:56px", placeholder: "NL\nDE" })),
             field(g.mode === "only" ? T("или regex") : T("или regex"), bText(g, rx, { placeholder: "(?i)germany|🇩🇪" }))),
           g.mode === "direct" || !w.urltest.enabled ? null : bCheck(g, "urltest", T("Сначала URLTest секции"))),
-        h("button", { class: "btn small danger", onclick: () => { fb.groups.splice(i, 1); paint(); } }, "✕"));
+        h("button", { class: "btn small danger", type: "button", "aria-label": T("Удалить группу") + (g.name ? ": " + g.name : ""), onclick: () => { fb.groups.splice(i, 1); paint(); } }, icon("close")));
     })));
     out.push(h("div", { style: "margin-top:8px" }, h("button", { class: "btn small", onclick: () => { fb.groups.push({ name: "", mode: "only" }); paint(); } }, T("+ Группа")),
       " ", bCheck(fb, "interrupt", T("Обрывать текущие соединения при переключении"))));
@@ -936,7 +1030,7 @@ function filterBox(o, k, title) {
   o[k] = o[k] || { mode: "all" };
   const f = o[k];
   const box = h("div", {});
-  const paint = () => box.replaceChildren(
+  const paint = () => fill(box, 
     field(title, bSelect(f, "mode", [{ v: "all", t: T("Все") }, { v: "except", t: T("Все, кроме") }, { v: "only", t: T("Только") }], paint)),
     f.mode === "all" ? null : h("div", { class: "row" },
       field(T("Имена"), bList(f, f.mode === "only" ? "include" : "exclude", { style: "min-height:56px" })),
@@ -965,9 +1059,9 @@ function condTab(w, paint) {
   // rule sets
   out.push(h("div", { class: "sub-h" }, T("Наборы правил"), h("button", { class: "btn small", onclick: () => { w.rule_sets.push({ url: "", with_ips: false }); paint(); } }, T("+ Набор"))));
   out.push(w.rule_sets.length ? h("div", { class: "list" }, w.rule_sets.map((r, i) => h("div", { class: "item" },
-    h("div", { class: "grow" }, bText(r, "url", { placeholder: T("https://…/list.srs, .json или текстовый список") })),
-    h("label", { class: "checks", title: T("Использовать IP-адреса и подсети из набора") }, toggle(!!r.with_ips, (v) => { r.with_ips = v; }), "IP"),
-    h("button", { class: "btn small danger", onclick: () => { w.rule_sets.splice(i, 1); paint(); } }, "✕"))))
+    h("div", { class: "grow" }, bText(r, "url", { placeholder: T("https://…/list.srs, .json или текстовый список"), "aria-label": T("Адрес набора правил") })),
+    h("label", { class: "checks", title: T("Использовать IP-адреса и подсети из набора") }, toggle(!!r.with_ips, (v) => { r.with_ips = v; }, { inLabel: true }), "IP"),
+    h("button", { class: "btn small danger", type: "button", "aria-label": T("Удалить набор правил"), onclick: () => { w.rule_sets.splice(i, 1); paint(); } }, icon("close")))))
     : h("div", { class: "muted", style: "font-size:13px" }, T("Свои списки: sing-box .srs или .json, или текст — по домену или подсети на строку.")));
 
   out.push(h("div", { class: "sub-h" }, T("Порты и устройства")));
@@ -1074,9 +1168,9 @@ function editConnection(w, orig, type, paint) {
 
 // ------------------------------------------------------------------ entries
 VIEWS.entries = () => {
-  const body = h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Название")), h("th", {}, "ID"), h("th", {}, T("Порт")), h("th", {}))),
+  const body = h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Название")), h("th", { class: "hide-sm" }, "ID"), h("th", { class: "hide-sm" }, T("Порт")), h("th", {}))),
     h("tbody", {}, S.cfg.entries.map((e) => h("tr", { class: "clickable", onclick: () => editEntry(e) },
-      h("td", {}, e.name || e.id), h("td", { class: "mono" }, e.id), h("td", { class: "mono" }, "127.0.0.1:" + e.port),
+      h("td", {}, rowLink(e.name || e.id, () => editEntry(e), "entry:" + e.id)), h("td", { class: "mono hide-sm" }, e.id), h("td", { class: "mono hide-sm" }, "127.0.0.1:" + e.port),
       h("td", { class: "actions" }, S.status.entries.some((x) => x.id === e.id) ? h("a", { class: "btn small", href: "api/entries/" + encodeURIComponent(e.id) + "/conf", onclick: (ev) => ev.stopPropagation() }, T("Скачать .conf")) : h("span", { class: "muted" }, T("сохраните, чтобы скачать")))))));
   return [
     h("div", { class: "banner" }, T("Точка входа — WireGuard VPN Client в UniFi, через который Policy Engine отправляет устройства в секции. Обычно хватает одной: устройства различаются в секциях по IP. Несколько нужно, если удобнее делить по сетям или VLAN.")),
@@ -1164,7 +1258,7 @@ function uiCard() {
   const box = h("div", { class: "card-body" }, h("div", { class: "muted" }, T("Проверяю…")));
   api("ui").then((st) => {
     const on = st.enabled && st.active;
-    box.replaceChildren(
+    fill(box, 
       h("p", { style: "margin:0 0 12px" }, on ? T("Панель встроена: Settings → VPN → «Секции».") : T("Добавить карточку «Секции» в Settings → VPN интерфейса UniFi Network. Файлы UniFi не меняются: nginx отдаёт изменённые копии двух файлов интерфейса.")),
       typeof st.error === "string" && st.error && st.enabled ? h("p", { class: "muted", style: "margin:0 0 12px" }, st.error) : null,
       h("div", { class: "toolbar" },
@@ -1175,7 +1269,7 @@ function uiCard() {
           render();
         } }, on ? T("Убрать из интерфейса UniFi") : T("Встроить в интерфейс UniFi")),
         on ? h("a", { class: "btn", href: "refresh", target: "_top" }, T("Сбросить кеш и открыть")) : null));
-  }).catch((e) => box.replaceChildren(h("div", { class: "muted" }, e.message)));
+  }).catch((e) => fill(box, h("div", { class: "muted" }, e.message)));
   return card(T("Интерфейс UniFi"), null, null, box);
 }
 
@@ -1202,20 +1296,33 @@ function coreCard() {
   return card(T("Ядро"), T("При ошибке запуска панель вернёт прежнее ядро"), btn, h("div", { class: "card-body" }, list));
 }
 
+const monitorTotal = (rt) => rt.total.count + T(" активных · ↑ ") + fmtBytes(rt.total.up) + " · ↓ " + fmtBytes(rt.total.down);
+function monitorRows() {
+  const rt = S.runtime;
+  const q = S.filter.toLowerCase();
+  const rows = rt.connections.filter((c) => !q || (c.host + " " + c.source + " " + c.chain.join(" ") + " " + c.rule).toLowerCase().includes(q));
+  return rows.length ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Назначение")), h("th", {}, T("Устройство")), h("th", {}, T("Правило")), h("th", {}, T("Цепочка")), h("th", { class: "num" }, "↑"), h("th", { class: "num" }, "↓"))),
+    h("tbody", {}, rows.map((c) => h("tr", {},
+      h("td", {}, c.host, h("span", { class: "muted" }, ":" + c.port), " ", h("span", { class: "chip" }, c.network)),
+      h("td", { class: "muted mono" }, c.source || entryName(c.inbound)), h("td", { class: "muted" }, c.rule),
+      h("td", { class: "chain" }, c.chain.map(shortTag).join(" → ")),
+      h("td", { class: "num muted" }, fmtBytes(c.up)), h("td", { class: "num muted" }, fmtBytes(c.down))))))
+    : h("div", { class: "empty" }, q ? T("Ничего не найдено") : T("Нет активных соединений"));
+}
+// The 3-second refresh and the filter repaint only the table: the filter keeps focus and caret, and
+// the navigation is not rebuilt under the reader.
+function paintMonitor() {
+  const body = $("monitor-body"), total = $("monitor-total"), rt = S.runtime;
+  if (!body || !rt || rt.error) return render();
+  fill(body, monitorRows());
+  if (total) total.textContent = monitorTotal(rt);
+}
 VIEWS.monitor = () => {
   const rt = S.runtime;
   if (!rt || rt.error) return card(T("Соединения"), null, null, h("div", { class: "empty" }, rt ? rt.error : T("Служба не запущена")));
-  const q = S.filter.toLowerCase();
-  const rows = rt.connections.filter((c) => !q || (c.host + " " + c.source + " " + c.chain.join(" ") + " " + c.rule).toLowerCase().includes(q));
-  const filterInput = h("input", { type: "text", value: S.filter, placeholder: T("Фильтр: домен, устройство, секция…"), oninput: (e) => { S.filter = e.target.value; const pos = e.target.selectionStart; render(); const el = document.querySelector(".toolbar input"); if (el) { el.focus(); el.setSelectionRange(pos, pos); } } });
-  return card(T("Соединения"), rt.total.count + T(" активных · ↑ ") + fmtBytes(rt.total.up) + " · ↓ " + fmtBytes(rt.total.down), h("div", { class: "toolbar" }, filterInput),
-    rows.length ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Назначение")), h("th", {}, T("Устройство")), h("th", {}, T("Правило")), h("th", {}, T("Цепочка")), h("th", { class: "num" }, "↑"), h("th", { class: "num" }, "↓"))),
-      h("tbody", {}, rows.map((c) => h("tr", {},
-        h("td", {}, c.host, h("span", { class: "muted" }, ":" + c.port), " ", h("span", { class: "chip" }, c.network)),
-        h("td", { class: "muted mono" }, c.source || entryName(c.inbound)), h("td", { class: "muted" }, c.rule),
-        h("td", { class: "chain" }, c.chain.map(shortTag).join(" → ")),
-        h("td", { class: "num muted" }, fmtBytes(c.up)), h("td", { class: "num muted" }, fmtBytes(c.down))))))
-      : h("div", { class: "empty" }, q ? T("Ничего не найдено") : T("Нет активных соединений")));
+  const filterInput = h("input", { type: "text", value: S.filter, "aria-label": T("Фильтр соединений"), placeholder: T("Фильтр: домен, устройство, секция…"), oninput: (e) => { S.filter = e.target.value; paintMonitor(); } });
+  return card(T("Соединения"), h("span", { id: "monitor-total" }, monitorTotal(rt)), h("div", { class: "toolbar" }, filterInput),
+    h("div", { id: "monitor-body", class: "table-wrap" }, monitorRows()));
 };
 
 // ------------------------------------------------------------------ boot
@@ -1242,7 +1349,7 @@ window.addEventListener("hashchange", () => { const p = location.hash.slice(1); 
 window.addEventListener("beforeunload", (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ""; } });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
 load().then(() => go((location.hash || "#overview").slice(1))).catch((e) => {
-  $("content").replaceChildren(h("div", { class: "card" }, h("div", { class: "empty" }, T("Не удалось загрузить: ") + e.message)));
+  fill($("content"), h("div", { class: "card" }, h("div", { class: "empty" }, T("Не удалось загрузить: ") + e.message)));
 });
 </script>
 </body>
