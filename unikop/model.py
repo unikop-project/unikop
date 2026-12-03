@@ -316,6 +316,29 @@ def name_filter(f):
     return ok
 
 
+def check_subscription(c, cname):
+    """Validate a subscription connection in place (fills its defaults). Also used by the panel's
+    «Проверить», before the connection is saved."""
+    patch = c.get("patch") or {}
+    _expect(patch, dict, tr("подписка %r: patch") % cname)
+    if "type" in patch:
+        raise ModelError(tr("подписка %r: patch не может менять type") % cname)
+    from .generator import _forbidden_field
+    field = _forbidden_field(patch)
+    if field:
+        raise ModelError(tr("подписка %r: поле %s в patch не разрешено — ядро не читает файлы и не запускает программы")
+                         % (cname, field))
+    c.setdefault("user_agent", "Happ")
+    c.setdefault("update_interval", "1h")
+    _check_duration(c["update_interval"], tr("подписка %r: update_interval") % cname, INTERVAL_RE)
+    c.setdefault("filter", {"mode": "all"})
+    url = str(c.get("url", ""))
+    if not (url.startswith("https://") or local_path_ok(url)):
+        raise ModelError(tr("подписка %r: нужен https-адрес или путь к файлу в %s") % (cname, LOCAL_DIR))
+    parse_rename(c.get("rename", ""))
+    _check_filter(c["filter"], tr("подписка %r") % cname)
+
+
 # ---------------------------------------------------------------- normalize / validate
 
 def normalize(cfg):
@@ -379,24 +402,7 @@ def normalize(cfg):
                 except ConfigError as exc:
                     raise ModelError(str(exc))
             if ctype == "subscription":
-                patch = c.get("patch") or {}
-                _expect(patch, dict, tr("подписка %r: patch") % cname)
-                if "type" in patch:
-                    raise ModelError(tr("подписка %r: patch не может менять type") % cname)
-                from .generator import _forbidden_field
-                field = _forbidden_field(patch)
-                if field:
-                    raise ModelError(tr("подписка %r: поле %s в patch не разрешено — ядро не читает файлы и не запускает программы")
-                                     % (cname, field))
-                c.setdefault("user_agent", "Happ")
-                c.setdefault("update_interval", "1h")
-                _check_duration(c["update_interval"], tr("подписка %r: update_interval") % cname, INTERVAL_RE)
-                c.setdefault("filter", {"mode": "all"})
-                url = str(c.get("url", ""))
-                if not (url.startswith("https://") or local_path_ok(url)):
-                    raise ModelError(tr("подписка %r: нужен https-адрес или путь к файлу в %s") % (cname, LOCAL_DIR))
-                parse_rename(c.get("rename", ""))
-                _check_filter(c["filter"], tr("подписка %r") % cname)
+                check_subscription(c, cname)
         ut = s.setdefault("urltest", {"enabled": False})
         _expect(ut, dict, tr("URLTest секции %r") % name)
         for key in ("interval", "idle_timeout"):

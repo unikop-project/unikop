@@ -450,4 +450,6 @@ EN = {
     "подписка %r: update_interval": "subscription %r: update_interval",
     "log_level %r: допустимо %s": "log_level %r: allowed values are %s",
     "%s — не обычный файл": "%s is not a regular file",
+    "подписка": "subscription",
+    "подписка не скачалась: %s": "subscription not downloaded: %s",
 }

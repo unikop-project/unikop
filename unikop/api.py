@@ -250,6 +250,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def h_post_subscriptions(self, rest):
         # POST subscriptions/refresh {"key": "<section>/<name>"}: the key holds a «/», which proxies
         # may decode from %2F, so it travels in the body.
+        # POST subscriptions/preview {"connection": {...}, "cached_key"?: "<section>/<name>"}: what the
+        # subscription would bring, before it is saved; nothing is written.
+        if rest == ["preview"]:
+            body = self.body()
+            key = body.get("cached_key")
+            return self.send(200, core.preview_subscription(body.get("connection"),
+                                                            str(key) if key is not None else None))
         if rest != ["refresh"]:
             return self.fail(404, tr("не найдено"))
         key = str(self.body().get("key", ""))

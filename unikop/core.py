@@ -341,6 +341,42 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None):
     return result, warnings, changed
 
 
+PREVIEW_NAMES = 200
+
+
+def preview_subscription(conn, cached_key=None, fetch=None):
+    """What a subscription would bring, before it is saved or applied: servers in the file and the
+    names left after rename, prefix/suffix and filter. cached_key: read the cached copy of that saved
+    subscription instead of asking the provider (the panel's server picker)."""
+    from .generator import subscription_nodes
+    from .model import ModelError, check_subscription
+    conn = dict(conn) if isinstance(conn, dict) else {}
+    conn["name"] = str(conn.get("name") or "").strip() or tr("подписка")
+    cached = cached_key is not None and os.path.exists(sub_path(cached_key))
+    if not cached:
+        try:
+            check_subscription(conn, conn["name"])
+        except ModelError as exc:
+            raise UnikopError(str(exc))
+    if cached:
+        links, errs = _cached_links(cached_key), []
+    else:
+        try:
+            body = (fetch or fetch_subscription)(conn)
+        except Exception as exc:  # network, TLS, HTTP status: the provider's answer, said plainly
+            raise UnikopError(tr("подписка не скачалась: %s") % exc)
+        links, errs = parse_subscription(body)
+        if not links:
+            raise UnikopError("; ".join(errs[:3]) or tr("пустая подписка"))
+    try:
+        warnings = []
+        nodes = subscription_nodes(conn, links, warnings)
+    except Exception as exc:  # a bad rename or filter regex the model did not catch
+        raise UnikopError(str(exc))
+    return {"links": len(links), "nodes": len(nodes), "cached": cached,
+            "names": [n for n, _, _ in nodes][:PREVIEW_NAMES], "warnings": (errs + warnings)[:20]}
+
+
 def subscription_info(cfg):
     info = {}
     for key, _ in section_subscriptions(cfg):
@@ -969,8 +1005,23 @@ def status():
         pass
     if os.path.exists(P.run_config) and os.path.exists(P.config):
         out["config_changed"] = os.path.getmtime(P.config) > os.path.getmtime(P.run_config)
+    if state != "active":
+        out["unit"] = service_detail()
     out["failover"] = failover_state()
     return out
+
+
+def service_detail():
+    """Why the core is not running, as systemd tells it: the panel turns this into a next step."""
+    try:
+        p = run("systemctl", "show", SERVICE + ".service", "-p", "SubState", "-p", "Result",
+                "-p", "NRestarts", "-p", "ExecMainStatus", check=False, timeout=5)
+        props = dict(line.split("=", 1) for line in (p.stdout or "").splitlines() if "=" in line)
+    except Exception:  # no systemctl (tests, a broken box): the panel says what it knows
+        return {}
+    restarts = props.get("NRestarts", "")
+    return {"sub": props.get("SubState", ""), "result": props.get("Result", ""),
+            "exit": props.get("ExecMainStatus", ""), "restarts": int(restarts) if restarts.isdigit() else 0}
 
 
 # ---------------------------------------------------------------- cores

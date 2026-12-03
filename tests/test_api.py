@@ -107,6 +107,21 @@ class Api(unittest.TestCase):
         ctype = resp.getheader("Content-Type", "")
         return resp.status, (json.loads(raw) if "json" in ctype else raw.decode()), resp
 
+    def test_cached_preview_over_the_api(self):
+        os.makedirs(core.P.subs, exist_ok=True)
+        with open(core.sub_path("S/P"), "w") as f:
+            f.write("trojan://pw@a.example:443#A\ntrojan://pw@b.example:443#B\ntrojan://pw@c.example:443#C\n")
+        code, body, _ = self.req("POST", "/api/subscriptions/preview",
+                                 {"connection": {"url": "https://x.example"}, "cached_key": "S/P"})
+        self.assertEqual((code, body["nodes"], body["cached"]), (200, 3, True))
+        code, body, _ = self.req("POST", "/api/subscriptions/preview", {"connection": {"url": "ftp://x"}})
+        self.assertEqual(code, 400)
+        self.assertIn("https", body["error"])
+
+    def test_preview_is_a_mutation(self):
+        code, _, _ = self.req("POST", "/api/subscriptions/preview", {"connection": {}}, csrf=False)
+        self.assertEqual(code, 403)
+
     def test_errors_follow_panel_language(self):
         code, body, _ = self.req("GET", "/api/state", admin=False, headers={"X-Unikop-Lang": "en"})
         self.assertEqual((code, body["error"]), (403, "UniFi administrator rights required"))
@@ -129,7 +144,7 @@ class Api(unittest.TestCase):
     def test_panel_served(self):
         code, body, resp = self.req("GET", "/")
         self.assertEqual(code, 200)
-        self.assertIn("<title>Секции", body)
+        self.assertIn("<title>unikop", body)
         self.assertIn("frame-ancestors 'self'", resp.getheader("Content-Security-Policy"))
 
     def test_refresh_clears_browser_cache(self):
