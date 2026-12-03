@@ -336,6 +336,15 @@ def subscription_info(cfg):
     return info
 
 
+def subs_digest(cfg):
+    """Fingerprint of the cached server lists of every subscription in cfg."""
+    import hashlib
+    h = hashlib.sha256()
+    for key, _ in section_subscriptions(cfg):
+        h.update(key.encode() + b"\0" + "\n".join(_cached_links(key)).encode() + b"\0")
+    return h.hexdigest()
+
+
 def _cached_links(key):
     path = sub_path(key)
     if not os.path.exists(path):
@@ -654,9 +663,28 @@ def restart(stable=2.0, timeout=12.0, sleep=time.sleep, clock=time.monotonic):
     raise UnikopError(tr("сервис не запустился или перезапускается, смотрите: journalctl -u %s -n 50") % SERVICE)
 
 
-def apply(force_subs=False, dry_run=False, log=print):
+def applied_path():
+    """The model config behind run/config.json, written on every successful apply: the timer rebuilds
+    from it, never from config.json, which may hold saved changes that did not run."""
+    return os.path.join(P.run, "applied.json")
+
+
+def applied_config():
+    """The last successfully applied model config, or None (never applied by this version)."""
+    from .model import ModelError, normalize
+    if not os.path.exists(applied_path()):
+        return None
+    try:
+        return normalize(read_json(applied_path()))
+    except (UnikopError, ModelError):
+        return None
+
+
+def apply(force_subs=False, dry_run=False, log=print, cfg=None):
+    """Build, check, restart, verify; roll back on failure. cfg: apply this model config instead of
+    config.json (the timer passes the last applied one)."""
     with locked():
-        cfg = load_config()
+        cfg = load_config() if cfg is None else cfg
         sb, warnings, _, items = build(cfg, force_subs, with_items=True)
         os.makedirs(P.run, mode=0o700, exist_ok=True)
         staged = P.run_config + ".new"
@@ -714,6 +742,7 @@ def apply(force_subs=False, dry_run=False, log=print):
                 pass
             raise UnikopError(tr("%s. Прежний конфиг восстановлен, неудачный сохранён в %s")
                            % (exc, P.run_config + ".failed"))
+        write_atomic(applied_path(), json.dumps(cfg, ensure_ascii=False))
         from . import srcip
         try:
             srcip.apply(bool(cfg["settings"].get("preserve_source_ip")))

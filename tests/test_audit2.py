@@ -191,3 +191,72 @@ class C6FullDisk(Root):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class B2MaintRebuild(Root):
+    """The timer rebuilds from the last applied config and does not retry a rebuild that failed."""
+    APPLIED = {"version": 2, "settings": {}, "sections": [
+        {"name": "A", "action": "bypass", "rule_sets": [{"url": "https://x.example/a.srs"}]}]}
+    PENDING = {"version": 2, "settings": {}, "sections": [
+        {"name": "B", "action": "block", "rule_sets": [{"url": "https://x.example/b.srs"}]}]}
+
+    def setUp(self):
+        super().setUp()
+        from unikop import cli, sidecar, srcip, system, uipatch
+        self.cli = cli
+        self.patches = [(core, "guard", lambda: None), (core, "service_state", lambda: "inactive"),
+                        (system, "maint_web", lambda: None), (uipatch, "maint", lambda: None),
+                        (sidecar, "maint", lambda: None), (srcip, "maint", lambda: None),
+                        (core, "apply", self.fake_apply),
+                        (core, "refresh_subscriptions", lambda cfg, force=False: ({}, [], False)),
+                        (core, "refresh_rule_sets", self.fake_rule_sets)]
+        self.saved = [(m, n, getattr(m, n)) for m, n, _ in self.patches]
+        for m, n, v in self.patches:
+            setattr(m, n, v)
+        self.applied, self.fail = [], False
+        core.write_atomic(core.P.config, json.dumps(self.PENDING))
+        core.write_atomic(core.P.run_config, json.dumps({"route": {"rule_set": []}}))
+
+    def tearDown(self):
+        for m, n, v in self.saved:
+            setattr(m, n, v)
+        super().tearDown()
+
+    def fake_apply(self, force_subs=False, dry_run=False, log=print, cfg=None):
+        self.applied.append(cfg)
+        if self.fail:
+            raise core.UnikopError("port never opened")
+        return {"warnings": []}
+
+    @staticmethod
+    def fake_rule_sets(cfg, force=False):
+        from unikop.generator import wanted_rule_sets
+        return {k: "/x/%s.srs" % k for k, _, _, _ in wanted_rule_sets(cfg)}, [], False
+
+    def maint(self):
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            try:
+                self.cli.cmd_maint(None)
+            except core.UnikopError:
+                pass
+
+    def test_rebuilds_from_the_applied_config(self):
+        core.write_atomic(core.applied_path(), json.dumps(self.APPLIED))
+        self.maint()
+        self.assertEqual([c["sections"][0]["name"] for c in self.applied], ["A"])
+
+    def test_pending_config_is_not_applied_by_the_timer(self):
+        old = time.time() - 60
+        os.utime(core.P.run_config, (old, old))  # config.json saved after the last apply
+        self.maint()
+        self.assertEqual(self.applied, [])
+
+    def test_failed_rebuild_is_not_retried_every_tick(self):
+        core.write_atomic(core.applied_path(), json.dumps(self.APPLIED))
+        self.fail = True
+        self.maint()
+        self.maint()
+        self.maint()
+        self.assertEqual(len(self.applied), 1)

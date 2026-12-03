@@ -1,5 +1,6 @@
 """unikop — command line for unikop on a UniFi gateway."""
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -146,16 +147,25 @@ def cmd_maint(args):
         _maint_step(step)
     if core.service_state() == "active":
         _maint_step(lambda: core.health_tick() and None)
-    try:
-        cfg = core.load_config()
-    except UnikopError:
-        return
+    # Rebuild from what is running, not from config.json: that may hold saved changes that failed
+    # to start, and retrying them every 30 s would restart the cores again and again.
+    cfg = core.applied_config()
+    if cfg is None:
+        try:
+            cfg = core.load_config()
+        except UnikopError:
+            return
+        # Not applied by this version yet: config.json is fine only if nothing is pending in it.
+        if not os.path.exists(core.P.run_config) or \
+                os.path.getmtime(core.P.config) > os.path.getmtime(core.P.run_config):
+            return
     from .generator import wanted_rule_sets
     if not core.section_subscriptions(cfg) and not wanted_rule_sets(cfg):
         return
-    with core.locked():
-        _, warnings, subs_changed = core.refresh_subscriptions(cfg, False)
-        files, rs_warnings, _ = core.refresh_rule_sets(cfg, False)
+    # Downloads run outside the lock (every file is replaced atomically): a slow provider must not
+    # hold up a Save & apply from the panel.
+    _, warnings, subs_changed = core.refresh_subscriptions(cfg, False)
+    files, rs_warnings, _ = core.refresh_rule_sets(cfg, False)
     warn_all(warnings + rs_warnings)
     # A new subscription list, or a rule-set that just became available, needs a rebuild. Changed
     # contents of an already-present rule-set do not: sing-box reloads local rule-set files itself.
@@ -165,9 +175,26 @@ def cmd_maint(args):
             applied = {r["tag"] for r in json.load(f).get("route", {}).get("rule_set", [])}
     except (OSError, ValueError, KeyError):
         pass
-    if subs_changed or set(files) != applied:
-        print(tr("подписки или списки изменились — пересобираю конфиг"))
-        cmd_apply(argparse.Namespace(refresh=False, dry_run=False))
+    if not (subs_changed or set(files) != applied):
+        return
+    # Once a rebuild with these lists failed, wait for something new instead of retrying each tick.
+    attempt = hashlib.sha256(json.dumps([cfg, sorted(files), subs_changed and core.subs_digest(cfg)],
+                                        sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    failed = os.path.join(core.P.run, "maint-failed")
+    try:
+        with open(failed) as f:
+            if f.read().strip() == attempt:
+                return
+    except OSError:
+        pass
+    print(tr("подписки или списки изменились — пересобираю конфиг"))
+    try:
+        warn_all(core.apply(cfg=cfg)["warnings"])
+    except UnikopError:
+        core.write_atomic(failed, attempt)
+        raise
+    if os.path.exists(failed):
+        os.unlink(failed)
 
 
 def cmd_boot(args):

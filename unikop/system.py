@@ -62,6 +62,8 @@ Description=unikop maintenance (health and fail-open, firewall guard, panel rout
 [Service]
 Type=oneshot
 ExecStart={app} maint
+# Downloads have their own deadlines; this is the backstop, so one stuck run cannot stop the timer.
+TimeoutStartSec=5min
 """
 
 MAINT_TIMER = """[Unit]
