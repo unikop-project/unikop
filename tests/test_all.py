@@ -47,12 +47,12 @@ class WgKeys(unittest.TestCase):
 class Links(unittest.TestCase):
     def test_vless_reality(self):
         name, ob = parse_link("vless://uuid-1@nl.example.com:443?security=reality&sni=www.microsoft.com"
-                              "&pbk=PBK&sid=ab&fp=firefox&flow=xtls-rprx-vision&type=tcp#%F0%9F%87%B3%F0%9F%87%B1%20NL")
+                              "&pbk=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&sid=ab&fp=firefox&flow=xtls-rprx-vision&type=tcp#%F0%9F%87%B3%F0%9F%87%B1%20NL")
         self.assertEqual(name, "🇳🇱 NL")
         self.assertEqual(ob["type"], "vless")
         self.assertEqual(ob["flow"], "xtls-rprx-vision")
         self.assertEqual(ob["tls"]["server_name"], "www.microsoft.com")
-        self.assertEqual(ob["tls"]["reality"], {"enabled": True, "public_key": "PBK", "short_id": "ab"})
+        self.assertEqual(ob["tls"]["reality"], {"enabled": True, "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8", "short_id": "ab"})
         self.assertEqual(ob["tls"]["utls"]["fingerprint"], "firefox")
         self.assertNotIn("transport", ob)
 

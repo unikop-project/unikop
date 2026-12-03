@@ -432,4 +432,8 @@ EN = {
     "ссылка не разбирается: %s": "link cannot be parsed: %s",
     "entries[%s]: MTU должен быть числом 1280..1500": "entries[%s]: MTU must be a number 1280..1500",
     "entries[%s]: UDP-порт %d занят службами UniFi (%s)": "entries[%s]: UDP port %d is used by UniFi services (%s)",
+    "%s: REALITY short id (sid) — до 16 шестнадцатеричных символов, чётное число": "%s: REALITY short id (sid) must be up to 16 hex characters, an even number of them",
+    "%s: REALITY публичный ключ (pbk) — 32 байта в base64url": "%s: REALITY public key (pbk) must be 32 bytes in base64url",
+    "AllowedIPs: некорректная подсеть %s": "AllowedIPs: invalid subnet %s",
+    "vless: flow %r не поддерживается sing-box": "vless: flow %r is not supported by sing-box",
 }

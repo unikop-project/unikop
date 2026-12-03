@@ -173,6 +173,19 @@ def _transport(q, scheme):
     raise LinkError(tr("%s: транспорт %r не поддерживается sing-box") % (scheme, net))
 
 
+def _reality_key(pbk, scheme):
+    try:
+        raw = base64.urlsafe_b64decode(pbk + "=" * (-len(pbk) % 4))
+    except (ValueError, binascii.Error):
+        raw = b""
+    if len(raw) != 32:
+        raise LinkError(tr("%s: REALITY публичный ключ (pbk) — 32 байта в base64url") % scheme)
+
+
+# sing-box speaks Vision only; Xray's -udp443 variant differs in letting QUIC to port 443 through.
+VLESS_FLOWS = {"xtls-rprx-vision": "xtls-rprx-vision", "xtls-rprx-vision-udp443": "xtls-rprx-vision"}
+
+
 def _apply_security(out, q, host, insecure, scheme):
     security = _first(q, "security", default="none").lower()
     if security in ("tls", "xtls"):
@@ -181,8 +194,13 @@ def _apply_security(out, q, host, insecure, scheme):
         pbk = _first(q, "pbk", "publicKey", "public_key")
         if not pbk:
             raise LinkError(scheme + tr(": REALITY без публичного ключа (pbk)"))
+        _reality_key(pbk, scheme)
+        sid = _first(q, "sid", "shortId", "short_id")
+        # sing-box decodes these at start-up and would refuse the whole config over one node
+        if len(sid) > 16 or len(sid) % 2 or not re.fullmatch(r"[0-9a-fA-F]*", sid):
+            raise LinkError(tr("%s: REALITY short id (sid) — до 16 шестнадцатеричных символов, чётное число") % scheme)
         tls = _tls(q, host, False)
-        tls["reality"] = {"enabled": True, "public_key": pbk, "short_id": _first(q, "sid", "shortId", "short_id")}
+        tls["reality"] = {"enabled": True, "public_key": pbk, "short_id": sid}
         tls.setdefault("utls", {"enabled": True, "fingerprint": "chrome"})
         out["tls"] = tls
     elif security not in ("none", ""):
@@ -201,7 +219,9 @@ def parse_vless(link, allow_insecure=False):
     out = {"type": "vless", "server": host, "server_port": port, "uuid": uuid, "packet_encoding": "xudp"}
     flow = _first(q, "flow")
     if flow:
-        out["flow"] = flow
+        if flow.lower() not in VLESS_FLOWS:
+            raise LinkError(tr("vless: flow %r не поддерживается sing-box") % flow[:40])
+        out["flow"] = VLESS_FLOWS[flow.lower()]
     _apply_security(out, q, host, insecure, "vless")
     transport = _transport(q, "vless")
     if transport:

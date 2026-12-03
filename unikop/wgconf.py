@@ -32,7 +32,7 @@ PARAMS = {
     "keepalivetimeout": ("keepalive_timeout", "range", True),
     "maxhandshakeattempts": ("max_handshake_attempts", "range", True),
     "randomtrailers": ("random_trailers", "flag", False),
-    "disablecookies": ("disable_cookies", "flag", True),
+    "disablecookies": ("disable_cookies", "flag", False),  # both sides, as in Forkop's amnezia.uc
 }
 SIGNATURE_TAGS = {"b", "c", "t", "r", "rc", "rd", "d", "ds", "dz"}
 U32 = 4294967295
@@ -158,9 +158,10 @@ def parse_conf(text):
     addresses = [a.strip() for a in iface.get("address", "").split(",") if a.strip()]
     if not addresses:
         raise WgConfError(tr("в [Interface] нет Address"))
-    for a in addresses:
+    for i, a in enumerate(addresses):
         try:
-            ipaddress.ip_interface(a)
+            # sing-box wants a prefix; wg-quick allows a bare address (= /32 or /128)
+            addresses[i] = str(ipaddress.ip_interface(a))
         except ValueError:
             raise WgConfError(tr("Address: некорректный адрес %s") % a)
 
@@ -172,8 +173,15 @@ def parse_conf(text):
         if "publickey" not in p or "endpoint" not in p:
             raise WgConfError(tr("у [Peer] нужны PublicKey и Endpoint"))
         host, port = _endpoint(p["endpoint"])
+        allowed = []
+        for a in (x.strip() for x in p.get("allowedips", "0.0.0.0/0").split(",")):
+            if a:
+                try:
+                    allowed.append(str(ipaddress.ip_network(a, strict=False)))
+                except ValueError:
+                    raise WgConfError(tr("AllowedIPs: некорректная подсеть %s") % a)
         item = {"address": host, "port": port, "public_key": _key(p["publickey"], "PublicKey"),
-                "allowed_ips": [a.strip() for a in p.get("allowedips", "0.0.0.0/0").split(",") if a.strip()]}
+                "allowed_ips": allowed}
         if p.get("presharedkey"):
             item["pre_shared_key"] = _key(p["presharedkey"], "PresharedKey")
         if p.get("persistentkeepalive") and p["persistentkeepalive"] != "0":
@@ -205,7 +213,7 @@ def _check_set(a):
             for j in range(i + 1, 4):
                 if bounds[i][0] <= bounds[j][1] and bounds[j][0] <= bounds[i][1]:
                     raise WgConfError(tr("заголовки %s и %s пересекаются") % (hs[i].upper(), hs[j].upper()))
-    if "jmin" in a and "jmax" in a and a["jmin"] > a["jmax"]:
+    if "jmin" in a and a["jmin"] > a.get("jmax", 0):  # no Jmax means 0 (Forkop refuses this too)
         raise WgConfError(tr("Jmin больше Jmax"))
 
 

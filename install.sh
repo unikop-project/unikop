@@ -77,13 +77,23 @@ OLD_ROOT="/data/unifi-forkop"
 MIGRATED=0
 if [ -d "$OLD_ROOT" ] && [ ! -e "$ROOT" ]; then
     say "$(t перенос moving): $OLD_ROOT -> $ROOT ($(t "ключи и настройки сохраняются" "keys and settings are kept"))"
-    for u in unifi-forkop-maint.timer unifi-forkop.service unifi-forkop-api.service unifi-forkop-awg.service; do
+    # the timer and a run of it that may be going on right now, then the rest
+    for u in unifi-forkop-maint.timer unifi-forkop-maint.service unifi-forkop.service unifi-forkop-api.service \
+             unifi-forkop-awg.service; do
         systemctl disable --now "$u" >/dev/null 2>&1 || true
     done
     mv "$OLD_ROOT" "$ROOT"
     MIGRATED=1
 elif [ -d "$OLD_ROOT" ]; then
     say "$(t "внимание: есть и $OLD_ROOT, и $ROOT — переносить нечего, старую папку удалите сами" "warning: both $OLD_ROOT and $ROOT exist — nothing is moved, remove the old folder yourself")"
+fi
+# The running configs name files by absolute path. Rewrite the old root in them (also on a re-run
+# after an install that stopped half-way), so they work even if the rebuild below does not.
+if [ -d "$ROOT/run" ] && grep -rqs "$OLD_ROOT/" "$ROOT/run"; then
+    grep -rls "$OLD_ROOT/" "$ROOT/run" | while IFS= read -r f; do
+        sed -i "s#$OLD_ROOT/#$ROOT/#g" "$f"
+    done
+    MIGRATED=1
 fi
 
 mkdir -p "$ROOT" "$BIN"
@@ -126,6 +136,8 @@ fi
 "$APP/bin/unikop" install-units
 "$APP/bin/unikop" init
 [ "$LANG_GIVEN" = 1 ] && "$APP/bin/unikop" language "$UNIKOP_LANG"
+# An update: the running panel API still has the old code loaded; give it the new one.
+systemctl try-restart unikop-api.service >/dev/null 2>&1 || true
 if [ "$MIGRATED" = 1 ] && [ -f "$ROOT/run/config.json" ]; then
     # the old runtime config points at /data/unifi-forkop: rebuild it under the new paths
     "$APP/bin/unikop" apply || say "$(t "предупреждение: unikop apply не прошёл, повторите после установки" "warning: unikop apply failed, run it again after the install")"

@@ -85,8 +85,9 @@ def list_key(name):
     return "list-" + name
 
 
-def rule_set_key(url):
-    return "rs-" + short_hash(url)
+def rule_set_key(url, with_ips=False):
+    """One file per URL and setting: the same list with and without addresses are different files."""
+    return "rs-" + short_hash(url) + ("-ip" if with_ips else "")
 
 
 def subscription_key(section, name):
@@ -338,7 +339,7 @@ def wanted_rule_sets(cfg):
                 seen.add(key)
                 out.append((key, list_url(name), "list", True))
         for rs in s.get("rule_sets") or []:
-            key = rule_set_key(rs["url"])
+            key = rule_set_key(rs["url"], bool(rs.get("with_ips")))
             if key not in seen:
                 seen.add(key)
                 out.append((key, rs["url"], "user", bool(rs.get("with_ips"))))
@@ -516,7 +517,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         for name in s.get("lists") or []:
             (sets if list_key(name) in present else missing).append(list_key(name))
         for rs in s.get("rule_sets") or []:
-            k = rule_set_key(rs["url"])
+            k = rule_set_key(rs["url"], bool(rs.get("with_ips")))
             (sets if k in present else missing).append(k)
         if missing:
             labels = [COMMUNITY_LISTS[m[5:]][0] if m.startswith("list-") else tr("набор правил") for m in missing]
@@ -583,7 +584,9 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         "log": {"level": log_level or settings.get("log_level", "warn"), "timestamp": True},
         "dns": dns,
         "endpoints": endpoints + b.endpoints,
-        "outbounds": [{"type": "direct", "tag": "direct"}] + b.outbounds + failover_selectors(rules),
+        # DNS servers can go through a section that no route rule uses (one with no conditions)
+        "outbounds": [{"type": "direct", "tag": "direct"}] + b.outbounds + failover_selectors(
+            rules + [{"outbound": srv.get("detour", "")} for srv in dns["servers"]]),
         "route": {"rules": rules, "final": "direct", "default_domain_resolver": resolver},
         "experimental": {
             "cache_file": {"enabled": True, "path": cache_path},

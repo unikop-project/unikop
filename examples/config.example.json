@@ -33,7 +33,7 @@
       "name": "Заблокированное",
       "action": "connection",
       "connections": [
-        {"type": "link", "name": "NL", "link": "vless://00000000-0000-0000-0000-000000000000@nl.example.com:443?security=reality&sni=www.microsoft.com&pbk=PUBLICKEY&sid=abcd&fp=chrome&flow=xtls-rprx-vision&type=tcp#NL"},
+        {"type": "link", "name": "NL", "link": "vless://00000000-0000-0000-0000-000000000000@nl.example.com:443?security=reality&sni=www.microsoft.com&pbk=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8&sid=abcd&fp=chrome&flow=xtls-rprx-vision&type=tcp#NL"},
         {"type": "link", "name": "DE", "link": "hysteria2://password@de.example.com:443/?sni=de.example.com#DE"},
         {"type": "subscription", "name": "Провайдер", "url": "https://sub.example.com/s/TOKEN",
          "user_agent": "Happ", "update_interval": "1h", "prefix": "P ",

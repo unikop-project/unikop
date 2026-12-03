@@ -424,3 +424,83 @@ class C3ApplyPorts(Root):
             core.apply(log=lambda *_: None)
         self.assertEqual(self.calls, ["sidecar", "guard", "restart", "guard", "restart"])
         self.assertEqual(core.entry_ports(), [51821])
+
+
+PBK = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+
+
+class C8RealityAndFlow(unittest.TestCase):
+    def vless(self, query):
+        return "vless://11111111-2222-3333-4444-555555555555@h.example:443?" + query + "#n"
+
+    def test_vision_udp443_maps_to_vision(self):
+        _, ob = links.parse_link(self.vless("security=reality&pbk=%s&sid=ab&flow=xtls-rprx-vision-udp443" % PBK))
+        self.assertEqual(ob["flow"], "xtls-rprx-vision")
+
+    def test_bad_values_are_link_errors(self):
+        for q in ("security=reality&pbk=short", "security=reality&pbk=%s&sid=abc" % PBK,
+                  "security=reality&pbk=%s&sid=zz" % PBK, "security=reality&pbk=%s&sid=%s" % (PBK, "a" * 18),
+                  "security=tls&flow=xtls-rprx-direct"):
+            with self.assertRaises(links.LinkError, msg=q):
+                links.parse_link(self.vless(q))
+
+
+class C9DnsThroughSectionWithoutConditions(unittest.TestCase):
+    def test_detour_selector_exists(self):
+        from tests.test_model import keys_for
+        cfg = model.normalize({"version": 2, "settings": {"dns_servers": ["tls://dns.google"],
+                                                          "dns_detour_section": "VPN"}, "sections": [
+            {"name": "VPN", "action": "connection", "connections": [
+                {"type": "link", "name": "n", "link": "trojan://pw@t.example:443?security=tls#n"}]}]})
+        sb, _, _ = generator.generate_all(cfg, keys_for(cfg), {}, "secret", "/tmp/cache.db", None, {})
+        detour = next(s for s in sb["dns"]["servers"] if s["tag"] == "dns-main")["detour"]
+        self.assertIn(detour, {o["tag"] for o in sb["outbounds"]})
+
+
+class C11WireGuardAddresses(unittest.TestCase):
+    CONF = ("[Interface]\nPrivateKey = %s\nAddress = 10.8.0.2, fd00::2\n[Peer]\nPublicKey = %s\n"
+            "Endpoint = 1.2.3.4:51820\nAllowedIPs = 10.0.0.1, 10.1.0.7/16\n")
+
+    def conf(self, extra=""):
+        from unikop import wgkeys
+        priv, pub = wgkeys.keypair()
+        return self.CONF % (priv, pub) + extra
+
+    def test_prefixes_added(self):
+        from unikop.wgconf import parse_conf
+        _, ep, _ = parse_conf(self.conf())
+        self.assertEqual(ep["address"], ["10.8.0.2/32", "fd00::2/128"])
+        self.assertEqual(ep["peers"][0]["allowed_ips"], ["10.0.0.1/32", "10.1.0.0/16"])
+
+    def test_bad_allowed_ips_and_lone_jmin(self):
+        from unikop.wgconf import WgConfError, parse_conf
+        with self.assertRaises(WgConfError):
+            parse_conf(self.conf().replace("AllowedIPs = 10.0.0.1", "AllowedIPs = banana"))
+        with self.assertRaises(WgConfError):
+            parse_conf(self.conf().replace("[Peer]", "Jc = 3\nJmin = 40\n[Peer]"))
+
+
+class C13RuleSetIps(unittest.TestCase):
+    def test_rules_left_without_destination_go(self):
+        doc = {"version": 3, "rules": [{"domain_suffix": ["x.com"]}, {"ip_cidr": ["1.2.3.0/24"]},
+                                       {"ip_cidr": ["1.1.1.0/24"], "port": [443]},
+                                       {"domain": ["a.example"], "ip_cidr": ["2.2.2.2/32"]}]}
+        out = json.loads(core.convert_rule_set(json.dumps(doc).encode(), False)[0])
+        self.assertEqual(out["rules"], [{"domain_suffix": ["x.com"]}, {"domain": ["a.example"]}])
+
+    def test_with_and_without_ips_are_different_files(self):
+        url = "https://x.example/list.json"
+        self.assertNotEqual(generator.rule_set_key(url), generator.rule_set_key(url, True))
+        cfg = {"sections": [{"name": "A", "rule_sets": [{"url": url}]},
+                            {"name": "B", "rule_sets": [{"url": url, "with_ips": True}]}]}
+        self.assertEqual(len(generator.wanted_rule_sets(cfg)), 2)
+
+
+class C14MigrateV1(unittest.TestCase):
+    def test_final_block_and_name_clash(self):
+        out = model.migrate_v1({"sections": [{"name": "A/B", "outbound": "direct", "domain_suffix": ["a.com"]},
+                                             {"name": "A:B", "outbound": "direct", "domain_suffix": ["b.com"]}],
+                                "final": "block"})
+        self.assertEqual([s["name"] for s in out["sections"]], ["A-B", "A-B 2", "Остальное"])
+        self.assertEqual((out["sections"][-1]["action"], out["sections"][-1]["all_traffic"]), ("block", True))
+        model.normalize(out)

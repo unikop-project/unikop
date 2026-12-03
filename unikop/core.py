@@ -367,6 +367,26 @@ def _parse_interval_hours(value, default=24.0):
     return n * {"s": 1 / 3600.0, "m": 1 / 60.0, "h": 1.0, "d": 24.0}[unit]
 
 
+# What still names a destination once the addresses are gone; a rule left with only ports or other
+# narrowing fields would match far more than it did, and one left empty is refused by sing-box.
+DOMAIN_FIELDS = ("domain", "domain_suffix", "domain_keyword", "domain_regex")
+
+
+def _without_ips(rules):
+    out = []
+    for rule in rules:
+        if not isinstance(rule, dict) or rule.get("type") == "logical":
+            out.append(rule)  # nested logic is kept as written
+            continue
+        if not any(k in rule for k in ("ip_cidr", "source_ip_cidr")):
+            out.append(rule)
+            continue
+        rest = {k: v for k, v in rule.items() if k not in ("ip_cidr", "source_ip_cidr")}
+        if any(rest.get(k) for k in DOMAIN_FIELDS):
+            out.append(rest)
+    return out
+
+
 def convert_rule_set(data, with_ips, local=False):
     """Downloaded bytes -> (bytes, ext). .srs stays binary; a sing-box source .json and a plain text
     list (Forkop's format) become source .json, without addresses unless with_ips. For a local file
@@ -380,9 +400,7 @@ def convert_rule_set(data, with_ips, local=False):
         except ValueError as exc:
             raise ValueError(tr("JSON набора правил не читается") + ("" if local else ": %s" % exc))
         if not with_ips:
-            for rule in doc.get("rules") or []:
-                for key in ("ip_cidr", "source_ip_cidr"):
-                    rule.pop(key, None)
+            doc["rules"] = _without_ips(doc.get("rules") or [])
         return json.dumps(doc).encode(), "json"
     import ipaddress
     from .model import DOMAIN_RE

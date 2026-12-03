@@ -534,15 +534,26 @@ def migrate_v1(cfg):
             sec["entries"] = list(s["entries"])
         if s.get("match_all"):
             sec["all_traffic"] = True
+        sec["name"] = _unique_name(sec["name"], out["sections"])  # "A/B" and "A:B" both became "A-B"
         out["sections"].append(sec)
     final = cfg.get("final", "direct")
-    if final not in ("direct", "block"):
-        conns, ut = _v1_resolve(cfg, final)
-        sec = {"name": tr("Остальное"), "action": "connection", "connections": conns, "all_traffic": True}
-        if ut:
-            sec["urltest"] = ut
-        names = {x["name"] for x in out["sections"]}
-        while sec["name"] in names:
-            sec["name"] += " 2"
+    if final != "direct":
+        # A v1 kill switch (final: block) stays one: everything else is blocked, not sent direct.
+        if final == "block":
+            sec = {"name": tr("Остальное"), "action": "block", "all_traffic": True}
+        else:
+            conns, ut = _v1_resolve(cfg, final)
+            sec = {"name": tr("Остальное"), "action": "connection", "connections": conns, "all_traffic": True}
+            if ut:
+                sec["urltest"] = ut
+        sec["name"] = _unique_name(sec["name"], out["sections"])
         out["sections"].append(sec)
     return out
+
+
+def _unique_name(name, sections):
+    names = {x["name"] for x in sections}
+    base, n = name, 2
+    while name in names:
+        name, n = "%s %d" % (base, n), n + 1
+    return name
