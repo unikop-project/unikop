@@ -11,6 +11,8 @@
   --border:#e4e6e9;--border-strong:#c9cdd2;--blue:#0062e0;--blue-btn:#0062e0;--blue-soft:#e6f0ff;--green:#1aa35c;--orange:#e88a00;--red:#cf3027;
   --red-text:#b42318;--warn-soft:#fdf1dc;--red-soft:#fdeceb;--ok-soft:#e5f5ec;
   --radius:6px;--shadow:0 8px 24px rgba(20,24,30,.12);
+  /* chart series: categorical, fixed order (checked for color-blind separation, light and dark) */
+  --cat-1:#257de0;--cat-2:#f47230;--cat-3:#00b894;--cat-4:#f2a600;--cat-5:#ee7fac;--cat-6:#008a17;--cat-7:#6a4ce2;--cat-8:#ec4647;--cat-direct:#9aa0a8;--cat-other:#c6cad0;--cat-block:#5d636b;
   --font:"UI Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Lato,Roboto,"Helvetica Neue",Arial,sans-serif;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   color-scheme:light;
@@ -19,12 +21,14 @@
   --bg:#131416;--surface:#1c1e21;--surface-2:#222428;--text:#f2f3f5;--muted:#b6bac0;--faint:#8a9099;
   --border:#2d3035;--border-strong:#41454c;--blue:#4797ff;--blue-btn:#1f6feb;--blue-soft:#18273d;--green:#3cc47c;--orange:#f2a43a;--red:#ff6259;
   --red-text:#ff8a80;--warn-soft:#33281a;--red-soft:#3a1f1e;--ok-soft:#17301f;
+  --cat-1:#338ced;--cat-2:#e76624;--cat-3:#00a888;--cat-4:#d28e05;--cat-5:#e24d8b;--cat-6:#0aac23;--cat-7:#9887ef;--cat-8:#eb6263;--cat-direct:#7a818a;--cat-other:#4b5058;--cat-block:#aab0b8;
   --shadow:0 8px 24px rgba(0,0,0,.45);color-scheme:dark;
 }}
 :root[data-theme=dark]{
   --bg:#131416;--surface:#1c1e21;--surface-2:#222428;--text:#f2f3f5;--muted:#b6bac0;--faint:#8a9099;
   --border:#2d3035;--border-strong:#41454c;--blue:#4797ff;--blue-btn:#1f6feb;--blue-soft:#18273d;--green:#3cc47c;--orange:#f2a43a;--red:#ff6259;
   --red-text:#ff8a80;--warn-soft:#33281a;--red-soft:#3a1f1e;--ok-soft:#17301f;
+  --cat-1:#338ced;--cat-2:#e76624;--cat-3:#00a888;--cat-4:#d28e05;--cat-5:#e24d8b;--cat-6:#0aac23;--cat-7:#9887ef;--cat-8:#eb6263;--cat-direct:#7a818a;--cat-other:#4b5058;--cat-block:#aab0b8;
   --shadow:0 8px 24px rgba(0,0,0,.45);color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -356,6 +360,87 @@ details.fold>summary::after{content:"▸";color:var(--faint)}
 details.fold[open]>summary::after{content:"▾"}
 details.fold>.in{padding:4px 12px 2px}
 .type-seg{margin-bottom:16px}
+/* traffic per device */
+.mon-switch{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.rchart{position:relative;padding:8px 0 22px 64px}
+.rc-y{position:absolute;left:0;top:8px;bottom:22px;width:56px}
+.rc-y span{position:absolute;right:0;transform:translateY(-50%);font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rc-plot{position:relative;cursor:crosshair;touch-action:pan-y;border-radius:2px}
+.rc-plot:focus-visible{outline-offset:6px}
+.rc-plot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.rc-plot .grid{stroke:var(--border);stroke-width:1}
+.rc-plot .grid.base{stroke:var(--border-strong)}
+.rc-plot .area{fill:var(--cat-1);opacity:.12}
+.rc-plot .ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.rc-plot .ln.down{stroke:var(--cat-1)}
+.rc-plot .ln.up{stroke:var(--cat-2)}
+.rc-x{position:absolute;left:64px;right:0;bottom:0;height:16px}
+.rc-x span{position:absolute;transform:translateX(-50%);font-size:11px;color:var(--faint);white-space:nowrap}
+.hair{position:absolute;top:0;bottom:0;width:1px;background:var(--border-strong);pointer-events:none}
+.dot-d,.dot-u{position:absolute;width:8px;height:8px;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 2px var(--surface);pointer-events:none}
+.dot-d{background:var(--cat-1)}
+.dot-u{background:var(--cat-2)}
+.rc-tip,.viz-tip{background:var(--surface);color:var(--text);border:1px solid var(--border);box-shadow:var(--shadow);border-radius:5px;padding:6px 10px;font-size:12px;white-space:nowrap;pointer-events:none}
+.rc-tip{position:absolute;top:0;transform:translateX(12px);z-index:2}
+.rc-tip.left{transform:translateX(calc(-100% - 12px))}
+.rc-tip div{display:flex;align-items:center;gap:6px}
+.rc-tip b,.viz-tip b{margin-left:auto;padding-left:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.rc-time{color:var(--faint)}
+.viz-tip{position:fixed;z-index:100;display:flex;align-items:center;gap:6px}
+.viz-tip[hidden]{display:none}
+i.key{display:inline-block;width:10px;height:10px;border-radius:2px;flex:none}
+i.key.down{background:var(--cat-1)}
+i.key.up{background:var(--cat-2)}
+.rc-legend,.cat-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);font-weight:400}
+.rc-legend span,.cat-legend span{display:inline-flex;align-items:center;gap:6px}
+.legend-row{padding-top:10px;padding-bottom:10px;border-bottom:1px solid var(--border)}
+.segbar{display:flex;gap:2px;height:8px;width:180px;border-radius:4px;overflow:hidden}
+.segbar:empty{background:var(--surface-2)}
+.segbar span{min-width:2px}
+.rspark{display:block;width:120px;height:24px;overflow:visible}
+.rspark path{fill:none;stroke:var(--cat-1);stroke-width:1.5}
+table.devices .num div{font-size:12px}
+table.devices td{vertical-align:top}
+table.devices td.spark-cell,table.devices td.seg-cell{vertical-align:middle}
+.hbars{display:grid;gap:6px}
+.hbar{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13px}
+.hb-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hb-track{height:8px}
+.hb-track span{display:block;height:100%;border-radius:0 4px 4px 0}
+.hb-val{color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px;min-width:64px;text-align:right}
+.dev-stats{border:1px solid var(--border);border-radius:var(--radius);margin-bottom:6px}
+table.dev-conns td{padding:8px 4px}
+.fine{font-size:12px;margin:-8px 2px 20px}
+@media (max-width:600px){.rchart{padding-left:52px}.rc-y{width:46px}.rc-x{left:52px}.show-sm .segbar{width:100%;margin-top:8px}.rc-x span:nth-child(even){display:none}}
+/* connection journal */
+.conn-bar{padding:12px 18px;border-bottom:1px solid var(--border);display:flex;gap:10px;flex-wrap:wrap}
+.conn-states button{display:inline-flex;align-items:center;gap:6px}
+.conn-states .count{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+.conn-states .count.bad{color:var(--red-text);font-weight:600}
+table.connlog td{vertical-align:top}
+table.connlog td.when{white-space:nowrap}
+table.connlog .host{max-width:280px;overflow-wrap:anywhere}
+table.connlog .addr,table.connlog .dev-ip{font-size:12px}
+table.connlog tr.closed td:not(.num){color:var(--muted)}
+.st{display:inline-block;font-size:12px;margin-top:2px}
+.st-open{color:var(--green)}
+.st-closed{color:var(--faint)}
+.st-error{color:var(--red-text)}
+.st-error.warnlvl{color:var(--text)}
+.st-error.warnlvl::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--orange);margin-right:5px;vertical-align:1px}
+.st-error:not(.warnlvl)::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin-right:5px;vertical-align:1px}
+tr.err-row td{background:var(--red-soft)}
+.err-text{font-size:13px;max-width:520px}
+.err-text>div:first-child{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.err-text .muted{font-size:12px;margin-top:2px}
+.more-row{padding:12px 18px;border-top:1px solid var(--border)}
+.conn-down{margin-bottom:16px}
+table.dev-conns td.when-s{white-space:nowrap;font-size:12px;width:1%}
+table.dev-conns .host{overflow-wrap:anywhere}
+table.dev-conns td.num{white-space:nowrap}
+.conn-states{max-width:100%;overflow-x:auto}
+@media (max-width:600px){.conn-bar{padding:10px 12px}.conn-states button{padding:6px 8px;font-size:13px;gap:4px}}
+table.dev-conns .st-error{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -382,27 +467,34 @@ const EN = /*EN-BEGIN*/{
 " · задержка проверяется": " · latency being checked",
 " · отдельный процесс sing-box-forkop": " · separate sing-box-forkop process",
 " · пиров: ": " · peers: ",
+" · сейчас ↓ ": " · now ↓ ",
 " · через sing-box-forkop": " · via sing-box-forkop",
 " Будет скачано (~12 МБ).": " Will be downloaded (~12 MB).",
-" активных · ↑ ": " active · ↑ ",
+" в ": " at ",
 " встала перед ": " was placed above ",
 " выше.": " above.",
 " д назад": " d ago",
 " и ещё ": " and ",
 " из ": " of ",
 " или ": " or ",
+" мин": " min",
+" мин ": " min ",
 " мин назад": " min ago",
 " мс": " ms",
 " мс за 6 ч": " ms over 6 h",
 " мс, макс ": " ms, max ",
 " не добавлена: ей нужен сервер.": " was not added: it needs a server.",
+" открыто · ↑ ": " open · ↑ ",
 " перед применением": " before applying",
+" раз, последний — ": " times, last at ",
+" с": " s",
 " серв. · ": " servers · ",
 " теперь «Напрямую».": " now \"Direct\".",
 " удалена.": " deleted.",
 " удалён.": " deleted.",
 " уже входят в ": " are already in ",
 " уже есть": " already exists",
+" ч ": " h ",
 " ч назад": " h ago",
 " — добавлять их не нужно.": " — no need to add them.",
 " — её трафик временно идёт напрямую. Вернётся сам, когда сервер ответит.": " — its traffic goes direct for now. It switches back automatically when the server responds.",
@@ -412,7 +504,9 @@ const EN = /*EN-BEGIN*/{
 "+ Набор": "+ Rule set",
 "+ Сервер": "+ Server",
 "+ Список": "+ List",
+", пик ↓ ": ", peak ↓ ",
 ". Они хранятся только в этом браузере.": ". They are kept only in this browser.",
+"/с": "/s",
 "6 часов": "6 hours",
 ": ниже её трафик забирала бы эта секция.": ": below it, that section would take its traffic.",
 ": сервер не отвечает с ": ": the server hasn't responded since ",
@@ -450,7 +544,6 @@ const EN = /*EN-BEGIN*/{
 "Адрес подписки": "Subscription URL",
 "Адрес проверки": "Test URL",
 "Адрес проверки задержки": "Latency test URL",
-"Активные соединения": "Active connections",
 "Б": "B",
 "Без «Сохранять IP устройств» UniFi подменяет адреса устройств адресом туннеля, и условия по устройствам не срабатывают. Перед включением проверьте роутер командой unikop srcip check.": "Without \"Keep device IPs\", UniFi replaces device addresses with the tunnel address, so device conditions don't match. Before turning it on, check the router with unikop srcip check.",
 "Без трафика засыпать через": "Sleep without traffic after",
@@ -465,6 +558,7 @@ const EN = /*EN-BEGIN*/{
 "Вернуться к правке": "Back to editing",
 "Весь трафик устройств": "All traffic of devices",
 "Весь трафик этих точек входа (без условий)": "All traffic of these entry points (no conditions)",
+"Вид": "View",
 "Вкл.": "On",
 "Включить «Сохранять IP устройств»": "Turn on \"Keep device IPs\"",
 "Включить найденные": "Enable found",
@@ -473,7 +567,10 @@ const EN = /*EN-BEGIN*/{
 "Вручную": "Manual",
 "Вручную — работает выбранный сервер. Самый быстрый (URLTest) — раз в несколько минут меряет задержку и берёт лучший. По приоритету (Fallback) — группы по порядку: следующая, только если предыдущая не отвечает.": "Manual: the chosen server works. Fastest (URLTest): measures latency every few minutes and takes the best. By priority (Fallback): groups in order; the next one only if the previous doesn't answer.",
 "Все": "All",
+"Все в «Соединениях»": "All in \"Connections\"",
 "Все серверы": "All servers",
+"Все устройства": "All devices",
+"Все устройства за 6 часов, шаг 5 минут": "All devices, last 6 hours, 5-minute steps",
 "Все, кроме": "All except",
 "Вставьте и нажмите «Проверить»": "Paste and click \"Test\"",
 "Вставьте содержимое .conf": "Paste the contents of the .conf",
@@ -503,6 +600,7 @@ const EN = /*EN-BEGIN*/{
 "Группа с таким именем уже есть": "A group with this name already exists",
 "Группы по порядку: пока работает первая, трафик идёт через неё, иначе через следующую. Проверка каждые 30 секунд.": "Groups in order: traffic goes through the first group while it works, otherwise through the next. Checked every 30 seconds.",
 "Действие": "Action",
+"Длительность": "Duration",
 "Для запросов, которые устройства шлют через туннель к внешним DNS. Обычный DNS устройствам раздаёт UniFi, поэтому домены секций узнаются из самих соединений: по имени сайта в начале TLS- и HTTP-соединения (SNI, Host).": "For queries devices send through the tunnel to external DNS. Regular DNS is handed out by UniFi, so section domains are recognized from the connections themselves: by the site name at the start of a TLS or HTTP connection (SNI, Host).",
 "До четырёх": "Up to four",
 "Добавить": "Add",
@@ -513,8 +611,9 @@ const EN = /*EN-BEGIN*/{
 "Добавляет карточку «Секции» в Settings → VPN интерфейса UniFi. Файлы UniFi не меняются: nginx отдаёт изменённые копии. После обновления UniFi встраивание повторяется само.": "Adds a \"Sections\" card to Settings → VPN in the UniFi interface. UniFi's files are not changed: nginx serves modified copies. After a UniFi update, the embedding is redone automatically.",
 "Добавьте группу или выберите другой способ": "Add a group or choose another way",
 "Добавьте сервер: ссылку, подписку, WireGuard или JSON sing-box": "Add a server: a link, subscription, WireGuard, or sing-box JSON",
-"Домен, устройство, секция": "Domain, device, section",
+"Домен, IP, устройство, секция": "Domain, IP, device, section",
 "Дополнительно": "Advanced",
+"Другое": "Other",
 "Дублировать": "Duplicate",
 "Единица": "Unit",
 "Если ": "If ",
@@ -522,12 +621,19 @@ const EN = /*EN-BEGIN*/{
 "Если сервер секции не отвечает": "If a section's server doesn't respond",
 "Есть черновик": "Unapplied draft found",
 "Журнал": "Log",
+"За 6 ч": "6 h",
+"За 6 часов": "Last 6 hours",
 "Заблокированное": "Blocked",
 "Загружаю…": "Loading…",
 "Загружено: ": "Loaded: ",
 "Загрузите .conf в Settings → VPN → VPN Client → WireGuard, затем направьте устройства в него через Policy Engine.": "Upload the .conf in Settings → VPN → VPN Client → WireGuard, then route devices to it with Policy Engine.",
+"Загрузка": "Download",
+"Загрузка за 6 ч": "Download, 6 h",
+"Загрузка ↓": "Download ↓",
 "Загрузка…": "Loading…",
 "Задержка": "Latency",
+"Закрытые": "Closed",
+"Закрытые соединения роутер замечает при замере раз в 10 секунд и хранит последние 1000; время конца — время замера. Ошибки — из журнала sing-box, последние 300.": "The router notices closed connections at its read every 10 seconds and keeps the last 1000; the end time is the time of that read. Errors come from the sing-box log, the last 300.",
 "Закрыть": "Close",
 "Закрыть без сохранения": "Close without saving",
 "Запас нужен, чтобы не переключаться между почти равными серверами. Во сне проверки не идут. Серые числа — значения по умолчанию.": "The margin keeps it from hopping between nearly equal servers. No checks run while asleep. Grey numbers are the defaults.",
@@ -544,6 +650,7 @@ const EN = /*EN-BEGIN*/{
 "Имена после переименования и фильтров подписки — так их видят URLTest и Fallback.": "Names after the subscription's renaming and filters, as URLTest and Fallback see them.",
 "Имена серверов": "Server names",
 "Имя": "Name",
+"Имя или IP": "Name or IP",
 "Интерфейс UniFi": "UniFi UI",
 "Исключённые устройства": "Excluded devices",
 "Использовать IP-адреса и подсети из набора": "Use IP addresses and subnets from the rule set",
@@ -562,6 +669,7 @@ const EN = /*EN-BEGIN*/{
 "Когда": "When",
 "Конфиг WireGuard или AmneziaWG (.conf)": "WireGuard or AmneziaWG config (.conf)",
 "Конфигурация сохранена, но служба не работает: ": "The configuration is saved, but the service isn't running: ",
+"Куда": "Where to",
 "Куда отправлять": "Where to send",
 "Латиница, цифры и «-». Потом не меняется: ключи WireGuard привязаны к нему.": "Latin letters, digits, and \"-\". Can't be changed later: WireGuard keys are tied to it.",
 "Локальные адреса": "Local addresses",
@@ -581,16 +689,18 @@ const EN = /*EN-BEGIN*/{
 "Найти список: YouTube, AI, Telegram…": "Find a list: YouTube, AI, Telegram…",
 "Напрямую": "Direct",
 "Напрямую (правило)": "Direct (rule)",
+"Напрямую, без секции": "Direct, no section",
 "Напрямую: не подошло ни в одну": "Direct: matched no section",
 "Настройки": "Settings",
 "Настройки проверки": "Check settings",
 "Настройки: ": "Settings: ",
+"Начало": "Start",
 "Начать с шаблона": "Start from a template",
 "Не JSON: ": "Not JSON: ",
 "Не занимайте порты VPN-сервера и Teleport UniFi.": "Don't use ports of the UniFi VPN Server or Teleport.",
 "Не применено: работает прежняя конфигурация": "Not applied: the previous configuration is still running",
 "Не сохранено: конфигурация не прошла проверку": "Not saved: the configuration failed validation",
-"Нет активных соединений": "No active connections",
+"Нет данных": "No data",
 "Нет связи с роутером. Проверьте сеть и нажмите «Повторить».": "No connection to the router. Check the network and click \"Retry\".",
 "Ни один сервер не прошёл фильтр — проверьте «Фильтр серверов».": "No server passed the filter. Check \"Server filter\".",
 "Ниже": "Down",
@@ -612,7 +722,10 @@ const EN = /*EN-BEGIN*/{
 "Остальные": "Remaining",
 "Останавливается…": "Stopping…",
 "От 0 до 10000 мс": "From 0 to 10000 ms",
+"Отдача": "Upload",
+"Отдача ↑": "Upload ↑",
 "Отключить QUIC (HTTP/3) — сайты перейдут на TCP, это часто ускоряет YouTube через прокси": "Disable QUIC (HTTP/3): sites fall back to TCP, which often speeds up YouTube over a proxy",
+"Открытые": "Open",
 "Открыть": "Open",
 "Открыть «Обзор»": "Open \"Overview\"",
 "Открыть «Трафик»": "Open \"Traffic\"",
@@ -622,6 +735,7 @@ const EN = /*EN-BEGIN*/{
 "Официальная сборка. Проверена на UDM-SE.": "Official build. Tested on UDM-SE.",
 "Очередь: ": "Order: ",
 "Ошибка сервера (HTTP ": "Server error (HTTP ",
+"Ошибки": "Errors",
 "Панель встроена: Settings → VPN → «Секции».": "The panel is embedded: Settings → VPN → \"Sections\".",
 "Панель не загрузилась": "The panel didn't load",
 "Панель, сообщения об ошибках и карточка в Settings → VPN.": "The panel, error messages and the card in Settings → VPN.",
@@ -643,7 +757,9 @@ const EN = /*EN-BEGIN*/{
 "Подробнее в README": "More in the README",
 "Подробности": "Details",
 "Поиск": "Search",
+"Пока нечего показать. Роутер смотрит активные соединения каждые 10 секунд и складывает их по устройствам — первые точки появятся через минуту.": "Nothing to show yet. The router reads live connections every 10 seconds and sums them per device — the first points appear within a minute.",
 "Показать": "Show",
+"Показать ещё ": "Show ",
 "Порт": "Port",
 "Порт на 127.0.0.1": "Port on 127.0.0.1",
 "Порт уже занят другой точкой входа": "Port is already used by another entry point",
@@ -651,6 +767,7 @@ const EN = /*EN-BEGIN*/{
 "Порты": "Ports",
 "Порты от 1 до 65535 через запятую, диапазон через дефис: 443, 50000-65535": "Ports from 1 to 65535 separated by commas, ranges with a hyphen: 443, 50000-65535",
 "Порядок": "Order",
+"Последние соединения": "Recent connections",
 "Поставить перед ": "Move above ",
 "Почему не запустилось — в журнале:": "Why it didn't start is in the log:",
 "Правки из прошлого раза не применены: ": "Edits from last time weren't applied: ",
@@ -685,6 +802,7 @@ const EN = /*EN-BEGIN*/{
 "Российское": "Russian",
 "Роутер не достучался до сервера: адрес недоступен с роутера или закрыт сетью.": "The router couldn't reach the server: the address isn't reachable from the router or is blocked by the network.",
 "Роутер не знает адрес панели (HTTP 404). Включите её снова по SSH: unikop web enable": "The router doesn't know the panel's address (HTTP 404). Turn it on again over SSH: unikop web enable",
+"Сайты и адреса": "Sites and addresses",
 "Сам выбирает самый быстрый из работающих серверов секции.": "Automatically picks the fastest working server in the section.",
 "Самый быстрый": "Fastest",
 "Сборные списки": "Combined lists",
@@ -698,19 +816,22 @@ const EN = /*EN-BEGIN*/{
 "Свои списки: sing-box .srs или .json, или текст — по домену или подсети на строку.": "Your own lists: sing-box .srs or .json, or text with one domain or subnet per line.",
 "Сейчас": "Current",
 "Сейчас работает": "Working now",
+"Сейчас служба не работает: трафик идёт мимо unikop и здесь не виден.": "The service is not running now: traffic bypasses unikop and is not seen here.",
+"Сейчас ↓ / ↑": "Now ↓ / ↑",
 "Секции": "Sections",
 "Секции проверяются сверху вниз, первая подходящая забирает соединение.": "Sections are checked from top to bottom; the first match takes the connection.",
 "Секции с несколькими серверами: какой работает сейчас и с какой задержкой. «Вручную» выбирается здесь.": "Sections with several servers: which one works now and its latency. \"Manual\" is chosen here.",
 "Секций пока нет. Секция — это правило: «такие сайты или устройства → через такой сервер / напрямую / блокировать».": "No sections yet. A section is a rule: \"these sites or devices → via this server / direct / block\".",
 "Секция": "Section",
 "Секция ": "Section ",
+"Секция · сервер": "Section · server",
 "Секция включена": "Section enabled",
 "Секция не ловит трафик: добавьте условия.": "The section matches no traffic: add conditions.",
-"Сервер": "Server",
 "Сервер ": "Server ",
 "Сервер ответил ошибкой HTTP ": "The server answered with HTTP error ",
 "Сервер переключён": "Server switched",
 "Сервер секции": "Section server",
+"Сервер: ": "Server: ",
 "Серверов пока нет. Добавьте хотя бы один — или выберите «Напрямую».": "No servers yet. Add at least one, or choose \"Direct\".",
 "Серверов пока нет: добавьте их в секцию.": "No servers yet: add them to the section.",
 "Серверов после фильтров: ": "Servers after filters: ",
@@ -723,11 +844,13 @@ const EN = /*EN-BEGIN*/{
 "Скачиваю подписку…": "Downloading the subscription…",
 "Скопировать": "Copy",
 "Скопировать команду": "Copy command",
+"Скорость": "Throughput",
 "Скрыт, чтобы не попасть на скриншот.": "Hidden so it doesn't show up in screenshots.",
 "Скрыть": "Hide",
 "Скрыть сообщение": "Dismiss message",
 "Сливается с каждым сервером; null удаляет поле.": "Merged into each server; null removes a field.",
 "Служба ещё не запускалась": "Service hasn't run yet",
+"Служба не работает: открытых соединений нет. Сейчас: ": "The service is not running: nothing is open. Now: ",
 "Служба остановлена": "Service stopped",
 "Служба панели не отвечает (HTTP ": "The panel service isn't responding (HTTP ",
 "Служба упала": "Service crashed",
@@ -736,9 +859,13 @@ const EN = /*EN-BEGIN*/{
 "Сначала «Готово» (Ctrl+Enter) в этой панели.": "First \"Done\" (Ctrl+Enter) in this panel.",
 "Сначала нажмите «Готово»: дублируется сохранённая секция.": "Click \"Done\" first: the saved section is what gets duplicated.",
 "Сначала сохраните или отмените изменения": "Save or discard your changes first",
+"Соедин.": "Conn.",
+"Соединений пока нет": "No connections yet",
+"Соединения": "Connections",
 "Соединения секции сбрасываются (например, реклама).": "Section connections are dropped (for example, ads).",
 "Создайте секции и нажмите «Применить».": "Create sections and click \"Apply\".",
 "Создать секции": "Create sections",
+"Сортировать по возрастанию": "Sort ascending",
 "Сортировать по убыванию": "Sort descending",
 "Состояние службы неизвестно": "Service status unknown",
 "Сохранено в ": "Saved at ",
@@ -748,7 +875,6 @@ const EN = /*EN-BEGIN*/{
 "Сохранять IP устройств — нужно для условий «Только для устройств» и «Весь трафик устройств»": "Keep device IPs: required for the \"Only for devices\" and \"All traffic of devices\" conditions",
 "Сохранённые правки не запущены": "Saved edits are not running",
 "Списки и наборы правил": "Lists and rule sets",
-"Список появится, когда служба работает. Сейчас: ": "The list appears while the service runs. Now: ",
 "Справка": "Help",
 "Срабатывает первая подходящая секция: частные случаи ставьте выше общих.": "The first matching section wins: put specific cases above general ones.",
 "Ссылка": "Link",
@@ -778,8 +904,10 @@ const EN = /*EN-BEGIN*/{
 "Точки входа": "Entry points",
 "Точки входа в UniFi": "Entry points in UniFi",
 "Трафик": "Traffic",
+"Трафик по устройствам": "Traffic by device",
 "Трафик секции идёт мимо прокси, через провайдера.": "Section traffic bypasses the proxy and goes through your ISP.",
 "Трафик секции идёт через её серверы.": "The section's traffic goes through its servers.",
+"Трафик через unikop": "Traffic through unikop",
 "У секции нет условий: она не поймает трафик. Без условий её оставляют, только если она нужна для «DNS через секцию» или «Скачивать через секцию».": "The section has no conditions, so it won't match any traffic. Keep it without conditions only if it serves \"DNS through section\" or \"Download through section\".",
 "Убирает NAT UniFi только для своего VPN Client. Перед включением проверьте на роутере:": "Removes UniFi NAT only for its own VPN Client. Before enabling, check on the router:",
 "Убрана из секций: ": "Removed from sections: ",
@@ -802,13 +930,17 @@ const EN = /*EN-BEGIN*/{
 "Условия выше действуют только для этих устройств.": "The conditions above apply only to these devices.",
 "Условия по устройствам не сработают, пока выключено «Сохранять IP устройств». Перед включением проверьте роутер:": "Device conditions won't work while \"Keep device IPs\" is off. Before turning it on, check the router:",
 "Условия по устройствам не сработают: выключено «Сохранять IP устройств», и sing-box видит у всех один адрес туннеля. Перед включением проверьте роутер:": "Device conditions won't work: \"Keep device IPs\" is off, so sing-box sees one tunnel address for everyone. Before turning it on, check the router:",
+"Устройства": "Devices",
 "Устройства → Policy Engine UniFi → ": "Devices → UniFi Policy Engine → ",
 "Устройство": "Device",
 "Уточнить: порты, устройства": "Narrow down: ports, devices",
 "Уточнить: порты, устройства, точки входа": "Narrow down: ports, devices, entry points",
 "Фильтр серверов": "Server filter",
 "Фильтр соединений": "Filter connections",
+"Фильтр устройств": "Filter devices",
 "Хостинги и CDN": "Hosting and CDN",
+"Цифры — нижняя граница: соединение, которое открылось и закрылось между двумя замерами (10 с), не учитывается. Трафик, который идёт мимо unikop, здесь не виден.": "The numbers are a lower bound: a connection that opens and closes between two reads (10 s) is not counted. Traffic that bypasses unikop is not seen here.",
+"Через какие секции": "Through which sections",
 "Через сервер": "Via server",
 "Черновик: ": "Draft: ",
 "Читать журнал по SSH:": "Read the log over SSH:",
@@ -828,6 +960,8 @@ const EN = /*EN-BEGIN*/{
 "выключена — пропускается": "disabled — skipped",
 "д": "d",
 "ещё не загружена": "not loaded yet",
+"за 6 ч ↓ ": "last 6 h ↓ ",
+"закрыто": "closed",
 "изменена": "changed",
 "изменение": "change",
 "изменений": "changes",
@@ -856,10 +990,16 @@ const EN = /*EN-BEGIN*/{
 "никогда": "never",
 "новая": "new",
 "обновлено ": "updated ",
+"открыто": "open",
+"ошибка": "error",
+"ошибки": "errors",
+"ошибок": "errors",
 "пауза": "paused",
 "перекрыта ": "shadowed by ",
 "по умолчанию: раз в 3 мин, запас 50 мс": "default: every 3 min, 50 ms margin",
+"повторилось ": "repeated ",
 "подписка · ": "subscription · ",
+"порт ": "port ",
 "порты ": "ports ",
 "после ": "after ",
 "правка": "edit",
@@ -1096,7 +1236,7 @@ function errorText(msg, extra) {
 }
 
 // ------------------------------------------------------------------ state
-const S = { saved: null, cfg: null, status: null, runtime: null, lists: [], page: "overview", busy: false, filter: "", secFilter: "", notice: null, monSort: null, monPaused: false };
+const S = { saved: null, cfg: null, status: null, runtime: null, lists: [], page: "overview", busy: false, filter: "", secFilter: "", notice: null, connSort: { k: "start", dir: -1 }, connState: "all", connlog: null, monPaused: false, monView: "devices", devSort: "total", devFilter: "", clients: null };
 const dirty = () => S.cfg && JSON.stringify(S.cfg) !== S.saved;
 const ST = () => S.cfg.settings;
 // Sections carry a hidden id from the last load, so the change list can tell a renamed section from a new one.
@@ -1144,6 +1284,12 @@ function restoreDraft(d) {
   S.notice = null; render();
 }
 
+async function loadConnlog() {
+  try { S.connlog = await api("connlog"); } catch (e) { S.connlog = { error: e.message }; }
+}
+async function loadClients() {
+  try { S.clients = await api("clients?hours=6"); } catch (e) { S.clients = { error: e.message }; }
+}
 async function loadRuntime() {
   try { S.history = await api("history?hours=6"); } catch (_) { S.history = null; }
   if (S.status && S.status.service !== "active") { S.runtime = null; return; }
@@ -1593,8 +1739,16 @@ function go(page) {
   S.page = page; closeDrawer(true);
   if (monitorTimer) { clearInterval(monitorTimer); monitorTimer = null; }
   if (page === "monitor" || page === "overview") {
-    loadRuntime().then(render);
-    if (page === "monitor") monitorTimer = setInterval(() => { if (!document.hidden && !S.monPaused) loadRuntime().then(() => S.page === "monitor" && paintMonitor()); }, 3000);
+    if (page === "monitor") {
+      Promise.all([loadRuntime(), loadClients(), loadConnlog()]).then(render);
+      // Connections every 3 s; the per-device numbers change every 10 s on the router, so every third tick.
+      let n = 0;
+      monitorTimer = setInterval(() => {
+        if (document.hidden || S.monPaused) return;
+        n++;
+        Promise.all([loadRuntime(), n % 3 === 0 ? (S.monView === "devices" ? loadClients() : loadConnlog()) : null]).then(() => S.page === "monitor" && paintMonitor());
+      }, 3000);
+    } else loadRuntime().then(render);
   }
   history.replaceState(null, "", "#" + page);
   render();
@@ -1697,7 +1851,8 @@ function showError(drawerEl, e) {
 }
 
 let drawerSeq = 0;
-function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty, saveLabel = T("Готово"), level = 1, wide = false } = {}) {
+function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty, saveLabel = T("Готово"), level = 1, wide = false, readOnly = false } = {}) {
+  if (readOnly) onSave = () => true;  // nothing to keep: Ctrl+Enter and «Закрыть» just close
   const opener = document.activeElement;
   if (level === 1) closeDrawer(true);
   const z = 10 + level * 10;
@@ -1715,9 +1870,9 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
     h("div", { class: "toolbar" },
       onDelete ? side("danger", "trash", T("Удалить"), () => { onDelete(); closeDrawer(); if (level === 1) render(); }) : null,
       onDuplicate ? side("", "copy", T("Дублировать"), onDuplicate) : null),
-    h("div", { class: "toolbar end" },
+    h("div", { class: "toolbar end" }, readOnly ? h("button", { class: "btn", type: "button", onclick: save }, T("Закрыть")) : [
       h("button", { class: "btn", type: "button", onclick: () => cancelDrawer(el) }, T("Отмена")),
-      h("button", { class: "btn primary", type: "button", title: "Ctrl+Enter", "aria-keyshortcuts": "Control+Enter", onclick: save }, saveLabel)));
+      h("button", { class: "btn primary", type: "button", title: "Ctrl+Enter", "aria-keyshortcuts": "Control+Enter", onclick: save }, saveLabel)]));
   const hid = "drawer-title-" + (++drawerSeq);
   const el = h("div", { class: "drawer" + (level > 1 ? " l2" : "") + (wide ? " wide" : ""), style: "z-index:" + (z + 1), role: "dialog", "aria-modal": "true", "aria-labelledby": hid, tabindex: "-1" },
     h("header", {}, h("h3", { id: hid }, title), h("button", { class: "btn ghost", type: "button", onclick: () => askClose(el), "aria-label": T("Закрыть") }, icon("close"))),
@@ -2869,54 +3024,370 @@ function deviceName(ip) {
   const c = clientsCache && clientsCache.find((x) => x.ip === ip);
   return c ? c.name : null;
 }
-const monitorTotal = (rt) => rt.total.count + T(" активных · ↑ ") + fmtBytes(rt.total.up) + " · ↓ " + fmtBytes(rt.total.down) +
-  " · " + (S.monPaused ? T("пауза") : T("обновлено ") + new Date().toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
-function monitorRows() {
-  const rt = S.runtime;
-  const qs = S.filter.toLowerCase();
-  let rows = rt.connections.filter((c) => !qs || [c.host, c.source, deviceName(c.source), entryName(c.inbound), connSection(c), connServer(c), c.chain.join(" "), c.rule].join(" ").toLowerCase().includes(qs));
-  if (S.monSort) rows = rows.slice().sort((a, b) => (+b[S.monSort] || 0) - (+a[S.monSort] || 0));
-  const sortBtn = (k, label) => h("th", { class: "num", "aria-sort": S.monSort === k ? "descending" : null },
-    h("button", { type: "button", class: "sort" + (S.monSort === k ? " on" : ""), "data-focus-key": "sort:" + k, title: T("Сортировать по убыванию"),
-      onclick: () => { S.monSort = S.monSort === k ? null : k; paintMonitor(); focusKey("sort:" + k); } }, label + (S.monSort === k ? " ▾" : "")));
-  return rows.length ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Назначение")), h("th", {}, T("Устройство")), h("th", {}, T("Секция")), h("th", {}, T("Сервер")), sortBtn("up", "↑"), sortBtn("down", "↓"))),
-    h("tbody", {}, rows.map((c) => {
-      const name = deviceName(c.source);
-      return h("tr", {},
-        h("td", {}, c.host, h("span", { class: "muted" }, ":" + c.port), " ", h("span", { class: "chip" }, c.network)),
-        h("td", {}, name ? [name, " ", h("span", { class: "dev-ip mono" }, c.source)] : h("span", { class: "muted mono" }, c.source || entryName(c.inbound))),
-        h("td", { title: c.rule }, connSection(c)),
-        h("td", { class: "chain", title: c.chain.join(" → ") }, connServer(c)),
-        h("td", { class: "num muted" }, fmtBytes(c.up)), h("td", { class: "num muted" }, fmtBytes(c.down)));
-    })))
-    : h("div", { class: "empty" }, qs ? T("Ничего не найдено") : T("Нет активных соединений"));
+// One journal: connections open now (from the core), recently closed ones and the core's errors
+// (both kept by the router). Each row says who, where to (name and address), through what, when
+// and for how long; sortable by time, duration and bytes.
+const fmtDur = (s) => {
+  s = Math.max(0, Math.round(s));
+  if (s < 60) return s + T(" с");
+  if (s < 3600) return Math.floor(s / 60) + T(" мин ") + (s % 60 ? (s % 60) + T(" с") : "").trim();
+  return Math.floor(s / 3600) + T(" ч ") + (Math.floor(s / 60) % 60) + T(" мин");
+};
+const fmtStamp = (ts) => {
+  const d = new Date(ts * 1000), today = new Date().toDateString() === d.toDateString();
+  return d.toLocaleString(locale(), today ? { hour: "2-digit", minute: "2-digit", second: "2-digit" } : { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+};
+const STATES = { all: "Все", open: "Открытые", closed: "Закрытые", error: "Ошибки" };
+function connEntries() {
+  const now = Date.now() / 1000, rt = S.runtime && !S.runtime.error ? S.runtime : null, log = (S.connlog && !S.connlog.error && S.connlog) || { closed: [], errors: [] };
+  const out = [];
+  for (const c of rt ? rt.connections : []) out.push(Object.assign({}, c, { state: "open", dur: c.start ? now - c.start : null }));
+  for (const c of log.closed) out.push(Object.assign({}, c, { state: "closed", dur: c.start ? c.end - c.start : null }));
+  for (const e of log.errors) {
+    const isIp = /^[\d.]+$|:/.test(e.host || "");
+    out.push({ state: "error", level: e.level, text: e.text, repeat: e.repeat || 1, start: e.ts, dur: null, source: e.source, host: e.host, ip: isIp ? e.host : "",
+      port: e.port, outbound: e.outbound, chain: e.outbound ? [e.outbound] : [], rule: "", up: 0, down: 0, network: "" });
+  }
+  return out;
 }
-// The 3-second refresh and the filter repaint only the table: the filter keeps focus and caret, and
-// the navigation is not rebuilt under the reader.
-function paintMonitor() {
-  const body = $("monitor-body"), total = $("monitor-total"), rt = S.runtime;
-  if (!body || !rt || rt.error) return render();
+const isIpQuery = (q) => /^\d{1,3}(\.\d{1,3}){3}$/.test(q);
+function connMatches(c, qs) {
+  if (!qs) return true;
+  if (isIpQuery(qs)) return c.source === qs || c.ip === qs || c.host === qs;
+  return [c.host, c.ip, c.port, c.source, deviceName(c.source), entryName(c.inbound), c.state !== "error" ? connSection(c) : "", connServer(c), c.chain.join(" "), c.rule, c.text]
+    .join(" ").toLowerCase().includes(qs);
+}
+const connServerOf = (c) => (c.state === "error" ? (c.outbound ? tagLabel(c.outbound) : "—") : connServer(c));
+function connCounts(all, qs) {
+  const n = { all: 0, open: 0, closed: 0, error: 0 };
+  for (const c of all) if (connMatches(c, qs)) { n.all++; n[c.state]++; }
+  return n;
+}
+const monitorTotal = (rt) => (rt && !rt.error ? rt.total.count + T(" открыто · ↑ ") + fmtBytes(rt.total.up) + " · ↓ " + fmtBytes(rt.total.down) + " · " : "") +
+  (S.monPaused ? T("пауза") : T("обновлено ") + new Date().toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+let connLimit = 200;
+function monitorRows() {
+  const qs = S.filter.trim().toLowerCase(), all = connEntries(), counts = connCounts(all, qs);
+  let rows = all.filter((c) => (S.connState === "all" || c.state === S.connState) && connMatches(c, qs));
+  const { k, dir } = S.connSort;
+  const val = (c) => (k === "start" ? c.start : k === "dur" ? c.dur : c[k]);
+  rows.sort((a, b) => {
+    const x = val(a), y = val(b);
+    if (x == null || y == null) return (x == null) - (y == null);  // unknown times go last either way
+    return (x - y) * dir || (b.start || 0) - (a.start || 0);
+  });
+  const stateSeg = h("div", { class: "seg conn-states", role: "group", "aria-label": T("Показать") }, Object.entries(STATES).map(([key, label]) =>
+    h("button", { type: "button", "aria-pressed": String(S.connState === key), "data-focus-key": "cstate:" + key,
+      onclick: () => { S.connState = key; connLimit = 200; paintMonitor(); focusKey("cstate:" + key); } },
+      T(label), h("span", { class: "count" + (key === "error" && counts.error ? " bad" : "") }, counts[key]))));
+  const sortBtn = (key, label, cls) => {
+    const on = k === key;
+    return h("th", { class: cls, "aria-sort": on ? (dir < 0 ? "descending" : "ascending") : null },
+      h("button", { type: "button", class: "sort" + (on ? " on" : ""), "data-focus-key": "sort:" + key,
+        title: on && dir < 0 ? T("Сортировать по возрастанию") : T("Сортировать по убыванию"),
+        onclick: () => { S.connSort = { k: key, dir: on ? -dir : -1 }; paintMonitor(); focusKey("sort:" + key); } }, label + (on ? (dir < 0 ? " ▾" : " ▴") : "")));
+  };
+  const shown = rows.slice(0, connLimit);
+  const dest = (c) => {
+    const addr = c.ip && c.ip !== c.host ? c.ip : "";
+    return h("td", { class: "dest" }, h("div", { class: "host" }, c.host || h("span", { class: "muted" }, "—")),
+      h("div", { class: "muted mono addr" }, [addr ? addr + (c.port ? ":" + c.port : "") : c.port ? T("порт ") + c.port : "", c.network].filter(Boolean).join(" · ")));
+  };
+  const who = (c) => {
+    const name = deviceName(c.source);
+    return h("td", {}, name ? [h("div", {}, name), h("div", { class: "dev-ip mono" }, c.source)] : h("span", { class: "mono" }, c.source || (c.inbound ? entryName(c.inbound) : "—")));
+  };
+  const when = (c) => h("td", { class: "when" }, h("div", { class: "mono" }, c.start ? fmtStamp(c.start) : "—"),
+    h("span", { class: "st st-" + c.state + (c.level === "warning" ? " warnlvl" : "") }, c.state === "open" ? T("открыто") : c.state === "closed" ? T("закрыто") : c.level === "warning" ? T("предупреждение") : T("ошибка")));
+  const table = shown.length ? h("table", { class: "connlog" }, h("thead", {}, h("tr", {}, sortBtn("start", T("Начало"), ""), h("th", {}, T("Устройство")), h("th", {}, T("Назначение")),
+      h("th", {}, T("Секция · сервер")), sortBtn("dur", T("Длительность"), "num"), sortBtn("up", "↑", "num"), sortBtn("down", "↓", "num"))),
+    h("tbody", {}, shown.map((c) => c.state === "error"
+      ? h("tr", { class: "err-row" }, when(c), who(c), dest(c),
+        h("td", { colspan: "4", class: "err-text" }, h("div", { title: c.text }, c.text), c.repeat > 1 ? h("div", { class: "muted" }, T("повторилось ") + c.repeat + T(" раз, последний — ") + fmtStamp(c.start)) : null,
+          c.outbound ? h("div", { class: "muted" }, T("Сервер: ") + tagLabel(c.outbound)) : null))
+      : h("tr", { class: c.state === "closed" ? "closed" : null }, when(c), who(c), dest(c),
+        h("td", { title: c.rule + (c.chain.length ? "\n" + c.chain.join(" → ") : "") }, h("div", {}, connSection(c)), h("div", { class: "muted" }, connServer(c))),
+        h("td", { class: "num muted" }, c.dur == null ? "—" : fmtDur(c.dur)),
+        h("td", { class: "num muted" }, fmtBytes(c.up)), h("td", { class: "num muted" }, fmtBytes(c.down))))))
+    : h("div", { class: "empty" }, qs || S.connState !== "all" ? T("Ничего не найдено") : T("Соединений пока нет"));
+  const more = rows.length > shown.length ? h("div", { class: "more-row" }, h("button", { class: "btn small", type: "button", "data-focus-key": "conn-more",
+    onclick: () => { connLimit += 200; paintMonitor(); focusKey("conn-more"); } }, T("Показать ещё ") + Math.min(200, rows.length - shown.length) + T(" из ") + (rows.length - shown.length))) : null;
+  return [h("div", { class: "conn-bar" }, stateSeg), h("div", { class: "table-wrap" }, table), more];
+}
+// ------------------------------------------------------------------ traffic per device
+// The router samples live connections every 10 s and sums them per device and minute (6 h kept).
+// Colors follow the section, in the order of the config: the same section has the same color
+// on every row and in every chart. Past eight sections the rest fold into «Другое».
+const fmtRate = (b) => fmtBytes(Math.round(b)) + T("/с");
+const CAT = { direct: "\u0001direct", block: "\u0001block", other: "\u0001other" };
+const CAT_SLOTS = 8;
+function targetCat(key) {
+  const m = /^(direct|block)\|([\s\S]*)$/.exec(key);
+  let name;
+  if (m) { const sec = /=>/.test(m[2]) ? ruleSection(m[2]) : null; if (!sec) return m[1] === "block" ? CAT.block : CAT.direct; name = sec.name; }
+  else name = tagSection(key);
+  const i = S.cfg.sections.findIndex((s) => s.name === name);
+  return i < 0 || i >= CAT_SLOTS ? CAT.other : name;
+}
+function catInfo(cat) {
+  if (cat === CAT.direct) return { label: T("Напрямую, без секции"), color: "var(--cat-direct)", order: 100 };
+  if (cat === CAT.other) return { label: T("Другое"), color: "var(--cat-other)", order: 101 };
+  if (cat === CAT.block) return { label: T("Блокировать"), color: "var(--cat-block)", order: 102 };
+  const i = S.cfg.sections.findIndex((s) => s.name === cat);
+  return { label: cat, color: "var(--cat-" + (i + 1) + ")", order: i };
+}
+const catOrder = (cats) => Object.keys(cats).filter((k) => cats[k] > 0).sort((a, b) => catInfo(a).order - catInfo(b).order);
+
+// The last 6 h in 5-minute steps (as UniFi draws it), as average bytes per second; quiet minutes are zero.
+const STEP = 300;
+function timeline(series) {
+  const now = (S.clients && S.clients.live_at) || Date.now() / 1000;
+  const n = 72, t0 = Math.floor(now / STEP) * STEP - (n - 1) * STEP;
+  const down = new Array(n).fill(0), up = new Array(n).fill(0);
+  for (const s of series) for (const [t, u, d] of s) {
+    const i = Math.floor((t - t0) / STEP);
+    if (i >= 0 && i < n) { up[i] += u / STEP; down[i] += d / STEP; }
+  }
+  return { t0, n, up, down };
+}
+function niceMax(v) {
+  if (!(v > 0)) return 1024;
+  const u = Math.pow(1024, Math.min(4, Math.floor(Math.log(v) / Math.log(1024))));
+  return [1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 1024].find((x) => x * u >= v) * u;
+}
+// Line chart, one axis: download (blue, with a light area) and upload (orange). A crosshair with
+// a tooltip on hover; ←/→ move it from the keyboard.
+function rateChart(tl, { height = 160, label = "" } = {}) {
+  const ns = "http://www.w3.org/2000/svg", { n, up, down, t0 } = tl;
+  const max = niceMax(Math.max(...down, ...up) * 1.08);
+  const sv = (tag, attrs) => { const e = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+  const y = (v) => (100 - (v / max) * 100).toFixed(2);
+  const line = (arr) => arr.map((v, i) => (i ? "L" : "M") + i + " " + y(v)).join("");
+  const svg = sv("svg", { viewBox: "0 0 " + (n - 1) + " 100", preserveAspectRatio: "none", "aria-hidden": "true" });
+  for (const f of [0, 0.5, 1]) svg.append(sv("line", { x1: 0, x2: n - 1, y1: f * 100, y2: f * 100, class: "grid" + (f === 1 ? " base" : ""), "vector-effect": "non-scaling-stroke" }));
+  svg.append(sv("path", { d: line(down) + "L" + (n - 1) + " 100L0 100Z", class: "area" }));
+  svg.append(sv("path", { d: line(down), class: "ln down", "vector-effect": "non-scaling-stroke" }));
+  svg.append(sv("path", { d: line(up), class: "ln up", "vector-effect": "non-scaling-stroke" }));
+  const hair = h("div", { class: "hair", hidden: true }), dotD = h("i", { class: "dot-d", hidden: true }), dotU = h("i", { class: "dot-u", hidden: true });
+  const tip = h("div", { class: "rc-tip", hidden: true });
+  const peak = down.reduce((b, v, i) => (v > down[b] ? i : b), 0);
+  const sumD = down.reduce((a, v) => a + v * STEP, 0), sumU = up.reduce((a, v) => a + v * STEP, 0);
+  const summary = (label ? label + ": " : "") + T("за 6 ч ↓ ") + fmtBytes(sumD) + " · ↑ " + fmtBytes(sumU) +
+    (down[peak] > 0 ? T(", пик ↓ ") + fmtRate(down[peak]) + T(" в ") + fmtClock(t0 + peak * STEP) : "");
+  const plot = h("div", { class: "rc-plot", style: "height:" + height + "px", tabindex: "0", role: "img", "aria-label": summary }, svg, hair, dotD, dotU, tip);
+  let at = -1;
+  const show = (i) => {
+    at = Math.max(0, Math.min(n - 1, i));
+    const x = (at / (n - 1)) * 100;
+    hair.hidden = dotD.hidden = dotU.hidden = tip.hidden = false;
+    hair.style.left = dotD.style.left = dotU.style.left = x + "%";
+    dotD.style.top = y(down[at]) + "%"; dotU.style.top = y(up[at]) + "%";
+    fill(tip, h("div", { class: "rc-time" }, fmtClock(t0 + at * STEP) + "–" + fmtClock(t0 + (at + 1) * STEP)),
+      h("div", {}, h("i", { class: "key down" }), T("Загрузка"), h("b", {}, fmtRate(down[at]))),
+      h("div", {}, h("i", { class: "key up" }), T("Отдача"), h("b", {}, fmtRate(up[at]))));
+    tip.classList.toggle("left", x > 60);
+    tip.style.left = x + "%";
+  };
+  const hide = () => { at = -1; hair.hidden = dotD.hidden = dotU.hidden = tip.hidden = true; };
+  plot.addEventListener("pointermove", (e) => { const r = plot.getBoundingClientRect(); show(Math.round(((e.clientX - r.left) / r.width) * (n - 1))); });
+  plot.addEventListener("pointerleave", () => { if (document.activeElement !== plot) hide(); });
+  plot.addEventListener("blur", hide);
+  plot.addEventListener("keydown", (e) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1, PageUp: -12, PageDown: 12 }[e.key];
+    if (step) { e.preventDefault(); show((at < 0 ? n - 1 : at) + step); }
+    else if (e.key === "Home" || e.key === "End") { e.preventDefault(); show(e.key === "Home" ? 0 : n - 1); }
+  });
+  const yAxis = h("div", { class: "rc-y", "aria-hidden": "true" }, [1, 0.5, 0].map((f) => h("span", { style: "top:" + (1 - f) * 100 + "%" }, f ? fmtRate(max * f) : "0")));
+  const ticks = [];
+  for (let i = 0; i < n; i++) { const t = t0 + i * STEP; if (t % 3600 === 0) ticks.push(h("span", { style: "left:" + (i / (n - 1)) * 100 + "%" }, fmtClock(t))); }
+  return h("div", { class: "rchart" }, yAxis, plot, h("div", { class: "rc-x", "aria-hidden": "true" }, ticks));
+}
+const chartLegend = () => h("div", { class: "rc-legend" }, h("span", {}, h("i", { class: "key down" }), T("Загрузка ↓")), h("span", {}, h("i", { class: "key up" }), T("Отдача ↑")));
+function rateSpark(series) {
+  const tl = timeline([series]), ns = "http://www.w3.org/2000/svg";
+  const max = Math.max(1, ...tl.down);
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "rspark"); svg.setAttribute("viewBox", "0 0 " + (tl.n - 1) + " 24"); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS(ns, "path");
+  p.setAttribute("d", tl.down.map((v, i) => (i ? "L" : "M") + i + " " + (23 - (v / max) * 21).toFixed(1)).join(""));
+  p.setAttribute("vector-effect", "non-scaling-stroke");
+  svg.append(p);
+  return svg;
+}
+// A floating tooltip for the bars: text in the UI's ink, the colored key beside it.
+let vizTip = null;
+function tipOn(el, content) {
+  const move = (e) => { vizTip.style.left = Math.min(e.clientX + 12, innerWidth - vizTip.offsetWidth - 8) + "px"; vizTip.style.top = (e.clientY + 14) + "px"; };
+  el.addEventListener("pointerenter", (e) => {
+    if (!vizTip) { vizTip = h("div", { class: "viz-tip", role: "presentation" }); document.body.append(vizTip); }
+    fill(vizTip, content()); vizTip.hidden = false; move(e);
+  });
+  el.addEventListener("pointermove", move);
+  el.addEventListener("pointerleave", () => { if (vizTip) vizTip.hidden = true; });
+}
+function catTip(cat, n, total) {
+  const ci = catInfo(cat);
+  return () => [h("i", { class: "key", style: "background:" + ci.color }), ci.label, h("b", {}, fmtBytes(n) + " · " + pct(n, total))];
+}
+const pct = (n, total) => (total ? (n / total < 0.01 ? "<1" : Math.round((n / total) * 100)) : 0) + "%";
+// Where a device's traffic went, as one thin stacked bar; the legend above the table names the colors.
+function segBar(cats) {
+  const keys = catOrder(cats), total = keys.reduce((a, k) => a + cats[k], 0);
+  const bar = h("div", { class: "segbar", role: "img", "aria-label": keys.map((k) => catInfo(k).label + " " + pct(cats[k], total)).join(", ") || T("нет данных") });
+  for (const k of keys) {
+    const seg = h("span", { style: "flex:" + cats[k] + " 1 0;background:" + catInfo(k).color });
+    tipOn(seg, catTip(k, cats[k], total));
+    bar.append(seg);
+  }
+  return bar;
+}
+function catLegend(keys) {
+  return keys.length ? h("div", { class: "cat-legend" }, keys.map((k) => h("span", {}, h("i", { class: "key", style: "background:" + catInfo(k).color }), catInfo(k).label))) : null;
+}
+function deviceList() {
+  const cl = (S.clients && S.clients.clients) || {}, live = (S.clients && S.clients.live) || {};
+  return [...new Set([...Object.keys(cl), ...Object.keys(live)])].map((ip) => {
+    const c = cl[ip] || { series: [], targets: {}, hosts: [] };
+    let up = 0, down = 0;
+    for (const p of c.series) { up += p[1]; down += p[2]; }
+    const cats = {};
+    for (const [k, v] of Object.entries(c.targets || {})) { const cat = targetCat(k); cats[cat] = (cats[cat] || 0) + v; }
+    return { ip, name: deviceName(ip), series: c.series, cats, hosts: c.hosts || [], up, down, live: live[ip] || { up: 0, down: 0, count: 0 } };
+  });
+}
+const ipKey = (ip) => String(ip).split(".").map((x) => x.padStart(3, "0")).join(".");
+function devicesTable(devs) {
+  const qs = S.devFilter.toLowerCase();
+  let rows = devs.filter((d) => !qs || [d.ip, d.name].join(" ").toLowerCase().includes(qs));
+  const by = { total: (d) => d.up + d.down, now: (d) => d.live.up + d.live.down };
+  rows = rows.slice().sort((a, b) => by[S.devSort](b) - by[S.devSort](a) || ipKey(a.ip).localeCompare(ipKey(b.ip)));
+  if (!rows.length) return h("div", { class: "empty" }, qs ? T("Ничего не найдено") : T("Нет данных"));
+  const sortBtn = (k, label, cls) => h("th", { class: cls, "aria-sort": S.devSort === k ? "descending" : null },
+    h("button", { type: "button", class: "sort" + (S.devSort === k ? " on" : ""), "data-focus-key": "dsort:" + k, title: T("Сортировать по убыванию"),
+      onclick: () => { S.devSort = k; paintMonitor(true); focusKey("dsort:" + k); } }, label + (S.devSort === k ? " ▾" : "")));
+  return h("table", { class: "devices" }, h("thead", {}, h("tr", {}, h("th", {}, T("Устройство")), sortBtn("now", T("Сейчас ↓ / ↑"), "num"),
+      h("th", { class: "num hide-sm" }, T("Соедин.")), sortBtn("total", T("За 6 ч"), "num"), h("th", { class: "hide-sm" }, T("Загрузка за 6 ч")), h("th", { class: "hide-sm" }, T("Куда"))),
+    ),
+    h("tbody", {}, rows.map((d) => h("tr", { class: "clickable", onclick: (e) => { if (!e.target.closest("button")) deviceDrawer(d.ip); } },
+      h("td", {}, h("button", { type: "button", class: "row-link", "data-focus-key": "dev:" + d.ip, onclick: () => deviceDrawer(d.ip) }, d.name || d.ip),
+        d.name ? h("div", { class: "dev-ip mono" }, d.ip) : null, h("div", { class: "show-sm" }, segBar(d.cats))),
+      h("td", { class: "num" }, d.live.down || d.live.up ? [fmtRate(d.live.down), h("div", { class: "muted" }, fmtRate(d.live.up))] : h("span", { class: "muted" }, "—")),
+      h("td", { class: "num muted hide-sm" }, d.live.count || "—"),
+      h("td", { class: "num" }, fmtBytes(d.down), h("div", { class: "muted" }, fmtBytes(d.up))),
+      h("td", { class: "hide-sm spark-cell" }, rateSpark(d.series)),
+      h("td", { class: "seg-cell hide-sm" }, segBar(d.cats))))));
+}
+function devicesSummary(devs) {
+  const now = devs.reduce((a, d) => [a[0] + d.live.down, a[1] + d.live.up, a[2] + (d.live.count ? 1 : 0)], [0, 0, 0]);
+  return plural(devs.length, "устройство", "устройства", "устройств") + T(" · сейчас ↓ ") + fmtRate(now[0]) + " · ↑ " + fmtRate(now[1]);
+}
+function devicesView() {
+  const c = S.clients;
+  if (!c) return h("div", { class: "loading" }, T("Загрузка…"));
+  if (c.error) return card(T("Трафик по устройствам"), null, null, h("div", { class: "empty" }, errorText(c.error)));
+  const devs = deviceList();
+  if (!devs.length) return card(T("Трафик по устройствам"), null, null, h("div", { class: "empty" },
+    h("p", {}, T("Пока нечего показать. Роутер смотрит активные соединения каждые 10 секунд и складывает их по устройствам — первые точки появятся через минуту.")),
+    S.status && S.status.service !== "active" ? h("p", {}, T("Сейчас служба не работает: трафик идёт мимо unikop и здесь не виден.")) : null));
+  const total = timeline(devs.map((d) => d.series));
+  const cats = {};
+  devs.forEach((d) => { for (const [k, v] of Object.entries(d.cats)) cats[k] = (cats[k] || 0) + v; });
+  const filterInput = h("input", { type: "search", value: S.devFilter, "aria-label": T("Фильтр устройств"), placeholder: T("Имя или IP"),
+    oninput: (e) => { S.devFilter = e.target.value; paintMonitor(true); } });
+  return [
+    card(T("Трафик через unikop"), T("Все устройства за 6 часов, шаг 5 минут"), chartLegend(), h("div", { class: "card-body", id: "devices-chart" }, rateChart(total, { label: T("Все устройства") }))),
+    card(T("Устройства"), h("span", { id: "devices-total" }, devicesSummary(devs)), h("div", { class: "mon-tools" }, filterInput),
+      [h("div", { class: "card-body legend-row", id: "devices-legend" }, catLegend(catOrder(cats))), h("div", { id: "devices-body", class: "table-wrap" }, devicesTable(devs))]),
+    h("p", { class: "muted fine" }, T("Цифры — нижняя граница: соединение, которое открылось и закрылось между двумя замерами (10 с), не учитывается. Трафик, который идёт мимо unikop, здесь не виден.")),
+  ];
+}
+function deviceDrawer(ip) {
+  const d = deviceList().find((x) => x.ip === ip) || { ip, name: deviceName(ip), series: [], cats: {}, hosts: [], up: 0, down: 0, live: { up: 0, down: 0, count: 0 } };
+  const keys = catOrder(d.cats), totalCat = keys.reduce((a, k) => a + d.cats[k], 0);
+  const sorted = keys.slice().sort((a, b) => d.cats[b] - d.cats[a]);
+  const hbar = (label, n, max, color, tip) => {
+    const row = h("div", { class: "hbar" }, h("div", { class: "hb-label", title: label }, label), h("div", { class: "hb-track" }, h("span", { style: "width:" + Math.max(1, (n / max) * 100) + "%;background:" + color })), h("div", { class: "hb-val" }, fmtBytes(n)));
+    if (tip) tipOn(row.querySelector(".hb-track"), tip);
+    return row;
+  };
+  const conns = connEntries().filter((c) => c.source === ip).sort((a, b) => (b.start || 0) - (a.start || 0));
+  const nOpen = conns.filter((c) => c.state === "open").length, nErr = conns.filter((c) => c.state === "error").length;
+  const body = [
+    h("div", { class: "stats dev-stats" },
+      h("div", { class: "stat" }, h("div", { class: "label" }, T("Сейчас")), h("div", { class: "value" }, "↓ " + fmtRate(d.live.down)), h("div", { class: "sub" }, "↑ " + fmtRate(d.live.up) + " · " + plural(d.live.count, "соединение", "соединения", "соединений"))),
+      h("div", { class: "stat" }, h("div", { class: "label" }, T("За 6 часов")), h("div", { class: "value" }, "↓ " + fmtBytes(d.down)), h("div", { class: "sub" }, "↑ " + fmtBytes(d.up)))),
+    h("div", { class: "sub-h row-h" }, T("Скорость"), chartLegend()),
+    rateChart(timeline([d.series]), { height: 140, label: d.name || ip }),
+    h("div", { class: "sub-h" }, T("Через какие секции")),
+    sorted.length ? h("div", { class: "hbars" }, sorted.map((k) => hbar(catInfo(k).label, d.cats[k], d.cats[sorted[0]], catInfo(k).color, catTip(k, d.cats[k], totalCat)))) : h("p", { class: "muted" }, T("Нет данных")),
+    h("div", { class: "sub-h" }, T("Сайты и адреса")),
+    d.hosts.length ? h("div", { class: "hbars" }, d.hosts.slice(0, 10).map(([host, n]) => hbar(host, n, d.hosts[0][1], "var(--faint)"))) : h("p", { class: "muted" }, T("Нет данных")),
+    h("div", { class: "sub-h row-h" }, h("span", {}, T("Последние соединения"), h("small", {}, plural(nOpen, "открыто", "открыто", "открыто") + (nErr ? " · " + plural(nErr, "ошибка", "ошибки", "ошибок") : ""))),
+      conns.length ? h("button", { class: "btn small", type: "button", onclick: () => { closeDrawer(true); S.monView = "conns"; S.connState = "all"; S.filter = ip; loadConnlog().then(render); render(); } }, T("Все в «Соединениях»")) : null),
+    conns.length ? h("table", { class: "fit dev-conns" }, h("tbody", {}, conns.slice(0, 10).map((c) => h("tr", {},
+      h("td", { class: "mono muted when-s" }, fmtStamp(c.start)),
+      h("td", {}, h("div", { class: "host" }, c.host || "—", c.port ? h("span", { class: "muted" }, ":" + c.port) : null),
+        h("div", { class: "muted", style: "font-size:12px" }, c.state === "error" ? h("span", { class: "st st-error" + (c.level === "warning" ? " warnlvl" : "") }, c.text) : [c.ip && c.ip !== c.host ? c.ip + " · " : "", connSection(c) + " · " + connServer(c)])),
+      h("td", { class: "num muted" }, c.state === "open" ? h("span", { class: "st st-open" }, T("открыто")) : c.dur != null ? fmtDur(c.dur) : ""))))) : h("p", { class: "muted" }, T("Соединений пока нет")),
+  ];
+  drawer(d.name ? [d.name, " ", h("span", { class: "dev-ip mono" }, ip)] : ip, body, { wide: true, readOnly: true });
+}
+
+// The refresh and the filters repaint only the tables: the filter keeps focus and caret, the chart
+// keeps its crosshair until a new minute arrives, and the navigation is not rebuilt under the reader.
+let chartMinute = null, paintedClients = null;
+function paintMonitor(force) {
+  if (S.monView === "devices") {
+    const body = $("devices-body");
+    if (!body || !S.clients || S.clients.error) return render();
+    if (!force && S.clients === paintedClients) return;  // new numbers come every 10 s, not every tick
+    paintedClients = S.clients;
+    const devs = deviceList();
+    if (!devs.length) return render();
+    const key = body.contains(document.activeElement) && document.activeElement.dataset.focusKey;
+    if (vizTip) vizTip.hidden = true;
+    fill(body, devicesTable(devs));
+    if (key) focusKey(key);
+    $("devices-total").textContent = devicesSummary(devs);
+    const minute = S.clients.live_at && Math.floor(S.clients.live_at / 60);
+    if (minute !== chartMinute) {
+      chartMinute = minute;
+      const plot = $("devices-chart");
+      if (plot && !plot.contains(document.activeElement)) fill(plot, rateChart(timeline(devs.map((d) => d.series)), { label: T("Все устройства") }));
+    }
+    return;
+  }
+  const body = $("monitor-body"), total = $("monitor-total");
+  if (!body || !!(S.runtime && !S.runtime.error) !== !!$("monitor-ok")) return render();
+  const key = body.contains(document.activeElement) && document.activeElement.dataset.focusKey;
   fill(body, monitorRows());
-  if (total) total.textContent = monitorTotal(rt);
+  if (key) focusKey(key);
+  if (total) total.textContent = monitorTotal(S.runtime);
 }
 VIEWS.monitor = () => {
-  const rt = S.runtime;
-  if (!rt || rt.error) {
-    // Nothing to list without the service: say why and where to go, not only the state.
-    const si = serviceInfo();
-    return card(T("Активные соединения"), null, null, h("div", { class: "empty" },
-      h("p", {}, rt ? errorText(rt.error) : [T("Список появится, когда служба работает. Сейчас: "), si.label.toLowerCase(), "."]),
-      !rt && si.cmd ? h("p", {}, si.detail, " ", cmd(si.cmd)) : null,
-      h("div", { class: "toolbar" }, h("button", { class: "btn", type: "button", onclick: () => go("overview") }, T("Открыть «Обзор»")),
-        !rt && si.apply && S.status.applied_at ? applyNowButton(T("Применить")) : null)));
-  }
-  if (!clientsTried) { clientsTried = true; unifiClients().then(() => S.page === "monitor" && paintMonitor()).catch(() => { /* names stay IPs */ }); }
-  const filterInput = h("input", { type: "search", value: S.filter, "aria-label": T("Фильтр соединений"), placeholder: T("Домен, устройство, секция"), oninput: (e) => { S.filter = e.target.value; paintMonitor(); } });
+  if (!clientsTried) { clientsTried = true; unifiClients().then(() => S.page === "monitor" && paintMonitor(true)).catch(() => { /* names stay IPs */ }); }
   const pause = h("button", { class: "btn", type: "button", "aria-pressed": String(S.monPaused), "data-focus-key": "mon-pause",
     onclick: () => { S.monPaused = !S.monPaused; render(); } }, S.monPaused ? T("Продолжить") : T("Пауза"));
-  return card(T("Активные соединения"), h("span", { id: "monitor-total" }, monitorTotal(rt)), h("div", { class: "mon-tools" }, filterInput, pause),
-    h("div", { id: "monitor-body", class: "table-wrap" }, monitorRows()));
+  const view = (k, label) => h("button", { type: "button", "aria-pressed": String(S.monView === k), "data-focus-key": "mview:" + k,
+    onclick: () => { S.monView = k; if (k === "devices") loadClients().then(() => S.page === "monitor" && render()); render(); } }, label);
+  chartMinute = S.clients && S.clients.live_at && Math.floor(S.clients.live_at / 60);
+  paintedClients = S.clients;
+  return [h("div", { class: "mon-switch" }, h("div", { class: "seg", role: "group", "aria-label": T("Вид") }, view("devices", T("Устройства")), view("conns", T("Соединения"))), pause),
+    S.monView === "devices" ? devicesView() : connectionsView()];
 };
+function connectionsView() {
+  const rt = S.runtime;
+  // Without the service there is nothing open, but the journal still says what failed and when.
+  const si = serviceInfo();
+  const down = !rt || rt.error ? h("div", { class: "banner warn conn-down" },
+    h("span", {}, rt ? errorText(rt.error) : [T("Служба не работает: открытых соединений нет. Сейчас: "), si.label.toLowerCase(), ". "], " ",
+      h("button", { class: "btn small", type: "button", onclick: () => go("overview") }, T("Открыть «Обзор»")))) : h("span", { id: "monitor-ok", hidden: true });
+  const filterInput = h("input", { type: "search", value: S.filter, "aria-label": T("Фильтр соединений"), placeholder: T("Домен, IP, устройство, секция"),
+    oninput: (e) => { S.filter = e.target.value; connLimit = 200; paintMonitor(); } });
+  return [down, card(T("Соединения"), h("span", { id: "monitor-total" }, monitorTotal(rt)), h("div", { class: "mon-tools" }, filterInput),
+    h("div", { id: "monitor-body" }, monitorRows())),
+    h("p", { class: "muted fine" }, T("Закрытые соединения роутер замечает при замере раз в 10 секунд и хранит последние 1000; время конца — время замера. Ошибки — из журнала sing-box, последние 300."))];
+}
 
 // ------------------------------------------------------------------ boot
 const framed = window.self !== window.top;

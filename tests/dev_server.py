@@ -39,6 +39,62 @@ class DemoClash(FakeClash):
         return FakeClash.do_GET(self)
 
 
+def demo_clients(hist, now):
+    """Six hours of made-up traffic for a few devices, so the «Устройства» view has something to draw."""
+    import math
+    import random
+    rnd = random.Random(7)
+    ru, blocked = "direct|rule_set=list-ru_only => route(direct)", "fo:ut:Заблокированное"
+    devices = {  # ip: (peak bytes per minute down, hour of the peak, targets with weights, hosts)
+        "192.168.0.31": (900e6, 20, {blocked: 7, "ut:ТВ": 3}, ["rr4.googlevideo.com", "www.youtube.com", "i.ytimg.com"]),
+        "192.168.0.20": (120e6, 15, {blocked: 4, ru: 5, "block|rule_set=list-ads => reject": 0.1, "direct|": 1},
+                         ["github.com", "ya.ru", "objects.githubusercontent.com", "mail.ru", "api.telegram.org", "doubleclick.net"]),
+        "192.168.0.45": (30e6, 12, {ru: 6, blocked: 3, "direct|": 1}, ["vk.com", "instagram.com", "gosuslugi.ru"]),
+        "192.168.0.60": (60e6, 21, {"ut:ТВ": 8, ru: 2}, ["kinopoisk.ru", "tv.example"]),
+    }
+    end = now - now % 60
+    for ip, (peak, hour, targets, hosts) in devices.items():
+        cl = hist.clients.setdefault(ip, {"series": [], "hosts": {}})
+        wsum = sum(targets.values())
+        for i in range(359, 0, -1):
+            t = end - i * 60
+            hh = (t % 86400) / 3600.0
+            shape = max(0.0, math.cos((hh - hour) / 24 * 2 * math.pi)) ** 3
+            down = int(peak * shape * rnd.uniform(0.3, 1.0)) if rnd.random() > 0.15 else 0
+            if not down:
+                continue
+            up = int(down * rnd.uniform(0.03, 0.12))
+            cl["series"].append([t, up, down, {k: int((up + down) * w / wsum) for k, w in targets.items()}])
+            for j, host in enumerate(hosts):
+                hb = cl["hosts"].setdefault(host, [0, t])
+                hb[0] += int((up + down) / (j + 1.5))
+                hb[1] = t
+    hist.live = {"192.168.0.31": {"up": 210000, "down": 5400000, "count": 14}, "192.168.0.20": {"up": 52000, "down": 880000, "count": 37},
+                 "192.168.0.45": {"up": 0, "down": 0, "count": 3}}
+    hist.last_read = now
+    blk = ["fo:ut:Заблокированное", "ut:Заблокированное", "Заблокированное/NL"]
+    sites = [("192.168.0.31", "rr4.googlevideo.com", "173.194.57.9", blk, "rule_set=list-ru_blocked_all => route(fo:ut:Заблокированное)"),
+             ("192.168.0.20", "github.com", "140.82.121.4", ["direct"], "final"),
+             ("192.168.0.20", "ya.ru", "77.88.55.242", ["direct"], "rule_set=list-ru_only => route(direct)"),
+             ("192.168.0.45", "instagram.com", "157.240.205.174", blk, "rule_set=list-ru_blocked_all => route(fo:ut:Заблокированное)"),
+             ("192.168.0.20", "doubleclick.net", "", ["block"], "rule_set=list-ads => reject"),
+             ("192.168.0.60", "kinopoisk.ru", "213.180.204.21", ["direct"], "rule_set=list-ru_only => route(direct)")]
+    for i in range(60):
+        ip, host, dip, chain, rule = sites[i % len(sites)]
+        start = now - 3600 + i * 55 + rnd.randint(0, 40)
+        hist.closed.append({"id": "demo%d" % i, "host": host, "ip": dip, "source": ip, "port": "443", "network": "udp" if i % 7 == 0 else "tcp",
+                            "inbound": "wireguard/in-main", "rule": rule, "chain": chain, "up": rnd.randint(500, 90000),
+                            "down": rnd.randint(1000, 40000000), "start": start, "end": start + rnd.randint(1, 900)})
+    hist.errors = [
+        {"ts": now - 1500, "level": "error", "text": "inbound/tun[in-main]: process connection from 192.168.0.45:51234: open outbound connection: dial tcp 157.240.205.174:443: i/o timeout",
+         "source": "192.168.0.45", "host": "157.240.205.174", "port": "443", "outbound": ""},
+        {"ts": now - 600, "level": "warning", "text": "outbound/vless[Заблокированное/NL]: connection to rr4.googlevideo.com:443 refused",
+         "source": "", "host": "rr4.googlevideo.com", "port": "443", "outbound": "Заблокированное/NL", "repeat": 4},
+        {"ts": now - 120, "level": "error", "text": "inbound/tun[in-main]: process connection from 192.168.0.31:50012: dns: lookup googlevideo.com: no such host",
+         "source": "192.168.0.31", "host": "googlevideo.com", "port": "", "outbound": ""}]
+    hist.record_traffic = lambda conns, now=None: None  # keep the demo numbers
+
+
 def main(port):
     root = tempfile.mkdtemp(prefix="unikop-dev-")
     core.set_root(root)
@@ -66,6 +122,7 @@ def main(port):
         hist.record({"ut:Заблокированное": {"type": "URLTest", "now": cur, "all": ["nl", "de"]},
                      "nl": {"history": [{"delay": d1 or 0}]}, "de": {"history": [{"delay": random.randint(100, 140)}]}},
                     now=now - i * 60)
+    demo_clients(hist, now)
     clash = http.server.HTTPServer(("127.0.0.1", 0), DemoClash)
     threading.Thread(target=clash.serve_forever, daemon=True).start()
     core.CLASH = "http://127.0.0.1:%d" % clash.server_address[1]

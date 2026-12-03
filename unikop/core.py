@@ -947,6 +947,31 @@ def clash(path, method="GET", body=None, timeout=5):
     return json.loads(raw) if raw.strip() else {}
 
 
+def parse_time(value):
+    """Clash's ISO time ("…T12:00:00.123456789+03:00" or "…Z") as epoch seconds; None if unreadable.
+    Python before 3.11 takes neither nanoseconds nor "Z", so both are trimmed first."""
+    m = re.match(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?(Z|[+-]\d\d:?\d\d)?$", str(value or "").strip())
+    if not m:
+        return None
+    import datetime
+    tz = m.group(3) or "+00:00"
+    tz = "+00:00" if tz == "Z" else tz if ":" in tz else tz[:3] + ":" + tz[3:]
+    try:
+        t = datetime.datetime.fromisoformat(m.group(1) + "." + (m.group(2) or "0").ljust(6, "0")[:6] + tz)
+    except ValueError:
+        return None
+    return round(t.timestamp(), 3)
+
+
+def conn_item(c):
+    """One Clash connection in the panel's shape: who, where to (name and address), how, how much, since when."""
+    meta = c.get("metadata") or {}
+    return {"id": c.get("id", ""), "host": meta.get("host") or meta.get("destinationIP", ""), "ip": meta.get("destinationIP", ""),
+            "source": meta.get("sourceIP", ""), "port": meta.get("destinationPort", ""), "network": meta.get("network", ""),
+            "inbound": meta.get("type", ""), "rule": c.get("rule", ""), "chain": list(reversed(c.get("chains") or [])),
+            "up": c.get("upload", 0) or 0, "down": c.get("download", 0) or 0, "start": parse_time(c.get("start"))}
+
+
 def runtime():
     """Groups with their current choice and delays, plus live connections."""
     proxies = clash("/proxies").get("proxies", {})
@@ -967,12 +992,7 @@ def runtime():
     conns = clash("/connections")
     items = []
     for c in (conns.get("connections") or [])[:200]:
-        meta = c.get("metadata", {})
-        items.append({"host": meta.get("host") or meta.get("destinationIP", ""), "source": meta.get("sourceIP", ""),
-                      "port": meta.get("destinationPort", ""), "network": meta.get("network", ""),
-                      "inbound": meta.get("type", ""), "rule": c.get("rule", ""),
-                      "chain": list(reversed(c.get("chains") or [])),
-                      "up": c.get("upload", 0), "down": c.get("download", 0), "start": c.get("start", "")})
+        items.append(conn_item(c))
     failover = {tag[3:]: p.get("now") for tag, p in proxies.items() if tag.startswith("fo:")}
     return {"groups": sorted(groups, key=lambda g: g["tag"]), "failover": failover,
             "connections": items,

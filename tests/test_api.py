@@ -169,6 +169,9 @@ class Api(unittest.TestCase):
             self.assertTrue(body.get("error"))
         self.assertEqual(self.req("GET", "/api/history?hours=abc")[0], 400)
         self.assertEqual(self.req("GET", "/api/history?hours=nan")[0], 200)
+        self.assertEqual(self.req("GET", "/api/clients?hours=abc")[0], 400)
+        code, body, _ = self.req("GET", "/api/clients?hours=1")
+        self.assertEqual((code, body["clients"]), (200, {}))
 
     def test_local_paths_outside_data_refused(self):
         cfg = self.req("GET", "/api/state")[1]["config"]

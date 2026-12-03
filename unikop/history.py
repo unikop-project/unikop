@@ -1,10 +1,20 @@
-"""Delay history and group switch events, sampled from the Clash API.
+"""Delay history, group switch events and traffic per client, sampled from the Clash API.
 
 Runs inside the panel API service. Keeps 24 h at one point per minute per group, plus the
 last 200 switch events, in memory and persisted to run/history.json every few minutes.
+
+Traffic: live connections are read every 10 s; the bytes each connection moved since the last
+read are added to its device (source IP), to where it went (the route target) and to its host,
+and summed into one point per minute. 6 h are kept per device. A connection that opens and
+closes between two reads is not seen: the numbers are a lower bound, as in any sampling.
+
+Connection log: a connection that was open at one read and gone at the next is kept, with its
+start, end, addresses and bytes (the last 1000). Errors come from the core's log stream (warnings
+and errors, the last 300), with the device and the destination read out of the message.
 """
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -13,8 +23,13 @@ from . import core
 from .i18n import tr
 
 INTERVAL = 60
+TRAFFIC_EVERY = 10
 KEEP_POINTS = 24 * 60
+KEEP_CLIENT_SECONDS = 6 * 3600
+KEEP_HOSTS = 100
 KEEP_EVENTS = 200
+KEEP_CLOSED = 1000
+KEEP_ERRORS = 300
 SAVE_EVERY = 5
 # Switch reasons are stored as the Russian message id and translated when shown: the language can change.
 REASON_DOWN, REASON_FASTER, REASON_MANUAL = "предыдущий не отвечает", "быстрее", "выбран вручную"
@@ -29,6 +44,14 @@ class History:
         self.events = []   # [{"ts", "group", "from", "to", "reason"}]
         self.last_now = {}
         self.ticks = 0
+        # ip -> {"series": [[minute, up, down, {target: bytes}]], "hosts": {host: [bytes, last_ts]}}
+        self.clients = {}
+        self.conn_seen = None  # connection id -> [up, down] at the last read; None before the first
+        self.bucket, self.bucket_minute = {}, None
+        self.live, self.last_read = {}, None  # ip -> {"up", "down" (bytes/s), "count"}, time of that read
+        self.open = {}     # connection id -> its last panel item, to log it once it is gone
+        self.closed = []   # panel items plus "end", oldest first
+        self.errors = []   # {"ts", "level", "text", "source", "host", "port", "outbound"}, oldest first
         self.load()
 
     def load(self):
@@ -40,14 +63,16 @@ class History:
             self.series = {k: v[-KEEP_POINTS:] for k, v in data.get("series", {}).items()}
             self.events = data.get("events", [])[-KEEP_EVENTS:]
             self.last_now = {g: pts[-1][1] for g, pts in self.series.items() if pts}
+            clients = data.get("clients", {})
+            self.clients = clients if isinstance(clients, dict) else {}
         except (OSError, ValueError, IndexError, TypeError):
-            self.series, self.events, self.last_now = {}, [], {}
+            self.series, self.events, self.last_now, self.clients = {}, [], {}, {}
 
     def save(self):
         if not self.path:
             return
         with self.lock:
-            data = json.dumps({"series": self.series, "events": self.events}, ensure_ascii=False)
+            data = json.dumps({"series": self.series, "events": self.events, "clients": self.clients}, ensure_ascii=False)
         core.write_atomic(self.path, data, 0o600)
 
     def record(self, proxies, now=None):
@@ -74,6 +99,162 @@ class History:
                 if tag not in proxies:  # group removed from the config
                     self.series.pop(tag, None)
                     self.last_now.pop(tag, None)
+
+    @staticmethod
+    def target_of(conn):
+        """Where a connection went: the route target tag; direct and block keep their rule, so the
+        panel can tell which section sent them there."""
+        chains = conn.get("chains") or []
+        target = chains[-1] if chains else "direct"
+        if target in ("direct", "block", "REJECT", "DIRECT"):
+            return target.lower().replace("reject", "block") + "|" + str(conn.get("rule") or "")[:160]
+        return target
+
+    def record_traffic(self, conns, now=None):
+        """conns: the Clash API /connections "connections" list."""
+        ts = int(now if now is not None else time.time())
+        minute = ts - ts % 60
+        with self.lock:
+            if self.bucket_minute is not None and minute != self.bucket_minute:
+                self._flush(self.bucket_minute)
+            self.bucket_minute = minute
+            first = self.conn_seen is None  # bytes moved before we started watching are not ours
+            seen, moved = {}, {}
+            for c in conns or []:
+                cid = c.get("id")
+                if not cid:
+                    continue
+                up, down = int(c.get("upload") or 0), int(c.get("download") or 0)
+                before = (self.conn_seen or {}).get(cid, [0, 0])
+                seen[cid] = [up, down]
+                du, dd = max(0, up - before[0]), max(0, down - before[1])
+                meta = c.get("metadata") or {}
+                ip = meta.get("sourceIP") or ""
+                if ip:
+                    m = moved.setdefault(ip, [0, 0, 0])
+                    m[0] += du
+                    m[1] += dd
+                    m[2] += 1
+                if first or not ip or not (du or dd):
+                    continue
+                b = self.bucket.setdefault(ip, [0, 0, {}, {}])
+                b[0] += du
+                b[1] += dd
+                key = self.target_of(c)
+                b[2][key] = b[2].get(key, 0) + du + dd
+                host = meta.get("host") or meta.get("destinationIP") or ""
+                if host:
+                    b[3][host] = b[3].get(host, 0) + du + dd
+            self.conn_seen = seen
+            for cid in [k for k in self.open if k not in seen]:
+                self.closed.append(dict(self.open.pop(cid), end=ts))
+            del self.closed[:-KEEP_CLOSED]
+            for c in conns or []:
+                if c.get("id"):
+                    self.open[c["id"]] = core.conn_item(c)
+            dt = ts - self.last_read if self.last_read is not None else 0
+            self.live = {ip: {"up": 0 if first or dt <= 0 else round(m[0] / dt), "down": 0 if first or dt <= 0 else round(m[1] / dt), "count": m[2]}
+                         for ip, m in moved.items()}
+            self.last_read = ts
+
+    def _flush(self, minute):
+        """The finished minute's bucket becomes one point per device; old points and hosts go."""
+        keep_from = minute - KEEP_CLIENT_SECONDS
+        for ip, (up, down, targets, hosts) in self.bucket.items():
+            cl = self.clients.setdefault(ip, {"series": [], "hosts": {}})
+            cl["series"].append([minute, up, down, targets])
+            for host, n in hosts.items():
+                h = cl["hosts"].setdefault(host, [0, minute])
+                h[0] += n
+                h[1] = minute
+        self.bucket = {}
+        for ip in list(self.clients):
+            cl = self.clients[ip]
+            cl["series"] = [p for p in cl["series"] if p[0] >= keep_from]
+            hosts = {k: v for k, v in cl["hosts"].items() if v[1] >= keep_from}
+            cl["hosts"] = dict(sorted(hosts.items(), key=lambda kv: -kv[1][0])[:KEEP_HOSTS])
+            if not cl["series"]:
+                del self.clients[ip]
+
+    def clients_snapshot(self, since=None):
+        with self.lock:
+            out = {}
+            for ip, cl in self.clients.items():
+                pts = [p for p in cl["series"] if since is None or p[0] >= since]
+                if not pts:
+                    continue
+                targets = {}
+                for p in pts:
+                    for k, n in p[3].items():
+                        targets[k] = targets.get(k, 0) + n
+                hosts = sorted(([k, v[0]] for k, v in cl["hosts"].items() if since is None or v[1] >= since), key=lambda x: -x[1])[:20]
+                out[ip] = {"series": [p[:3] for p in pts], "targets": targets, "hosts": hosts}
+            return {"interval": INTERVAL, "clients": out, "live": dict(self.live), "live_at": self.last_read}
+
+    def tick_traffic(self):
+        try:
+            self.record_traffic(core.clash("/connections").get("connections") or [])
+        except core.UnikopError:
+            with self.lock:  # service down: start over without counting old bytes
+                self.conn_seen, self.live = None, {}
+                now = int(time.time())
+                for cid in list(self.open):
+                    self.closed.append(dict(self.open.pop(cid), end=now))
+                del self.closed[:-KEEP_CLOSED]
+
+    def connlog(self):
+        with self.lock:
+            return {"closed": list(self.closed), "errors": list(self.errors)}
+
+    # sing-box writes "[1234567 3.2s] inbound/tun[in-main]: process connection from 192.168.0.5:51234:
+    # open outbound connection: dial tcp 142.250.1.1:443: i/o timeout"; the panel wants who and where.
+    RE_CTX = re.compile(r"^\[\d+ [^\]]*\]\s*")
+    RE_FROM = re.compile(r"\bfrom \[?([0-9a-fA-F.:]+?)\]?:\d+")
+    RE_DEST = re.compile(r"\b(?:dial (?:tcp|udp)\d? |connection to |connect to |lookup )\[?([\w.\-:]+?)\]?(?::(\d+))?(?=[:\s]|$)")
+    RE_OUT = re.compile(r"\boutbound/[\w-]+\[([^\]]+)\]")
+
+    def record_log(self, entry, now=None):
+        level = str(entry.get("type") or entry.get("level") or "").lower()
+        if level not in ("error", "warning", "warn", "fatal", "panic"):
+            return
+        text = self.RE_CTX.sub("", str(entry.get("payload") or "")).strip()
+        if not text:
+            return
+        src, dst, out = self.RE_FROM.search(text), self.RE_DEST.search(text), self.RE_OUT.search(text)
+        item = {"ts": round(now if now is not None else time.time(), 3), "level": "warning" if level.startswith("warn") else "error",
+                "text": text[:600], "source": src.group(1) if src else "", "host": dst.group(1) if dst else "",
+                "port": (dst.group(2) or "") if dst else "", "outbound": out.group(1) if out else ""}
+        with self.lock:
+            last = self.errors[-1] if self.errors else None
+            if last and last["text"] == item["text"] and item["ts"] - last["ts"] < 5:
+                last["repeat"] = last.get("repeat", 1) + 1  # a retry storm is one line, not three hundred
+                last["ts"] = item["ts"]
+                return
+            self.errors.append(item)
+            del self.errors[:-KEEP_ERRORS]
+
+    def read_logs(self):
+        """Follows the core's log stream (one JSON object per line) until it ends."""
+        import urllib.request
+        req = urllib.request.Request(core.CLASH + "/logs?level=warning", headers={"Authorization": "Bearer " + core.clash_secret()})
+        with urllib.request.urlopen(req, timeout=300) as resp:
+            for line in resp:
+                try:
+                    self.record_log(json.loads(line))
+                except ValueError:
+                    continue
+
+    def start_logs(self):
+        def loop():
+            while True:
+                try:
+                    self.read_logs()
+                except Exception:  # service restarting or down: try again shortly
+                    pass
+                time.sleep(5)
+        t = threading.Thread(target=loop, name="unikop-logs", daemon=True)
+        t.start()
+        return t
 
     @staticmethod
     def _delay(proxies, tag):
@@ -107,12 +288,16 @@ class History:
 
     def start(self):
         def loop():
+            n = 0
             while True:
                 try:
-                    self.tick()
+                    if n % (INTERVAL // TRAFFIC_EVERY) == 0:
+                        self.tick()
+                    self.tick_traffic()
                 except Exception as exc:  # a full disk or odd Clash reply must not freeze the chart for good
                     print("history: %s" % exc, file=sys.stderr)
-                time.sleep(INTERVAL)
+                n += 1
+                time.sleep(TRAFFIC_EVERY)
         t = threading.Thread(target=loop, name="unikop-history", daemon=True)
         t.start()
         return t

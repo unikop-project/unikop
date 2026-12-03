@@ -206,6 +206,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, {"interval": 60, "series": {}, "events": []})
         self.send(200, hist.snapshot(since=int(time.time() - hours * 3600)))
 
+    def h_get_clients(self, rest):
+        """Traffic per device for the last hours: per-minute bytes, where it went, top hosts."""
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        try:
+            hours = float((q.get("hours") or ["6"])[0])
+        except ValueError:
+            raise UnikopError(tr("hours: нужно число"))
+        hours = min(6.0, max(0.25, hours)) if hours == hours else 6.0
+        hist = getattr(self.server, "history", None)
+        if hist is None:
+            return self.send(200, {"interval": 60, "clients": {}})
+        self.send(200, hist.clients_snapshot(since=int(time.time() - hours * 3600)))
+
+    def h_get_connlog(self, rest):
+        """Recently closed connections and the core's recent errors, oldest first."""
+        hist = getattr(self.server, "history", None)
+        self.send(200, hist.connlog() if hist is not None else {"closed": [], "errors": []})
+
     def h_post_core(self, rest):
         name = str(self.body().get("name", ""))
         if name not in core.CORES:
@@ -342,6 +360,7 @@ def serve(path):
     server = make_server(path)
     server.history = History(os.path.join(core.P.run, "history.json"))
     server.history.start()
+    server.history.start_logs()
     try:
         server.serve_forever()
     finally:

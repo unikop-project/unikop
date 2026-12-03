@@ -1,0 +1,106 @@
+"""Traffic per device: sampled from live connections, summed per minute, served by /api/clients."""
+import os
+import tempfile
+import unittest
+
+from unikop.history import History, KEEP_CLIENT_SECONDS
+
+
+def conn(cid, ip, up, down, host="yt.com", chains=("nl", "ut:Видео"), rule="rule_set=[list-video] => route(ut:Видео)"):
+    return {"id": cid, "upload": up, "download": down, "chains": list(chains), "rule": rule,
+            "metadata": {"sourceIP": ip, "host": host}}
+
+
+class Traffic(unittest.TestCase):
+    def test_first_read_is_a_baseline_then_deltas_per_device(self):
+        h = History()
+        h.record_traffic([conn("a", "10.0.0.5", 1000, 50000)], now=600)  # bytes from before we watched
+        h.record_traffic([conn("a", "10.0.0.5", 1100, 54000),
+                          conn("b", "10.0.0.5", 10, 20, host="ya.ru", chains=["direct"], rule="rule_set=[list-ru] => route(direct)"),
+                          conn("c", "10.0.0.7", 5, 5, host="x.org")], now=610)
+        self.assertEqual(h.live["10.0.0.5"], {"up": 11, "down": 402, "count": 2})
+        h.record_traffic([], now=660)  # next minute: the first one is kept
+        snap = h.clients_snapshot()
+        c5 = snap["clients"]["10.0.0.5"]
+        self.assertEqual(c5["series"], [[600, 110, 4020]])
+        self.assertEqual(c5["targets"], {"ut:Видео": 4100, "direct|rule_set=[list-ru] => route(direct)": 30})
+        self.assertEqual(c5["hosts"], [["yt.com", 4100], ["ya.ru", 30]])
+        self.assertIn("10.0.0.7", snap["clients"])
+        self.assertEqual(snap["live"], {})  # nothing open now
+        self.assertEqual(snap["live_at"], 660)
+
+    def test_counter_reset_and_missing_fields_do_not_count_negative(self):
+        h = History()
+        h.record_traffic([conn("a", "10.0.0.5", 500, 500)], now=0)
+        h.record_traffic([conn("a", "10.0.0.5", 100, 100), {"upload": 9}, {"id": "z", "metadata": {}}], now=10)
+        h.record_traffic([], now=60)
+        self.assertEqual(h.clients_snapshot()["clients"], {})
+
+    def test_old_minutes_drop_and_since_filters(self):
+        h = History()
+        h.record_traffic([conn("a", "10.0.0.5", 0, 0)], now=0)
+        h.record_traffic([conn("a", "10.0.0.5", 0, 100)], now=10)
+        h.record_traffic([conn("a", "10.0.0.5", 0, 300)], now=70)
+        h.record_traffic([conn("a", "10.0.0.5", 0, 300)], now=130)
+        self.assertEqual(h.clients_snapshot(since=60)["clients"]["10.0.0.5"]["series"], [[60, 0, 200]])
+        later = KEEP_CLIENT_SECONDS + 600
+        h.record_traffic([conn("a", "10.0.0.5", 0, 400)], now=later)
+        h.record_traffic([], now=later + 60)
+        self.assertEqual([p[0] for p in h.clients["10.0.0.5"]["series"]], [later - later % 60])
+
+    def test_block_and_reject_keep_their_rule(self):
+        self.assertEqual(History.target_of({"chains": ["REJECT"], "rule": "rule_set=[list-ads] => reject"}), "block|rule_set=[list-ads] => reject")
+        self.assertEqual(History.target_of({"chains": [], "rule": ""}), "direct|")
+        self.assertEqual(History.target_of({"chains": ["nl", "s:A"]}), "s:A")
+
+    def test_persisted_with_the_history(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "h.json")
+            h = History(p)
+            h.record_traffic([conn("a", "10.0.0.5", 0, 0)], now=0)
+            h.record_traffic([conn("a", "10.0.0.5", 0, 100)], now=10)
+            h.record_traffic([], now=60)
+            h.save()
+            self.assertEqual(History(p).clients_snapshot()["clients"]["10.0.0.5"]["series"], [[0, 0, 100]])
+
+
+class ConnLog(unittest.TestCase):
+    def test_closed_connection_is_logged_with_times_and_addresses(self):
+        h = History()
+        c = conn("a", "10.0.0.5", 10, 20)
+        c["metadata"].update({"destinationIP": "142.250.1.1", "destinationPort": "443", "network": "tcp"})
+        c["start"] = "2026-12-03T10:00:00.123456789+03:00"
+        h.record_traffic([c], now=1000)
+        self.assertEqual(h.connlog()["closed"], [])
+        c = dict(c, upload=50, download=900)
+        h.record_traffic([c], now=1010)
+        h.record_traffic([], now=1020)
+        (item,) = h.connlog()["closed"]
+        self.assertEqual((item["host"], item["ip"], item["port"], item["source"], item["up"], item["down"], item["end"]),
+                         ("yt.com", "142.250.1.1", "443", "10.0.0.5", 50, 900, 1020))
+        self.assertEqual(item["start"], 1796281200.123)
+        self.assertEqual(item["chain"], ["ut:Видео", "nl"])
+
+    def test_errors_from_the_log_stream(self):
+        h = History()
+        h.record_log({"type": "error", "payload": "[3712394712 5.0s] inbound/tun[in-main]: process connection from 192.168.0.5:51234: "
+                                                  "open outbound connection: dial tcp 142.250.1.1:443: i/o timeout"}, now=50)
+        h.record_log({"type": "info", "payload": "ignored"}, now=51)
+        h.record_log({"type": "warning", "payload": "outbound/vless[Видео/NL]: connection to rr4.googlevideo.com:443 refused"}, now=52)
+        h.record_log({"type": "warning", "payload": "outbound/vless[Видео/NL]: connection to rr4.googlevideo.com:443 refused"}, now=53)
+        errs = h.connlog()["errors"]
+        self.assertEqual(len(errs), 2)
+        self.assertEqual((errs[0]["source"], errs[0]["host"], errs[0]["port"], errs[0]["level"]), ("192.168.0.5", "142.250.1.1", "443", "error"))
+        self.assertTrue(errs[0]["text"].startswith("inbound/tun"))
+        self.assertEqual((errs[1]["host"], errs[1]["outbound"], errs[1]["repeat"], errs[1]["ts"]), ("rr4.googlevideo.com", "Видео/NL", 2, 53))
+
+    def test_parse_time(self):
+        from unikop.core import parse_time
+        self.assertEqual(parse_time("1970-01-01T00:01:00Z"), 60)
+        self.assertEqual(parse_time("1970-01-01T03:01:00.5+0300"), 60.5)
+        self.assertIsNone(parse_time("yesterday"))
+        self.assertIsNone(parse_time(None))
+
+
+if __name__ == "__main__":
+    unittest.main()
