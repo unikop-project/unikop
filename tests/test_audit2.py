@@ -504,3 +504,44 @@ class C14MigrateV1(unittest.TestCase):
         self.assertEqual([s["name"] for s in out["sections"]], ["A-B", "A-B 2", "Остальное"])
         self.assertEqual((out["sections"][-1]["action"], out["sections"][-1]["all_traffic"]), ("block", True))
         model.normalize(out)
+
+
+class C15JsonOutbounds(unittest.TestCase):
+    def cfg(self, conn):
+        return {"version": 2, "sections": [{"name": "VPN", "action": "connection", "connections": [conn]}]}
+
+    def test_allowed_json_outbound(self):
+        model.normalize(self.cfg({"type": "json", "name": "j", "outbound": {
+            "type": "trojan", "server": "t.example", "server_port": 443, "password": "pw",
+            "tls": {"enabled": True, "server_name": "t.example"}}}))
+
+    def test_tor_and_file_fields_refused(self):
+        for ob in ({"type": "tor", "executable_path": "/bin/sh"},
+                   {"type": "trojan", "server": "t", "server_port": 1, "tls": {"certificate_path": "/etc/shadow"}},
+                   {"type": "ssh", "server": "s", "private_key_path": "/root/.ssh/id_rsa"},
+                   {"type": "vless", "tls": {"ech": {"config_path": "/x"}}}):
+            with self.assertRaises(model.ModelError):
+                model.normalize(self.cfg({"type": "json", "name": "j", "outbound": ob}))
+        with self.assertRaises(generator.ConfigError):
+            generator.check_outbound({"type": "tor"}, "j")
+
+    def test_subscription_patch(self):
+        base = {"type": "subscription", "name": "s", "url": "https://s.example/sub"}
+        model.normalize(self.cfg(dict(base, patch={"tls": {"utls": {"enabled": True}}})))
+        for patch in ({"type": "tor"}, {"tls": {"certificate_path": "/etc/shadow"}}, ["x"]):
+            with self.assertRaises(model.ModelError):
+                model.normalize(self.cfg(dict(base, patch=patch)))
+
+    def test_patched_node_checked_again(self):
+        warnings = []
+        conn = {"name": "s", "patch": {"tls": {"key_path": "/x"}}}
+        out = generator.subscription_nodes(conn, [GOOD], warnings)
+        self.assertEqual(out, [])
+        self.assertTrue(warnings)
+
+    def test_core_unit_sandboxed(self):
+        from unikop import system
+        self.assertIn("ExecStartPre=+", system.UNIT)
+        self.assertIn("ProtectSystem=strict", system.UNIT)
+        self.assertIn("ReadWritePaths={run}", system.UNIT)
+        self.assertIn("NoNewPrivileges=yes", system.API_UNIT)

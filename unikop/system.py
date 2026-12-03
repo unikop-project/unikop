@@ -29,11 +29,27 @@ RequiresMountsFor=/data
 StartLimitIntervalSec=0
 
 [Service]
-ExecStartPre={app} guard
+# "+": the firewall guard runs outside the sandbox below (it needs iptables), the core inside it.
+ExecStartPre=+{app} guard
 ExecStart={singbox} run -c {run_config} -D {run}
 Restart=on-failure
 RestartSec=3
 LimitNOFILE=65535
+# The core speaks userspace WireGuard and plain sockets: no root filesystem, no kernel knobs.
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE
+ProtectSystem=strict
+ReadWritePaths={run}
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 
 [Install]
 WantedBy=multi-user.target
@@ -51,6 +67,9 @@ RuntimeDirectory=unikop
 RuntimeDirectoryMode=0755
 Restart=on-failure
 RestartSec=3
+# The API applies configs (iptables, systemctl, the UniFi UI patch), so only the safe subset.
+NoNewPrivileges=yes
+ProtectHome=yes
 
 [Install]
 WantedBy=multi-user.target

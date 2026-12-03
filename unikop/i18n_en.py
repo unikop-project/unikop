@@ -436,4 +436,10 @@ EN = {
     "%s: REALITY публичный ключ (pbk) — 32 байта в base64url": "%s: REALITY public key (pbk) must be 32 bytes in base64url",
     "AllowedIPs: некорректная подсеть %s": "AllowedIPs: invalid subnet %s",
     "vless: flow %r не поддерживается sing-box": "vless: flow %r is not supported by sing-box",
+    "%s: тип outbound %r не разрешён (можно: %s)": "%s: outbound type %r is not allowed (allowed: %s)",
+    "%s: поле %s не разрешено — ядро не читает файлы и не запускает программы": "%s: field %s is not allowed: the core does not read files or run programs",
+    "подключение %r": "connection %r",
+    "подписка %r: patch": "subscription %r: patch",
+    "подписка %r: patch не может менять type": "subscription %r: patch cannot change type",
+    "подписка %r: поле %s в patch не разрешено — ядро не читает файлы и не запускает программы": "subscription %r: field %s in patch is not allowed: the core does not read files or run programs",
 }

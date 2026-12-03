@@ -104,6 +104,49 @@ def section_target_tag(s):
 
 # ---------------------------------------------------------------- subscriptions
 
+# Outbound types a JSON connection or a subscription patch may produce. Tor (executable_path, torrc,
+# data_directory) and the legacy WireGuard outbound are left out: the first starts a program, the second
+# has its own connection type.
+JSON_OUTBOUND_TYPES = ("direct", "block", "socks", "http", "shadowsocks", "vmess", "trojan", "naive",
+                       "hysteria", "hysteria2", "shadowtls", "tuic", "vless", "anytls", "ssh")
+# Fields that make the core read files or run programs. The core runs as root, and a UniFi administrator
+# who edits the panel has no shell: the panel must not become one.
+FORBIDDEN_FIELD_NAMES = ("executable_path", "extra_args", "torrc", "data_directory")
+FORBIDDEN_FIELD_SUFFIXES = ("_path", "_directory", "_file")
+
+
+def _forbidden_field(obj, trail=""):
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            k = str(key)
+            here = trail + "." + k if trail else k
+            if k.lower() in FORBIDDEN_FIELD_NAMES or k.lower().endswith(FORBIDDEN_FIELD_SUFFIXES):
+                return here
+            found = _forbidden_field(value, here)
+            if found:
+                return found
+    elif isinstance(obj, list):
+        for i, value in enumerate(obj):
+            found = _forbidden_field(value, "%s[%d]" % (trail, i))
+            if found:
+                return found
+    return None
+
+
+def check_outbound(ob, where):
+    """Refuse outbounds that would make the root core read local files or start programs."""
+    if not isinstance(ob, dict) or "type" not in ob:
+        raise ConfigError(tr("%s: нужен объект outbound sing-box с полем type") % where)
+    if ob["type"] not in JSON_OUTBOUND_TYPES:
+        raise ConfigError(tr("%s: тип outbound %r не разрешён (можно: %s)")
+                          % (where, ob["type"], ", ".join(JSON_OUTBOUND_TYPES)))
+    field = _forbidden_field(ob)
+    if field:
+        raise ConfigError(tr("%s: поле %s не разрешено — ядро не читает файлы и не запускает программы")
+                          % (where, field))
+    return ob
+
+
 def patch_outbound(ob, patch):
     """Forkop's subscription JSON: nested objects are merged, null deletes, and tls/transport are
     not added to protocols that have none (a patch for VLESS must not touch Shadowsocks)."""
@@ -145,6 +188,11 @@ def subscription_nodes(conn, links, warnings):
             continue
         if not forkop and conn.get("patch"):
             payload = patch_outbound(payload, conn["patch"])
+            try:
+                check_outbound(payload, conn["name"])
+            except ConfigError as exc:
+                warnings.append(tr("%s: пропущен сервер — %s") % (conn["name"], exc))
+                continue
         out.append((name, "sidecar" if forkop else "outbound", payload))
     return out
 
@@ -257,9 +305,7 @@ def build_members(s, b, subscription_links):
                 b.endpoints.append(ep)
                 b.tags.add(tag)
         elif ctype == "json":
-            ob = c.get("outbound")
-            if not isinstance(ob, dict) or "type" not in ob:
-                raise ConfigError(tr("%s: нужен объект outbound sing-box с полем type") % where)
+            ob = check_outbound(c.get("outbound"), where)
             b.add_outbound(tag, ob)
         members.append((tag, name))
     return members

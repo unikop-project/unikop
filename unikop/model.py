@@ -347,7 +347,22 @@ def normalize(cfg):
                 raise ModelError(tr("в секции %r два подключения с именем %r") % (name, cname))
             child.add(cname)
             c["name"] = cname
+            if ctype == "json":
+                from .generator import ConfigError, check_outbound
+                try:
+                    check_outbound(c.get("outbound"), tr("подключение %r") % cname)
+                except ConfigError as exc:
+                    raise ModelError(str(exc))
             if ctype == "subscription":
+                patch = c.get("patch") or {}
+                _expect(patch, dict, tr("подписка %r: patch") % cname)
+                if "type" in patch:
+                    raise ModelError(tr("подписка %r: patch не может менять type") % cname)
+                from .generator import _forbidden_field
+                field = _forbidden_field(patch)
+                if field:
+                    raise ModelError(tr("подписка %r: поле %s в patch не разрешено — ядро не читает файлы и не запускает программы")
+                                     % (cname, field))
                 c.setdefault("user_agent", "Happ")
                 c.setdefault("update_interval", "1h")
                 c.setdefault("filter", {"mode": "all"})

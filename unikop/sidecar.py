@@ -189,11 +189,15 @@ RequiresMountsFor=/data
 StartLimitIntervalSec=0
 
 [Service]
-ExecStartPre={app} awg-netns up
+ExecStartPre=+{app} awg-netns up
 ExecStart={ip} netns exec {ns} {core} run -c {config} -D {run}
 Restart=on-failure
 RestartSec=3
 LimitNOFILE=65535
+# `ip netns exec` needs CAP_SYS_ADMIN (setns and a /sys mount), so only what does not get in its way.
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectKernelModules=yes
 
 [Install]
 WantedBy=multi-user.target
