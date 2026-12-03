@@ -1,0 +1,889 @@
+"""State and operations shared by the CLI, the HTTP API and the maintenance timer.
+
+Raises UfkError for anything the user should see; never exits the process.
+"""
+import contextlib
+import fcntl
+import io
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import time
+import urllib.parse
+import urllib.request
+
+from .generator import ConfigError, client_conf as _client_conf, generate, validate_entries
+from .links import parse_subscription
+
+SERVICE = "unifi-forkop"
+GUARD_CHAIN = "UFK_GUARD"
+SUB_MAX_BYTES = 5 * 1024 * 1024
+CLASH = os.environ.get("UFK_CLASH", "http://127.0.0.1:9090")
+
+DEFAULT_CONFIG = {
+    "version": 2,
+    "entries": [{"id": "main", "name": "Основной", "port": 51821}],
+    "settings": {},
+    "sections": [],
+}
+
+
+class UfkError(Exception):
+    pass
+
+
+class Paths:
+    def __init__(self, root):
+        self.root = root
+        self.config = os.path.join(root, "config.json")
+        self.keys = os.path.join(root, "keys.json")
+        self.secret = os.path.join(root, "clash.secret")
+        self.subs = os.path.join(root, "subs")
+        self.run = os.path.join(root, "run")
+        self.run_config = os.path.join(self.run, "config.json")
+        self.bin = os.path.join(root, "bin")
+        self.singbox = os.path.join(root, "bin", "core")  # symlink to the selected core
+        self.app_bin = os.path.join(root, "app", "bin", "ufk")
+        self.app = os.path.join(root, "app")
+        self.lock = os.path.join(root, ".lock")
+
+
+P = Paths(os.environ.get("UFK_ROOT", "/data/unifi-forkop"))
+
+
+def set_root(root):
+    global P
+    P = Paths(root)
+
+
+# ---------------------------------------------------------------- files
+
+def write_atomic(path, text, mode=0o600):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+def read_json(path, default=None):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        if default is not None:
+            return default
+        raise UfkError("нет файла %s" % path)
+    except ValueError as exc:
+        raise UfkError("%s: некорректный JSON — %s" % (path, exc))
+
+
+@contextlib.contextmanager
+def locked():
+    """Serialize CLI, API and timer: they all rewrite the same files and restart the same service."""
+    os.makedirs(P.root, exist_ok=True)
+    with open(P.lock, "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def load_config():
+    """The config as model v2: defaults filled in, a v1 file migrated (on disk at the next save)."""
+    from .model import ModelError, normalize
+    if not os.path.exists(P.config):
+        raise UfkError("нет %s — выполните `ufk init`" % P.config)
+    cfg = read_json(P.config)
+    try:
+        return normalize(cfg)
+    except ModelError as exc:
+        raise UfkError("config.json: %s" % exc)
+
+
+def ensure_keys(cfg, log=None):
+    """Create keypairs for new entries. Never rotates existing ones: UniFi holds the other half."""
+    from .wgkeys import keypair
+    keys = read_json(P.keys, {})
+    changed = False
+    for e in validate_entries(cfg):
+        if e["id"] in keys:
+            continue
+        sp, spub = keypair()
+        cp, cpub = keypair()
+        keys[e["id"]] = {"server_private": sp, "server_public": spub, "client_private": cp, "client_public": cpub}
+        changed = True
+        if log:
+            log("созданы ключи для точки входа %r — загрузите её .conf в UniFi" % e["id"])
+    if changed:
+        write_atomic(P.keys, json.dumps(keys, indent=2))
+    return keys
+
+
+def clash_secret():
+    if not os.path.exists(P.secret):
+        write_atomic(P.secret, secrets.token_urlsafe(24))
+    with open(P.secret) as f:
+        return f.read().strip()
+
+
+def init(log=print):
+    for d in (P.root, P.subs, P.run):
+        os.makedirs(d, mode=0o700, exist_ok=True)
+    if not os.path.exists(P.config):
+        write_atomic(P.config, json.dumps(DEFAULT_CONFIG, ensure_ascii=False, indent=2) + "\n")
+        log("создан %s" % P.config)
+    ensure_keys(load_config(), log)
+    clash_secret()
+
+
+# ---------------------------------------------------------------- subscriptions
+
+def sub_path(key):
+    """Cache file of a subscription; key is "<section>/<connection name>"."""
+    import hashlib
+    safe = re.sub(r"[^\w.-]", "_", key)[:40]
+    return os.path.join(P.subs, "%s-%s.txt" % (safe, hashlib.sha256(key.encode()).hexdigest()[:8]))
+
+
+def section_subscriptions(cfg):
+    """[(key, connection)] for every subscription of every section."""
+    from .generator import subscription_key
+    out = []
+    for s in cfg.get("sections") or []:
+        for c in s.get("connections") or []:
+            if c.get("type") == "subscription":
+                out.append((subscription_key(s["name"], c["name"]), c))
+    return out
+
+
+def _proxy_opener():
+    """Downloads go through «Скачивать списки через секцию» when it is set and the core runs."""
+    try:
+        cfg = load_config()
+    except UfkError:
+        return None
+    if not cfg["settings"].get("lists_via_section") or service_state() != "active":
+        return None
+    from .generator import LISTS_PROXY_PORT
+    proxy = "http://127.0.0.1:%d" % LISTS_PROXY_PORT
+    return urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+
+
+def _open(req, timeout, via_proxy=False):
+    opener = _proxy_opener() if via_proxy else None
+    return (opener.open if opener else urllib.request.urlopen)(req, timeout=timeout)
+
+
+def fetch_subscription(conn, via_proxy=False):
+    url = conn.get("url", "")
+    if url.startswith("/"):
+        with open(url, encoding="utf-8", errors="replace") as f:
+            return f.read(SUB_MAX_BYTES)
+    if not url.startswith("https://"):
+        raise ValueError("нужен https-адрес")
+    headers = {"User-Agent": conn.get("user_agent") or "Happ"}
+    if conn.get("hwid"):
+        headers["X-HWID"] = conn["hwid"]
+    req = urllib.request.Request(url, headers=headers)
+    with _open(req, 20, via_proxy) as resp:
+        body = resp.read(SUB_MAX_BYTES + 1)
+    if len(body) > SUB_MAX_BYTES:
+        raise ValueError("ответ больше 5 МБ")
+    return body.decode("utf-8", "replace")
+
+
+def refresh_subscriptions(cfg, force=False, only=None, fetch=None):
+    """Returns ({key: [links]}, warnings, changed). A failed fetch keeps the cached copy."""
+    fetch = fetch or fetch_subscription
+    result, warnings, changed = {}, [], False
+    for key, conn in section_subscriptions(cfg):
+        path = sub_path(key)
+        age_h = (time.time() - os.path.getmtime(path)) / 3600 if os.path.exists(path) else None
+        due = age_h is None or age_h >= _parse_interval_hours(conn.get("update_interval", "1h"), 1.0)
+        if (force and (only is None or only == key)) or (due and only is None):
+            try:
+                links, errs = parse_subscription(fetch(conn))
+                if not links:
+                    raise ValueError("; ".join(errs) or "пустая подписка")
+                text = "\n".join(links) + "\n"
+                old = None
+                if os.path.exists(path):
+                    with open(path, encoding="utf-8") as f:
+                        old = f.read()
+                if text != old:
+                    write_atomic(path, text)
+                    changed = True
+                else:
+                    os.utime(path)
+            except Exception as exc:  # provider/network errors must not take the tunnel down
+                warnings.append("подписка %s не обновлена%s: %s" % (
+                    key, " (используется прежний список)" if os.path.exists(path) else "", exc))
+        result[key] = _cached_links(key)
+    return result, warnings, changed
+
+
+def subscription_info(cfg):
+    info = {}
+    for key, _ in section_subscriptions(cfg):
+        path = sub_path(key)
+        if os.path.exists(path):
+            info[key] = {"nodes": len(_cached_links(key)), "updated": int(os.path.getmtime(path))}
+        else:
+            info[key] = {"nodes": 0, "updated": None}
+    return info
+
+
+def _cached_links(key):
+    path = sub_path(key)
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        return [line.strip() for line in f if line.strip()]
+
+
+# ---------------------------------------------------------------- rule-sets
+
+RULESET_MAX_BYTES = 20 * 1024 * 1024
+
+
+def _parse_interval_hours(value, default=24.0):
+    m = re.match(r"^(\d+(?:\.\d+)?)([smhd])$", str(value or "").strip())
+    if not m:
+        return default
+    n, unit = float(m.group(1)), m.group(2)
+    return n * {"s": 1 / 3600.0, "m": 1 / 60.0, "h": 1.0, "d": 24.0}[unit]
+
+
+def convert_rule_set(data, with_ips):
+    """Downloaded bytes -> (bytes, ext). .srs stays binary; a sing-box source .json and a plain text
+    list (Forkop's format) become source .json, without addresses unless with_ips."""
+    if data[:3] == b"SRS":
+        return data, "srs"
+    text = data.decode("utf-8", "replace").lstrip("﻿")
+    if text.lstrip().startswith("{"):
+        try:
+            doc = json.loads(text)
+        except ValueError as exc:
+            raise ValueError("JSON набора правил не читается: %s" % exc)
+        if not with_ips:
+            for rule in doc.get("rules") or []:
+                for key in ("ip_cidr", "source_ip_cidr"):
+                    rule.pop(key, None)
+        return json.dumps(doc).encode(), "json"
+    import ipaddress
+    from .model import DOMAIN_RE
+    suffix, only_sub, cidrs = [], [], []
+    for n, raw in enumerate(text.replace("\r", "").split("\n"), 1):
+        line = re.sub(r"\s*(#|//).*$", "", raw).strip()
+        if not line:
+            continue
+        try:
+            cidrs.append(str(ipaddress.ip_network(line, strict=False)))
+            continue
+        except ValueError:
+            pass
+        low = line.lower()
+        if low.startswith("*.") or low.startswith("."):
+            host, target = low.lstrip("*").lstrip("."), only_sub
+        else:
+            host, target = (low[2:] if low.startswith("+.") else low), suffix
+        if not DOMAIN_RE.match(host):
+            raise ValueError("строка %d не похожа на домен или подсеть: %r" % (n, line[:60]))
+        target.append(host)
+    rule = {}
+    if suffix or only_sub:
+        rule["domain_suffix"] = suffix + ["." + d for d in only_sub]
+    if with_ips and cidrs:
+        rule["ip_cidr"] = cidrs
+    return json.dumps({"version": 3, "rules": [rule] if rule else []}).encode(), "json"
+
+
+def refresh_rule_sets(cfg, force=False, fetch=None):
+    """Keep every list and rule set of the sections as a local file. A failed download keeps the
+    previous file; one never downloaded is left out of the config. Returns (files, warnings, changed)."""
+    from .generator import wanted_rule_sets
+    via = bool(cfg.get("settings", {}).get("lists_via_section"))
+    if fetch is None:
+        def fetch(url):
+            if url.startswith("/"):
+                with open(url, "rb") as f:
+                    return f.read(RULESET_MAX_BYTES + 1)
+            req = urllib.request.Request(url, headers={"User-Agent": "unifi-forkop"})
+            with _open(req, 30, via) as resp:
+                return resp.read(RULESET_MAX_BYTES + 1)
+    interval = _parse_interval_hours(cfg.get("settings", {}).get("update_interval", "1d"))
+    folder = os.path.join(P.root, "rulesets")
+    files, warnings, changed = {}, [], False
+    for key, url, kind, with_ips in wanted_rule_sets(cfg):
+        existing = [os.path.join(folder, key + ext) for ext in (".srs", ".json")]
+        current = next((x for x in existing if os.path.exists(x)), None)
+        age_h = (time.time() - os.path.getmtime(current)) / 3600 if current else None
+        if force or age_h is None or age_h >= interval or url.startswith("/"):
+            try:
+                data = fetch(url)
+                if len(data) > RULESET_MAX_BYTES:
+                    raise ValueError("больше 20 МБ")
+                if not data:
+                    raise ValueError("пустой ответ")
+                data, ext = convert_rule_set(data, with_ips or kind == "list")
+                path = os.path.join(folder, key + "." + ext)
+                old = None
+                if os.path.exists(path):
+                    with open(path, "rb") as f:
+                        old = f.read()
+                if data != old:
+                    os.makedirs(folder, exist_ok=True)
+                    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".tmp-")
+                    with os.fdopen(fd, "wb") as f:
+                        f.write(data)
+                    os.chmod(tmp, 0o644)
+                    os.replace(tmp, path)
+                    changed = True
+                else:
+                    os.utime(path)
+                for other in existing:
+                    if other != path and os.path.exists(other):
+                        os.unlink(other)
+                current = path
+            except Exception as exc:
+                label = url.rsplit("/", 1)[-1] if kind == "list" else url
+                warnings.append("список %s не обновлён%s: %s" % (
+                    label, " (используется прежний)" if current else "", exc))
+        if current:
+            files[key] = current
+    return files, warnings, changed
+
+
+# ---------------------------------------------------------------- system
+
+def run(*args, check=True):
+    try:
+        p = subprocess.run(list(args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    except FileNotFoundError:
+        raise UfkError("не найдена команда %s" % args[0])
+    if check and p.returncode != 0:
+        raise UfkError("%s: %s" % (" ".join(args), (p.stdout or "").strip()))
+    return p
+
+
+def build(cfg, force_subs=False, with_items=False):
+    from .generator import generate_all
+    keys = ensure_keys(cfg)
+    subs, warnings, changed = refresh_subscriptions(cfg, force_subs)
+    rs_files, rs_warnings, rs_changed = refresh_rule_sets(cfg, force_subs)
+    warnings += rs_warnings
+    changed = changed or rs_changed
+    try:
+        sb, gen_warnings, items = generate_all(cfg, keys, subs, clash_secret(), os.path.join(P.run, "cache.db"),
+                                               None, rs_files)
+    except ConfigError as exc:
+        raise UfkError(str(exc))
+    if with_items:
+        return sb, warnings + gen_warnings, changed, items
+    return sb, warnings + gen_warnings, changed
+
+
+def singbox_check(path):
+    if not os.access(P.singbox, os.X_OK):
+        return "sing-box не найден, проверка пропущена"
+    p = run(P.singbox, "check", "-c", path, "-D", P.run, check=False)
+    if p.returncode != 0:
+        raise UfkError("sing-box отклонил конфиг:\n" + p.stdout.strip())
+    return None
+
+
+def validate(cfg):
+    """Full validation of a candidate config without touching the running one. Returns
+    (normalized config, warnings)."""
+    from .model import ModelError, normalize
+    if not isinstance(cfg, dict):
+        raise UfkError("конфиг должен быть объектом")
+    try:
+        cfg = normalize(cfg)
+    except ModelError as exc:
+        raise UfkError(str(exc))
+    keys = read_json(P.keys, {})
+    subs = {key: _cached_links(key) for key, _ in section_subscriptions(cfg)}
+    # Entries without keys yet get throwaway ones: they are created for real on save.
+    from .wgkeys import keypair
+    probe = dict(keys)
+    try:
+        for e in validate_entries(cfg):
+            if e["id"] not in probe:
+                sp, spub = keypair()
+                probe[e["id"]] = {"server_private": sp, "server_public": spub,
+                                  "client_private": sp, "client_public": spub}
+        _, warnings = generate(cfg, probe, subs, "x")
+    except ConfigError as exc:
+        raise UfkError(str(exc))
+    return cfg, warnings
+
+
+def save_config(cfg):
+    cfg, warnings = validate(cfg)
+    with locked():
+        if os.path.exists(P.config):
+            shutil.copy2(P.config, P.config + ".prev")
+        write_atomic(P.config, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
+        ensure_keys(cfg)
+    return warnings
+
+
+def entry_ports():
+    try:
+        return [e["port"] for e in validate_entries(read_json(P.config, DEFAULT_CONFIG))]
+    except (ConfigError, UfkError, KeyError, TypeError):
+        return []
+
+
+def guard():
+    """Drop non-loopback packets to the WireGuard ports: sing-box binds them on all interfaces."""
+    ports = entry_ports()
+    for tool in ("iptables", "ip6tables"):
+        if not shutil.which(tool):
+            if tool == "iptables":
+                raise UfkError("iptables не найден — порт WireGuard нельзя закрыть от сети")
+            continue
+        run(tool, "-w", "-N", GUARD_CHAIN, check=False)
+        run(tool, "-w", "-F", GUARD_CHAIN)
+        if tool == "iptables":  # replies from the AmneziaWG namespace to the main core
+            run(tool, "-w", "-A", GUARD_CHAIN, "-i", "ufk-awg0", "-m", "conntrack", "--ctstate",
+                "RELATED,ESTABLISHED", "-j", "ACCEPT")
+        for port in ports:
+            run(tool, "-w", "-A", GUARD_CHAIN, "!", "-i", "lo", "-p", "udp", "--dport", str(port), "-j", "DROP")
+        # UniFi re-provisions INPUT; keep our jump first. The timer re-runs this.
+        listed = run(tool, "-w", "-S", "INPUT").stdout.splitlines()
+        jump = "-A INPUT -j %s" % GUARD_CHAIN
+        rules = [line.strip() for line in listed if line.startswith("-A INPUT")]
+        if not rules or rules[0] != jump or rules.count(jump) != 1:
+            for _ in range(rules.count(jump)):
+                run(tool, "-w", "-D", "INPUT", "-j", GUARD_CHAIN, check=False)
+            run(tool, "-w", "-I", "INPUT", "1", "-j", GUARD_CHAIN)
+
+
+def unguard():
+    for tool in ("iptables", "ip6tables"):
+        if shutil.which(tool):
+            while run(tool, "-w", "-D", "INPUT", "-j", GUARD_CHAIN, check=False).returncode == 0:
+                pass
+            run(tool, "-w", "-F", GUARD_CHAIN, check=False)
+            run(tool, "-w", "-X", GUARD_CHAIN, check=False)
+
+
+def service_state():
+    try:
+        return run("systemctl", "is-active", SERVICE, check=False).stdout.strip() or "unknown"
+    except UfkError:
+        return "unknown"
+
+
+def restart():
+    run("systemctl", "restart", SERVICE + ".service")
+    for _ in range(10):
+        time.sleep(0.5)
+        if service_state() == "active":
+            return
+    raise UfkError("сервис не запустился, смотрите: journalctl -u %s -n 50" % SERVICE)
+
+
+def apply(force_subs=False, dry_run=False, log=print):
+    with locked():
+        cfg = load_config()
+        sb, warnings, _, items = build(cfg, force_subs, with_items=True)
+        os.makedirs(P.run, mode=0o700, exist_ok=True)
+        staged = P.run_config + ".new"
+        write_atomic(staged, json.dumps(sb, ensure_ascii=False, indent=2))
+        note = singbox_check(staged)
+        if note:
+            warnings.append(note)
+        if dry_run:
+            return {"applied": False, "warnings": warnings, "staged": staged}
+        if service_state() != "active":
+            busy = [p for p in entry_ports() if udp_listening(p)]
+            if busy:
+                raise UfkError("UDP-порт %s уже занят другой программой (например, WireGuard-сервером или "
+                               "Teleport UniFi). Выберите другой порт точки входа." % ", ".join(map(str, busy)))
+        # Sidecar first (AmneziaWG, xhttp): the main core's SOCKS outbounds point at it. Its failure
+        # (say, sing-box-forkop cannot be downloaded without internet) must not block the main core:
+        # those nodes then fail health checks and their sections fall back to direct.
+        from . import sidecar
+        try:
+            warnings += sidecar.apply(items, cfg["settings"].get("log_level", "warn"), log=log)
+        except UfkError as exc:
+            warnings.append("AmneziaWG/xhttp не запущены: %s" % exc)
+        had_prev = os.path.exists(P.run_config)
+        if had_prev:
+            shutil.copy2(P.run_config, P.run_config + ".prev")
+        os.replace(staged, P.run_config)
+        guard()
+        try:
+            restart()
+        except UfkError as exc:
+            if not had_prev:
+                raise
+            # The new config passed `check` but the core would not run it: bring the old one back.
+            shutil.copy2(P.run_config, P.run_config + ".failed")
+            os.replace(P.run_config + ".prev", P.run_config)
+            try:
+                restart()
+            except UfkError:
+                pass
+            raise UfkError("%s. Прежний конфиг восстановлен, неудачный сохранён в %s"
+                           % (exc, P.run_config + ".failed"))
+        from . import srcip
+        try:
+            srcip.apply(bool(cfg["settings"].get("preserve_source_ip")))
+        except UfkError as exc:
+            warnings.append("IP устройств не сохраняются (условия «Только для устройств» не сработают): %s" % exc)
+        missing = check_ports()
+        if missing:
+            hint = (" Ядро sing-box-forkop основано на 1.14, а 1.14 замечали не открывающим порт WireGuard на ядре"
+                    " UniFi — вернитесь на ядро sing-box: `ufk core use sing-box`.") if cfg.get("core") == "forkop" else ""
+            warnings.append("sing-box запущен, но порт(ы) %s не открыты — UniFi VPN Client не подключится.%s"
+                            % (", ".join(map(str, missing)), hint))
+        return {"applied": True, "warnings": warnings,
+                "entries": len(sb["endpoints"]), "sections": len(cfg.get("sections") or [])}
+
+
+def client_conf(entry_id):
+    cfg = load_config()
+    keys = ensure_keys(cfg)
+    entry_id = entry_id or validate_entries(cfg)[0]["id"]
+    try:
+        return entry_id, _client_conf(cfg, keys, entry_id)
+    except (ConfigError, KeyError) as exc:
+        raise UfkError(str(exc))
+
+
+# ---------------------------------------------------------------- runtime (Clash API)
+
+def clash(path, method="GET", body=None, timeout=5):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(CLASH + path, data=data, method=method,
+                                 headers={"Authorization": "Bearer " + clash_secret(),
+                                          "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode()
+    except Exception as exc:
+        raise UfkError("Clash API недоступен: %s" % exc)
+    return json.loads(raw) if raw.strip() else {}
+
+
+def runtime():
+    """Groups with their current choice and delays, plus live connections."""
+    proxies = clash("/proxies").get("proxies", {})
+
+    def delay(name):
+        hist = (proxies.get(name, {}).get("history") or [])
+        return hist[-1].get("delay") if hist else None
+
+    groups = []
+    for tag, p in proxies.items():
+        if tag.startswith("fo:"):
+            continue
+        if p.get("type") in ("URLTest", "Selector"):
+            kind = "urltest" if p["type"] == "URLTest" else "fallback" if tag.startswith("fb:") else "selector"
+            groups.append({"tag": tag, "type": kind, "section": tag.split(":", 1)[1] if ":" in tag else tag,
+                           "now": p.get("now"),
+                           "members": [{"tag": m, "delay": delay(m)} for m in p.get("all", [])]})
+    conns = clash("/connections")
+    items = []
+    for c in (conns.get("connections") or [])[:200]:
+        meta = c.get("metadata", {})
+        items.append({"host": meta.get("host") or meta.get("destinationIP", ""), "source": meta.get("sourceIP", ""),
+                      "port": meta.get("destinationPort", ""), "network": meta.get("network", ""),
+                      "inbound": meta.get("type", ""), "rule": c.get("rule", ""),
+                      "chain": list(reversed(c.get("chains") or [])),
+                      "up": c.get("upload", 0), "down": c.get("download", 0), "start": c.get("start", "")})
+    failover = {tag[3:]: p.get("now") for tag, p in proxies.items() if tag.startswith("fo:")}
+    return {"groups": sorted(groups, key=lambda g: g["tag"]), "failover": failover,
+            "connections": items,
+            "total": {"up": conns.get("uploadTotal", 0), "down": conns.get("downloadTotal", 0),
+                      "count": len(conns.get("connections") or [])}}
+
+
+def select(group, name):
+    clash("/proxies/" + urllib.parse.quote(group, safe=""), "PUT", {"name": name})
+
+
+def test_group(group, url="https://www.gstatic.com/generate_204"):
+    q = urllib.parse.urlencode({"url": url, "timeout": 5000})
+    return clash("/group/%s/delay?%s" % (urllib.parse.quote(group, safe=""), q), timeout=15)
+
+
+def status():
+    try:
+        cfg = load_config()
+    except UfkError:
+        cfg = dict(DEFAULT_CONFIG)
+    state = service_state()
+    out = {"service": state, "entries": [], "subscriptions": subscription_info(cfg),
+           "applied_at": int(os.path.getmtime(P.run_config)) if os.path.exists(P.run_config) else None,
+           "config_changed": False}
+    try:
+        out["entries"] = [{"id": e["id"], "name": e.get("name", e["id"]), "port": e["port"]}
+                          for e in validate_entries(cfg)]
+    except ConfigError:
+        pass
+    if os.path.exists(P.run_config) and os.path.exists(P.config):
+        out["config_changed"] = os.path.getmtime(P.config) > os.path.getmtime(P.run_config)
+    out["failover"] = failover_state()
+    return out
+
+
+# ---------------------------------------------------------------- cores
+
+# Pinned builds. "sing-box" is upstream; "forkop" is sing-box-forkop (AmneziaWG), shipped by its
+# author only as OpenWrt packages: the base variant's binary is static Go and runs on UniFi OS.
+CORES = {
+    "sing-box": {
+        "title": "sing-box 1.13.21",
+        "file": "sing-box",
+        "url": "https://github.com/SagerNet/sing-box/releases/download/v1.13.21/sing-box-1.13.21-linux-arm64.tar.gz",
+        "sha256": "3e30b876c9a93c19e503e2a2d6249cf05e6a26766553d4b61e1daf48223f304f",
+        "format": "tgz",
+    },
+    "forkop": {
+        "title": "sing-box-forkop 1.14.4-r1 (AmneziaWG)",
+        "file": "sing-box-forkop",
+        "url": "https://github.com/ushan0v/sing-box-forkop/releases/download/v1.14.4-r1/"
+               "sing-box-forkop_1.14.4-r1_base_aarch64_generic.ipk",
+        "sha256": "3c55fe443a435dca3d2a6dab2f59bb9f5f5387c651f8c530098b19087b7bff03",
+        "format": "ipk",
+    },
+}
+CORE_MAX_BYTES = 120 * 1024 * 1024
+
+
+def core_path(name):
+    return os.path.join(P.bin, CORES[name]["file"])
+
+
+def current_core():
+    try:
+        target = os.path.basename(os.readlink(P.singbox))
+    except OSError:
+        return None
+    return next((n for n, c in CORES.items() if c["file"] == target), None)
+
+
+def extract_binary(blob, fmt):
+    """The sing-box executable from a release archive, without trusting member paths."""
+    def pick(tar, suffix):
+        for m in tar.getmembers():
+            if m.isfile() and (m.name == suffix.lstrip("/") or m.name.endswith(suffix)):
+                if m.size > CORE_MAX_BYTES:
+                    raise UfkError("бинарник ядра слишком большой")
+                return tar.extractfile(m).read()
+        raise UfkError("в архиве нет %s" % suffix)
+
+    if fmt == "tgz":
+        with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as t:
+            return pick(t, "/sing-box")
+    if fmt == "ipk":  # tar.gz of control.tar.gz + data.tar.gz
+        with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as outer:
+            data = pick(outer, "data.tar.gz")
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as inner:
+            return pick(inner, "/usr/bin/sing-box")
+    raise UfkError("неизвестный формат архива")
+
+
+def install_core(name, fetch=None, log=print):
+    import hashlib
+    spec = CORES[name]
+    if fetch is None:
+        def fetch(url):
+            with urllib.request.urlopen(url, timeout=120) as resp:
+                return resp.read(CORE_MAX_BYTES + 1)
+    log("скачиваю %s" % spec["title"])
+    blob = fetch(spec["url"])
+    if len(blob) > CORE_MAX_BYTES:
+        raise UfkError("архив ядра слишком большой")
+    got = hashlib.sha256(blob).hexdigest()
+    if got != spec["sha256"]:
+        raise UfkError("SHA-256 ядра не совпал: %s" % got)
+    binary = extract_binary(blob, spec["format"])
+    os.makedirs(P.bin, exist_ok=True)
+    tmp = core_path(name) + ".new"
+    with open(tmp, "wb") as f:
+        f.write(binary)
+    os.chmod(tmp, 0o755)
+    p = run(tmp, "version", check=False)
+    if p.returncode != 0:
+        os.unlink(tmp)
+        raise UfkError("ядро %s не запускается на этом устройстве: %s" % (name, p.stdout.strip()[:200]))
+    os.replace(tmp, core_path(name))
+    return p.stdout.splitlines()[0] if p.stdout else name
+
+
+def select_core_link(name):
+    link_tmp = P.singbox + ".new"
+    if os.path.lexists(link_tmp):
+        os.unlink(link_tmp)
+    os.symlink(CORES[name]["file"], link_tmp)
+    os.replace(link_tmp, P.singbox)
+
+
+FORKOP_MAIN_BLOCKED = ("sing-box-forkop не может быть основным ядром на UniFi: sing-box 1.14 ищет маршрут по "
+                       "умолчанию только в таблице main, а UniFi держит его в таблицах WAN, и ядро усыпляет "
+                       "WireGuard (проверено на UDM-SE 6.0.19). AmneziaWG будет подключаться отдельным процессом.")
+
+
+def use_core(name, log=print, force=False):
+    """Switch cores: install if missing, point bin/core at it, rebuild and restart; roll back on failure."""
+    if name not in CORES:
+        raise UfkError("ядро: %s" % ", ".join(CORES))
+    if name == "forkop" and not force:
+        raise UfkError(FORKOP_MAIN_BLOCKED)
+    if not os.access(core_path(name), os.X_OK):
+        install_core(name, log=log)
+    previous = current_core()
+    cfg = load_config()
+    old_core = cfg.get("core", "sing-box")
+    cfg["core"] = name
+    save_config(cfg)
+    select_core_link(name)
+    try:
+        return apply(log=log)
+    except UfkError:
+        if previous:
+            select_core_link(previous)
+        cfg["core"] = old_core
+        save_config(cfg)
+        try:
+            apply(log=log)
+        except UfkError:
+            pass
+        raise
+
+
+def udp_listening(port, proc_files=("/proc/net/udp", "/proc/net/udp6")):
+    """Is something bound to this UDP port? Reads /proc so no `ss` binary is needed."""
+    want = ":%04X" % port
+    for path in proc_files:
+        try:
+            with open(path) as f:
+                next(f, None)
+                for line in f:
+                    fields = line.split()
+                    if len(fields) > 1 and fields[1].endswith(want):
+                        return True
+        except OSError:
+            continue
+    return False
+
+
+def check_ports(timeout=5.0):
+    """Ports of entries that sing-box has not opened, after a restart."""
+    deadline = time.time() + timeout
+    missing = entry_ports()
+    while missing and time.time() < deadline:
+        missing = [p for p in missing if not udp_listening(p)]
+        if missing:
+            time.sleep(0.5)
+    return missing
+
+
+# ---------------------------------------------------------------- health: fail open
+
+HEALTH_URL = "https://www.gstatic.com/generate_204"
+FAILS_TO_SWITCH = 2
+
+
+def health_path():
+    return os.path.join(P.run, "health.json")
+
+
+def _probe(tag, timeout_ms=5000):
+    q = urllib.parse.urlencode({"url": HEALTH_URL, "timeout": timeout_ms})
+    try:
+        return bool(clash("/proxies/%s/delay?%s" % (urllib.parse.quote(tag, safe=""), q),
+                          timeout=timeout_ms / 1000.0 + 3).get("delay"))
+    except UfkError:
+        return False
+
+
+def health_tick(now=None, probe=None, log=print):
+    """Flip each failover selector fo:<target> to direct after FAILS_TO_SWITCH failed checks of the
+    target, and back as soon as it answers. An urltest target gets a full group test before it is
+    declared down, so a single dead member that urltest has not yet replaced does not count."""
+    probe = probe or _probe
+    now = int(now if now is not None else time.time())
+    try:
+        proxies = clash("/proxies").get("proxies", {})
+    except UfkError:
+        return []  # core down: nothing to steer
+    state = read_json(health_path(), {}) if os.path.exists(health_path()) else {}
+    events = []
+    # Fallback groups first: keep each on its first working member, in the order the user set.
+    for tag, p in proxies.items():
+        if not tag.startswith("fb:"):
+            continue
+        order = p.get("all") or []
+        choice = None
+        for m in order:
+            if m == "direct" or probe(m):
+                choice = m
+                break
+        choice = choice or (order[0] if order else None)
+        if choice and choice != p.get("now"):
+            select(tag, choice)
+            events.append("%s: переключение %s → %s" % (tag[3:], p.get("now"), choice))
+            p["now"] = choice
+    for tag, p in proxies.items():
+        if not tag.startswith("fo:"):
+            continue
+        target = tag[3:]
+        st = state.setdefault(tag, {"fails": 0, "mode": "target", "since": now})
+        alive = probe(target)
+        if not alive and proxies.get(target, {}).get("type") == "URLTest":
+            try:
+                clash("/group/%s/delay?%s" % (urllib.parse.quote(target, safe=""),
+                                              urllib.parse.urlencode({"url": HEALTH_URL, "timeout": 5000})),
+                      timeout=15)
+            except UfkError:
+                pass
+            alive = probe(target)
+        current = p.get("now")
+        if alive:
+            st["fails"] = 0
+            if current != target:
+                select(tag, target)
+                st.update(mode="target", since=now)
+                events.append("%s снова доступен — секции вернулись на него" % target)
+        else:
+            st["fails"] = st.get("fails", 0) + 1
+            if current != "direct" and st["fails"] >= FAILS_TO_SWITCH:
+                select(tag, "direct")
+                st.update(mode="direct", since=now)
+                events.append("%s не отвечает — его секции временно идут напрямую" % target)
+    for tag in list(state):
+        if tag not in proxies:
+            del state[tag]
+    os.makedirs(P.run, exist_ok=True)
+    write_atomic(health_path(), json.dumps(state), 0o600)
+    for e in events:
+        log(e)
+    return events
+
+
+def failover_state():
+    try:
+        state = read_json(health_path(), {})
+    except UfkError:
+        return {}
+    return {k[3:]: v for k, v in state.items() if v.get("mode") == "direct"}

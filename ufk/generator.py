@@ -1,0 +1,556 @@
+"""Forkop-style sections (config model v2, see model.py) -> sing-box 1.13 config for a UniFi gateway.
+
+Topology (same trick proxy-unifi uses, proven on UniFi OS):
+
+    LAN client -> UniFi Policy Engine -> UniFi WireGuard VPN Client "<entry>"
+        -> udp 127.0.0.1:<port> -> sing-box WireGuard endpoint "in-<entry>"
+        -> sections, top to bottom (route rules) -> section connection / direct / reject
+
+A section is a rule with an action, and owns its connections, as in Forkop. Members are tagged
+"<section>/<name>"; a section with several of them goes through a selector "s:<section>", a URLTest
+"ut:<section>" or a Fallback "fb:<section>" (a selector the health check keeps on the first
+working member). What only sing-box-forkop can run (AmneziaWG, xhttp) is reached over SOCKS in
+the sidecar namespace. With on_failure "direct" every section target is wrapped in "fo:<target>".
+"""
+import copy
+import hashlib
+import re
+from urllib.parse import urlsplit
+
+from .links import LinkError, link_summary, needs_forkop, parse_link
+from .model import (COMMUNITY_LISTS, ModelError, name_filter, normalize, parse_destinations, parse_devices,
+                    parse_hosts, parse_ports, parse_rename)
+from .wgconf import WgConfError, needs_forkop_core, parse_conf
+
+MAX_ENTRIES = 4
+ENTRY_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,15}$")
+WG_MTU = 1340
+WG_KEEPALIVE = 25
+LISTS_PROXY_PORT = 9091
+FAILOVER_PREFIX = "fo:"
+CORES = ("sing-box", "forkop")
+
+
+class ConfigError(ValueError):
+    pass
+
+
+def inbound_tag(entry_id):
+    return "in-" + entry_id
+
+
+def entry_addresses(index):
+    """(sing-box side, UniFi side) /32 addresses for the index-th entry."""
+    return "10.77.%d.1/32" % (index + 1), "10.77.%d.2/32" % (index + 1)
+
+
+def validate_entries(cfg):
+    entries = cfg.get("entries") or []
+    if not entries:
+        raise ConfigError("нужна хотя бы одна точка входа (entries)")
+    if len(entries) > MAX_ENTRIES:
+        raise ConfigError("не больше %d точек входа" % MAX_ENTRIES)
+    ids, ports = set(), set()
+    for e in entries:
+        eid, port = e.get("id"), e.get("port")
+        if not isinstance(eid, str) or not ENTRY_ID.match(eid):
+            raise ConfigError("entries: id %r — только a-z, 0-9 и '-', до 16 символов" % (eid,))
+        if not isinstance(port, int) or not 1024 <= port <= 65535:
+            raise ConfigError("entries[%s]: порт должен быть 1024..65535" % eid)
+        if eid in ids or port in ports:
+            raise ConfigError("entries: повтор id или порта (%s, %s)" % (eid, port))
+        ids.add(eid)
+        ports.add(port)
+    return entries
+
+
+# ---------------------------------------------------------------- keys for files and tags
+
+def short_hash(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:10]
+
+
+def list_key(name):
+    return "list-" + name
+
+
+def rule_set_key(url):
+    return "rs-" + short_hash(url)
+
+
+def subscription_key(section, name):
+    return "%s/%s" % (section, name)
+
+
+def section_target_tag(s):
+    if s.get("fallback", {}).get("enabled"):
+        return "fb:" + s["name"]
+    if s.get("urltest", {}).get("enabled"):
+        return "ut:" + s["name"]
+    return "s:" + s["name"]
+
+
+# ---------------------------------------------------------------- subscriptions
+
+def patch_outbound(ob, patch):
+    """Forkop's subscription JSON: nested objects are merged, null deletes, and tls/transport are
+    not added to protocols that have none (a patch for VLESS must not touch Shadowsocks)."""
+    for key, value in (patch or {}).items():
+        if value is None:
+            ob.pop(key, None)
+        elif isinstance(value, dict) and isinstance(ob.get(key), dict):
+            patch_outbound(ob[key], value)
+        elif isinstance(value, dict) and key in ("tls", "transport") and key not in ob:
+            continue
+        else:
+            ob[key] = copy.deepcopy(value)
+    return ob
+
+
+def subscription_nodes(conn, links, warnings):
+    """Raw links -> [(display name, kind, payload)] after rename, prefix/suffix and filter.
+    kind "outbound" (payload: sing-box outbound) or "sidecar" (payload: a link for sing-box-forkop)."""
+    rules = parse_rename(conn.get("rename", ""))
+    keep = name_filter(conn.get("filter"))
+    allow = bool(conn.get("allow_insecure"))
+    out = []
+    for link in links:
+        forkop = needs_forkop(link)
+        try:
+            if forkop:
+                name = link_summary(link)[0]
+                payload = link
+            else:
+                name, payload = parse_link(link, allow)
+        except LinkError as exc:
+            warnings.append("%s: пропущен сервер — %s" % (conn["name"], exc))
+            continue
+        name = name or "сервер"
+        for rx, repl in rules:
+            name = rx.sub(repl, name)
+        name = (conn.get("prefix", "") + name + conn.get("suffix", "")).replace("/", "∕").strip() or "сервер"
+        if not keep(name):
+            continue
+        if not forkop and conn.get("patch"):
+            payload = patch_outbound(payload, conn["patch"])
+        out.append((name, "sidecar" if forkop else "outbound", payload))
+    return out
+
+
+# ---------------------------------------------------------------- members of a section
+
+class Built:
+    def __init__(self, native=False):
+        self.outbounds, self.endpoints, self.items, self.warnings = [], [], [], []
+        self.tags = {"direct"}
+        self.native = native  # main core is sing-box-forkop: AWG and xhttp run in it directly
+
+    def add_outbound(self, tag, ob):
+        ob = dict(ob)
+        ob["tag"] = tag
+        self.outbounds.append(ob)
+        self.tags.add(tag)
+
+    def to_sidecar(self, tag, kind, payload):
+        if self.native:
+            if kind == "awg":
+                ep = dict(payload)
+                ep["tag"] = tag
+                self.endpoints.append(ep)
+                self.tags.add(tag)
+            else:
+                self.add_outbound(tag, {"type": "parser", "link": payload})
+            return
+        from .sidecar import socks_outbound
+        self.add_outbound(tag, socks_outbound(tag, len(self.items)))
+        self.items.append((tag, kind, payload))
+
+
+def build_members(s, b, subscription_links):
+    """Every connection of a section -> member tags in section order, with their display names."""
+    members = []  # (tag, short name)
+    taken = set()
+
+    def unique(name):
+        base, n, name = name, 2, name
+        while name in taken:
+            name = "%s #%d" % (base, n)
+            n += 1
+        taken.add(name)
+        return name
+
+    for c in s.get("connections") or []:
+        ctype, cname = c["type"], c["name"]
+        where = "секция %r, подключение %r" % (s["name"], cname)
+        if ctype == "subscription":
+            links = subscription_links.get(subscription_key(s["name"], cname), [])
+            if not links:
+                b.warnings.append("%s: подписка ещё не загружена или пуста" % where)
+            for name, kind, payload in subscription_nodes(c, links, b.warnings):
+                name = unique(name)
+                tag = "%s/%s" % (s["name"], name)
+                if kind == "sidecar":
+                    b.to_sidecar(tag, "link", payload)
+                else:
+                    b.add_outbound(tag, payload)
+                members.append((tag, name))
+            continue
+        name = unique(cname)
+        tag = "%s/%s" % (s["name"], name)
+        if ctype == "link":
+            link = str(c.get("link", ""))
+            if needs_forkop(link):
+                _, _, server, port = link_summary(link)
+                if not server or not port:
+                    raise ConfigError("%s: в ссылке нет адреса или порта сервера" % where)
+                b.to_sidecar(tag, "link", link)
+            else:
+                try:
+                    _, ob = parse_link(link, bool(c.get("allow_insecure")))
+                except LinkError as exc:
+                    raise ConfigError("%s: %s" % (where, exc))
+                b.add_outbound(tag, ob)
+        elif ctype == "wireguard":
+            try:
+                _, ep, _ = parse_conf(str(c.get("conf", "")))
+            except WgConfError as exc:
+                raise ConfigError("%s: %s" % (where, exc))
+            if needs_forkop_core(ep):
+                b.to_sidecar(tag, "awg", ep)
+            else:
+                ep["tag"] = tag
+                b.endpoints.append(ep)
+                b.tags.add(tag)
+        elif ctype == "json":
+            ob = c.get("outbound")
+            if not isinstance(ob, dict) or "type" not in ob:
+                raise ConfigError("%s: нужен объект outbound sing-box с полем type" % where)
+            b.add_outbound(tag, ob)
+        members.append((tag, name))
+    return members
+
+
+def build_section_target(s, members, settings, b):
+    """The outbound a connection section routes to, or None when it has no members."""
+    if not members:
+        return None
+    tags = [t for t, _ in members]
+    test_url = settings.get("latency_test_url") or "https://www.gstatic.com/generate_204"
+    ut_cfg = s.get("urltest") or {}
+    ut_tag = None
+    if ut_cfg.get("enabled"):
+        keep = name_filter(ut_cfg.get("filter"))
+        chosen = [t for t, n in members if keep(n)] or tags
+        ut_tag = "ut:" + s["name"]
+        ob = {"type": "urltest", "tag": ut_tag, "outbounds": chosen, "url": ut_cfg.get("url") or test_url,
+              "interval": ut_cfg.get("interval") or "3m", "tolerance": int(ut_cfg.get("tolerance", 50)),
+              "idle_timeout": ut_cfg.get("idle_timeout") or "30m"}
+        if ut_cfg.get("interrupt"):
+            ob["interrupt_exist_connections"] = True
+        b.outbounds.append(ob)
+        b.tags.add(ut_tag)
+    fb_cfg = s.get("fallback") or {}
+    if fb_cfg.get("enabled"):
+        order, assigned = [], set()
+        groups = fb_cfg.get("groups") or [{"mode": "rest"}]
+        for g in groups:
+            mode = g.get("mode", "only")
+            if mode == "direct":
+                if "direct" not in order:
+                    order.append("direct")
+                continue
+            if g.get("urltest") and ut_tag and ut_tag not in order:
+                order.append(ut_tag)
+            keep = name_filter(dict(g, mode="only" if mode == "only" else "except"))
+            for t, n in members:
+                if t in assigned:
+                    continue
+                if mode == "rest" and not (g.get("exclude") or g.get("exclude_regex")):
+                    ok = True
+                else:
+                    ok = keep(n)
+                if ok:
+                    order.append(t)
+                    assigned.add(t)
+        if not order:
+            order = tags
+        fb_tag = "fb:" + s["name"]
+        b.outbounds.append({"type": "selector", "tag": fb_tag, "outbounds": order, "default": order[0],
+                            "interrupt_exist_connections": bool(fb_cfg.get("interrupt"))})
+        b.tags.add(fb_tag)
+        return fb_tag
+    if ut_tag:
+        return ut_tag
+    if len(tags) == 1:
+        return tags[0]
+    sel = "s:" + s["name"]
+    b.outbounds.append({"type": "selector", "tag": sel, "outbounds": tags, "default": tags[0]})
+    b.tags.add(sel)
+    return sel
+
+
+# ---------------------------------------------------------------- rule-sets
+
+def wanted_rule_sets(cfg):
+    """Every rule-set file the sections need: [(key, url, kind, with_ips)]. kind: list | user."""
+    out, seen = [], set()
+    for s in cfg.get("sections") or []:
+        if not s.get("enabled", True):
+            continue
+        for name in s.get("lists") or []:
+            key = list_key(name)
+            if key not in seen:
+                from .model import list_url
+                seen.add(key)
+                out.append((key, list_url(name), "list", True))
+        for rs in s.get("rule_sets") or []:
+            key = rule_set_key(rs["url"])
+            if key not in seen:
+                seen.add(key)
+                out.append((key, rs["url"], "user", bool(rs.get("with_ips"))))
+    return out
+
+
+def rule_set_format(path):
+    return "source" if path.endswith(".json") else "binary"
+
+
+# ---------------------------------------------------------------- DNS
+
+def dns_server(spec, tag, resolver, detour=None):
+    spec = str(spec).strip()
+    parts = urlsplit(spec if "://" in spec else "udp://" + spec)
+    kind = {"https": "https", "tls": "tls", "udp": "udp", "tcp": "tcp", "quic": "quic", "h3": "h3"}.get(parts.scheme)
+    if not kind or not parts.hostname:
+        raise ConfigError("DNS-сервер %r: ожидается IP, udp://, tcp://, tls://, https://, quic:// или h3://" % spec)
+    s = {"type": kind, "tag": tag, "server": parts.hostname}
+    if parts.port:
+        s["server_port"] = parts.port
+    if kind in ("https", "h3") and parts.path and parts.path != "/dns-query":
+        s["path"] = parts.path
+    import ipaddress
+    try:
+        ipaddress.ip_address(parts.hostname)
+    except ValueError:
+        s["domain_resolver"] = resolver
+    if detour and detour != "direct":
+        s["detour"] = detour
+    return s
+
+
+def build_dns(settings, section_targets):
+    servers, rules = [{"type": "local", "tag": "local"}], []
+    resolver = "local"
+    boot = [x for x in settings.get("bootstrap_dns") or [] if str(x).strip()]
+    if boot:
+        servers.append(dns_server(boot[0], "bootstrap", "local"))
+        resolver = "bootstrap"
+    final = "local"
+    main = [x for x in settings.get("dns_servers") or [] if str(x).strip()]
+    if main:
+        detour = section_targets.get(settings.get("dns_detour_section") or "")
+        servers.append(dns_server(main[0], "dns-main", resolver, detour))
+        final = "dns-main"
+    hosts = parse_hosts(settings.get("static_hosts", ""))
+    if hosts:
+        servers.append({"type": "hosts", "tag": "hosts", "predefined": hosts})
+        rules.append({"domain": sorted(hosts), "action": "route", "server": "hosts"})
+    out = {"servers": servers, "final": final, "strategy": settings.get("dns_strategy", "prefer_ipv4")}
+    if rules:
+        out["rules"] = rules
+    return out, resolver
+
+
+# ---------------------------------------------------------------- failover wrapper
+
+def failover_tag(settings, target):
+    """Sections reach their connection through a selector [target, direct]: the health check flips it
+    to direct while the target is down, so a dead proxy never cuts the network (on_failure: direct).
+    on_failure: block keeps the old behaviour — no wrapper, a dead proxy drops that traffic."""
+    if target in (None, "direct") or settings.get("on_failure", "direct") != "direct":
+        return target
+    return FAILOVER_PREFIX + target
+
+
+def failover_selectors(rules):
+    used = []
+    for r in rules:
+        t = r.get("outbound", "")
+        if t.startswith(FAILOVER_PREFIX) and t not in used:
+            used.append(t)
+    return [{"type": "selector", "tag": t, "outbounds": [t[len(FAILOVER_PREFIX):], "direct"],
+             "default": t[len(FAILOVER_PREFIX):], "interrupt_exist_connections": True} for t in used]
+
+
+# ---------------------------------------------------------------- the whole config
+
+def generate(cfg, keys, subscription_links=None, clash_secret="", cache_path="cache.db", log_level=None,
+             rule_set_files=None):
+    """keys: {entry_id: {"server_private": str, "client_public": str}}. Returns (config, warnings)."""
+    config, warnings, _ = generate_all(cfg, keys, subscription_links, clash_secret, cache_path, log_level,
+                                       rule_set_files)
+    return config, warnings
+
+
+def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path="cache.db", log_level=None,
+                 rule_set_files=None):
+    """generate() plus the sidecar items: [(tag, "awg" | "link", endpoint | link)] in port order.
+
+    rule_set_files: {key: path} of downloaded rule-sets (see wanted_rule_sets); None = all present
+    (validation only: paths are placeholders)."""
+    try:
+        cfg = normalize(cfg)
+    except ModelError as exc:
+        raise ConfigError(str(exc))
+    settings = cfg["settings"]
+    entries = validate_entries(cfg)
+    entry_ids = [e["id"] for e in entries]
+    subscription_links = subscription_links or {}
+    b = Built(native=cfg.get("core") == "forkop")
+
+    sections = [s for s in cfg["sections"] if s.get("enabled", True)]
+    targets = {}
+    for s in sections:
+        if s["action"] != "connection":
+            continue
+        members = build_members(s, b, subscription_links)
+        target = build_section_target(s, members, settings, b)
+        if target is None:
+            b.warnings.append("секция %r: нет ни одного подключения — её трафик идёт %s" % (
+                s["name"], "напрямую" if settings["on_failure"] == "direct" else "в блокировку"))
+        targets[s["name"]] = target
+
+    wanted = wanted_rule_sets(cfg)
+    files = rule_set_files if rule_set_files is not None else {k: "/validate/%s.srs" % k for k, _, _, _ in wanted}
+    rule_sets = [{"type": "local", "tag": k, "format": rule_set_format(files[k]), "path": files[k]}
+                 for k, _, _, _ in wanted if k in files]
+    present = {r["tag"] for r in rule_sets}
+
+    def action(s, rule):
+        if s["action"] == "block":
+            rule["action"] = "reject"
+            return rule
+        if s["action"] == "bypass":
+            target = "direct"
+        else:
+            target = targets.get(s["name"])
+            if target is None:
+                if settings["on_failure"] == "direct":
+                    target = "direct"
+                else:
+                    rule["action"] = "reject"
+                    return rule
+        rule["action"] = "route"
+        rule["outbound"] = failover_tag(settings, target)
+        return rule
+
+    rules = [{"action": "sniff"}, {"protocol": "dns", "action": "hijack-dns"}]
+    excluded = parse_devices(settings.get("excluded_devices"))
+    if excluded:
+        rules.append({"source_ip_cidr": excluded, "action": "route", "outbound": "direct"})
+    inbounds = []
+    via = settings.get("lists_via_section")
+    if via:
+        inbounds.append({"type": "mixed", "tag": "lists-in", "listen": "127.0.0.1", "listen_port": LISTS_PROXY_PORT})
+        target = targets.get(via) or "direct"
+        rules.append({"inbound": ["lists-in"], "action": "route", "outbound": failover_tag(settings, target)})
+    if settings.get("private_direct", True):
+        rules.append({"ip_is_private": True, "action": "route", "outbound": "direct"})
+    if settings.get("bittorrent_direct"):
+        rules.append({"protocol": "bittorrent", "action": "route", "outbound": "direct"})
+    if settings.get("disable_quic"):
+        rules.append({"protocol": "quic", "action": "reject"})
+
+    for s in sections:
+        where = "секция %r" % s["name"]
+        for e in s.get("entries") or []:
+            if e not in entry_ids:
+                raise ConfigError("%s: неизвестная точка входа %r" % (where, e))
+        inbound = [inbound_tag(e) for e in s.get("entries") or []]
+        dest = parse_destinations(s.get("destinations", ""))
+        sets, missing = [], []
+        for name in s.get("lists") or []:
+            (sets if list_key(name) in present else missing).append(list_key(name))
+        for rs in s.get("rule_sets") or []:
+            k = rule_set_key(rs["url"])
+            (sets if k in present else missing).append(k)
+        if missing:
+            labels = [COMMUNITY_LISTS[m[5:]][0] if m.startswith("list-") else "набор правил" for m in missing]
+            b.warnings.append("%s: %s ещё не скачан(ы), секция работает без них" % (where, ", ".join(labels)))
+        ports, ranges = parse_ports(s.get("ports", ""))
+        devices = parse_devices(s.get("devices"))
+        cond = dict(dest)
+        if sets:
+            cond["rule_set"] = sets
+        if ports:
+            cond["port"] = ports
+        if ranges:
+            cond["port_range"] = ranges
+        if cond:
+            rule = dict(cond)
+            if devices:
+                rule["source_ip_cidr"] = devices
+            if inbound:
+                rule["inbound"] = inbound
+            rules.append(action(s, rule))
+        elif missing:
+            b.warnings.append("%s: пропущена — кроме не скачанных списков условий нет" % where)
+        whole = parse_devices(s.get("all_traffic_devices"))
+        if whole:
+            rule = {"source_ip_cidr": whole}
+            if inbound:
+                rule["inbound"] = inbound
+            rules.append(action(s, rule))
+        if s.get("all_traffic"):
+            rule = {"inbound": inbound or [inbound_tag(e) for e in entry_ids]}
+            if devices:
+                rule["source_ip_cidr"] = devices
+            rules.append(action(s, rule))
+
+    dns, resolver = build_dns(settings, {n: failover_tag(settings, t) for n, t in targets.items() if t})
+
+    endpoints = []
+    for index, e in enumerate(entries):
+        k = keys.get(e["id"]) or {}
+        if not k.get("server_private") or not k.get("client_public"):
+            raise ConfigError("нет ключей для точки входа %r — выполните `ufk init`" % e["id"])
+        local, _ = entry_addresses(index)
+        endpoints.append({
+            "type": "wireguard", "tag": inbound_tag(e["id"]), "system": False,
+            "mtu": int(e.get("mtu", WG_MTU)), "address": [local], "private_key": k["server_private"],
+            "listen_port": e["port"],
+            "peers": [{"public_key": k["client_public"], "allowed_ips": ["0.0.0.0/0"]}],
+        })
+
+    config = {
+        "log": {"level": log_level or settings.get("log_level", "warn"), "timestamp": True},
+        "dns": dns,
+        "endpoints": endpoints + b.endpoints,
+        "outbounds": [{"type": "direct", "tag": "direct"}] + b.outbounds + failover_selectors(rules),
+        "route": {"rules": rules, "final": "direct", "default_domain_resolver": resolver},
+        "experimental": {
+            "cache_file": {"enabled": True, "path": cache_path},
+            "clash_api": {"external_controller": "127.0.0.1:9090", "secret": clash_secret},
+        },
+    }
+    if inbounds:
+        config["inbounds"] = inbounds
+    if rule_sets:
+        config["route"]["rule_set"] = rule_sets
+    return config, b.warnings, b.items
+
+
+def client_conf(cfg, keys, entry_id):
+    """WireGuard .conf to upload in UniFi: Settings -> VPN -> VPN Client -> WireGuard."""
+    entries = validate_entries(cfg)
+    for index, e in enumerate(entries):
+        if e["id"] != entry_id:
+            continue
+        k = keys[entry_id]
+        _, remote = entry_addresses(index)
+        return ("[Interface]\nPrivateKey = %s\nAddress = %s\nMTU = %d\n\n"
+                "[Peer]\nPublicKey = %s\nEndpoint = 127.0.0.1:%d\nAllowedIPs = 0.0.0.0/0\n"
+                "PersistentKeepalive = %d\n") % (
+                    k["client_private"], remote, int(e.get("mtu", WG_MTU)),
+                    k["server_public"], e["port"], WG_KEEPALIVE)
+    raise ConfigError("нет точки входа %r" % entry_id)

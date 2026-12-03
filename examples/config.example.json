@@ -1,0 +1,55 @@
+{
+  "version": 2,
+  "entries": [
+    {"id": "main", "name": "Основной", "port": 51821},
+    {"id": "tv", "name": "ТВ-приставки", "port": 51822}
+  ],
+
+  "settings": {
+    "dns_servers": ["https://1.1.1.1/dns-query"],
+    "bootstrap_dns": [],
+    "dns_strategy": "prefer_ipv4",
+    "static_hosts": "192.168.0.20 nas.home",
+    "excluded_devices": ["192.168.0.250"],
+    "disable_quic": false,
+    "bittorrent_direct": true,
+    "update_interval": "1d",
+    "on_failure": "direct"
+  },
+
+  "sections": [
+    {
+      "name": "Реклама",
+      "action": "block",
+      "lists": ["ads"]
+    },
+    {
+      "name": "Российское",
+      "action": "bypass",
+      "lists": ["ru_only"],
+      "destinations": ".ru\n.рф"
+    },
+    {
+      "name": "Заблокированное",
+      "action": "connection",
+      "connections": [
+        {"type": "link", "name": "NL", "link": "vless://00000000-0000-0000-0000-000000000000@nl.example.com:443?security=reality&sni=www.microsoft.com&pbk=PUBLICKEY&sid=abcd&fp=chrome&flow=xtls-rprx-vision&type=tcp#NL"},
+        {"type": "link", "name": "DE", "link": "hysteria2://password@de.example.com:443/?sni=de.example.com#DE"},
+        {"type": "subscription", "name": "Провайдер", "url": "https://sub.example.com/s/TOKEN",
+         "user_agent": "Happ", "update_interval": "1h", "prefix": "P ",
+         "filter": {"mode": "except", "exclude_regex": "(?i)россия|russia|🇷🇺"}}
+      ],
+      "urltest": {"enabled": true, "interval": "3m", "tolerance": 80},
+      "lists": ["ru_blocked_all"],
+      "destinations": "# свои сайты\nexample.org\nkeyword:openai\n149.154.160.0/20"
+    },
+    {
+      "name": "ТВ",
+      "action": "connection",
+      "connections": [
+        {"type": "link", "name": "NL", "link": "trojan://pw@nl2.example.com:443#NL"}
+      ],
+      "all_traffic_devices": ["192.168.0.60"]
+    }
+  ]
+}

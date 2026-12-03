@@ -1,0 +1,344 @@
+import http.client
+import http.server
+import json
+import os
+import socket
+import sys
+import tempfile
+import threading
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+sys.path.insert(0, REPO)
+
+from ufk import api, core, system  # noqa: E402
+
+
+class UnixConn(http.client.HTTPConnection):
+    def __init__(self, path):
+        super().__init__("localhost", timeout=10)
+        self.path = path
+
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(10)
+        self.sock.connect(self.path)
+
+
+class FakeClash(http.server.BaseHTTPRequestHandler):
+    calls = []
+
+    def log_message(self, *a):
+        pass
+
+    def reply(self, obj, code=200):
+        data = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        FakeClash.calls.append(("GET", self.path, self.headers.get("Authorization")))
+        if self.path == "/proxies":
+            return self.reply({"proxies": {
+                "auto": {"type": "URLTest", "now": "nl", "all": ["nl", "de"]},
+                "manual": {"type": "Selector", "now": "auto", "all": ["auto", "nl"]},
+                "nl": {"type": "VLESS", "history": [{"delay": 87}]},
+                "de": {"type": "Hysteria2", "history": []},
+            }})
+        if self.path == "/connections":
+            return self.reply({"uploadTotal": 10, "downloadTotal": 2048, "connections": [
+                {"metadata": {"host": "www.youtube.com", "destinationPort": "443", "network": "tcp", "type": "wireguard/in-main"},
+                 "rule": "rule_set=ru-blocked => route(auto)", "chains": ["nl", "auto"], "upload": 5, "download": 900}]})
+        if self.path.startswith("/group/auto/delay"):
+            return self.reply({"nl": 80, "de": 120})
+        self.reply({}, 404)
+
+    def do_PUT(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        FakeClash.calls.append(("PUT", self.path, json.loads(self.rfile.read(length) or b"{}")))
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+
+class Api(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        core.set_root(os.path.join(cls.tmp.name, "root"))
+        core.init(log=lambda *_: None)
+        cls.clash = http.server.HTTPServer(("127.0.0.1", 0), FakeClash)
+        threading.Thread(target=cls.clash.serve_forever, daemon=True).start()
+        core.CLASH = "http://127.0.0.1:%d" % cls.clash.server_address[1]
+        cls.sock = os.path.join(cls.tmp.name, "api.sock")
+        cls.server = api.make_server(cls.sock)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.clash.shutdown()
+        cls.clash.server_close()
+        cls.tmp.cleanup()
+
+    def req(self, method, path, body=None, headers=None, csrf=True):
+        conn = UnixConn(self.sock)
+        h = {"Host": "192.168.1.1"}
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            h["Content-Type"] = "application/json"
+        if csrf and method != "GET":
+            h["X-UFK-Request"] = "1"
+            h.setdefault("Content-Type", "application/json")
+        h.update(headers or {})
+        conn.request(method, path, body=data, headers=h)
+        resp = conn.getresponse()
+        raw = resp.read()
+        conn.close()
+        ctype = resp.getheader("Content-Type", "")
+        return resp.status, (json.loads(raw) if "json" in ctype else raw.decode()), resp
+
+    def test_panel_served(self):
+        code, body, resp = self.req("GET", "/")
+        self.assertEqual(code, 200)
+        self.assertIn("<title>Секции", body)
+        self.assertIn("frame-ancestors 'self'", resp.getheader("Content-Security-Policy"))
+
+    def test_refresh_clears_browser_cache(self):
+        code, body, resp = self.req("GET", "/refresh")
+        self.assertEqual(code, 200)
+        self.assertEqual(resp.getheader("Clear-Site-Data"), '"cache"')
+        self.assertIn("/network/default/settings/vpn/sections", body)
+
+    def test_state(self):
+        code, body, _ = self.req("GET", "/api/state")
+        self.assertEqual(code, 200)
+        self.assertEqual(body["config"]["entries"][0]["id"], "main")
+        self.assertEqual(body["status"]["entries"][0]["port"], 51821)
+
+    def test_csrf_guards(self):
+        cfg = self.req("GET", "/api/state")[1]["config"]
+        self.assertEqual(self.req("PUT", "/api/config", cfg, csrf=False)[0], 403)
+        code, _, _ = self.req("PUT", "/api/config", cfg, headers={"Sec-Fetch-Site": "cross-site"})
+        self.assertEqual(code, 403)
+        code, _, _ = self.req("PUT", "/api/config", cfg, headers={"Sec-Fetch-Site": "same-site"})
+        self.assertEqual(code, 403)
+        code, _, _ = self.req("PUT", "/api/config", cfg, headers={"Sec-Fetch-Site": "same-origin",
+                                                                  "Origin": "https://192.168.1.1", "Host": "localhost"})
+        self.assertEqual(code, 200)
+        code, _, _ = self.req("PUT", "/api/config", cfg, headers={"X-Expected-Csrf-Token": "a", "X-Provided-Csrf-Token": "b"})
+        self.assertEqual(code, 403)
+        code, _, _ = self.req("PUT", "/api/config", cfg, headers={"X-Expected-Csrf-Token": "a", "X-Provided-Csrf-Token": "a"})
+        self.assertEqual(code, 200)
+        conn = UnixConn(self.sock)  # preflight never succeeds: no CORS grant
+        conn.request("OPTIONS", "/api/config", headers={"Origin": "https://evil.example",
+                                                        "Access-Control-Request-Headers": "x-ufk-request"})
+        resp = conn.getresponse()
+        resp.read()
+        self.assertIsNone(resp.getheader("Access-Control-Allow-Origin"))
+        self.assertNotEqual(resp.status, 200)
+        conn.close()
+        conn = UnixConn(self.sock)  # form-encoded post with the header still refused
+        conn.request("POST", "/api/apply", body="x=1", headers={"X-UFK-Request": "1", "Content-Type": "text/plain"})
+        self.assertEqual(conn.getresponse().status, 403)
+        conn.close()
+
+    def test_save_validates_and_creates_keys(self):
+        cfg = self.req("GET", "/api/state")[1]["config"]
+        bad = json.loads(json.dumps(cfg))
+        bad["sections"] = [{"name": "x", "action": "teleport", "destinations": "a.com"}]
+        code, body, _ = self.req("PUT", "/api/config", bad)
+        self.assertEqual(code, 400)
+        self.assertIn("действие", body["error"])
+        good = json.loads(json.dumps(cfg))
+        good["entries"].append({"id": "tv", "name": "TV", "port": 51822})
+        good["sections"] = [{"name": "TV", "entries": ["tv"], "all_traffic": True,
+                             "connections": [{"type": "link", "name": "nl", "link": "trojan://pw@nl.example:443#NL"}]}]
+        code, body, _ = self.req("PUT", "/api/config", good)
+        self.assertEqual(code, 200, body)
+        keys = core.read_json(core.P.keys)
+        self.assertIn("tv", keys)
+        code, text, resp = self.req("GET", "/api/entries/tv/conf")
+        self.assertEqual(code, 200)
+        self.assertIn("Endpoint = 127.0.0.1:51822", text)
+        self.assertIn("ufk-tv.conf", resp.getheader("Content-Disposition"))
+        self.assertTrue(os.path.exists(core.P.config + ".prev"))
+
+    def test_subscription_refresh_by_key_in_body(self):
+        code, body, _ = self.req("POST", "/api/subscriptions/refresh", {"key": "Нет/такой"})
+        self.assertEqual(code, 400)
+        self.assertIn("нет подписки", body["error"])
+        code, _, _ = self.req("POST", "/api/subscriptions/a%2Fb/refresh", {})
+        self.assertEqual(code, 404)
+
+    def test_state_lists(self):
+        st = self.req("GET", "/api/state")[1]
+        all_ = next(l for l in st["lists"] if l["id"] == "ru_blocked_all")
+        self.assertIn("youtube", all_["parts"])
+        self.assertEqual(st["config"]["version"], 2)
+
+    def test_parse_link(self):
+        code, body, _ = self.req("POST", "/api/parse-link", {"link": "hy2://pw@hy.example:8443#Хельсинки"})
+        self.assertEqual((code, body["type"], body["server_port"], body["name"]), (200, "hysteria2", 8443, "Хельсинки"))
+        code, body, _ = self.req("POST", "/api/parse-link", {"link": "vless://u@h.example:443?type=xhttp&security=reality#X"})
+        self.assertEqual((code, body["type"], body["sidecar"]), (200, "vless/xhttp", True))
+        code, body, _ = self.req("POST", "/api/parse-link", {"link": "vless://u@h.example:443?type=kcp"})
+        self.assertEqual(code, 400)
+
+    def test_runtime_and_groups(self):
+        code, rt, _ = self.req("GET", "/api/runtime")
+        self.assertEqual(code, 200)
+        auto = next(g for g in rt["groups"] if g["tag"] == "auto")
+        self.assertEqual(auto["members"][0], {"tag": "nl", "delay": 87})
+        self.assertEqual(rt["connections"][0]["chain"], ["auto", "nl"])
+        self.assertEqual(rt["total"]["down"], 2048)
+        self.assertTrue(any(c[2] == "Bearer " + core.clash_secret() for c in FakeClash.calls if c[0] == "GET"))
+        code, _, _ = self.req("POST", "/api/groups/manual/select", {"name": "nl"})
+        self.assertEqual(code, 200)
+        self.assertIn(("PUT", "/proxies/manual", {"name": "nl"}), FakeClash.calls)
+        code, body, _ = self.req("POST", "/api/groups/auto/test", {})
+        self.assertEqual(body, {"nl": 80, "de": 120})
+
+    def test_apply_writes_runtime_config(self):
+        orig = (core.guard, core.restart, core.check_ports)
+        core.guard = lambda: None
+        core.restart = lambda: None
+        core.check_ports = lambda: [51821]
+        try:
+            code, body, _ = self.req("POST", "/api/apply", {})
+        finally:
+            core.guard, core.restart, core.check_ports = orig
+        self.assertEqual(code, 200, body)
+        self.assertTrue(body["applied"])
+        self.assertTrue(any("51821" in w for w in body["warnings"]))
+        with open(core.P.run_config) as f:
+            sb = json.load(f)
+        self.assertEqual(sb["endpoints"][0]["tag"], "in-main")
+
+    def test_rejected_body_does_not_leak_into_next_request(self):
+        conn = UnixConn(self.sock)
+        payload = json.dumps({"x": "GET /api/state HTTP/1.1"}).encode()
+        conn.request("PUT", "/api/config", body=payload, headers={"Content-Type": "application/json"})
+        first = conn.getresponse()
+        first.read()
+        self.assertEqual(first.status, 403)
+        conn.request("GET", "/api/state")  # same kept-alive connection
+        second = conn.getresponse()
+        self.assertEqual(second.status, 200)
+        json.loads(second.read())
+        conn.close()
+
+    def test_oversized_body_refused(self):
+        conn = UnixConn(self.sock)
+        conn.putrequest("PUT", "/api/config")
+        conn.putheader("Content-Length", str(api.MAX_BODY + 1))
+        conn.putheader("X-UFK-Request", "1")
+        conn.putheader("Content-Type", "application/json")
+        conn.endheaders()
+        resp = conn.getresponse()
+        self.assertEqual(resp.status, 413)
+        conn.close()
+
+    def test_unknown_routes(self):
+        self.assertEqual(self.req("GET", "/api/nope")[0], 404)
+        self.assertEqual(self.req("GET", "/etc/passwd")[0], 404)
+        self.assertEqual(self.req("GET", "/api/entries/main/../../x")[0], 404)
+
+
+class Nginx(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        inc = os.path.join(self.tmp.name, "http-inc")
+        os.makedirs(inc)
+        for n in ("security.conf", "auth.conf", "proxy.conf"):
+            open(os.path.join(inc, n), "w").close()
+        self.dir = os.path.join(self.tmp.name, "http")
+        os.makedirs(self.dir)
+        self.network = os.path.join(self.dir, "shared-runnable-network.conf")
+        self.network_text = "location /proxy/network/ {\n    proxy_pass http://network_api_backend/;\n}\n"
+        with open(self.network, "w") as f:
+            f.write(self.network_text)
+        self.conf = os.path.join(self.dir, "shared-runnable-ufk.conf")
+        core.set_root(os.path.join(self.tmp.name, "root"))
+        os.makedirs(core.P.root)
+        self.saved = (system.NGINX_CONF, system.NGINX_INCLUDES, system.run)
+        system.NGINX_CONF, system.NGINX_INCLUDES = self.conf, inc
+        self.calls = []
+        self.nginx_ok = True
+
+        class R:
+            def __init__(s, rc):
+                s.returncode, s.stdout = rc, ""
+
+        def fake_run(*args, check=True):
+            self.calls.append(args)
+            return R(0 if (args[:2] != ("nginx", "-t") or self.nginx_ok) else 1)
+        system.run = fake_run
+
+    def tearDown(self):
+        system.NGINX_CONF, system.NGINX_INCLUDES, system.run = self.saved
+        self.tmp.cleanup()
+
+    def read(self, path):
+        with open(path) as f:
+            return f.read()
+
+    def test_own_file_unifi_file_untouched(self):
+        self.assertTrue(system.nginx_enable())
+        t = self.read(self.conf)
+        self.assertIn("location /proxy/network/ufk/", t)
+        self.assertIn("auth.conf;", t)
+        self.assertNotIn("cors.conf", t)
+        self.assertIn("proxy_pass http://unix:/run/unifi-forkop/api.sock:/;", t)
+        self.assertEqual(self.read(self.network), self.network_text)
+        self.assertIn(("nginx", "-s", "reload"), self.calls)
+        self.calls.clear()
+        self.assertFalse(system.nginx_enable())  # idempotent: no reload when nothing changed
+        self.assertNotIn(("nginx", "-s", "reload"), self.calls)
+
+    def test_missing_auth_refuses(self):
+        os.unlink(os.path.join(system.NGINX_INCLUDES, "auth.conf"))
+        with self.assertRaises(core.UfkError):
+            system.nginx_enable()
+        self.assertFalse(os.path.exists(self.conf))
+
+    def test_failed_nginx_test_removes_new_file(self):
+        self.nginx_ok = False
+        with self.assertRaises(core.UfkError):
+            system.nginx_enable()
+        self.assertFalse(os.path.exists(self.conf))
+        self.assertNotIn(("nginx", "-s", "reload"), self.calls)
+
+    def test_failed_nginx_test_restores_previous(self):
+        with open(self.conf, "w") as f:
+            f.write("# old\n")
+        self.nginx_ok = False
+        with self.assertRaises(core.UfkError):
+            system.nginx_enable()
+        self.assertEqual(self.read(self.conf), "# old\n")
+
+    def test_legacy_block_in_unifi_file_removed(self):
+        with open(self.network, "a") as f:
+            f.write("\n# UFK-BEGIN\nlocation /proxy/network/ufk/ {}\n# UFK-END\n")
+        system.nginx_enable()
+        self.assertNotIn("UFK-BEGIN", self.read(self.network))
+        self.assertIn("network_api_backend", self.read(self.network))
+
+    def test_disable_and_maint_restore(self):
+        system.nginx_enable()
+        os.unlink(self.conf)  # something removed our file; the marker stays
+        self.assertTrue(system.maint_web())
+        self.assertTrue(os.path.exists(self.conf))
+        system.nginx_disable()
+        self.assertFalse(os.path.exists(self.conf))
+        self.assertFalse(system.maint_web())
+
+
+if __name__ == "__main__":
+    unittest.main()

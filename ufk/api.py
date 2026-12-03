@@ -1,0 +1,296 @@
+"""Panel HTTP API on a unix socket. UniFi's nginx sits in front and enforces the UniFi admin login.
+
+Mutating requests additionally need `X-UFK-Request: 1` with a JSON body: a cross-site page cannot
+set that header without a CORS preflight, and we never answer preflights. Requests the browser marks
+as cross-site or same-site (Sec-Fetch-Site) are refused as well.
+"""
+import grp
+import http.server
+import json
+import os
+import socketserver
+import sys
+import time
+import traceback
+import urllib.parse
+
+from . import __version__, core
+from .core import UfkError
+from .history import History
+from .links import LinkError, parse_link
+from .wgconf import WgConfError, needs_forkop_core, parse_conf
+
+MAX_BODY = 512 * 1024
+PANEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "panel", "index.html")
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    server_version = "ufk/" + __version__
+    protocol_version = "HTTP/1.1"
+
+    # unix sockets have no peer address
+    def address_string(self):
+        return "unix"
+
+    def log_message(self, fmt, *args):
+        if os.environ.get("UFK_API_LOG"):
+            sys.stderr.write("api: " + (fmt % args) + "\n")
+
+    # ---------------------------------------------------------- helpers
+
+    def send(self, code, body, ctype="application/json; charset=utf-8", headers=None):
+        data = body if isinstance(body, bytes) else (
+            body.encode() if isinstance(body, str) else json.dumps(body, ensure_ascii=False).encode())
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        try:
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True  # client went away; nothing to tell it
+
+    def fail(self, code, message):
+        self.send(code, {"error": message})
+
+    def read_body(self):
+        """Read the whole body up front, whatever the outcome: on a kept-alive connection unread
+        bytes would be parsed as the next request."""
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if length < 0 or length > MAX_BODY or self.headers.get("Transfer-Encoding"):
+            self.close_connection = True
+            return None
+        self._raw = self.rfile.read(length) if length else b""
+        return self._raw
+
+    def body(self):
+        raw = getattr(self, "_raw", b"") or b"{}"
+        try:
+            return json.loads(raw.decode("utf-8") or "{}")
+        except ValueError:
+            raise UfkError("тело запроса — не JSON")
+
+    def mutation_allowed(self):
+        if self.headers.get("X-UFK-Request") != "1":
+            return False
+        if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            return False
+        # Browsers set Sec-Fetch-Site themselves; unlike Host it survives UniFi's proxy unchanged.
+        if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+            return False
+        # UniFi's auth.conf forwards the session's CSRF token and the one the browser sent
+        # (X-Csrf-Token). When the browser sent one, it has to be the session's.
+        expected = self.headers.get("X-Expected-Csrf-Token", "")
+        provided = self.headers.get("X-Provided-Csrf-Token", "")
+        if expected and provided and expected != provided:
+            return False
+        return True
+
+    def route(self):
+        path = urllib.parse.urlsplit(self.path).path
+        parts = [urllib.parse.unquote(p) for p in path.strip("/").split("/") if p]
+        return path, parts
+
+    # ---------------------------------------------------------- dispatch
+
+    def do_GET(self):
+        self.dispatch("GET")
+
+    def do_HEAD(self):
+        self.dispatch("GET")
+
+    def do_POST(self):
+        self.dispatch("POST")
+
+    def do_PUT(self):
+        self.dispatch("PUT")
+
+    def dispatch(self, method):
+        try:
+            if self.read_body() is None:
+                return self.fail(413, "слишком большой или некорректный запрос")
+            if method != "GET" and not self.mutation_allowed():
+                return self.fail(403, "запрос отклонён (CSRF)")
+            path, parts = self.route()
+            if method == "GET" and path in ("/", "/index.html"):
+                with open(PANEL, "rb") as f:
+                    return self.send(200, f.read(), "text/html; charset=utf-8",
+                                     {"Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; "
+                                      "style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
+                                      "frame-ancestors 'self'"})
+            if method == "GET" and path == "/refresh":
+                from .uipatch import REFRESH_HTML
+                # One-time cache reset: UniFi serves its chunks with "expires max", so a browser that
+                # saw the original files would never ask for the embedded ones.
+                return self.send(200, REFRESH_HTML, "text/html; charset=utf-8", {"Clear-Site-Data": '"cache"'})
+            if not parts or parts[0] != "api":
+                return self.fail(404, "не найдено")
+            handler = getattr(self, "h_%s_%s" % (method.lower(), (parts[1].replace("-", "_") if len(parts) > 1 else "root")), None)
+            if not handler:
+                return self.fail(404, "не найдено")
+            return handler(parts[2:])
+        except UfkError as exc:
+            self.fail(400, str(exc))
+        except Exception:
+            traceback.print_exc()
+            self.fail(500, "внутренняя ошибка, смотрите journalctl -u unifi-forkop-api")
+
+    # ---------------------------------------------------------- endpoints
+
+    def h_get_state(self, rest):
+        try:
+            cfg = core.load_config()
+        except UfkError:
+            from .model import normalize
+            cfg = normalize(dict(core.DEFAULT_CONFIG))
+        cores = [{"name": n, "title": c["title"], "installed": os.access(core.core_path(n), os.X_OK)}
+                 for n, c in core.CORES.items()]
+        from .model import COMMUNITY_LISTS
+        from .model import RU_BLOCKED_PARTS
+        lists = [{"id": k, "title": v[0], "note": v[1], "parts": sorted(RU_BLOCKED_PARTS.get(k, ()))}
+                 for k, v in COMMUNITY_LISTS.items()]
+        self.send(200, {"version": __version__, "config": cfg, "status": core.status(), "lists": lists,
+                        "core": {"current": core.current_core(), "available": cores}})
+
+    def h_get_ui(self, rest):
+        from . import uipatch
+        self.send(200, uipatch.status())
+
+    def h_post_ui(self, rest):
+        from . import uipatch
+        if self.body().get("enable"):
+            uipatch.enable()
+        else:
+            uipatch.disable()
+        self.send(200, uipatch.status())
+
+    def h_get_history(self, rest):
+        hist = getattr(self.server, "history", None)
+        if hist is None:
+            return self.send(200, {"interval": 60, "series": {}, "events": []})
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        hours = min(24.0, max(0.25, float((q.get("hours") or ["6"])[0])))
+        self.send(200, hist.snapshot(since=int(time.time() - hours * 3600)))
+
+    def h_post_core(self, rest):
+        name = str(self.body().get("name", ""))
+        if name not in core.CORES:
+            raise UfkError("неизвестное ядро %r" % name)
+        self.send(200, core.use_core(name, log=lambda *_: None))
+
+    def h_post_parse_wg(self, rest):
+        try:
+            kind, ep, summary = parse_conf(str(self.body().get("conf", "")))
+        except WgConfError as exc:
+            raise UfkError(str(exc))
+        self.send(200, {"type": kind, "summary": summary, "needs_forkop": needs_forkop_core(ep),
+                        "peers": len(ep["peers"])})
+
+    def h_post_validate(self, rest):
+        self.send(200, {"warnings": core.validate(self.body())[1]})
+
+    def h_put_config(self, rest):
+        self.send(200, {"warnings": core.save_config(self.body())})
+
+    def h_post_apply(self, rest):
+        body = self.body()
+        self.send(200, core.apply(force_subs=bool(body.get("refresh")), log=lambda *_: None))
+
+    def h_get_entries(self, rest):
+        if len(rest) != 2 or rest[1] != "conf":
+            return self.fail(404, "не найдено")
+        entry, text = core.client_conf(rest[0])
+        self.send(200, text, "text/plain; charset=utf-8",
+                  {"Content-Disposition": 'attachment; filename="ufk-%s.conf"' % entry})
+
+    def h_post_subscriptions(self, rest):
+        # POST subscriptions/refresh {"key": "<section>/<name>"}: the key holds a «/», which proxies
+        # may decode from %2F, so it travels in the body.
+        if rest != ["refresh"]:
+            return self.fail(404, "не найдено")
+        key = str(self.body().get("key", ""))
+        cfg = core.load_config()
+        if key not in [k for k, _ in core.section_subscriptions(cfg)]:
+            raise UfkError("нет подписки %r — сохраните конфигурацию" % key)
+        with core.locked():
+            _, warnings, changed = core.refresh_subscriptions(cfg, True, only=key)
+        self.send(200, {"warnings": warnings, "changed": changed,
+                        "info": core.subscription_info(cfg).get(key)})
+
+    def h_get_runtime(self, rest):
+        self.send(200, core.runtime())
+
+    def h_post_groups(self, rest):
+        if len(rest) != 2:
+            return self.fail(404, "не найдено")
+        group, action = rest
+        if action == "select":
+            core.select(group, str(self.body().get("name", "")))
+            return self.send(200, {"ok": True})
+        if action == "test":
+            return self.send(200, core.test_group(group))
+        self.fail(404, "не найдено")
+
+    def h_post_parse_link(self, rest):
+        body = self.body()
+        from .links import link_summary, needs_forkop
+        link = str(body.get("link", ""))
+        if needs_forkop(link):
+            name, scheme, server, port = link_summary(link)
+            if not server or not port:
+                raise UfkError("%s: не указан адрес или порт сервера" % scheme)
+            return self.send(200, {"name": name, "type": scheme + "/xhttp", "server": server, "server_port": port,
+                                   "sidecar": True})
+        try:
+            name, ob = parse_link(str(body.get("link", "")), bool(body.get("allow_insecure")))
+        except LinkError as exc:
+            raise UfkError(str(exc))
+        self.send(200, {"name": name, "type": ob["type"], "server": ob.get("server"),
+                        "server_port": ob.get("server_port")})
+
+
+class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+    daemon_threads = True
+
+
+def make_server(path):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.exists(path):
+        os.unlink(path)
+    server = Server(path, Handler)
+    group = None
+    for name in ("nginx", "www-data"):
+        try:
+            group = grp.getgrnam(name).gr_gid
+            break
+        except KeyError:
+            continue
+    if group is not None and os.geteuid() == 0:
+        os.chown(path, 0, group)
+        os.chmod(path, 0o660)
+    else:
+        # No nginx group: keep the socket private; nginx then gets 502 instead of an open API.
+        os.chmod(path, 0o600)
+        sys.stderr.write("api: группа nginx не найдена, сокет доступен только владельцу\n")
+    return server
+
+
+def serve(path):
+    server = make_server(path)
+    server.history = History(os.path.join(core.P.run, "history.json"))
+    server.history.start()
+    try:
+        server.serve_forever()
+    finally:
+        server.history.save()
+        server.server_close()
+        if os.path.exists(path):
+            os.unlink(path)

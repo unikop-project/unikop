@@ -1,0 +1,479 @@
+"""Config model v2, shaped after Forkop: a section is a rule with an action, and owns its connections.
+
+    {
+      "version": 2,
+      "entries":  [{"id": "main", "name": "Основной", "port": 51821}],
+      "settings": {...},                       # DNS, traffic, updates, service (see DEFAULT_SETTINGS)
+      "sections": [{
+        "name": "Заблокированное", "enabled": true,
+        "action": "connection" | "bypass" | "block",
+        "connections": [                       # only for action "connection"
+          {"type": "link", "name": "NL", "link": "vless://…"},
+          {"type": "wireguard", "name": "Дом", "conf": "[Interface]…"},      # WireGuard or AmneziaWG
+          {"type": "subscription", "name": "Провайдер", "url": "https://…", "user_agent": "Happ",
+           "hwid": "", "update_interval": "1h", "prefix": "", "suffix": "", "rename": "", "patch": {},
+           "filter": {"mode": "all"}},
+          {"type": "json", "name": "Свой", "outbound": {...}}],
+        "urltest":  {"enabled": false, "filter": {"mode": "all"}, "url": "", "interval": "3m",
+                     "tolerance": 50, "idle_timeout": "30m", "interrupt": false},
+        "fallback": {"enabled": false, "groups": [{"name": "…", "mode": "only|except|rest|direct",
+                     "include": [], "include_regex": "", "exclude": [], "exclude_regex": "",
+                     "urltest": false}]},
+        "destinations": "example.com\\n.ru\\nfull:api.x.com\\nkeyword:google\\nregex:…\\n1.1.1.1\\n10.0.0.0/8",
+        "lists": ["ru_blocked_all"],           # forkop-lists
+        "rule_sets": [{"url": "https://…", "with_ips": false}],
+        "ports": "443, 50000-65535",
+        "devices": ["192.168.0.20"],           # «Только для устройств»
+        "all_traffic_devices": [],             # «Весь трафик устройств»
+        "entries": [],                         # UniFi: limit to these entries (empty = all)
+        "all_traffic": false                   # UniFi: everything that comes in through the entries
+      }]
+    }
+
+Version 1 configs (global connections and groups) are migrated on load.
+"""
+import copy
+import ipaddress
+import re
+
+VERSION = 2
+ACTIONS = ("connection", "bypass", "block")
+CONNECTION_TYPES = ("link", "wireguard", "subscription", "json")
+FILTER_MODES = ("all", "except", "only")
+FALLBACK_MODES = ("only", "except", "rest", "direct")
+DNS_STRATEGIES = ("prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only")
+TEST_URL = "https://www.gstatic.com/generate_204"
+
+DEFAULT_SETTINGS = {
+    "dns_servers": [],            # empty: the gateway's own resolver
+    "bootstrap_dns": [],          # empty: the gateway's own resolver
+    "dns_strategy": "prefer_ipv4",
+    "dns_detour_section": "",
+    "static_hosts": "",
+    "excluded_devices": [],
+    "disable_quic": False,
+    "bittorrent_direct": False,
+    "update_interval": "1d",
+    "latency_test_url": TEST_URL,
+    "lists_via_section": "",
+    "on_failure": "direct",
+    "private_direct": True,
+    # Off until checked on the gateway (`ufk srcip check`): see srcip.py.
+    "preserve_source_ip": False,
+    "log_level": "warn",
+}
+
+# github.com/ushan0v/forkop-lists — the same lists Forkop offers as «Встроенные списки».
+LISTS_URL = "https://github.com/ushan0v/forkop-lists/releases/latest/download"
+COMMUNITY_LISTS = {
+    "ru_blocked_all": ("RU Blocked (All)", "всё из RKN и Geo, около 75 тысяч доменов"),
+    "ru_blocked_rkn": ("RU Blocked (RKN)", "то, что блокирует или замедляет РКН"),
+    "ru_blocked_geo": ("RU Blocked (Geo)", "сервисы, которые сами закрыли доступ из России"),
+    "ru_only": ("RU Only", "российские сервисы, которые не работают через VPN"),
+    "ua_blocked": ("UA Blocked", "сайты, заблокированные в Украине"),
+    "ai": ("AI", "ChatGPT, Claude, Gemini, Grok, Perplexity, Copilot, Cursor и другие"),
+    "chatgpt": ("ChatGPT", ""), "claude": ("Claude", ""), "gemini": ("Gemini", "Gemini, AI Studio, NotebookLM"),
+    "cloudflare": ("Cloudflare", "все адреса Cloudflare и сайты за ним, российские тоже"),
+    "digitalocean": ("DigitalOcean", ""), "hetzner": ("Hetzner", ""), "ovh": ("OVH", ""),
+    "discord": ("Discord", "вместе с голосовыми серверами"), "facebook": ("Facebook", "Facebook и Messenger"),
+    "instagram": ("Instagram", "Instagram и Threads"), "whatsapp": ("WhatsApp", "с подсетями звонков Meta"),
+    "telegram": ("Telegram", ""), "x": ("X (Twitter)", ""), "youtube": ("YouTube", ""), "tiktok": ("TikTok", ""),
+    "twitch": ("Twitch", ""), "spotify": ("Spotify", ""), "github": ("GitHub", ""), "google_play": ("Google Play", ""),
+    "roblox": ("Roblox", ""), "supercell": ("Supercell", "Brawl Stars, Clash of Clans и другие"),
+    "ads": ("Ads", "реклама и трекеры HaGeZi Pro, для секции Block"),
+}
+# Already inside RU Blocked: Forkop refuses them next to it in one section.
+RU_BLOCKED_PARTS = {
+    "ru_blocked_rkn": {"youtube", "discord", "facebook", "instagram", "x", "telegram", "whatsapp", "roblox"},
+    "ru_blocked_geo": {"chatgpt", "claude", "gemini", "spotify", "supercell", "tiktok"},
+}
+RU_BLOCKED_PARTS["ru_blocked_all"] = RU_BLOCKED_PARTS["ru_blocked_rkn"] | RU_BLOCKED_PARTS["ru_blocked_geo"] | {
+    "ru_blocked_rkn", "ru_blocked_geo"}
+
+
+class ModelError(ValueError):
+    pass
+
+
+def list_url(name):
+    return "%s/%s.srs" % (LISTS_URL, name.replace("_", "-"))
+
+
+# ---------------------------------------------------------------- field parsers (Forkop syntax)
+
+def _lines(text):
+    out = []
+    for line in str(text or "").replace("\r", "").split("\n"):
+        line = re.sub(r"\s*(#|//).*$", "", line).strip()
+        if line:
+            out.append(line)
+    return out
+
+
+DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9_*]([a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9_-]{1,63}$")
+
+
+def parse_destinations(text, where="Домены и IP-адреса"):
+    """Forkop's «Домены и IP-адреса»: example.com, .ru, full:, keyword:, regex:, IP, subnet.
+    Returns {"domain_suffix": [...], "domain": [...], "domain_keyword": [...], "domain_regex": [...],
+    "ip_cidr": [...]} with only the non-empty keys."""
+    out = {}
+
+    def add(kind, value):
+        out.setdefault(kind, [])
+        if value not in out[kind]:
+            out[kind].append(value)
+
+    for line in _lines(text):
+        low = line.lower()
+        for prefix, kind in (("full:", "domain"), ("keyword:", "domain_keyword"), ("regex:", "domain_regex")):
+            if low.startswith(prefix):
+                value = line[len(prefix):].strip()
+                if not value:
+                    raise ModelError("%s: пустое значение после %s" % (where, prefix))
+                if kind == "domain_regex":
+                    try:
+                        re.compile(value)
+                    except re.error as exc:
+                        raise ModelError("%s: неверное регулярное выражение %r — %s" % (where, value, exc))
+                    add(kind, value)
+                elif kind == "domain":
+                    add(kind, _domain(value.lower(), where))
+                else:
+                    add(kind, value.lower())
+                break
+        else:
+            try:
+                add("ip_cidr", str(ipaddress.ip_network(line, strict=False)))
+                continue
+            except ValueError:
+                pass
+            add("domain_suffix", _domain(low.lstrip("."), where, line))
+    return out
+
+
+def _domain(value, where, original=None):
+    value = value.strip().rstrip(".")
+    try:
+        value = value.encode("idna").decode("ascii") if any(ord(c) > 127 for c in value) else value
+    except UnicodeError:
+        pass
+    if not DOMAIN_RE.match(value):
+        raise ModelError("%s: не похоже на домен или адрес: %r" % (where, original or value))
+    return value
+
+
+def parse_ports(text, where="Порты"):
+    """'443, 50000-65535' -> (ports, ranges as 'a:b')."""
+    ports, ranges = [], []
+    for item in re.split(r"[\s,;]+", str(text or "").strip()):
+        if not item:
+            continue
+        m = re.match(r"^(\d{1,5})(?:-(\d{1,5}))?$", item)
+        if not m:
+            raise ModelError("%s: %r — нужен порт или диапазон вида 50000-65535" % (where, item))
+        a = int(m.group(1))
+        b = int(m.group(2)) if m.group(2) else None
+        if not 0 < a < 65536 or (b is not None and not a <= b < 65536):
+            raise ModelError("%s: %r вне диапазона 1–65535" % (where, item))
+        if b is None or a == b:
+            ports.append(a)
+        else:
+            ranges.append("%d:%d" % (a, b))
+    return ports, ranges
+
+
+def parse_devices(values, where="Устройства"):
+    out = []
+    for v in values or []:
+        v = re.sub(r"\s*#.*$", "", str(v)).strip()  # "192.168.0.20 # Apple TV"
+        if not v:
+            continue
+        try:
+            out.append(str(ipaddress.ip_network(v, strict=False)))
+        except ValueError:
+            raise ModelError("%s: %r — нужен IP-адрес или подсеть" % (where, v))
+    return out
+
+
+def parse_hosts(text):
+    """Forkop's «Статичные DNS записи»: 'address name [name...]' per line -> {name: [addresses]}."""
+    hosts = {}
+    for line in _lines(text):
+        parts = line.split()
+        try:
+            addr = str(ipaddress.ip_address(parts[0]))
+        except ValueError:
+            raise ModelError("Статичные DNS записи: %r — строка начинается с IP-адреса" % line)
+        if len(parts) < 2:
+            raise ModelError("Статичные DNS записи: %r — после адреса нужен домен" % line)
+        for name in parts[1:]:
+            name = _domain(name.lower(), "Статичные DNS записи")
+            hosts.setdefault(name, [])
+            if addr not in hosts[name]:
+                hosts[name].append(addr)
+    return hosts
+
+
+def parse_rename(text):
+    """«Переименование серверов»: 'pattern => replacement' per line, Go-style $1 / ${1}."""
+    rules = []
+    for line in str(text or "").replace("\r", "").split("\n"):
+        if not line.strip() or line.strip().startswith("#"):
+            continue
+        if "=>" not in line:
+            raise ModelError("Переименование: %r — нужен формат «шаблон => замена»" % line.strip())
+        pattern, repl = line.split("=>", 1)
+        pattern, repl = pattern.strip(), repl.strip()
+        try:
+            rx = re.compile(go_regex(pattern))
+        except re.error as exc:
+            raise ModelError("Переименование: неверный шаблон %r — %s" % (pattern, exc))
+        repl = re.sub(r"\$\{(\d+)\}|\$(\d+)", lambda m: "\\g<%s>" % (m.group(1) or m.group(2)), repl)
+        rules.append((rx, repl))
+    return rules
+
+
+def go_regex(pattern):
+    """Go RE2 patterns as Forkop documents them; (?i) at the start works in Python as is."""
+    return pattern
+
+
+def name_filter(f):
+    """Filter object -> predicate(name). Modes: all, except, only (Forkop «Фильтр серверов»)."""
+    f = f or {}
+    mode = f.get("mode", "all")
+    include = set(f.get("include") or [])
+    exclude = set(f.get("exclude") or [])
+    inc_rx = re.compile(go_regex(f["include_regex"])) if f.get("include_regex") else None
+    exc_rx = re.compile(go_regex(f["exclude_regex"])) if f.get("exclude_regex") else None
+
+    def ok(name):
+        if name in exclude or (exc_rx and exc_rx.search(name)):
+            return False
+        if mode == "only":
+            return name in include or bool(inc_rx and inc_rx.search(name))
+        return True
+    return ok
+
+
+# ---------------------------------------------------------------- normalize / validate
+
+def normalize(cfg):
+    """Fill defaults, migrate v1, validate. Returns a new dict; raises ModelError."""
+    if not isinstance(cfg, dict):
+        raise ModelError("конфиг должен быть объектом")
+    if cfg.get("version", 1) < 2:
+        cfg = migrate_v1(cfg)
+    cfg = copy.deepcopy(cfg)
+    cfg["version"] = VERSION
+    settings = dict(DEFAULT_SETTINGS)
+    settings.update(cfg.get("settings") or {})
+    cfg["settings"] = settings
+    cfg.setdefault("entries", [{"id": "main", "name": "Основной", "port": 51821}])
+    if cfg.get("core", "sing-box") not in ("sing-box", "forkop"):
+        raise ModelError("ядро %r: допустимо sing-box или forkop" % cfg["core"])
+    sections = cfg.get("sections") or []
+    names = set()
+    for i, s in enumerate(sections):
+        if not isinstance(s, dict):
+            raise ModelError("секция №%d должна быть объектом" % (i + 1))
+        name = str(s.get("name", "")).strip()
+        if not name:
+            raise ModelError("у секции №%d нет названия" % (i + 1))
+        if "/" in name or ":" in name:
+            raise ModelError("название секции %r не может содержать «/» или «:»" % name)
+        if name in names:
+            raise ModelError("две секции называются %r" % name)
+        names.add(name)
+        s["name"] = name
+        s.setdefault("enabled", True)
+        s.setdefault("action", "connection")
+        if s["action"] not in ACTIONS:
+            raise ModelError("секция %r: действие %r — допустимо connection, bypass, block" % (name, s["action"]))
+        s.setdefault("connections", [])
+        child = set()
+        for c in s["connections"]:
+            ctype, cname = c.get("type"), str(c.get("name", "")).strip()
+            if ctype not in CONNECTION_TYPES:
+                raise ModelError("секция %r: неизвестный тип подключения %r" % (name, ctype))
+            if not cname or "/" in cname:
+                raise ModelError("секция %r: у подключения нет имени или в нём «/»" % name)
+            if cname in child:
+                raise ModelError("в секции %r два подключения с именем %r" % (name, cname))
+            child.add(cname)
+            c["name"] = cname
+            if ctype == "subscription":
+                c.setdefault("user_agent", "Happ")
+                c.setdefault("update_interval", "1h")
+                c.setdefault("filter", {"mode": "all"})
+                if not str(c.get("url", "")).startswith(("https://", "/")):
+                    raise ModelError("подписка %r: нужен https-адрес или путь к файлу" % cname)
+                parse_rename(c.get("rename", ""))
+                _check_filter(c["filter"], "подписка %r" % cname)
+        ut = s.setdefault("urltest", {"enabled": False})
+        _check_filter(ut.get("filter"), "URLTest секции %r" % name)
+        fb = s.setdefault("fallback", {"enabled": False, "groups": []})
+        for g in fb.get("groups") or []:
+            if g.get("mode", "only") not in FALLBACK_MODES:
+                raise ModelError("Fallback секции %r: режим группы %r" % (name, g.get("mode")))
+            _check_filter(dict(g, mode="only" if g.get("mode") == "only" else "except"), "Fallback секции %r" % name)
+        parse_destinations(s.get("destinations", ""), "секция %r, «Домены и IP-адреса»" % name)
+        lists = s.setdefault("lists", [])
+        for l in lists:
+            if l not in COMMUNITY_LISTS:
+                raise ModelError("секция %r: неизвестный встроенный список %r" % (name, l))
+        for big, parts in RU_BLOCKED_PARTS.items():
+            if big in lists:
+                clash = sorted(parts & set(lists))
+                if clash:
+                    raise ModelError("секция %r: %s уже входят в %s — выберите их в отдельной секции выше"
+                                     % (name, ", ".join(COMMUNITY_LISTS[c][0] for c in clash), COMMUNITY_LISTS[big][0]))
+        for rs in s.setdefault("rule_sets", []):
+            url = str(rs.get("url", ""))
+            if not (url.startswith("https://") or url.startswith("/data/")):
+                raise ModelError("секция %r: набор правил %r — нужен https-адрес или путь в /data" % (name, url))
+        parse_ports(s.get("ports", ""), "секция %r, «Порты»" % name)
+        parse_devices(s.get("devices"), "секция %r, «Только для устройств»" % name)
+        parse_devices(s.get("all_traffic_devices"), "секция %r, «Весь трафик устройств»" % name)
+    st = cfg["settings"]
+    if st["dns_strategy"] not in DNS_STRATEGIES:
+        raise ModelError("Стратегия DNS: %r" % st["dns_strategy"])
+    if st["on_failure"] not in ("direct", "block"):
+        raise ModelError("on_failure: direct или block")
+    parse_devices(st.get("excluded_devices"), "Исключённые устройства")
+    parse_hosts(st.get("static_hosts", ""))
+    for key in ("dns_detour_section", "lists_via_section"):
+        if st.get(key) and st[key] not in names:
+            raise ModelError("%s: нет секции %r" % (key, st[key]))
+    for ip in st.get("bootstrap_dns") or []:
+        try:
+            ipaddress.ip_address(str(ip).split(":")[0] if str(ip).count(":") == 1 else str(ip))
+        except ValueError:
+            raise ModelError("Bootstrap DNS: %r — только IP-адреса" % ip)
+    return cfg
+
+
+def _check_filter(f, where):
+    f = f or {}
+    if f.get("mode", "all") not in FILTER_MODES:
+        raise ModelError("%s: режим фильтра %r" % (where, f.get("mode")))
+    for key in ("include_regex", "exclude_regex"):
+        if f.get(key):
+            try:
+                re.compile(go_regex(f[key]))
+            except re.error as exc:
+                raise ModelError("%s: неверный шаблон %r — %s" % (where, f[key], exc))
+
+
+# ---------------------------------------------------------------- v1 -> v2
+
+def _v1_connection(c):
+    if "wg_conf" in c:
+        return {"type": "wireguard", "name": c["tag"], "conf": c["wg_conf"]}
+    if "outbound" in c:
+        return {"type": "json", "name": c["tag"], "outbound": c["outbound"]}
+    out = {"type": "link", "name": c["tag"], "link": c.get("link", "")}
+    if c.get("allow_insecure"):
+        out["allow_insecure"] = True
+    return out
+
+
+def _v1_subscription(sub):
+    out = {"type": "subscription", "name": sub["tag"], "url": sub.get("url", ""),
+           "user_agent": sub.get("user_agent", "Happ"), "filter": {"mode": "all"}}
+    if sub.get("update_hours"):
+        out["update_interval"] = "%dh" % int(sub["update_hours"])
+    if sub.get("allow_insecure"):
+        out["allow_insecure"] = True
+    return out
+
+
+def _v1_resolve(cfg, target, seen=None):
+    """A v1 outbound tag -> (connections, urltest settings or None)."""
+    seen = seen or set()
+    conns = {c.get("tag"): c for c in cfg.get("connections") or []}
+    subs = {s.get("tag"): s for s in cfg.get("subscriptions") or []}
+    groups = {g.get("tag"): g for g in cfg.get("groups") or []}
+    if target in conns:
+        return [_v1_connection(conns[target])], None
+    if target in groups and target not in seen:
+        seen.add(target)
+        g = groups[target]
+        out, names = [], set()
+        for m in g.get("members") or []:
+            if m.endswith("/*") and m[:-2] in subs:
+                items = [_v1_subscription(subs[m[:-2]])]
+            else:
+                items = _v1_resolve(cfg, m, seen)[0]
+            for it in items:
+                if it["name"] not in names:
+                    names.add(it["name"])
+                    out.append(it)
+        ut = None
+        if g.get("type", "urltest") == "urltest":
+            ut = {"enabled": True, "url": g.get("url", TEST_URL), "interval": g.get("interval", "3m"),
+                  "tolerance": int(g.get("tolerance", 50))}
+        return out, ut
+    return [], None
+
+
+def migrate_v1(cfg):
+    out = {"version": VERSION, "entries": cfg.get("entries") or [{"id": "main", "name": "Основной", "port": 51821}],
+           "settings": dict(DEFAULT_SETTINGS), "sections": []}
+    if cfg.get("core"):
+        out["core"] = cfg["core"]
+    st = out["settings"]
+    dns = cfg.get("dns") or {}
+    if dns.get("server"):
+        st["dns_servers"] = [dns["server"]]
+    for key in ("on_failure", "private_direct", "log_level"):
+        if key in cfg:
+            st[key] = cfg[key]
+    rule_sets = {r.get("tag"): r for r in cfg.get("rule_sets") or []}
+    for i, s in enumerate(cfg.get("sections") or []):
+        target = s.get("outbound", "direct")
+        sec = {"name": (s.get("name") or "Секция %d" % (i + 1)).replace("/", "-").replace(":", "-"),
+               "enabled": s.get("enabled", True)}
+        if target == "block":
+            sec["action"] = "block"
+        elif target == "direct":
+            sec["action"] = "bypass"
+        else:
+            sec["action"] = "connection"
+            sec["connections"], ut = _v1_resolve(cfg, target)
+            if ut:
+                sec["urltest"] = ut
+        lines = []
+        for v in s.get("domain_suffix") or []:
+            lines.append(v)
+        for v in s.get("domain") or []:
+            lines.append("full:" + v)
+        for v in s.get("domain_keyword") or []:
+            lines.append("keyword:" + v)
+        for v in s.get("domain_regex") or []:
+            lines.append("regex:" + v)
+        lines += list(s.get("ip_cidr") or [])
+        if lines:
+            sec["destinations"] = "\n".join(lines)
+        sec["rule_sets"] = [{"url": rule_sets[t]["url"], "with_ips": True} for t in s.get("rule_sets") or []
+                            if t in rule_sets]
+        ports = [str(p) for p in s.get("port") or []] + [str(r).replace(":", "-") for r in s.get("port_range") or []]
+        if ports:
+            sec["ports"] = ", ".join(ports)
+        if s.get("entries"):
+            sec["entries"] = list(s["entries"])
+        if s.get("match_all"):
+            sec["all_traffic"] = True
+        out["sections"].append(sec)
+    final = cfg.get("final", "direct")
+    if final not in ("direct", "block"):
+        conns, ut = _v1_resolve(cfg, final)
+        sec = {"name": "Остальное", "action": "connection", "connections": conns, "all_traffic": True}
+        if ut:
+            sec["urltest"] = ut
+        names = {x["name"] for x in out["sections"]}
+        while sec["name"] in names:
+            sec["name"] += " 2"
+        out["sections"].append(sec)
+    return out

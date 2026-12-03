@@ -1,0 +1,243 @@
+"""Sidecar for what only sing-box-forkop can run — AmneziaWG and xhttp — in its own network namespace.
+
+Why: sing-box 1.14 (the only core with AmneziaWG) looks for the default route in table main;
+UniFi keeps it in per-WAN tables and checks main first (pref 32000), so adding one there would
+reroute the gateway. Inside a namespace the core gets a main table with a default route of its
+own and never pauses. Verified cause on a UDM-SE (UniFi OS 6.0.19): "missing default interface".
+
+    root ns: sing-box 1.13 (UniFi side, sections)  --socks-->  169.254.77.2:52080+i
+    ns ufk-awg: sing-box-forkop, one mixed inbound per AmneziaWG connection -> its endpoint
+    ns default route -> 169.254.77.1 (veth) -> UniFi routing -> WAN, MASQUERADE
+
+The root side needs: FORWARD accept for the veth, MASQUERADE for the namespace address. UniFi
+rewrites its iptables on provisioning, so the maintenance timer re-asserts both chains.
+"""
+import os
+
+from . import core
+from .core import UfkError
+
+NS = "ufk-awg"
+VETH_ROOT, VETH_NS = "ufk-awg0", "ufk-awg1"
+ROOT_IP, NS_IP, PREFIX = "169.254.77.1", "169.254.77.2", 30
+BASE_PORT = 52080
+FWD_CHAIN, NAT_CHAIN = "UFK_AWG_FWD", "UFK_AWG_NAT"
+SERVICE = core.SERVICE + "-awg"
+DNS = os.environ.get("UFK_AWG_DNS", "1.1.1.1")
+
+
+def run(*args, check=True):
+    return core.run(*args, check=check)
+
+
+def run_dir():
+    return os.path.join(core.P.run, "awg")
+
+
+def config_path():
+    return os.path.join(run_dir(), "config.json")
+
+
+# ---------------------------------------------------------------- config
+
+def socks_outbound(tag, index):
+    return {"type": "socks", "tag": tag, "server": NS_IP, "server_port": BASE_PORT + index, "version": "5"}
+
+
+def sidecar_config(items, log_level="warn"):
+    """items: [(tag, kind, payload)] in the port order the main config used.
+
+    kind "awg": payload is an AmneziaWG endpoint. kind "link": payload is a share link only
+    sing-box-forkop can dial (xhttp); it goes in as a "parser" outbound, so the core's own link
+    parser reads every xhttp parameter — the same way Forkop adds links pasted by hand.
+    Two-element (tag, endpoint) items are AmneziaWG, for older callers.
+    """
+    inbounds, endpoints, outbounds, rules = [], [], [{"type": "direct", "tag": "direct"}], []
+    for i, item in enumerate(items):
+        if len(item) == 2:
+            item = (item[0], "awg", item[1])
+        _, kind, payload = item
+        itag = "socks-%d" % i
+        inbounds.append({"type": "mixed", "tag": itag, "listen": NS_IP, "listen_port": BASE_PORT + i})
+        if kind == "awg":
+            e = dict(payload)
+            e["tag"] = "awg-%d" % i
+            endpoints.append(e)
+            target = e["tag"]
+        else:
+            target = "link-%d" % i
+            outbounds.append({"type": "parser", "tag": target, "link": payload})
+        rules.append({"inbound": [itag], "action": "route", "outbound": target})
+    return {
+        "log": {"level": log_level, "timestamp": True},
+        "dns": {"servers": [{"type": "udp", "tag": "dns", "server": DNS}], "final": "dns"},
+        "inbounds": inbounds,
+        "endpoints": endpoints,
+        "outbounds": outbounds,
+        "route": {"rules": rules, "final": "direct", "default_domain_resolver": "dns"},
+    }
+
+
+# ---------------------------------------------------------------- namespace and firewall
+
+def _exists_ns():
+    out = run("ip", "netns", "list", check=False).stdout or ""
+    return any(line.split()[0] == NS for line in out.splitlines() if line.strip())
+
+
+def _link_exists(name, ns=None):
+    args = (["ip", "netns", "exec", ns] if ns else []) + ["ip", "link", "show", name]
+    return run(*args, check=False).returncode == 0
+
+
+def ns_exec(*args, check=True):
+    return run("ip", "netns", "exec", NS, *args, check=check)
+
+
+def _subnet_taken():
+    """Another interface already in 169.254.77.0/30? Then do not touch anything."""
+    out = run("ip", "-4", "-o", "addr", "show", check=False).stdout or ""
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) > 3 and parts[1].rstrip(":").split("@")[0] != VETH_ROOT:
+            addr = parts[3].split("/")[0]
+            if addr.startswith("169.254.77.") and int(addr.rsplit(".", 1)[1]) < 4:
+                return parts[1]
+    return None
+
+
+def ns_up():
+    """Idempotent: namespace, veth, addresses, default route, resolv.conf, firewall."""
+    taken = _subnet_taken()
+    if taken:
+        raise UfkError("подсеть 169.254.77.0/30 уже занята интерфейсом %s — пространство AmneziaWG не поднято" % taken)
+    if not _exists_ns():
+        run("ip", "netns", "add", NS)
+    if not _link_exists(VETH_ROOT):
+        if _link_exists(VETH_NS, NS):
+            ns_exec("ip", "link", "del", VETH_NS, check=False)
+        run("ip", "link", "add", VETH_ROOT, "type", "veth", "peer", "name", VETH_NS)
+        run("ip", "link", "set", VETH_NS, "netns", NS)
+    run("ip", "addr", "replace", "%s/%d" % (ROOT_IP, PREFIX), "dev", VETH_ROOT)
+    run("ip", "link", "set", VETH_ROOT, "up")
+    ns_exec("ip", "addr", "replace", "%s/%d" % (NS_IP, PREFIX), "dev", VETH_NS)
+    ns_exec("ip", "link", "set", "lo", "up")
+    ns_exec("ip", "link", "set", VETH_NS, "up")
+    ns_exec("ip", "route", "replace", "default", "via", ROOT_IP, "dev", VETH_NS)
+    resolv = "/etc/netns/%s/resolv.conf" % NS
+    try:
+        core.write_atomic(resolv, "nameserver %s\n" % DNS, 0o644)
+    except OSError:
+        pass  # the core uses its own DNS server anyway
+    firewall()
+
+
+def _ensure_first_jump(table, parent, chain):
+    listed = run("iptables", "-w", "-t", table, "-S", parent).stdout.splitlines()
+    jump = "-A %s -j %s" % (parent, chain)
+    rules = [l.strip() for l in listed if l.startswith("-A %s" % parent)]
+    if not rules or rules[0] != jump or rules.count(jump) != 1:
+        for _ in range(rules.count(jump)):
+            run("iptables", "-w", "-t", table, "-D", parent, "-j", chain, check=False)
+        run("iptables", "-w", "-t", table, "-I", parent, "1", "-j", chain)
+
+
+def firewall():
+    """Forwarding for the namespace and NAT out of the gateway; our chains, first in line."""
+    run("iptables", "-w", "-N", FWD_CHAIN, check=False)
+    run("iptables", "-w", "-F", FWD_CHAIN)
+    run("iptables", "-w", "-A", FWD_CHAIN, "-i", VETH_ROOT, "-s", "%s/32" % NS_IP, "-j", "ACCEPT")
+    run("iptables", "-w", "-A", FWD_CHAIN, "-o", VETH_ROOT, "-m", "conntrack", "--ctstate",
+        "RELATED,ESTABLISHED", "-j", "ACCEPT")
+    _ensure_first_jump("filter", "FORWARD", FWD_CHAIN)
+    run("iptables", "-w", "-t", "nat", "-N", NAT_CHAIN, check=False)
+    run("iptables", "-w", "-t", "nat", "-F", NAT_CHAIN)
+    run("iptables", "-w", "-t", "nat", "-A", NAT_CHAIN, "-s", "%s/32" % NS_IP, "!", "-o", VETH_ROOT,
+        "-j", "MASQUERADE")
+    _ensure_first_jump("nat", "POSTROUTING", NAT_CHAIN)
+
+
+def firewall_present():
+    def has(table, parent, chain):
+        p = run("iptables", "-w", "-t", table, "-S", parent, check=False)
+        return ("-A %s -j %s" % (parent, chain)) in (p.stdout or "")
+    return has("filter", "FORWARD", FWD_CHAIN) and has("nat", "POSTROUTING", NAT_CHAIN)
+
+
+def ns_down():
+    for table, parent, chain in (("filter", "FORWARD", FWD_CHAIN), ("nat", "POSTROUTING", NAT_CHAIN)):
+        while run("iptables", "-w", "-t", table, "-D", parent, "-j", chain, check=False).returncode == 0:
+            pass
+        run("iptables", "-w", "-t", table, "-F", chain, check=False)
+        run("iptables", "-w", "-t", table, "-X", chain, check=False)
+    run("ip", "link", "del", VETH_ROOT, check=False)
+    run("ip", "netns", "del", NS, check=False)
+
+
+# ---------------------------------------------------------------- service
+
+UNIT = """[Unit]
+Description=unifi-forkop AmneziaWG sidecar (sing-box-forkop in netns {ns})
+After=network-online.target
+Wants=network-online.target
+# Keep retrying forever: a core that failed while the network was down must come back by itself.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStartPre={app} awg-netns up
+ExecStart={ip} netns exec {ns} {core} run -c {config} -D {run}
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def unit_text():
+    ip = "/usr/sbin/ip" if os.path.exists("/usr/sbin/ip") else "/sbin/ip"
+    return UNIT.format(ip=ip, ns=NS, app=core.P.app_bin, core=core.core_path("forkop"), config=config_path(),
+                       run=run_dir())
+
+
+def install_unit():
+    from .system import SYSTEMD_DIR
+    core.write_atomic(os.path.join(SYSTEMD_DIR, SERVICE + ".service"), unit_text(), 0o644)
+    run("systemctl", "daemon-reload")
+
+
+def apply(tunnels, log_level="warn", log=print):
+    """Bring the sidecar in line with the main config. `tunnels` are sidecar items. Returns warnings."""
+    import json
+    warnings = []
+    if not tunnels:
+        from .system import SYSTEMD_DIR
+        if os.path.exists(os.path.join(SYSTEMD_DIR, SERVICE + ".service")):
+            run("systemctl", "disable", "--now", SERVICE, check=False)
+        return warnings
+    if not os.access(core.core_path("forkop"), os.X_OK):
+        core.install_core("forkop", log=log)
+    os.makedirs(run_dir(), mode=0o700, exist_ok=True)
+    cfg = sidecar_config(tunnels, log_level)
+    staged = config_path() + ".new"
+    core.write_atomic(staged, json.dumps(cfg, ensure_ascii=False, indent=2))
+    p = run(core.core_path("forkop"), "check", "-c", staged, "-D", run_dir(), check=False)
+    if p.returncode != 0:
+        raise UfkError("sing-box-forkop отклонил конфиг AmneziaWG:\n" + p.stdout.strip())
+    os.replace(staged, config_path())
+    install_unit()
+    ns_up()
+    run("systemctl", "enable", SERVICE, check=False)
+    run("systemctl", "restart", SERVICE)
+    return warnings
+
+
+def maint():
+    """UniFi provisioning can drop our chains; restore them while the sidecar runs."""
+    if run("systemctl", "is-active", SERVICE, check=False).stdout.strip() != "active":
+        return None
+    if not firewall_present():
+        firewall()
+        return "правила iptables для AmneziaWG восстановлены"
+    return None

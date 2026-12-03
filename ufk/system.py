@@ -1,0 +1,195 @@
+"""systemd units, persistence hook and the UniFi nginx route for the panel."""
+import os
+import re
+
+from . import core
+from .core import UfkError, run, write_atomic
+
+
+def _read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+SYSTEMD_DIR = os.environ.get("UFK_SYSTEMD_DIR", "/etc/systemd/system")
+ON_BOOT_DIR = "/data/on_boot.d"
+NGINX_CONF = os.environ.get("UFK_NGINX_CONF", "/data/unifi-core/config/http/shared-runnable-ufk.conf")
+NGINX_INCLUDES = os.environ.get("UFK_NGINX_INCLUDES", "/usr/share/unifi-core/http")
+SOCKET = os.environ.get("UFK_SOCKET", "/run/unifi-forkop/api.sock")
+PANEL_PATH = "/proxy/network/ufk/"
+BEGIN, END = "# UFK-BEGIN", "# UFK-END"
+BLOCK_RE = re.compile(r"\n?# UFK-BEGIN.*?# UFK-END\n?", re.S)
+
+UNIT = """[Unit]
+Description=unifi-forkop (sing-box sections behind UniFi WireGuard VPN Client)
+After=network-online.target
+Wants=network-online.target
+# Keep retrying forever: a core that failed while the network was down must come back by itself.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStartPre={app} guard
+ExecStart={singbox} run -c {run_config} -D {run}
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+API_UNIT = """[Unit]
+Description=unifi-forkop panel API (unix socket behind UniFi nginx)
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart={app} serve
+RuntimeDirectory=unifi-forkop
+RuntimeDirectoryMode=0755
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+MAINT_UNIT = """[Unit]
+Description=unifi-forkop maintenance (health and fail-open, firewall guard, panel route, subscriptions, rule-sets)
+
+[Service]
+Type=oneshot
+ExecStart={app} maint
+"""
+
+MAINT_TIMER = """[Unit]
+Description=unifi-forkop maintenance timer
+
+[Timer]
+OnBootSec=60s
+OnUnitActiveSec=30s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
+"""
+
+ON_BOOT = """#!/bin/sh
+# unifi-common udm-boot hook: restore unifi-forkop units after a firmware update wiped /etc.
+[ -x {app} ] && {app} boot
+"""
+
+
+def web_marker():
+    return os.path.join(core.P.root, "web.enabled")
+
+
+def install_units():
+    P = core.P
+    fmt = {"app": P.app_bin, "singbox": P.singbox, "run_config": P.run_config, "run": P.run}
+    files = {
+        core.SERVICE + ".service": UNIT.format(**fmt),
+        core.SERVICE + "-api.service": API_UNIT.format(**fmt),
+        core.SERVICE + "-maint.service": MAINT_UNIT.format(**fmt),
+        core.SERVICE + "-maint.timer": MAINT_TIMER,
+    }
+    for name, text in files.items():
+        write_atomic(os.path.join(SYSTEMD_DIR, name), text, 0o644)
+    link = "/usr/local/bin/ufk"
+    os.makedirs(os.path.dirname(link), exist_ok=True)
+    if os.path.islink(link) or os.path.exists(link):
+        os.unlink(link)
+    os.symlink(P.app_bin, link)
+    if os.path.isdir(ON_BOOT_DIR):
+        write_atomic(os.path.join(ON_BOOT_DIR, "20-unifi-forkop.sh"), ON_BOOT.format(app=P.app_bin), 0o755)
+    run("systemctl", "daemon-reload")
+    run("systemctl", "enable", core.SERVICE + ".service", core.SERVICE + "-maint.timer")
+
+
+# ---------------------------------------------------------------- nginx
+#
+# UniFi's shared-server-defaults.conf includes /data/unifi-core/config/http/shared-runnable-*.conf,
+# so the panel route lives in a file of its own. UniFi Network rewrites its own
+# shared-runnable-network.conf on every restart; ours it never touches. Nothing of UniFi's is edited.
+
+def _legacy_conf():
+    return os.path.join(os.path.dirname(NGINX_CONF), "shared-runnable-network.conf")
+
+
+def nginx_block():
+    """Location for the panel. UniFi's own auth.conf gates it: no UniFi admin session, no panel."""
+    auth = os.path.join(NGINX_INCLUDES, "auth.conf")
+    if not os.path.exists(auth):
+        raise UfkError("не найден %s — без авторизации UniFi панель не публикуется" % auth)
+    includes = "".join("    include %s;\n" % os.path.join(NGINX_INCLUDES, name)
+                       for name in ("security.conf", "auth.conf", "proxy.conf")
+                       if os.path.exists(os.path.join(NGINX_INCLUDES, name)))
+    return ("%s\n# unifi-forkop panel. Remove this file (or run `ufk web disable`) to take it away.\n"
+            "location %s {\n%s    client_max_body_size 512k;\n    proxy_read_timeout 120s;\n"
+            "    proxy_pass http://unix:%s:/;\n}\n%s\n") % (BEGIN, PANEL_PATH, includes, SOCKET, END)
+
+
+def _reload_or_restore(path, previous):
+    if run("nginx", "-t", check=False).returncode != 0:
+        if previous is None:
+            os.unlink(path)
+        else:
+            write_atomic(path, previous, 0o644)
+        raise UfkError("nginx -t не прошёл, прежняя конфигурация восстановлена")
+    run("nginx", "-s", "reload")
+
+
+def _drop_legacy_block():
+    """0.2–0.3 wrote into UniFi's network file; take that out if it is still there."""
+    legacy = _legacy_conf()
+    if legacy != NGINX_CONF and os.path.exists(legacy):
+        text = _read(legacy)
+        if BEGIN in text:
+            write_atomic(legacy, BLOCK_RE.sub("\n", text).rstrip("\n") + "\n", 0o644)
+
+
+def nginx_enable():
+    if not os.path.isdir(os.path.dirname(NGINX_CONF)):
+        raise UfkError("нет %s — UniFi OS ещё не запущена?" % os.path.dirname(NGINX_CONF))
+    text = nginx_block()
+    previous = _read(NGINX_CONF) if os.path.exists(NGINX_CONF) else None
+    _drop_legacy_block()
+    write_atomic(web_marker(), "1\n", 0o600)
+    if previous == text:
+        return False
+    write_atomic(NGINX_CONF, text, 0o644)
+    _reload_or_restore(NGINX_CONF, previous)
+    return True
+
+
+def nginx_disable():
+    if os.path.exists(web_marker()):
+        os.unlink(web_marker())
+    _drop_legacy_block()
+    if os.path.exists(NGINX_CONF):
+        os.unlink(NGINX_CONF)
+        run("nginx", "-s", "reload", check=False)
+
+
+def nginx_present():
+    try:
+        return BEGIN in _read(NGINX_CONF)
+    except OSError:
+        return False
+
+
+def web_enable():
+    run("systemctl", "enable", "--now", core.SERVICE + "-api.service")
+    nginx_enable()
+
+
+def web_disable():
+    nginx_disable()
+    run("systemctl", "disable", "--now", core.SERVICE + "-api.service", check=False)
+
+
+def maint_web():
+    """unifi-core may regenerate its nginx file; put the route back if the panel is enabled."""
+    if os.path.exists(web_marker()) and not nginx_present():
+        nginx_enable()
+        return True
+    return False

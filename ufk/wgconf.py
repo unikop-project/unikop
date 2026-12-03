@@ -1,0 +1,198 @@
+"""WireGuard / AmneziaWG client .conf -> sing-box endpoint (outbound side).
+
+Plain WireGuard runs on upstream sing-box. AmneziaWG needs the sing-box-forkop core, which
+reads an "amneziawg" endpoint with an "amnezia" object (same layout Forkop emits). Checks
+mirror Forkop's: the core accepts some invalid sets at `check` time and then fails to start.
+"""
+import base64
+import binascii
+import ipaddress
+import re
+
+
+class WgConfError(ValueError):
+    pass
+
+
+# conf key (lowercased) -> (json key, kind, one_sided)
+PARAMS = {
+    "jc": ("jc", "count", True), "jmin": ("jmin", "count", True), "jmax": ("jmax", "count", True),
+    "s1": ("s1", "padding", False), "s2": ("s2", "padding", False),
+    "s3": ("s3", "padding", False), "s4": ("s4", "padding", False),
+    "h1": ("h1", "range", False), "h2": ("h2", "range", False),
+    "h3": ("h3", "range", False), "h4": ("h4", "range", False),
+    "i1": ("i1", "signature", True), "i2": ("i2", "signature", True), "i3": ("i3", "signature", True),
+    "i4": ("i4", "signature", True), "i5": ("i5", "signature", True),
+    "headerprotectionkey": ("header_protection_key", "key", False),
+    "contentpaddingaddition": ("content_padding_addition", "range", True),
+    "rekeyaftertime": ("rekey_after_time", "range", True),
+    "rekeytimeout": ("rekey_timeout", "range", True),
+    "rejectaftertime": ("reject_after_time", "range", True),
+    "keepalivetimeout": ("keepalive_timeout", "range", True),
+    "maxhandshakeattempts": ("max_handshake_attempts", "range", True),
+    "randomtrailers": ("random_trailers", "flag", False),
+    "disablecookies": ("disable_cookies", "flag", True),
+}
+SIGNATURE_TAGS = {"b", "c", "t", "r", "rc", "rd", "d", "ds", "dz"}
+U32 = 4294967295
+
+
+def _key(value, what):
+    try:
+        raw = base64.b64decode(value, validate=True)
+    except (binascii.Error, ValueError):
+        raw = b""
+    if len(raw) != 32:
+        raise WgConfError("%s: ожидается ключ base64 на 32 байта" % what)
+    return value
+
+
+def _uint(value, maximum, what):
+    if not re.match(r"^[0-9]+$", value) or int(value) > maximum:
+        raise WgConfError("%s: целое число от 0 до %d" % (what, maximum))
+    return int(value)
+
+
+def _range(value, what):
+    parts = value.split("-")
+    if len(parts) > 2:
+        raise WgConfError("%s: число или диапазон a-b" % what)
+    nums = [_uint(p.strip(), U32, what) for p in parts]
+    if len(nums) == 2 and nums[0] > nums[1]:
+        raise WgConfError("%s: начало диапазона больше конца" % what)
+    return nums[0] if len(nums) == 1 else "%d-%d" % tuple(nums)
+
+
+def _signature(value, what):
+    tags = re.findall(r"<\s*([a-z]+)[^>]*>", value)
+    if not tags or any(t not in SIGNATURE_TAGS for t in tags) or value.count("<") != value.count(">"):
+        raise WgConfError("%s: ожидается сигнатура вида <b 0xdeadbeef><r 4>" % what)
+    return value
+
+
+def _bounds(v):
+    if isinstance(v, int):
+        return v, v
+    a, b = v.split("-")
+    return int(a), int(b)
+
+
+def _endpoint(value):
+    value = value.strip()
+    m = re.match(r"^\[([^\]]+)\]:(\d+)$", value) or re.match(r"^([^:]+):(\d+)$", value)
+    if not m:
+        raise WgConfError("Endpoint: ожидается host:port")
+    port = int(m.group(2))
+    if not 0 < port < 65536:
+        raise WgConfError("Endpoint: некорректный порт")
+    return m.group(1), port
+
+
+def parse_conf(text):
+    """Returns (kind, endpoint_without_tag, summary). kind: "wireguard" or "amneziawg"."""
+    section, iface, peers, amnezia, seen = None, {}, [], {}, set()
+    for n, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith(("#", ";")):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip().lower()
+            if section == "peer":
+                peers.append({})
+            elif section != "interface":
+                raise WgConfError("строка %d: неизвестная секция %s" % (n, line))
+            continue
+        if "=" not in line or section is None:
+            raise WgConfError("строка %d: ожидается «Ключ = значение» внутри [Interface] или [Peer]" % n)
+        key, value = (s.strip() for s in line.split("=", 1))
+        k = key.lower()
+        if section == "interface":
+            if k in PARAMS:
+                jkey, kind, _ = PARAMS[k]
+                what = key
+                if kind == "count":
+                    amnezia[jkey] = _uint(value, U32, what)
+                elif kind == "padding":
+                    amnezia[jkey] = _uint(value, 65535, what)
+                elif kind == "range":
+                    amnezia[jkey] = _range(value, what)
+                elif kind == "signature":
+                    amnezia[jkey] = _signature(value, what)
+                elif kind == "key":
+                    amnezia[jkey] = _key(value, what)
+                elif kind == "flag":
+                    if value not in ("0", "1"):
+                        raise WgConfError("%s: 0 или 1" % key)
+                    if value == "1":
+                        amnezia[jkey] = True
+                seen.add(jkey)
+            elif k in ("privatekey", "address", "mtu", "dns", "listenport", "table", "fwmark",
+                       "preup", "postup", "predown", "postdown", "saveconfig"):
+                iface[k] = value
+            else:
+                raise WgConfError("строка %d: неизвестный параметр %s" % (n, key))
+        else:
+            peer = peers[-1]
+            if k not in ("publickey", "presharedkey", "endpoint", "allowedips", "persistentkeepalive"):
+                raise WgConfError("строка %d: неизвестный параметр пира %s" % (n, key))
+            peer[k] = value
+
+    if "privatekey" not in iface:
+        raise WgConfError("в [Interface] нет PrivateKey")
+    if not peers:
+        raise WgConfError("нет секции [Peer]")
+    addresses = [a.strip() for a in iface.get("address", "").split(",") if a.strip()]
+    if not addresses:
+        raise WgConfError("в [Interface] нет Address")
+    for a in addresses:
+        try:
+            ipaddress.ip_interface(a)
+        except ValueError:
+            raise WgConfError("Address: некорректный адрес %s" % a)
+
+    ep = {"type": "wireguard", "system": False, "address": addresses,
+          "private_key": _key(iface["privatekey"], "PrivateKey"), "peers": []}
+    if iface.get("mtu"):
+        ep["mtu"] = _uint(iface["mtu"], 9000, "MTU")
+    for p in peers:
+        if "publickey" not in p or "endpoint" not in p:
+            raise WgConfError("у [Peer] нужны PublicKey и Endpoint")
+        host, port = _endpoint(p["endpoint"])
+        item = {"address": host, "port": port, "public_key": _key(p["publickey"], "PublicKey"),
+                "allowed_ips": [a.strip() for a in p.get("allowedips", "0.0.0.0/0").split(",") if a.strip()]}
+        if p.get("presharedkey"):
+            item["pre_shared_key"] = _key(p["presharedkey"], "PresharedKey")
+        if p.get("persistentkeepalive") and p["persistentkeepalive"] != "0":
+            item["persistent_keepalive_interval"] = _uint(p["persistentkeepalive"], 65535, "PersistentKeepalive")
+        ep["peers"].append(item)
+
+    two_sided = any(not PARAMS[k][2] for k in PARAMS if PARAMS[k][0] in seen)
+    kind = "amneziawg" if two_sided else "wireguard"
+    if amnezia:
+        _check_set(amnezia)
+        ep["amnezia"] = amnezia
+    ep["type"] = kind
+    first = ep["peers"][0]
+    summary = "%s · %s:%d" % (kind, first["address"], first["port"])
+    return kind, ep, summary
+
+
+def _check_set(a):
+    hpk = a.get("header_protection_key")
+    if hpk and not re.match(r"^A{43}=$", hpk):
+        for s in ("s1", "s2", "s3", "s4"):
+            if a.get(s, 0) < 12:
+                raise WgConfError("при HeaderProtectionKey %s должен быть не меньше 12" % s.upper())
+    hs = ["h1", "h2", "h3", "h4"]
+    if any(h in a for h in hs):
+        bounds = [_bounds(a.get(h, i + 1)) for i, h in enumerate(hs)]
+        for i in range(4):
+            for j in range(i + 1, 4):
+                if bounds[i][0] <= bounds[j][1] and bounds[j][0] <= bounds[i][1]:
+                    raise WgConfError("заголовки %s и %s пересекаются" % (hs[i].upper(), hs[j].upper()))
+    if a.get("jmin", 0) > a.get("jmax", 0):
+        raise WgConfError("Jmin больше Jmax")
+
+
+def needs_forkop_core(endpoint):
+    return endpoint["type"] == "amneziawg" or "amnezia" in endpoint
