@@ -4,6 +4,7 @@ Straight RFC 7748 Montgomery ladder; only used a handful of times at setup, spee
 """
 import base64
 import os
+from .i18n import tr
 
 P = 2 ** 255 - 19
 A24 = 121665
@@ -44,7 +45,7 @@ def _x25519(k_bytes, u_bytes):
 def public_key(private_b64):
     raw = base64.b64decode(private_b64)
     if len(raw) != 32:
-        raise ValueError("ключ WireGuard должен быть 32 байта")
+        raise ValueError(tr("ключ WireGuard должен быть 32 байта"))
     return base64.b64encode(_x25519(raw, (9).to_bytes(32, "little"))).decode()
 
 

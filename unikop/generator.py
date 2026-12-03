@@ -21,6 +21,7 @@ from .links import LinkError, link_summary, needs_forkop, parse_link
 from .model import (COMMUNITY_LISTS, ModelError, name_filter, normalize, parse_destinations, parse_devices,
                     parse_hosts, parse_ports, parse_rename)
 from .wgconf import WgConfError, needs_forkop_core, parse_conf
+from .i18n import tr
 
 MAX_ENTRIES = 4
 ENTRY_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,15}$")
@@ -47,18 +48,18 @@ def entry_addresses(index):
 def validate_entries(cfg):
     entries = cfg.get("entries") or []
     if not entries:
-        raise ConfigError("нужна хотя бы одна точка входа (entries)")
+        raise ConfigError(tr("нужна хотя бы одна точка входа (entries)"))
     if len(entries) > MAX_ENTRIES:
-        raise ConfigError("не больше %d точек входа" % MAX_ENTRIES)
+        raise ConfigError(tr("не больше %d точек входа") % MAX_ENTRIES)
     ids, ports = set(), set()
     for e in entries:
         eid, port = e.get("id"), e.get("port")
         if not isinstance(eid, str) or not ENTRY_ID.match(eid):
-            raise ConfigError("entries: id %r — только a-z, 0-9 и '-', до 16 символов" % (eid,))
+            raise ConfigError(tr("entries: id %r — только a-z, 0-9 и '-', до 16 символов") % (eid,))
         if not isinstance(port, int) or not 1024 <= port <= 65535:
-            raise ConfigError("entries[%s]: порт должен быть 1024..65535" % eid)
+            raise ConfigError(tr("entries[%s]: порт должен быть 1024..65535") % eid)
         if eid in ids or port in ports:
-            raise ConfigError("entries: повтор id или порта (%s, %s)" % (eid, port))
+            raise ConfigError(tr("entries: повтор id или порта (%s, %s)") % (eid, port))
         ids.add(eid)
         ports.add(port)
     return entries
@@ -123,12 +124,12 @@ def subscription_nodes(conn, links, warnings):
             else:
                 name, payload = parse_link(link, allow)
         except LinkError as exc:
-            warnings.append("%s: пропущен сервер — %s" % (conn["name"], exc))
+            warnings.append(tr("%s: пропущен сервер — %s") % (conn["name"], exc))
             continue
-        name = name or "сервер"
+        name = name or tr("сервер")
         for rx, repl in rules:
             name = rx.sub(repl, name)
-        name = (conn.get("prefix", "") + name + conn.get("suffix", "")).replace("/", "∕").strip() or "сервер"
+        name = (conn.get("prefix", "") + name + conn.get("suffix", "")).replace("/", "∕").strip() or tr("сервер")
         if not keep(name):
             continue
         if not forkop and conn.get("patch"):
@@ -156,8 +157,8 @@ class Built:
             self.wg_keys[ep.get("private_key")] = (tag, body, where)
             return None
         if seen[1] != body:
-            raise ConfigError("%s: тот же ключ WireGuard, что у %s, но с другими настройками — сервер держит "
-                              "один сеанс на ключ, подключения отбирали бы его друг у друга" % (where, seen[2]))
+            raise ConfigError(tr("%s: тот же ключ WireGuard, что у %s, но с другими настройками — сервер держит "
+                              "один сеанс на ключ, подключения отбирали бы его друг у друга") % (where, seen[2]))
         return seen[0]
 
     def add_outbound(self, tag, ob):
@@ -196,11 +197,11 @@ def build_members(s, b, subscription_links):
 
     for c in s.get("connections") or []:
         ctype, cname = c["type"], c["name"]
-        where = "секция %r, подключение %r" % (s["name"], cname)
+        where = tr("секция %r, подключение %r") % (s["name"], cname)
         if ctype == "subscription":
             links = subscription_links.get(subscription_key(s["name"], cname), [])
             if not links:
-                b.warnings.append("%s: подписка ещё не загружена или пуста" % where)
+                b.warnings.append(tr("%s: подписка ещё не загружена или пуста") % where)
             for name, kind, payload in subscription_nodes(c, links, b.warnings):
                 name = unique(name)
                 tag = "%s/%s" % (s["name"], name)
@@ -217,7 +218,7 @@ def build_members(s, b, subscription_links):
             if needs_forkop(link):
                 _, _, server, port = link_summary(link)
                 if not server or not port:
-                    raise ConfigError("%s: в ссылке нет адреса или порта сервера" % where)
+                    raise ConfigError(tr("%s: в ссылке нет адреса или порта сервера") % where)
                 b.to_sidecar(tag, "link", link)
             else:
                 try:
@@ -244,7 +245,7 @@ def build_members(s, b, subscription_links):
         elif ctype == "json":
             ob = c.get("outbound")
             if not isinstance(ob, dict) or "type" not in ob:
-                raise ConfigError("%s: нужен объект outbound sing-box с полем type" % where)
+                raise ConfigError(tr("%s: нужен объект outbound sing-box с полем type") % where)
             b.add_outbound(tag, ob)
         members.append((tag, name))
     return members
@@ -342,7 +343,7 @@ def dns_server(spec, tag, resolver, detour=None):
     parts = urlsplit(spec if "://" in spec else "udp://" + spec)
     kind = {"https": "https", "tls": "tls", "udp": "udp", "tcp": "tcp", "quic": "quic", "h3": "h3"}.get(parts.scheme)
     if not kind or not parts.hostname:
-        raise ConfigError("DNS-сервер %r: ожидается IP, udp://, tcp://, tls://, https://, quic:// или h3://" % spec)
+        raise ConfigError(tr("DNS-сервер %r: ожидается IP, udp://, tcp://, tls://, https://, quic:// или h3://") % spec)
     s = {"type": kind, "tag": tag, "server": parts.hostname}
     if parts.port:
         s["server_port"] = parts.port
@@ -436,8 +437,8 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         members = build_members(s, b, subscription_links)
         target = build_section_target(s, members, settings, b)
         if target is None:
-            b.warnings.append("секция %r: нет ни одного подключения — её трафик идёт %s" % (
-                s["name"], "напрямую" if settings["on_failure"] == "direct" else "в блокировку"))
+            b.warnings.append(tr("секция %r: нет ни одного подключения — её трафик идёт %s") % (
+                s["name"], tr("напрямую") if settings["on_failure"] == "direct" else tr("в блокировку")))
         targets[s["name"]] = target
 
     wanted = wanted_rule_sets(cfg)
@@ -482,10 +483,10 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         rules.append({"protocol": "quic", "action": "reject"})
 
     for s in sections:
-        where = "секция %r" % s["name"]
+        where = tr("секция %r") % s["name"]
         for e in s.get("entries") or []:
             if e not in entry_ids:
-                raise ConfigError("%s: неизвестная точка входа %r" % (where, e))
+                raise ConfigError(tr("%s: неизвестная точка входа %r") % (where, e))
         inbound = [inbound_tag(e) for e in s.get("entries") or []]
         dest = parse_destinations(s.get("destinations", ""))
         sets, missing = [], []
@@ -495,8 +496,8 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             k = rule_set_key(rs["url"])
             (sets if k in present else missing).append(k)
         if missing:
-            labels = [COMMUNITY_LISTS[m[5:]][0] if m.startswith("list-") else "набор правил" for m in missing]
-            b.warnings.append("%s: %s ещё не скачан(ы), секция работает без них" % (where, ", ".join(labels)))
+            labels = [COMMUNITY_LISTS[m[5:]][0] if m.startswith("list-") else tr("набор правил") for m in missing]
+            b.warnings.append(tr("%s: %s ещё не скачан(ы), секция работает без них") % (where, ", ".join(labels)))
         ports, ranges = parse_ports(s.get("ports", ""))
         devices = parse_devices(s.get("devices"))
         narrow = {}  # what narrows the section: ports, «Только для устройств», UniFi entries
@@ -526,7 +527,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             for rule in section_rules:
                 rules.append(action(s, rule))
         elif missing:
-            b.warnings.append("%s: пропущена — кроме не скачанных списков условий нет" % where)
+            b.warnings.append(tr("%s: пропущена — кроме не скачанных списков условий нет") % where)
         whole = parse_devices(s.get("all_traffic_devices"))
         if whole:
             rule = {"source_ip_cidr": whole}
@@ -545,7 +546,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
     for index, e in enumerate(entries):
         k = keys.get(e["id"]) or {}
         if not k.get("server_private") or not k.get("client_public"):
-            raise ConfigError("нет ключей для точки входа %r — выполните `unikop init`" % e["id"])
+            raise ConfigError(tr("нет ключей для точки входа %r — выполните `unikop init`") % e["id"])
         local, _ = entry_addresses(index)
         endpoints.append({
             "type": "wireguard", "tag": inbound_tag(e["id"]), "system": False,
@@ -585,4 +586,4 @@ def client_conf(cfg, keys, entry_id):
                 "PersistentKeepalive = %d\n") % (
                     k["client_private"], remote, int(e.get("mtu", WG_MTU)),
                     k["server_public"], e["port"], WG_KEEPALIVE)
-    raise ConfigError("нет точки входа %r" % entry_id)
+    raise ConfigError(tr("нет точки входа %r") % entry_id)

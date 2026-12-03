@@ -8,6 +8,7 @@ AmneziaWG namespace, the boot hook and the `ufk` command. Every step tolerates "
 import os
 
 from . import core
+from .i18n import tr
 
 OLD_ROOT = "/data/unifi-forkop"
 OLD_UI_DIR = "/data/unifi-forkop-ui"
@@ -64,12 +65,12 @@ def cleanup(log=print, systemd_dir=None, nginx_dir=None, on_boot_dir=None):
         for u in units:
             _remove(os.path.join(systemd_dir, u))
         run("systemctl", "daemon-reload")
-        done.append("службы " + ", ".join(units))
+        done.append(tr("службы ") + ", ".join(units))
 
     routes = [n for n in OLD_NGINX if _remove(os.path.join(nginx_dir, n))]
     if routes:
         run("nginx", "-s", "reload")
-        done.append("маршруты nginx " + ", ".join(routes))
+        done.append(tr("маршруты nginx ") + ", ".join(routes))
 
     for tool, table, parent, chain in OLD_CHAINS:
         listed = run(tool, "-w", "-t", table, "-S", chain)
@@ -81,23 +82,23 @@ def cleanup(log=print, systemd_dir=None, nginx_dir=None, on_boot_dir=None):
                 break
         run(tool, "-w", "-t", table, "-F", chain)
         run(tool, "-w", "-t", table, "-X", chain)
-        done.append("цепочка %s %s" % (tool, chain))
+        done.append(tr("цепочка %s %s") % (tool, chain))
 
     p = run("ip", "netns", "list")
     if p is not None and any(line.split()[:1] == [OLD_NS] for line in (p.stdout or "").splitlines()):
         run("ip", "link", "del", OLD_VETH)
         run("ip", "netns", "del", OLD_NS)
-        done.append("пространство " + OLD_NS)
+        done.append(tr("пространство ") + OLD_NS)
     shutil.rmtree("/etc/netns/" + OLD_NS, ignore_errors=True)
 
     if _remove(os.path.join(on_boot_dir, OLD_HOOK)):
-        done.append("хук " + OLD_HOOK)
+        done.append(tr("хук ") + OLD_HOOK)
     if _remove(OLD_BIN):
-        done.append("команда ufk")
+        done.append(tr("команда ufk"))
     if os.path.isdir(OLD_UI_DIR):
         shutil.rmtree(OLD_UI_DIR, ignore_errors=True)
         done.append(OLD_UI_DIR)
 
     for item in done:
-        log("убрано от unifi-forkop: " + item)
+        log(tr("убрано от unifi-forkop: ") + item)
     return done

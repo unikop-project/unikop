@@ -9,6 +9,7 @@ import binascii
 import json
 import re
 from urllib.parse import parse_qsl, unquote, urlsplit
+from .i18n import tr
 
 
 class LinkError(ValueError):
@@ -31,7 +32,7 @@ def _b64decode(text):
             return decoder(text + pad).decode("utf-8")
         except (binascii.Error, UnicodeDecodeError, ValueError):
             continue
-    raise LinkError("не удалось декодировать base64")
+    raise LinkError(tr("не удалось декодировать base64"))
 
 
 def _query(parts):
@@ -40,9 +41,9 @@ def _query(parts):
     out = {}
     for k, v in parse_qsl(parts.query, keep_blank_values=True):
         if CONTROL_RE.search(k + v):
-            raise LinkError("параметр %r содержит управляющие символы" % CONTROL_RE.sub("?", k))
+            raise LinkError(tr("параметр %r содержит управляющие символы") % CONTROL_RE.sub("?", k))
         if k in out and out[k] != v:
-            raise LinkError("параметр %r указан дважды с разными значениями" % k)
+            raise LinkError(tr("параметр %r указан дважды с разными значениями") % k)
         out[k] = v
     return out
 
@@ -62,20 +63,20 @@ def _port(value, scheme):
     try:
         port = int(value)
     except (TypeError, ValueError):
-        raise LinkError(scheme + ": не указан порт")
+        raise LinkError(scheme + tr(": не указан порт"))
     if not 0 < port < 65536:
-        raise LinkError(scheme + ": некорректный порт %s" % value)
+        raise LinkError(scheme + tr(": некорректный порт %s") % value)
     return port
 
 
 def _host_port(parts, scheme):
     host = parts.hostname
     if not host:
-        raise LinkError(scheme + ": не указан адрес сервера")
+        raise LinkError(scheme + tr(": не указан адрес сервера"))
     try:
         port = parts.port
     except ValueError:
-        raise LinkError(scheme + ": некорректный порт")
+        raise LinkError(scheme + tr(": некорректный порт"))
     return host, _port(port, scheme)
 
 
@@ -86,8 +87,8 @@ def _name(parts, default):
 def _check_insecure(q, allow_insecure, scheme):
     flag = _truthy(_first(q, "allowInsecure", "allow_insecure", "insecure", "skip-cert-verify"))
     if flag and not allow_insecure:
-        raise LinkError(scheme + ": ссылка отключает проверку сертификата (insecure); "
-                        "разрешите явно через \"allow_insecure\": true")
+        raise LinkError(scheme + tr(": ссылка отключает проверку сертификата (insecure); "
+                        "разрешите явно через \"allow_insecure\": true"))
     return flag
 
 
@@ -105,7 +106,7 @@ def _tls(q, host, insecure, default_alpn=None):
     fp = _first(q, "fp", "fingerprint").lower()
     if fp and fp != "none":
         if fp not in UTLS:
-            raise LinkError("отпечаток fp=%s не поддерживается sing-box" % fp[:20])
+            raise LinkError(tr("отпечаток fp=%s не поддерживается sing-box") % fp[:20])
         tls["utls"] = {"enabled": True, "fingerprint": fp}
     return tls
 
@@ -115,11 +116,11 @@ def _refuse_unsupported_security(q, scheme):
     leave a dead node (VLESS Encryption) or a quietly weaker one (pinning, ECH, post-quantum check)."""
     enc = _first(q, "encryption").lower()
     if enc and enc != "none":
-        raise LinkError("%s: encryption=%s (VLESS Encryption) не поддерживается sing-box" % (scheme, enc[:24]))
-    for key, what in (("pcs", "закрепление сертификата (pcs)"), ("vcn", "проверка сертификата по имени (vcn)"),
-                      ("ech", "ECH"), ("pqv", "постквантовая проверка REALITY (pqv)")):
+        raise LinkError(tr("%s: encryption=%s (VLESS Encryption) не поддерживается sing-box") % (scheme, enc[:24]))
+    for key, what in (("pcs", tr("закрепление сертификата (pcs)")), ("vcn", tr("проверка сертификата по имени (vcn)")),
+                      ("ech", "ECH"), ("pqv", tr("постквантовая проверка REALITY (pqv)"))):
         if _first(q, key):
-            raise LinkError("%s: %s не поддерживается sing-box — без него соединение было бы слабее" % (scheme, what))
+            raise LinkError(tr("%s: %s не поддерживается sing-box — без него соединение было бы слабее") % (scheme, what))
 
 
 def _transport(q, scheme):
@@ -162,7 +163,7 @@ def _transport(q, scheme):
         if host:
             t["host"] = host
         return t
-    raise LinkError("%s: транспорт %r не поддерживается sing-box" % (scheme, net))
+    raise LinkError(tr("%s: транспорт %r не поддерживается sing-box") % (scheme, net))
 
 
 def _apply_security(out, q, host, insecure, scheme):
@@ -172,13 +173,13 @@ def _apply_security(out, q, host, insecure, scheme):
     elif security == "reality":
         pbk = _first(q, "pbk", "publicKey", "public_key")
         if not pbk:
-            raise LinkError(scheme + ": REALITY без публичного ключа (pbk)")
+            raise LinkError(scheme + tr(": REALITY без публичного ключа (pbk)"))
         tls = _tls(q, host, False)
         tls["reality"] = {"enabled": True, "public_key": pbk, "short_id": _first(q, "sid", "shortId", "short_id")}
         tls.setdefault("utls", {"enabled": True, "fingerprint": "chrome"})
         out["tls"] = tls
     elif security not in ("none", ""):
-        raise LinkError("%s: security=%s не поддерживается" % (scheme, security))
+        raise LinkError(tr("%s: security=%s не поддерживается") % (scheme, security))
 
 
 def parse_vless(link, allow_insecure=False):
@@ -187,7 +188,7 @@ def parse_vless(link, allow_insecure=False):
     host, port = _host_port(parts, "vless")
     uuid = unquote(parts.username or "")
     if not uuid:
-        raise LinkError("vless: не указан UUID")
+        raise LinkError(tr("vless: не указан UUID"))
     insecure = _check_insecure(q, allow_insecure, "vless")
     _refuse_unsupported_security(q, "vless")
     out = {"type": "vless", "server": host, "server_port": port, "uuid": uuid, "packet_encoding": "xudp"}
@@ -207,11 +208,11 @@ def parse_trojan(link, allow_insecure=False):
     host, port = _host_port(parts, "trojan")
     password = unquote(parts.username or "")
     if not password:
-        raise LinkError("trojan: не указан пароль")
+        raise LinkError(tr("trojan: не указан пароль"))
     insecure = _check_insecure(q, allow_insecure, "trojan")
     _refuse_unsupported_security(q, "trojan")
     if _first(q, "flow"):
-        raise LinkError("trojan: flow не поддерживается")
+        raise LinkError(tr("trojan: flow не поддерживается"))
     out = {"type": "trojan", "server": host, "server_port": port, "password": password}
     q.setdefault("security", "tls")
     _apply_security(out, q, host, insecure, "trojan")
@@ -226,10 +227,10 @@ def parse_vmess(link, allow_insecure=False):
     try:
         v = json.loads(data)
     except ValueError:
-        raise LinkError("vmess: поддерживается только формат v2rayN (base64 JSON)")
+        raise LinkError(tr("vmess: поддерживается только формат v2rayN (base64 JSON)"))
     host = str(v.get("add", "")).strip()
     if not host:
-        raise LinkError("vmess: не указан адрес сервера")
+        raise LinkError(tr("vmess: не указан адрес сервера"))
     port = _port(v.get("port"), "vmess")
     q = {
         "type": str(v.get("net", "tcp")), "host": str(v.get("host", "")), "path": str(v.get("path", "")),
@@ -238,7 +239,7 @@ def parse_vmess(link, allow_insecure=False):
         "allowInsecure": str(v.get("allowInsecure", v.get("skip-cert-verify", ""))),
     }
     if any(CONTROL_RE.search(v) for v in q.values()):
-        raise LinkError("vmess: в параметрах управляющие символы")
+        raise LinkError(tr("vmess: в параметрах управляющие символы"))
     if q["type"] == "grpc":
         q["serviceName"] = q["path"]
     insecure = _check_insecure(q, allow_insecure, "vmess")
@@ -246,7 +247,7 @@ def parse_vmess(link, allow_insecure=False):
            "security": str(v.get("scy", "") or "auto"), "alter_id": int(v.get("aid", 0) or 0),
            "packet_encoding": "xudp"}
     if not out["uuid"]:
-        raise LinkError("vmess: не указан UUID")
+        raise LinkError(tr("vmess: не указан UUID"))
     _apply_security(out, q, host, insecure, "vmess")
     transport = _transport(q, "vmess")
     if transport:
@@ -259,21 +260,21 @@ def _ss2022_key(method, password):
     length fails `sing-box check`; missing padding is restored, as proxy-unifi does."""
     size = SS2022_KEY_BYTES.get(method)
     if not size:
-        raise LinkError("ss: метод %s не поддерживается" % method[:40])
+        raise LinkError(tr("ss: метод %s не поддерживается") % method[:40])
     parts = password.split(":")
     if not 1 <= len(parts) <= 8 or any(not p for p in parts):
-        raise LinkError("ss: ключ SS2022 — от 1 до 8 частей через «:»")
+        raise LinkError(tr("ss: ключ SS2022 — от 1 до 8 частей через «:»"))
     if len(parts) > 1 and method == "2022-blake3-chacha20-poly1305":
-        raise LinkError("ss: несколько ключей SS2022 возможны только с AES-GCM")
+        raise LinkError(tr("ss: несколько ключей SS2022 возможны только с AES-GCM"))
     out = []
     for n, part in enumerate(parts, 1):
         padded = part + "=" * (-len(part) % 4)
         try:
             raw = base64.b64decode(padded, validate=True)
         except (binascii.Error, ValueError):
-            raise LinkError("ss: ключ SS2022 №%d — не base64" % n)
+            raise LinkError(tr("ss: ключ SS2022 №%d — не base64") % n)
         if len(raw) != size:
-            raise LinkError("ss: ключ SS2022 №%d должен быть %d байт, а не %d" % (n, size, len(raw)))
+            raise LinkError(tr("ss: ключ SS2022 №%d должен быть %d байт, а не %d") % (n, size, len(raw)))
         out.append(padded)
     return ":".join(out)
 
@@ -296,7 +297,7 @@ def parse_ss(link, allow_insecure=False):
         userinfo = unquote(userinfo)
     method, sep, password = userinfo.partition(":")
     if not sep or not method or not password:
-        raise LinkError("ss: не удалось разобрать метод и пароль")
+        raise LinkError(tr("ss: не удалось разобрать метод и пароль"))
     if method.lower().startswith("2022-"):
         password = _ss2022_key(method.lower(), password)
     parts = urlsplit("ss://x@" + rest)
@@ -307,7 +308,7 @@ def parse_ss(link, allow_insecure=False):
     if plugin:
         pname, _, opts = plugin.partition(";")
         if pname not in SS_PLUGINS:
-            raise LinkError("ss: плагин %r не поддерживается" % pname)
+            raise LinkError(tr("ss: плагин %r не поддерживается") % pname)
         out["plugin"] = SS_PLUGINS[pname]
         if opts:
             out["plugin_opts"] = opts
@@ -319,7 +320,7 @@ def parse_ss(link, allow_insecure=False):
 def _port_range(a, b, scheme):
     a, b = _port(a, scheme), _port(b, scheme)
     if a > b:
-        raise LinkError("%s: диапазон портов %d-%d перевёрнут" % (scheme, a, b))
+        raise LinkError(tr("%s: диапазон портов %d-%d перевёрнут") % (scheme, a, b))
     return "%d:%d" % (a, b)
 
 
@@ -351,7 +352,7 @@ def parse_hysteria2(link, allow_insecure=False):
     else:
         host, _, port_part = hostport.partition(":")
     if not host:
-        raise LinkError("hysteria2: не указан адрес сервера")
+        raise LinkError(tr("hysteria2: не указан адрес сервера"))
     parts = urlsplit("hysteria2://x@h" + link.split(raw_netloc, 1)[1])
     q = _query(parts)
     main_port, ranges = _hy2_ports(port_part or "443")
@@ -364,7 +365,7 @@ def parse_hysteria2(link, allow_insecure=False):
             p = _port(item, scheme)
             ranges.append("%d:%d" % (p, p))
     if _first(q, "pinSHA256", "pinsha256"):
-        raise LinkError("hysteria2: pinSHA256 не поддерживается sing-box")
+        raise LinkError(tr("hysteria2: pinSHA256 не поддерживается sing-box"))
     insecure = _check_insecure(q, allow_insecure, scheme)
     out = {"type": "hysteria2", "server": host, "password": unquote(userinfo)}
     if main_port is None:
@@ -378,10 +379,10 @@ def parse_hysteria2(link, allow_insecure=False):
     obfs = _first(q, "obfs").lower()
     if obfs and obfs != "none":
         if obfs != "salamander":
-            raise LinkError("hysteria2: obfs=%s не поддерживается" % obfs)
+            raise LinkError(tr("hysteria2: obfs=%s не поддерживается") % obfs)
         obfs_pw = unquote(_first(q, "obfs-password", "obfs_password"))
         if not obfs_pw:
-            raise LinkError("hysteria2: obfs=salamander без obfs-password")
+            raise LinkError(tr("hysteria2: obfs=salamander без obfs-password"))
         out["obfs"] = {"type": "salamander", "password": obfs_pw}
     for key, field in (("upmbps", "up_mbps"), ("up", "up_mbps"), ("downmbps", "down_mbps"), ("down", "down_mbps")):
         val = _first(q, key)
@@ -402,7 +403,7 @@ def parse_tuic(link, allow_insecure=False):
     uuid = unquote(parts.username or "")
     password = unquote(parts.password or "")
     if not uuid or not password:
-        raise LinkError("tuic: нужны UUID и пароль (tuic://uuid:password@host:port)")
+        raise LinkError(tr("tuic: нужны UUID и пароль (tuic://uuid:password@host:port)"))
     insecure = _check_insecure(q, allow_insecure, "tuic")
     out = {"type": "tuic", "server": host, "server_port": port, "uuid": uuid, "password": password,
            "congestion_control": _first(q, "congestion_control", "congestion-control", default="bbr"),
@@ -433,7 +434,7 @@ def parse_link(link, allow_insecure=False):
     parser = PARSERS.get(scheme)
     if not parser:
         # Only a scheme-shaped prefix is echoed: these errors end up in the panel's warnings.
-        raise LinkError("протокол %r не поддерживается" % (scheme if SCHEME_RE.match(link) else "?"))
+        raise LinkError(tr("протокол %r не поддерживается") % (scheme if SCHEME_RE.match(link) else "?"))
     return parser(link, allow_insecure)
 
 
@@ -481,14 +482,14 @@ def parse_subscription(body):
         try:
             text = _b64decode(text)
         except LinkError:
-            return [], ["подписка: тело не похоже ни на список ссылок, ни на base64"]
+            return [], [tr("подписка: тело не похоже ни на список ссылок, ни на base64")]
     links, errors = [], []
     for line in text.splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
         if not SCHEME_RE.match(line):
-            errors.append("пропущена строка без схемы: %s" % line[:40])
+            errors.append(tr("пропущена строка без схемы: %s") % line[:40])
             continue
         links.append(line)
     return links, errors

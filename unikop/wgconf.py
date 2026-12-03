@@ -8,6 +8,7 @@ import base64
 import binascii
 import ipaddress
 import re
+from .i18n import tr
 
 
 class WgConfError(ValueError):
@@ -48,30 +49,30 @@ def _key(value, what):
     except (binascii.Error, ValueError):
         raw = b""
     if len(raw) != 32:
-        raise WgConfError("%s: ожидается ключ base64 на 32 байта" % what)
+        raise WgConfError(tr("%s: ожидается ключ base64 на 32 байта") % what)
     return value
 
 
 def _uint(value, maximum, what):
     if not re.match(r"^[0-9]+$", value) or int(value) > maximum:
-        raise WgConfError("%s: целое число от 0 до %d" % (what, maximum))
+        raise WgConfError(tr("%s: целое число от 0 до %d") % (what, maximum))
     return int(value)
 
 
 def _range(value, what):
     parts = value.split("-")
     if len(parts) > 2:
-        raise WgConfError("%s: число или диапазон a-b" % what)
+        raise WgConfError(tr("%s: число или диапазон a-b") % what)
     nums = [_uint(p.strip(), U32, what) for p in parts]
     if len(nums) == 2 and nums[0] > nums[1]:
-        raise WgConfError("%s: начало диапазона больше конца" % what)
+        raise WgConfError(tr("%s: начало диапазона больше конца") % what)
     return nums[0] if len(nums) == 1 else "%d-%d" % tuple(nums)
 
 
 def _signature(value, what):
     tags = re.findall(r"<\s*([a-z]+)[^>]*>", value)
     if not tags or any(t not in SIGNATURE_TAGS for t in tags) or value.count("<") != value.count(">"):
-        raise WgConfError("%s: ожидается сигнатура вида <b 0xdeadbeef><r 4>" % what)
+        raise WgConfError(tr("%s: ожидается сигнатура вида <b 0xdeadbeef><r 4>") % what)
     return value
 
 
@@ -86,10 +87,10 @@ def _endpoint(value):
     value = value.strip()
     m = re.match(r"^\[([^\]]+)\]:(\d+)$", value) or re.match(r"^([^:]+):(\d+)$", value)
     if not m:
-        raise WgConfError("Endpoint: ожидается host:port")
+        raise WgConfError(tr("Endpoint: ожидается host:port"))
     port = int(m.group(2))
     if not 0 < port < 65536:
-        raise WgConfError("Endpoint: некорректный порт")
+        raise WgConfError(tr("Endpoint: некорректный порт"))
     return m.group(1), port
 
 
@@ -105,10 +106,10 @@ def parse_conf(text):
             if section == "peer":
                 peers.append({})
             elif section != "interface":
-                raise WgConfError("строка %d: неизвестная секция %s" % (n, line))
+                raise WgConfError(tr("строка %d: неизвестная секция %s") % (n, line))
             continue
         if "=" not in line or section is None:
-            raise WgConfError("строка %d: ожидается «Ключ = значение» внутри [Interface] или [Peer]" % n)
+            raise WgConfError(tr("строка %d: ожидается «Ключ = значение» внутри [Interface] или [Peer]") % n)
         key, value = (s.strip() for s in line.split("=", 1))
         k = key.lower()
         if not value:
@@ -118,7 +119,7 @@ def parse_conf(text):
             target[k] += "," + value
             continue
         if (k in target if section == "peer" or k not in PARAMS else PARAMS[k][0] in seen):
-            raise WgConfError("строка %d: параметр %s указан дважды" % (n, key))
+            raise WgConfError(tr("строка %d: параметр %s указан дважды") % (n, key))
         if section == "interface":
             if k in PARAMS:
                 jkey, kind, _ = PARAMS[k]
@@ -135,7 +136,7 @@ def parse_conf(text):
                     amnezia[jkey] = _key(value, what)
                 elif kind == "flag":
                     if value not in ("0", "1"):
-                        raise WgConfError("%s: 0 или 1" % key)
+                        raise WgConfError(tr("%s: 0 или 1") % key)
                     if value == "1":
                         amnezia[jkey] = True
                 seen.add(jkey)
@@ -143,25 +144,25 @@ def parse_conf(text):
                        "preup", "postup", "predown", "postdown", "saveconfig"):
                 iface[k] = value
             else:
-                raise WgConfError("строка %d: неизвестный параметр %s" % (n, key))
+                raise WgConfError(tr("строка %d: неизвестный параметр %s") % (n, key))
         else:
             peer = peers[-1]
             if k not in ("publickey", "presharedkey", "endpoint", "allowedips", "persistentkeepalive"):
-                raise WgConfError("строка %d: неизвестный параметр пира %s" % (n, key))
+                raise WgConfError(tr("строка %d: неизвестный параметр пира %s") % (n, key))
             peer[k] = value
 
     if "privatekey" not in iface:
-        raise WgConfError("в [Interface] нет PrivateKey")
+        raise WgConfError(tr("в [Interface] нет PrivateKey"))
     if not peers:
-        raise WgConfError("нет секции [Peer]")
+        raise WgConfError(tr("нет секции [Peer]"))
     addresses = [a.strip() for a in iface.get("address", "").split(",") if a.strip()]
     if not addresses:
-        raise WgConfError("в [Interface] нет Address")
+        raise WgConfError(tr("в [Interface] нет Address"))
     for a in addresses:
         try:
             ipaddress.ip_interface(a)
         except ValueError:
-            raise WgConfError("Address: некорректный адрес %s" % a)
+            raise WgConfError(tr("Address: некорректный адрес %s") % a)
 
     ep = {"type": "wireguard", "system": False, "address": addresses,
           "private_key": _key(iface["privatekey"], "PrivateKey"), "peers": []}
@@ -169,7 +170,7 @@ def parse_conf(text):
         ep["mtu"] = _uint(iface["mtu"], 9000, "MTU")
     for p in peers:
         if "publickey" not in p or "endpoint" not in p:
-            raise WgConfError("у [Peer] нужны PublicKey и Endpoint")
+            raise WgConfError(tr("у [Peer] нужны PublicKey и Endpoint"))
         host, port = _endpoint(p["endpoint"])
         item = {"address": host, "port": port, "public_key": _key(p["publickey"], "PublicKey"),
                 "allowed_ips": [a.strip() for a in p.get("allowedips", "0.0.0.0/0").split(",") if a.strip()]}
@@ -196,16 +197,16 @@ def _check_set(a):
     if hpk and not re.match(r"^A{43}=$", hpk):
         for s in ("s1", "s2", "s3", "s4"):
             if a.get(s, 0) < 12:
-                raise WgConfError("при HeaderProtectionKey %s должен быть не меньше 12" % s.upper())
+                raise WgConfError(tr("при HeaderProtectionKey %s должен быть не меньше 12") % s.upper())
     hs = ["h1", "h2", "h3", "h4"]
     if any(h in a for h in hs):
         bounds = [_bounds(a.get(h, i + 1)) for i, h in enumerate(hs)]
         for i in range(4):
             for j in range(i + 1, 4):
                 if bounds[i][0] <= bounds[j][1] and bounds[j][0] <= bounds[i][1]:
-                    raise WgConfError("заголовки %s и %s пересекаются" % (hs[i].upper(), hs[j].upper()))
+                    raise WgConfError(tr("заголовки %s и %s пересекаются") % (hs[i].upper(), hs[j].upper()))
     if "jmin" in a and "jmax" in a and a["jmin"] > a["jmax"]:
-        raise WgConfError("Jmin больше Jmax")
+        raise WgConfError(tr("Jmin больше Jmax"))
 
 
 def needs_forkop_core(endpoint):

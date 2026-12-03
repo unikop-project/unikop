@@ -9,6 +9,7 @@ import threading
 import time
 
 from . import core
+from .i18n import tr
 
 INTERVAL = 60
 KEEP_POINTS = 24 * 60
@@ -60,8 +61,8 @@ class History:
                 before = self.last_now.get(tag)
                 if before is not None and before != current:
                     prev_delay = self._delay(proxies, before)
-                    reason = "предыдущий не отвечает" if prev_delay in (None, 0) else (
-                        "быстрее" if p.get("type") == "URLTest" else "выбран вручную")
+                    reason = tr("предыдущий не отвечает") if prev_delay in (None, 0) else (
+                        tr("быстрее") if p.get("type") == "URLTest" else tr("выбран вручную"))
                     self.events.append({"ts": ts, "group": tag, "from": before, "to": current, "reason": reason})
                     del self.events[:-KEEP_EVENTS]
                 self.last_now[tag] = current

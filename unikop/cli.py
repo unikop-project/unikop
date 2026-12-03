@@ -6,25 +6,26 @@ import sys
 
 from . import __version__, core, system
 from .core import UnikopError
+from .i18n import set_language, tr
 
 
 def warn_all(warnings):
     for w in warnings:
-        print("предупреждение: " + w)
+        print(tr("предупреждение: ") + w)
 
 
 def cmd_init(args):
     core.init()
-    print("готово. Отредактируйте %s и выполните `unikop apply`." % core.P.config)
+    print(tr("готово. Отредактируйте %s и выполните `unikop apply`.") % core.P.config)
 
 
 def cmd_apply(args):
     res = core.apply(force_subs=args.refresh, dry_run=args.dry_run)
     warn_all(res["warnings"])
     if res["applied"]:
-        print("применено: %d точек входа, %d секций" % (res["entries"], res["sections"]))
+        print(tr("применено: %d точек входа, %d секций") % (res["entries"], res["sections"]))
     else:
-        print("конфиг проверен: %s (не применён)" % res["staged"])
+        print(tr("конфиг проверен: %s (не применён)") % res["staged"])
 
 
 def cmd_check(args):
@@ -33,30 +34,30 @@ def cmd_check(args):
     if args.print:
         print(json.dumps(sb, ensure_ascii=False, indent=2))
     else:
-        print("конфиг корректен: %d выходов, %d правил" % (len(sb["outbounds"]), len(sb["route"]["rules"])))
+        print(tr("конфиг корректен: %d выходов, %d правил") % (len(sb["outbounds"]), len(sb["route"]["rules"])))
 
 
 def cmd_wg_conf(args):
     entry, text = core.client_conf(args.entry)
     if args.output:
         core.write_atomic(args.output, text)
-        print("сохранено в %s" % args.output)
+        print(tr("сохранено в %s") % args.output)
     else:
         sys.stdout.write(text)
-    print("\n# UniFi: Settings → VPN → VPN Client → Create New → WireGuard → загрузите этот файл,\n"
-          "# затем Policy Engine → Policy Table: направьте нужные устройства/VLAN в этот VPN Client.",
+    print(tr("\n# UniFi: Settings → VPN → VPN Client → Create New → WireGuard → загрузите этот файл,\n"
+          "# затем Policy Engine → Policy Table: направьте нужные устройства/VLAN в этот VPN Client."),
           file=sys.stderr)
 
 
 def cmd_status(args):
     st = core.status()
-    print("сервис:   %s" % st["service"])
+    print(tr("сервис:   %s") % st["service"])
     cur = core.current_core()
-    print("ядро:     %s" % (core.CORES[cur]["title"] if cur else "не выбрано"))
+    print(tr("ядро:     %s") % (core.CORES[cur]["title"] if cur else tr("не выбрано")))
     for e in st["entries"]:
-        print("вход:     %-10s udp 127.0.0.1:%d" % (e["id"], e["port"]))
-    print("панель:   %s" % ("включена — https://<IP шлюза>" + system.PANEL_PATH
-                            if system.nginx_present() else "выключена (unikop web enable)"))
+        print(tr("вход:     %-10s udp 127.0.0.1:%d") % (e["id"], e["port"]))
+    print(tr("панель:   %s") % (tr("включена — https://<IP шлюза>") + system.PANEL_PATH
+                            if system.nginx_present() else tr("выключена (unikop web enable)")))
     if st["service"] != "active":
         return
     try:
@@ -66,8 +67,8 @@ def cmd_status(args):
         return
     for g in rt["groups"]:
         d = next((m["delay"] for m in g["members"] if m["tag"] == g["now"]), None)
-        print("группа:   %-16s → %s%s" % (g["tag"], g["now"], " (%d мс)" % d if d else ""))
-    print("соединений: %d" % rt["total"]["count"])
+        print(tr("группа:   %-16s → %s%s") % (g["tag"], g["now"], tr(" (%d мс)") % d if d else ""))
+    print(tr("соединений: %d") % rt["total"]["count"])
 
 
 def cmd_guard(args):
@@ -82,24 +83,24 @@ def cmd_srcip(args):
         cfg["settings"]["preserve_source_ip"] = args.action == "enable"
         core.save_config(cfg)
         note = srcip.apply(args.action == "enable")
-        print(note or ("включено" if args.action == "enable" else "выключено"))
+        print(note or (tr("включено") if args.action == "enable" else tr("выключено")))
         return
     ifaces = srcip.entry_interfaces()
-    print("настройка «Сохранять IP устройств»: %s" % ("включена" if on else "выключена"))
+    print(tr("настройка «Сохранять IP устройств»: %s") % (tr("включена") if on else tr("выключена")))
     if not ifaces:
-        print("UniFi VPN Client, подключённый к точке входа, не найден (wg show all endpoints).")
-        print("Загрузите .conf точки входа в UniFi: Settings → VPN → VPN Client.")
+        print(tr("UniFi VPN Client, подключённый к точке входа, не найден (wg show all endpoints)."))
+        print(tr("Загрузите .conf точки входа в UniFi: Settings → VPN → VPN Client."))
         return
     for i, port in sorted(ifaces.items()):
         print("  %s → 127.0.0.1:%d" % (i, port))
     rules = srcip._rules()
-    print("исключение из NAT: %s" % ("есть" if rules else "нет"))
+    print(tr("исключение из NAT: %s") % (tr("есть") if rules else tr("нет")))
     if args.action == "status":
         return
     import time
     srcip.apply(True, ifaces)
-    print("Исключение включено на %d с. Откройте пару сайтов на устройстве, которое идёт через VPN Client"
-          " (новые соединения — старые остаются с прежним NAT)…" % args.wait)
+    print(tr("Исключение включено на %d с. Откройте пару сайтов на устройстве, которое идёт через VPN Client"
+          " (новые соединения — старые остаются с прежним NAT)…") % args.wait)
     seen = srcip.collections.Counter()
     try:
         deadline = time.time() + args.wait
@@ -116,14 +117,14 @@ def cmd_srcip(args):
             srcip.apply(False)
     verdict = srcip.verdict(seen)
     for src, n in seen.most_common(10):
-        print("  источник %-16s соединений: %d" % (src, n))
+        print(tr("  источник %-16s соединений: %d") % (src, n))
     if verdict == "preserved":
-        print("ИТОГ: sing-box видит адреса устройств. Включите: unikop srcip enable")
+        print(tr("ИТОГ: sing-box видит адреса устройств. Включите: unikop srcip enable"))
     elif verdict == "masqueraded":
-        print("ИТОГ: все соединения приходят с адреса туннеля — UniFi подменяет адрес иначе."
-              " Пришлите вывод: iptables -t nat -S POSTROUTING; iptables -t nat -S | grep -i wgclt")
+        print(tr("ИТОГ: все соединения приходят с адреса туннеля — UniFi подменяет адрес иначе."
+              " Пришлите вывод: iptables -t nat -S POSTROUTING; iptables -t nat -S | grep -i wgclt"))
     else:
-        print("ИТОГ: соединений через точку входа не было. Проверьте Policy Engine и повторите.")
+        print(tr("ИТОГ: соединений через точку входа не было. Проверьте Policy Engine и повторите."))
 
 
 def _maint_step(fn):
@@ -131,7 +132,7 @@ def _maint_step(fn):
     try:
         note = fn()
     except (UnikopError, OSError) as exc:
-        print("предупреждение: " + str(exc))
+        print(tr("предупреждение: ") + str(exc))
         return
     if note:
         print(note)
@@ -140,7 +141,7 @@ def _maint_step(fn):
 def cmd_maint(args):
     from . import sidecar, srcip, uipatch
     core.guard()
-    _maint_step(lambda: system.maint_web() and "маршрут панели в nginx восстановлен")
+    _maint_step(lambda: system.maint_web() and tr("маршрут панели в nginx восстановлен"))
     for step in (uipatch.maint, sidecar.maint, srcip.maint):
         _maint_step(step)
     if core.service_state() == "active":
@@ -165,7 +166,7 @@ def cmd_maint(args):
     except (OSError, ValueError, KeyError):
         pass
     if subs_changed or set(files) != applied:
-        print("подписки или списки изменились — пересобираю конфиг")
+        print(tr("подписки или списки изменились — пересобираю конфиг"))
         cmd_apply(argparse.Namespace(refresh=False, dry_run=False))
 
 
@@ -179,7 +180,7 @@ def cmd_boot(args):
         try:
             warn_all(core.apply(log=print)["warnings"])
         except UnikopError as exc:
-            print("предупреждение: пересборка не удалась (%s) — запускаю прежний конфиг" % exc)
+            print(tr("предупреждение: пересборка не удалась (%s) — запускаю прежний конфиг") % exc)
             core.run("systemctl", "restart", core.SERVICE + ".service", check=False)
             if os.path.exists(sidecar.config_path()):
                 sidecar.install_unit()
@@ -197,16 +198,16 @@ def cmd_install_units(args):
 def cmd_migrate_legacy(args):
     from . import legacy
     if not legacy.cleanup():
-        print("от unifi-forkop ничего не осталось")
+        print(tr("от unifi-forkop ничего не осталось"))
 
 
 def cmd_web(args):
     if args.action == "enable":
         system.web_enable()
-        print("панель: https://<IP шлюза>%s (вход под администратором UniFi)" % system.PANEL_PATH)
+        print(tr("панель: https://<IP шлюза>%s (вход под администратором UniFi)") % system.PANEL_PATH)
     else:
         system.web_disable()
-        print("панель выключена")
+        print(tr("панель выключена"))
 
 
 def cmd_core(args):
@@ -214,7 +215,7 @@ def cmd_core(args):
         cur = core.current_core()
         for n, c in core.CORES.items():
             mark = "*" if n == cur else " "
-            inst = "установлено" if os.access(core.core_path(n), os.X_OK) else "не скачано"
+            inst = tr("установлено") if os.access(core.core_path(n), os.X_OK) else tr("не скачано")
             print("%s %-9s %-40s %s" % (mark, n, c["title"], inst))
         return
     if args.action == "install":
@@ -222,18 +223,18 @@ def cmd_core(args):
         return
     res = core.use_core(args.name, force=args.force)
     warn_all(res["warnings"])
-    print("ядро: %s" % core.CORES[args.name]["title"])
+    print(tr("ядро: %s") % core.CORES[args.name]["title"])
 
 
 def cmd_ui(args):
     from . import uipatch
     if args.action == "enable":
         m = uipatch.enable()
-        print("встроено: Settings → VPN → «Секции» (%s)" % ", ".join(v["name"] for v in m.values()))
-        print("Откройте один раз https://<IP шлюза>%srefresh — браузер сбросит кеш интерфейса UniFi." % system.PANEL_PATH)
+        print(tr("встроено: Settings → VPN → «Секции» (%s)") % ", ".join(v["name"] for v in m.values()))
+        print(tr("Откройте один раз https://<IP шлюза>%srefresh — браузер сбросит кеш интерфейса UniFi.") % system.PANEL_PATH)
     elif args.action == "disable":
         uipatch.disable()
-        print("встраивание убрано; панель по-прежнему доступна по %s" % system.PANEL_PATH)
+        print(tr("встраивание убрано; панель по-прежнему доступна по %s") % system.PANEL_PATH)
     else:
         print(json.dumps(uipatch.status(), ensure_ascii=False, indent=2))
 
@@ -249,57 +250,58 @@ def cmd_serve(args):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="unikop", description="Секции в стиле Forkop поверх UniFi VPN Client")
+    set_language(os.environ.get("UNIKOP_LANG") or core.configured_language())
+    ap = argparse.ArgumentParser(prog="unikop", description=tr("Секции в стиле Forkop поверх UniFi VPN Client"))
     ap.add_argument("--version", action="version", version="unikop " + __version__)
     sp = ap.add_subparsers(dest="cmd")
     sp.required = True
-    sp.add_parser("init", help="создать каталоги, конфиг и ключи").set_defaults(fn=cmd_init)
-    p = sp.add_parser("apply", help="собрать конфиг sing-box, проверить и перезапустить")
-    p.add_argument("--refresh", action="store_true", help="принудительно обновить подписки")
-    p.add_argument("--dry-run", action="store_true", help="только собрать и проверить")
+    sp.add_parser("init", help=tr("создать каталоги, конфиг и ключи")).set_defaults(fn=cmd_init)
+    p = sp.add_parser("apply", help=tr("собрать конфиг sing-box, проверить и перезапустить"))
+    p.add_argument("--refresh", action="store_true", help=tr("принудительно обновить подписки"))
+    p.add_argument("--dry-run", action="store_true", help=tr("только собрать и проверить"))
     p.set_defaults(fn=cmd_apply)
-    p = sp.add_parser("check", help="проверить config.json без sing-box")
-    p.add_argument("--print", action="store_true", help="вывести итоговый конфиг sing-box")
+    p = sp.add_parser("check", help=tr("проверить config.json без sing-box"))
+    p.add_argument("--print", action="store_true", help=tr("вывести итоговый конфиг sing-box"))
     p.set_defaults(fn=cmd_check)
-    p = sp.add_parser("wg-conf", help="WireGuard .conf для UniFi VPN Client")
+    p = sp.add_parser("wg-conf", help=tr("WireGuard .conf для UniFi VPN Client"))
     p.add_argument("entry", nargs="?")
     p.add_argument("-o", "--output")
     p.set_defaults(fn=cmd_wg_conf)
-    sp.add_parser("status", help="состояние сервиса и групп").set_defaults(fn=cmd_status)
-    p = sp.add_parser("guard", help="закрыть порты WireGuard от сети (iptables)")
+    sp.add_parser("status", help=tr("состояние сервиса и групп")).set_defaults(fn=cmd_status)
+    p = sp.add_parser("guard", help=tr("закрыть порты WireGuard от сети (iptables)"))
     p.add_argument("--remove", action="store_true")
     p.set_defaults(fn=cmd_guard)
-    p = sp.add_parser("srcip", help="сохранение IP устройств для условий «Только для устройств»")
+    p = sp.add_parser("srcip", help=tr("сохранение IP устройств для условий «Только для устройств»"))
     p.add_argument("action", choices=["status", "check", "enable", "disable"])
     p.add_argument("--wait", type=int, default=30)
     p.set_defaults(fn=cmd_srcip)
-    p = sp.add_parser("web", help="включить/выключить панель в интерфейсе UniFi")
+    p = sp.add_parser("web", help=tr("включить/выключить панель в интерфейсе UniFi"))
     p.add_argument("action", choices=["enable", "disable"])
     p.set_defaults(fn=cmd_web)
-    p = sp.add_parser("core", help="ядро: list | install NAME | use NAME (sing-box, forkop)")
+    p = sp.add_parser("core", help=tr("ядро: list | install NAME | use NAME (sing-box, forkop)"))
     p.add_argument("action", choices=["list", "install", "use"], nargs="?", default="list")
     p.add_argument("name", nargs="?", choices=list(core.CORES))
-    p.add_argument("--force", action="store_true", help="переключить даже на ядро, не работающее на UniFi (для тестов)")
+    p.add_argument("--force", action="store_true", help=tr("переключить даже на ядро, не работающее на UniFi (для тестов)"))
     p.set_defaults(fn=cmd_core)
-    p = sp.add_parser("ui", help="встроить панель в Settings → VPN интерфейса UniFi")
+    p = sp.add_parser("ui", help=tr("встроить панель в Settings → VPN интерфейса UniFi"))
     p.add_argument("action", choices=["enable", "disable", "status"])
     p.set_defaults(fn=cmd_ui)
-    p = sp.add_parser("awg-netns", help="(служба) пространство имён AmneziaWG: up | down")
+    p = sp.add_parser("awg-netns", help=tr("(служба) пространство имён AmneziaWG: up | down"))
     p.add_argument("action", choices=["up", "down"])
     p.set_defaults(fn=cmd_awg_netns)
-    p = sp.add_parser("serve", help="(служба) API панели на unix-сокете")
+    p = sp.add_parser("serve", help=tr("(служба) API панели на unix-сокете"))
     p.add_argument("--socket", default=system.SOCKET)
     p.set_defaults(fn=cmd_serve)
-    sp.add_parser("maint", help="(таймер) guard, маршрут панели, подписки").set_defaults(fn=cmd_maint)
-    sp.add_parser("boot", help="(on_boot) восстановить юниты после обновления прошивки").set_defaults(fn=cmd_boot)
-    sp.add_parser("install-units", help="(установщик) записать systemd-юниты").set_defaults(fn=cmd_install_units)
-    sp.add_parser("migrate-legacy", help="(установщик) убрать службы и правила unifi-forkop").set_defaults(
+    sp.add_parser("maint", help=tr("(таймер) guard, маршрут панели, подписки")).set_defaults(fn=cmd_maint)
+    sp.add_parser("boot", help=tr("(on_boot) восстановить юниты после обновления прошивки")).set_defaults(fn=cmd_boot)
+    sp.add_parser("install-units", help=tr("(установщик) записать systemd-юниты")).set_defaults(fn=cmd_install_units)
+    sp.add_parser("migrate-legacy", help=tr("(установщик) убрать службы и правила unifi-forkop")).set_defaults(
         fn=cmd_migrate_legacy)
     args = ap.parse_args(argv)
     try:
         args.fn(args)
     except UnikopError as exc:
-        print("ошибка: " + str(exc), file=sys.stderr)
+        print(tr("ошибка: ") + str(exc), file=sys.stderr)
         sys.exit(1)
 
 

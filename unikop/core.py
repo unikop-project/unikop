@@ -20,6 +20,7 @@ import urllib.request
 
 from .generator import ConfigError, client_conf as _client_conf, generate, validate_entries
 from .links import parse_subscription
+from .i18n import tr
 
 SERVICE = "unikop"
 GUARD_CHAIN = "UNIKOP_GUARD"
@@ -85,9 +86,9 @@ def read_json(path, default=None):
     except FileNotFoundError:
         if default is not None:
             return default
-        raise UnikopError("нет файла %s" % path)
+        raise UnikopError(tr("нет файла %s") % path)
     except ValueError as exc:
-        raise UnikopError("%s: некорректный JSON — %s" % (path, exc))
+        raise UnikopError(tr("%s: некорректный JSON — %s") % (path, exc))
 
 
 @contextlib.contextmanager
@@ -106,7 +107,7 @@ def load_config():
     """The config as model v2: defaults filled in, a v1 file migrated (on disk at the next save)."""
     from .model import ModelError, normalize
     if not os.path.exists(P.config):
-        raise UnikopError("нет %s — выполните `unikop init`" % P.config)
+        raise UnikopError(tr("нет %s — выполните `unikop init`") % P.config)
     cfg = read_json(P.config)
     try:
         return normalize(cfg)
@@ -127,7 +128,7 @@ def ensure_keys(cfg, log=None):
         keys[e["id"]] = {"server_private": sp, "server_public": spub, "client_private": cp, "client_public": cpub}
         changed = True
         if log:
-            log("созданы ключи для точки входа %r — загрузите её .conf в UniFi" % e["id"])
+            log(tr("созданы ключи для точки входа %r — загрузите её .conf в UniFi") % e["id"])
     if changed:
         write_atomic(P.keys, json.dumps(keys, indent=2))
     return keys
@@ -145,7 +146,7 @@ def init(log=print):
         os.makedirs(d, mode=0o700, exist_ok=True)
     if not os.path.exists(P.config):
         write_atomic(P.config, json.dumps(DEFAULT_CONFIG, ensure_ascii=False, indent=2) + "\n")
-        log("создан %s" % P.config)
+        log(tr("создан %s") % P.config)
     ensure_keys(load_config(), log)
     clash_secret()
 
@@ -178,7 +179,7 @@ def read_local(path, limit):
     root = os.path.realpath(P.root)
     if not local_path_ok(path) or not real.startswith(os.path.realpath(LOCAL_DIR) + "/") \
             or real == root or real.startswith(root + "/"):
-        raise ValueError("локальный файл допускается только в %s, кроме %s" % (LOCAL_DIR, P.root))
+        raise ValueError(tr("локальный файл допускается только в %s, кроме %s") % (LOCAL_DIR, P.root))
     with open(real, "rb") as f:
         return f.read(limit)
 
@@ -187,7 +188,7 @@ class _HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
     """Subscriptions and lists are https-only; a redirect must not quietly downgrade to http."""
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not newurl.lower().startswith("https://"):
-            raise urllib.error.HTTPError(newurl, code, "редирект на не-https адрес отклонён", headers, fp)
+            raise urllib.error.HTTPError(newurl, code, tr("редирект на не-https адрес отклонён"), headers, fp)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -215,7 +216,7 @@ def fetch_subscription(conn, via_proxy=False):
     if url.startswith("/"):
         return read_local(url, SUB_MAX_BYTES).decode("utf-8", "replace")
     if not url.startswith("https://"):
-        raise ValueError("нужен https-адрес")
+        raise ValueError(tr("нужен https-адрес"))
     headers = {"User-Agent": conn.get("user_agent") or "Happ"}
     if conn.get("hwid"):
         headers["X-HWID"] = conn["hwid"]
@@ -223,7 +224,7 @@ def fetch_subscription(conn, via_proxy=False):
     with _open(req, 20, via_proxy) as resp:
         body = resp.read(SUB_MAX_BYTES + 1)
     if len(body) > SUB_MAX_BYTES:
-        raise ValueError("ответ больше 5 МБ")
+        raise ValueError(tr("ответ больше 5 МБ"))
     return body.decode("utf-8", "replace")
 
 
@@ -241,7 +242,7 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None):
                 if not links:
                     # A local file's lines are not echoed back: the panel shows these warnings.
                     local = str(conn.get("url", "")).startswith("/")
-                    raise ValueError("в файле нет ссылок" if local else ("; ".join(errs) or "пустая подписка"))
+                    raise ValueError(tr("в файле нет ссылок") if local else ("; ".join(errs) or tr("пустая подписка")))
                 text = "\n".join(links) + "\n"
                 old = None
                 if os.path.exists(path):
@@ -253,8 +254,8 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None):
                 else:
                     os.utime(path)
             except Exception as exc:  # provider/network errors must not take the tunnel down
-                warnings.append("подписка %s не обновлена%s: %s" % (
-                    key, " (используется прежний список)" if os.path.exists(path) else "", exc))
+                warnings.append(tr("подписка %s не обновлена%s: %s") % (
+                    key, tr(" (используется прежний список)") if os.path.exists(path) else "", exc))
         result[key] = _cached_links(key)
     return result, warnings, changed
 
@@ -302,7 +303,7 @@ def convert_rule_set(data, with_ips, local=False):
         try:
             doc = json.loads(text)
         except ValueError as exc:
-            raise ValueError("JSON набора правил не читается" + ("" if local else ": %s" % exc))
+            raise ValueError(tr("JSON набора правил не читается") + ("" if local else ": %s" % exc))
         if not with_ips:
             for rule in doc.get("rules") or []:
                 for key in ("ip_cidr", "source_ip_cidr"):
@@ -326,7 +327,7 @@ def convert_rule_set(data, with_ips, local=False):
         else:
             host, target = (low[2:] if low.startswith("+.") else low), suffix
         if not DOMAIN_RE.match(host):
-            raise ValueError("строка %d не похожа на домен или подсеть%s" % (n, "" if local else ": %r" % line[:60]))
+            raise ValueError(tr("строка %d не похожа на домен или подсеть%s") % (n, "" if local else ": %r" % line[:60]))
         target.append(host)
     rule = {}
     if suffix or only_sub:
@@ -359,9 +360,9 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
             try:
                 data = fetch(url)
                 if len(data) > RULESET_MAX_BYTES:
-                    raise ValueError("больше 20 МБ")
+                    raise ValueError(tr("больше 20 МБ"))
                 if not data:
-                    raise ValueError("пустой ответ")
+                    raise ValueError(tr("пустой ответ"))
                 data, ext = convert_rule_set(data, with_ips or kind == "list", local=url.startswith("/"))
                 path = os.path.join(folder, key + "." + ext)
                 old = None
@@ -384,8 +385,8 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
                 current = path
             except Exception as exc:
                 label = url.rsplit("/", 1)[-1] if kind == "list" else url
-                warnings.append("список %s не обновлён%s: %s" % (
-                    label, " (используется прежний)" if current else "", exc))
+                warnings.append(tr("список %s не обновлён%s: %s") % (
+                    label, tr(" (используется прежний)") if current else "", exc))
         if current:
             files[key] = current
     return files, warnings, changed
@@ -398,9 +399,9 @@ def run(*args, check=True, timeout=None):
         p = subprocess.run(list(args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
                            timeout=timeout)
     except FileNotFoundError:
-        raise UnikopError("не найдена команда %s" % args[0])
+        raise UnikopError(tr("не найдена команда %s") % args[0])
     except subprocess.TimeoutExpired:
-        raise UnikopError("%s: не ответила за %d с" % (args[0], timeout))
+        raise UnikopError(tr("%s: не ответила за %d с") % (args[0], timeout))
     if check and p.returncode != 0:
         raise UnikopError("%s: %s" % (" ".join(args), (p.stdout or "").strip()))
     return p
@@ -425,10 +426,10 @@ def build(cfg, force_subs=False, with_items=False):
 
 def singbox_check(path):
     if not os.access(P.singbox, os.X_OK):
-        return "sing-box не найден, проверка пропущена"
+        return tr("sing-box не найден, проверка пропущена")
     p = run(P.singbox, "check", "-c", path, "-D", P.run, check=False, timeout=60)
     if p.returncode != 0:
-        raise UnikopError("sing-box отклонил конфиг:\n" + p.stdout.strip())
+        raise UnikopError(tr("sing-box отклонил конфиг:\n") + p.stdout.strip())
     return None
 
 
@@ -437,7 +438,7 @@ def validate(cfg):
     (normalized config, warnings)."""
     from .model import ModelError, normalize
     if not isinstance(cfg, dict):
-        raise UnikopError("конфиг должен быть объектом")
+        raise UnikopError(tr("конфиг должен быть объектом"))
     try:
         cfg = normalize(cfg)
     except ModelError as exc:
@@ -469,6 +470,37 @@ def save_config(cfg):
     return warnings
 
 
+def configured_language():
+    """settings.language from config.json; Russian when it is missing or unreadable."""
+    from .i18n import DEFAULT, LANGUAGES
+    try:
+        lang = (read_json(P.config, {}).get("settings") or {}).get("language")
+    except (UnikopError, AttributeError, OSError, ValueError):
+        return DEFAULT
+    return lang if lang in LANGUAGES else DEFAULT
+
+
+def save_language(lang):
+    """Store settings.language alone. Nothing is rebuilt or restarted, and the file keeps its time, so
+    a language switch does not show up as an unapplied change."""
+    from .i18n import LANGUAGES
+    if lang not in LANGUAGES:
+        raise UnikopError(tr("язык %r: допустимо %s") % (lang, ", ".join(LANGUAGES)))
+    with locked():
+        cfg = read_json(P.config, None) if os.path.exists(P.config) else None
+        if not isinstance(cfg, dict):
+            raise UnikopError(tr("нет %s — выполните `unikop init`") % P.config)
+        st = cfg.setdefault("settings", {})
+        if not isinstance(st, dict):
+            raise UnikopError("config.json: settings")
+        if st.get("language") == lang:
+            return
+        times = os.stat(P.config)
+        st["language"] = lang
+        write_atomic(P.config, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
+        os.utime(P.config, ns=(times.st_atime_ns, times.st_mtime_ns))
+
+
 def entry_ports():
     try:
         return [e["port"] for e in validate_entries(read_json(P.config, DEFAULT_CONFIG))]
@@ -482,7 +514,7 @@ def guard():
     for tool in ("iptables", "ip6tables"):
         if not shutil.which(tool):
             if tool == "iptables":
-                raise UnikopError("iptables не найден — порт WireGuard нельзя закрыть от сети")
+                raise UnikopError(tr("iptables не найден — порт WireGuard нельзя закрыть от сети"))
             continue
         want = []
         if tool == "iptables":  # replies from the AmneziaWG namespace to the main core
@@ -553,7 +585,7 @@ def restart(stable=2.0, timeout=12.0, sleep=time.sleep, clock=time.monotonic):
         else:
             pid, since = None, None
         sleep(0.5)
-    raise UnikopError("сервис не запустился или перезапускается, смотрите: journalctl -u %s -n 50" % SERVICE)
+    raise UnikopError(tr("сервис не запустился или перезапускается, смотрите: journalctl -u %s -n 50") % SERVICE)
 
 
 def apply(force_subs=False, dry_run=False, log=print):
@@ -571,8 +603,8 @@ def apply(force_subs=False, dry_run=False, log=print):
         if service_state() != "active":
             busy = [p for p in entry_ports() if udp_listening(p)]
             if busy:
-                raise UnikopError("UDP-порт %s уже занят другой программой (например, WireGuard-сервером или "
-                               "Teleport UniFi). Выберите другой порт точки входа." % ", ".join(map(str, busy)))
+                raise UnikopError(tr("UDP-порт %s уже занят другой программой (например, WireGuard-сервером или "
+                               "Teleport UniFi). Выберите другой порт точки входа.") % ", ".join(map(str, busy)))
         # Sidecar first (AmneziaWG, xhttp): the main core's SOCKS outbounds point at it. Its failure
         # (say, sing-box-forkop cannot be downloaded without internet) must not block the main core:
         # those nodes then fail health checks and their sections fall back to direct.
@@ -582,7 +614,7 @@ def apply(force_subs=False, dry_run=False, log=print):
             warnings += sidecar.apply(items, cfg["settings"].get("log_level", "warn"), log=log)
             sidecar_applied = True
         except UnikopError as exc:
-            warnings.append("AmneziaWG/xhttp не запущены: %s" % exc)
+            warnings.append(tr("AmneziaWG/xhttp не запущены: %s") % exc)
         had_prev = os.path.exists(P.run_config)
         if had_prev:
             shutil.copy2(P.run_config, P.run_config + ".prev")
@@ -594,10 +626,10 @@ def apply(force_subs=False, dry_run=False, log=print):
             # the VPN Client would be dead, so that counts as a failed start and rolls back too.
             missing = check_ports()
             if missing:
-                hint = (" Ядро sing-box-forkop основано на 1.14, а 1.14 замечали не открывающим порт WireGuard"
-                        " на ядре UniFi — вернитесь на sing-box: `unikop core use sing-box`."
+                hint = (tr(" Ядро sing-box-forkop основано на 1.14, а 1.14 замечали не открывающим порт WireGuard"
+                        " на ядре UniFi — вернитесь на sing-box: `unikop core use sing-box`.")
                         if cfg.get("core") == "forkop" else "")
-                raise UnikopError("sing-box запущен, но порт(ы) %s не открыты — UniFi VPN Client не подключится.%s"
+                raise UnikopError(tr("sing-box запущен, но порт(ы) %s не открыты — UniFi VPN Client не подключится.%s")
                                % (", ".join(map(str, missing)), hint))
         except UnikopError as exc:
             if not had_prev:
@@ -614,13 +646,13 @@ def apply(force_subs=False, dry_run=False, log=print):
                 restart()
             except UnikopError:
                 pass
-            raise UnikopError("%s. Прежний конфиг восстановлен, неудачный сохранён в %s"
+            raise UnikopError(tr("%s. Прежний конфиг восстановлен, неудачный сохранён в %s")
                            % (exc, P.run_config + ".failed"))
         from . import srcip
         try:
             srcip.apply(bool(cfg["settings"].get("preserve_source_ip")))
         except UnikopError as exc:
-            warnings.append("IP устройств не сохраняются (условия «Только для устройств» не сработают): %s" % exc)
+            warnings.append(tr("IP устройств не сохраняются (условия «Только для устройств» не сработают): %s") % exc)
         return {"applied": True, "warnings": warnings,
                 "entries": len(sb["endpoints"]), "sections": len(cfg.get("sections") or [])}
 
@@ -646,7 +678,7 @@ def clash(path, method="GET", body=None, timeout=5):
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw = resp.read().decode()
     except Exception as exc:
-        raise UnikopError("Clash API недоступен: %s" % exc)
+        raise UnikopError(tr("Clash API недоступен: %s") % exc)
     return json.loads(raw) if raw.strip() else {}
 
 
@@ -754,9 +786,9 @@ def extract_binary(blob, fmt):
         for m in tar.getmembers():
             if m.isfile() and (m.name == suffix.lstrip("/") or m.name.endswith(suffix)):
                 if m.size > CORE_MAX_BYTES:
-                    raise UnikopError("бинарник ядра слишком большой")
+                    raise UnikopError(tr("бинарник ядра слишком большой"))
                 return tar.extractfile(m).read()
-        raise UnikopError("в архиве нет %s" % suffix)
+        raise UnikopError(tr("в архиве нет %s") % suffix)
 
     if fmt == "tgz":
         with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as t:
@@ -766,7 +798,7 @@ def extract_binary(blob, fmt):
             data = pick(outer, "data.tar.gz")
         with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as inner:
             return pick(inner, "/usr/bin/sing-box")
-    raise UnikopError("неизвестный формат архива")
+    raise UnikopError(tr("неизвестный формат архива"))
 
 
 def install_core(name, fetch=None, log=print):
@@ -776,13 +808,13 @@ def install_core(name, fetch=None, log=print):
         def fetch(url):
             with urllib.request.urlopen(url, timeout=120) as resp:
                 return resp.read(CORE_MAX_BYTES + 1)
-    log("скачиваю %s" % spec["title"])
+    log(tr("скачиваю %s") % spec["title"])
     blob = fetch(spec["url"])
     if len(blob) > CORE_MAX_BYTES:
-        raise UnikopError("архив ядра слишком большой")
+        raise UnikopError(tr("архив ядра слишком большой"))
     got = hashlib.sha256(blob).hexdigest()
     if got != spec["sha256"]:
-        raise UnikopError("SHA-256 ядра не совпал: %s" % got)
+        raise UnikopError(tr("SHA-256 ядра не совпал: %s") % got)
     binary = extract_binary(blob, spec["format"])
     os.makedirs(P.bin, exist_ok=True)
     tmp = core_path(name) + ".new"
@@ -792,7 +824,7 @@ def install_core(name, fetch=None, log=print):
     p = run(tmp, "version", check=False)
     if p.returncode != 0:
         os.unlink(tmp)
-        raise UnikopError("ядро %s не запускается на этом устройстве: %s" % (name, p.stdout.strip()[:200]))
+        raise UnikopError(tr("ядро %s не запускается на этом устройстве: %s") % (name, p.stdout.strip()[:200]))
     os.replace(tmp, core_path(name))
     return p.stdout.splitlines()[0] if p.stdout else name
 
@@ -813,9 +845,9 @@ FORKOP_MAIN_BLOCKED = ("sing-box-forkop не может быть основны�
 def use_core(name, log=print, force=False):
     """Switch cores: install if missing, point bin/core at it, rebuild and restart; roll back on failure."""
     if name not in CORES:
-        raise UnikopError("ядро: %s" % ", ".join(CORES))
+        raise UnikopError(tr("ядро: %s") % ", ".join(CORES))
     if name == "forkop" and not force:
-        raise UnikopError(FORKOP_MAIN_BLOCKED)
+        raise UnikopError(tr(FORKOP_MAIN_BLOCKED))
     if not os.access(core_path(name), os.X_OK):
         install_core(name, log=log)
     previous = current_core()
@@ -930,7 +962,7 @@ def health_tick(now=None, probe=None, log=print):
             choice = any_alive_above
         choice = choice or (order[0] if order else None)
         if choice and choice != p.get("now") and _try_select(tag, choice, events):
-            events.append("%s: переключение %s → %s" % (tag[3:], p.get("now"), choice))
+            events.append(tr("%s: переключение %s → %s") % (tag[3:], p.get("now"), choice))
             p["now"] = choice
     for tag, p in proxies.items():
         if not tag.startswith("fo:"):
@@ -952,13 +984,13 @@ def health_tick(now=None, probe=None, log=print):
             st["ok"] = st.get("ok", 0) + 1
             if current != target and st["ok"] >= OKS_TO_RETURN and _try_select(tag, target, events):
                 st.update(mode="target", since=now)
-                events.append("%s снова доступен — секции вернулись на него" % target)
+                events.append(tr("%s снова доступен — секции вернулись на него") % target)
         else:
             st["ok"] = 0
             st["fails"] = st.get("fails", 0) + 1
             if current != "direct" and st["fails"] >= FAILS_TO_SWITCH and _try_select(tag, "direct", events):
                 st.update(mode="direct", since=now)
-                events.append("%s не отвечает — его секции временно идут напрямую" % target)
+                events.append(tr("%s не отвечает — его секции временно идут напрямую") % target)
     for tag in list(state):
         if tag not in proxies:
             del state[tag]
@@ -976,7 +1008,7 @@ def _try_select(group, name, events):
         select(group, name)
         return True
     except UnikopError as exc:
-        events.append("%s: не удалось переключить на %s — %s" % (group, name, exc))
+        events.append(tr("%s: не удалось переключить на %s — %s") % (group, name, exc))
         return False
 
 

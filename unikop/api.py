@@ -22,6 +22,7 @@ from .core import UnikopError
 from .history import History
 from .links import LinkError, parse_link
 from .wgconf import WgConfError, needs_forkop_core, parse_conf
+from .i18n import LANGUAGES, set_language, tr
 
 MAX_BODY = 512 * 1024
 ADMIN_ROLES = ("owner", "super_admin", "admin")
@@ -80,7 +81,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             return json.loads(raw.decode("utf-8") or "{}")
         except ValueError:
-            raise UnikopError("тело запроса — не JSON")
+            raise UnikopError(tr("тело запроса — не JSON"))
 
     def is_admin(self):
         return bool(self.headers.get("X-UserId")) and \
@@ -120,14 +121,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.dispatch("PUT")
 
     def dispatch(self, method):
+        # The panel says which language it shows; pages opened by address (/refresh) use the config's.
+        lang = (self.headers.get("X-Unikop-Lang") or "").lower()
+        set_language(lang if lang in LANGUAGES else core.configured_language())
         try:
             if self.read_body() is None:
-                return self.fail(413, "слишком большой или некорректный запрос")
+                return self.fail(413, tr("слишком большой или некорректный запрос"))
             path, parts = self.route()
             if parts[:1] == ["api"] and not self.is_admin():
-                return self.fail(403, "нужны права администратора UniFi")
+                return self.fail(403, tr("нужны права администратора UniFi"))
             if method != "GET" and not self.mutation_allowed():
-                return self.fail(403, "запрос отклонён (CSRF) — обновите страницу")
+                return self.fail(403, tr("запрос отклонён (CSRF) — обновите страницу"))
             if method == "GET" and path in ("/", "/index.html"):
                 with open(PANEL, "rb") as f:
                     return self.send(200, f.read(), "text/html; charset=utf-8",
@@ -135,21 +139,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                       "style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
                                       "frame-ancestors 'self'"})
             if method == "GET" and path == "/refresh":
-                from .uipatch import REFRESH_HTML
+                from .uipatch import refresh_html
                 # One-time cache reset: UniFi serves its chunks with "expires max", so a browser that
                 # saw the original files would never ask for the embedded ones.
-                return self.send(200, REFRESH_HTML, "text/html; charset=utf-8", {"Clear-Site-Data": '"cache"'})
+                return self.send(200, refresh_html(), "text/html; charset=utf-8", {"Clear-Site-Data": '"cache"'})
             if not parts or parts[0] != "api":
-                return self.fail(404, "не найдено")
+                return self.fail(404, tr("не найдено"))
             handler = getattr(self, "h_%s_%s" % (method.lower(), (parts[1].replace("-", "_") if len(parts) > 1 else "root")), None)
             if not handler:
-                return self.fail(404, "не найдено")
+                return self.fail(404, tr("не найдено"))
             return handler(parts[2:])
         except UnikopError as exc:
             self.fail(400, str(exc))
         except Exception:
             traceback.print_exc()
-            self.fail(500, "внутренняя ошибка, смотрите journalctl -u unikop-api")
+            self.fail(500, tr("внутренняя ошибка, смотрите journalctl -u unikop-api"))
 
     # ---------------------------------------------------------- endpoints
 
@@ -167,7 +171,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                  for n, c in core.CORES.items()]
         from .model import COMMUNITY_LISTS
         from .model import RU_BLOCKED_PARTS
-        lists = [{"id": k, "title": v[0], "note": v[1], "parts": sorted(RU_BLOCKED_PARTS.get(k, ()))}
+        lists = [{"id": k, "title": v[0], "note": tr(v[1]), "parts": sorted(RU_BLOCKED_PARTS.get(k, ()))}
                  for k, v in COMMUNITY_LISTS.items()]
         self.send(200, {"version": __version__, "config": cfg, "status": core.status(), "lists": lists,
                         "core": {"current": core.current_core(), "available": cores}})
@@ -189,7 +193,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             hours = float((q.get("hours") or ["6"])[0])
         except ValueError:
-            raise UnikopError("hours: нужно число")
+            raise UnikopError(tr("hours: нужно число"))
         hours = min(24.0, max(0.25, hours)) if hours == hours else 6.0  # NaN -> default
         hist = getattr(self.server, "history", None)
         if hist is None:
@@ -199,7 +203,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def h_post_core(self, rest):
         name = str(self.body().get("name", ""))
         if name not in core.CORES:
-            raise UnikopError("неизвестное ядро %r" % name)
+            raise UnikopError(tr("неизвестное ядро %r") % name)
         self.send(200, core.use_core(name, log=lambda *_: None))
 
     def h_post_parse_wg(self, rest):
@@ -213,6 +217,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def h_post_validate(self, rest):
         self.send(200, {"warnings": core.validate(self.body())[1]})
 
+    def h_put_language(self, rest):
+        """Only settings.language: the panel switches at once, nothing is rebuilt or restarted. The
+        UniFi card is patched again so its title follows."""
+        lang = str(self.body().get("language", ""))
+        core.save_language(lang)
+        set_language(lang)
+        from . import uipatch
+        try:
+            if uipatch.status().get("enabled"):
+                uipatch.enable()
+        except UnikopError as exc:
+            sys.stderr.write("api: %s\n" % exc)
+        self.send(200, {"language": lang})
+
     def h_put_config(self, rest):
         self.send(200, {"warnings": core.save_config(self.body())})
 
@@ -222,7 +240,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def h_get_entries(self, rest):
         if len(rest) != 2 or rest[1] != "conf":
-            return self.fail(404, "не найдено")
+            return self.fail(404, tr("не найдено"))
         entry, text = core.client_conf(rest[0])
         self.send(200, text, "text/plain; charset=utf-8",
                   {"Content-Disposition": 'attachment; filename="unikop-%s.conf"' % entry})
@@ -231,11 +249,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         # POST subscriptions/refresh {"key": "<section>/<name>"}: the key holds a «/», which proxies
         # may decode from %2F, so it travels in the body.
         if rest != ["refresh"]:
-            return self.fail(404, "не найдено")
+            return self.fail(404, tr("не найдено"))
         key = str(self.body().get("key", ""))
         cfg = core.load_config()
         if key not in [k for k, _ in core.section_subscriptions(cfg)]:
-            raise UnikopError("нет подписки %r — сохраните конфигурацию" % key)
+            raise UnikopError(tr("нет подписки %r — сохраните конфигурацию") % key)
         with core.locked():
             _, warnings, changed = core.refresh_subscriptions(cfg, True, only=key)
         self.send(200, {"warnings": warnings, "changed": changed,
@@ -246,14 +264,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def h_post_groups(self, rest):
         if len(rest) != 2:
-            return self.fail(404, "не найдено")
+            return self.fail(404, tr("не найдено"))
         group, action = rest
         if action == "select":
             core.select(group, str(self.body().get("name", "")))
             return self.send(200, {"ok": True})
         if action == "test":
             return self.send(200, core.test_group(group))
-        self.fail(404, "не найдено")
+        self.fail(404, tr("не найдено"))
 
     def h_post_parse_link(self, rest):
         body = self.body()
@@ -262,7 +280,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if needs_forkop(link):
             name, scheme, server, port = link_summary(link)
             if not server or not port:
-                raise UnikopError("%s: не указан адрес или порт сервера" % scheme)
+                raise UnikopError(tr("%s: не указан адрес или порт сервера") % scheme)
             return self.send(200, {"name": name, "type": scheme + "/xhttp", "server": server, "server_port": port,
                                    "sidecar": True})
         try:
@@ -295,7 +313,7 @@ def make_server(path):
     else:
         # No nginx group: keep the socket private; nginx then gets 502 instead of an open API.
         os.chmod(path, 0o600)
-        sys.stderr.write("api: группа nginx не найдена, сокет доступен только владельцу\n")
+        sys.stderr.write(tr("api: группа nginx не найдена, сокет доступен только владельцу\n"))
     return server
 
 

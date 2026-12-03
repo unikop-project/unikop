@@ -11,6 +11,7 @@ accepts 0.0.0.0/0, so conntrack sees an ordinary routed flow.
 import collections
 
 from . import core
+from .i18n import tr
 
 CHAIN = "UNIKOP_SRC"
 
@@ -63,11 +64,11 @@ def apply(enabled, ifaces=None):
         run("iptables", "-w", "-t", "nat", "-F", CHAIN)
         for i in sorted(ifaces):
             run("iptables", "-w", "-t", "nat", "-A", CHAIN, "-o", i, "-j", "ACCEPT")
-        note = ("IP устройств сохраняются для %s" % ", ".join(sorted(ifaces))) if ifaces else None
+        note = (tr("IP устройств сохраняются для %s") % ", ".join(sorted(ifaces))) if ifaces else None
     before = run("iptables", "-w", "-t", "nat", "-S", "POSTROUTING").stdout
     _ensure_first_jump("nat", "POSTROUTING", CHAIN)
     if note is None and run("iptables", "-w", "-t", "nat", "-S", "POSTROUTING").stdout != before:
-        note = "исключение из NAT для точек входа восстановлено"
+        note = tr("исключение из NAT для точек входа восстановлено")
     return note
 
 
@@ -79,7 +80,7 @@ def remove():
             break
     run("iptables", "-w", "-t", "nat", "-F", CHAIN, check=False)
     run("iptables", "-w", "-t", "nat", "-X", CHAIN, check=False)
-    return "исключение из NAT снято"
+    return tr("исключение из NAT снято")
 
 
 def maint():

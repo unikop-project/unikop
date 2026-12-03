@@ -10,12 +10,14 @@ A Network update renames the chunks; the maintenance timer notices and patches t
 Verified against UniFi Network 11.1.61 (UniFi OS 6.0.19).
 """
 import hashlib
+import html
 import json
 import os
 import re
 
 from . import core
 from .core import UnikopError, run, write_atomic
+from .i18n import tr
 
 JS_DIR = os.environ.get("UNIKOP_UI_JS_DIR", "/usr/lib/unifi/webapps/ROOT/app-unifi/react/js")
 URL_PREFIX = "/app-assets/network/react/js/"
@@ -36,23 +38,23 @@ class UiPatchError(UnikopError):
 def _one(pattern, text, what):
     found = list(re.finditer(pattern, text))
     if len(found) != 1:
-        raise UiPatchError("интерфейс UniFi изменился: %s найдено %d раз(а) вместо 1" % (what, len(found)))
+        raise UiPatchError(tr("интерфейс UniFi изменился: %s найдено %d раз(а) вместо 1") % (what, len(found)))
     return found[0]
 
 
 def patch_settings(text):
     """Add the route [site]/settings/vpn/sections next to the VPN Client route, rendering the panel."""
     if MARK in text:
-        raise UiPatchError("чанк уже пропатчен")
+        raise UiPatchError(tr("чанк уже пропатчен"))
     client = _one(r'\{id:"\[site\]/settings/vpn/client",routerPath:":site/settings/vpn/client",'
                   r'bracketPath:"\[site\]/settings/vpn/client",page:([\w$]+),layouts:\[([\w$,]+)\],'
-                  r'ancestorConfigs:\[([\w$,]*)\]\}', text, "маршрут VPN Client")
+                  r'ancestorConfigs:\[([\w$,]*)\]\}', text, tr("маршрут VPN Client"))
     page, layouts, ancestors = client.group(1), client.group(2), client.group(3)
-    react = _one(r"\b%s=\(0,([\w$]+)\.lazy\)" % re.escape(page), text, "ленивая страница VPN Client").group(1)
+    react = _one(r"\b%s=\(0,([\w$]+)\.lazy\)" % re.escape(page), text, tr("ленивая страница VPN Client")).group(1)
     frame = ('(0,%(r)s.lazy)(()=>Promise.resolve({default:function(){return %(r)s.createElement("iframe",'
-             '{src:"%(url)s?embed=1",title:"Секции",style:{border:0,width:"100%%",display:"block",'
+             '{src:"%(url)s?embed=1",title:%(title)s,style:{border:0,width:"100%%",display:"block",'
              'height:"calc(100vh - 230px)",minHeight:"560px",background:"transparent"}})}}))'
-             % {"r": react, "url": PANEL_URL})
+             % {"r": react, "url": PANEL_URL, "title": _js(tr("Секции"))})
     route = (',%s{id:"%s",routerPath:":site/settings/vpn/sections",bracketPath:"%s",page:%s,layouts:[%s],'
              'ancestorConfigs:[%s]}' % (MARK, ROUTE, ROUTE, frame, layouts, ancestors))
     return text[:client.end()] + route + text[client.end():]
@@ -61,20 +63,21 @@ def patch_settings(text):
 def patch_layout(text):
     """Fourth card in the VPN layout, selectable like the other three."""
     if MARK in text:
-        raise UiPatchError("чанк уже пропатчен")
-    keys = _one(r'([\w$]+)=\["server","client","siteToSite"\]', text, "список вкладок VPN")
+        raise UiPatchError(tr("чанк уже пропатчен"))
+    keys = _one(r'([\w$]+)=\["server","client","siteToSite"\]', text, tr("список вкладок VPN"))
     text = text[:keys.start()] + '%s=["server","client","siteToSite","sections"]' % keys.group(1) + text[keys.end():]
-    paths = _one(r'siteToSite:"\[site\]/settings/vpn/site-to-site"\}', text, "адреса вкладок VPN")
+    paths = _one(r'siteToSite:"\[site\]/settings/vpn/site-to-site"\}', text, tr("адреса вкладок VPN"))
     text = text[:paths.end() - 1] + ',sections:"%s"}' % ROUTE + text[paths.end():]
     card = _one(r'\(0,([\w$]+)\.jsx\)\(([\w$]+)\.A,\{title:\(0,\1\.jsx\)\(([\w$]+)\.sA,\{id:"COMMON_VPN_CLIENT"\}\)',
-                text, "карточка VPN Client")
+                text, tr("карточка VPN Client"))
     jsx, card_component = card.group(1), card.group(2)
-    to_map = _one(r'to:([\w$]+)\.siteToSite,children:', text, "ссылка карточки Site-to-Site").group(1)
+    to_map = _one(r'to:([\w$]+)\.siteToSite,children:', text, tr("ссылка карточки Site-to-Site")).group(1)
     # The cards' list is closed right before the scrollable content area that holds the sub-page.
     end = _one(r'\]\}\),\(0,%s\.jsx\)\([\w$]+,\{height:"100%%",width:"100%%",flex:1,overflowY:"auto"'
-               % re.escape(jsx), text, "конец списка карточек")
-    new_card = (',%s(0,%s.jsx)(%s.A,{title:"Секции",description:"Маршрутизация по правилам: прокси, '
-                'AmneziaWG, подписки и группы серверов.",to:%s.sections})' % (MARK, jsx, card_component, to_map))
+               % re.escape(jsx), text, tr("конец списка карточек"))
+    new_card = (',%s(0,%s.jsx)(%s.A,{title:%s,description:%s,to:%s.sections})'
+                % (MARK, jsx, card_component, _js(tr("Секции")),
+                   _js(tr("Маршрутизация по правилам: прокси, AmneziaWG, подписки и группы серверов.")), to_map))
     return text[:end.start()] + new_card + text[end.start():]
 
 
@@ -124,7 +127,7 @@ def find_chunks(js_dir=None):
     try:
         names = os.listdir(js_dir)
     except OSError:
-        raise UiPatchError("нет каталога интерфейса Network %s" % js_dir)
+        raise UiPatchError(tr("нет каталога интерфейса Network %s") % js_dir)
     active = _active_names(js_dir)
     found = {}
     for key, rx in CHUNKS.items():
@@ -133,7 +136,7 @@ def find_chunks(js_dir=None):
             live = [n for n in matches if n in active]
             matches = live or matches  # a manifest without this chunk: fall back to what is on disk
         if len(matches) != 1:
-            raise UiPatchError("чанк %s: найдено %d файлов" % (key, len(matches)))
+            raise UiPatchError(tr("чанк %s: найдено %d файлов") % (key, len(matches)))
         found[key] = os.path.join(js_dir, matches[0])
     return found
 
@@ -163,11 +166,11 @@ def build(js_dir=None, check_js=True):
         dest = os.path.join(out_dir, manifest[key]["name"])
         write_atomic(dest, text, 0o644)
         if not _readable_by_others(dest):
-            raise UiPatchError("nginx не сможет прочитать %s (права доступа); встраивание не включено" % dest)
+            raise UiPatchError(tr("nginx не сможет прочитать %s (права доступа); встраивание не включено") % dest)
         if check_js and _node():
             p = run(_node(), "--check", dest, check=False)
             if p.returncode != 0:
-                raise UiPatchError("пропатченный %s не прошёл проверку синтаксиса: %s" % (key, p.stdout[-300:]))
+                raise UiPatchError(tr("пропатченный %s не прошёл проверку синтаксиса: %s") % (key, p.stdout[-300:]))
     write_atomic(manifest_path(), json.dumps(manifest, indent=2), 0o644)
     return manifest
 
@@ -211,7 +214,7 @@ def enable(js_dir=None):
                 os.unlink(NGINX_UI_CONF)
             else:
                 write_atomic(NGINX_UI_CONF, previous, 0o644)
-            raise UiPatchError("nginx -t не прошёл, встраивание откатано")
+            raise UiPatchError(tr("nginx -t не прошёл, встраивание откатано"))
         run("nginx", "-s", "reload")
     write_atomic(os.path.join(core.P.root, "ui.enabled"), "1\n", 0o600)
     _clear_failure()
@@ -277,16 +280,23 @@ def maint(js_dir=None):
         pass
     try:
         enable(js_dir)
-        return "встраивание обновлено под новую версию Network"
+        return tr("встраивание обновлено под новую версию Network")
     except UiPatchError as exc:
         if os.path.exists(NGINX_UI_CONF):
             os.unlink(NGINX_UI_CONF)
             run("nginx", "-s", "reload", check=False)
         write_atomic(_failure_path(), signature, 0o600)
-        return "встраивание выключено: %s. Панель доступна по %s" % (exc, PANEL_URL)
+        return tr("встраивание выключено: %s. Панель доступна по %s") % (exc, PANEL_URL)
 
 
-REFRESH_HTML = """<!DOCTYPE html><meta charset="utf-8"><title>Секции</title>
-<p style="font:14px system-ui;padding:24px">Обновляю интерфейс UniFi…</p>
-<script>setTimeout(function(){location.replace("/network/default/settings/vpn/sections")},400)</script>
-"""
+def refresh_html():
+    """The page behind /refresh: Clear-Site-Data drops the cached chunks, then it opens the card."""
+    return ('<!DOCTYPE html><meta charset="utf-8"><title>%s</title>\n'
+            '<p style="font:14px system-ui;padding:24px">%s</p>\n'
+            '<script>setTimeout(function(){location.replace("/network/default/settings/vpn/sections")},400)</script>\n'
+            % (html.escape(tr("Секции")), html.escape(tr("Обновляю интерфейс UniFi…"))))
+
+
+def _js(text):
+    """A JavaScript string literal for text spliced into a chunk (JSON is valid JS; no '</' to close a tag)."""
+    return json.dumps(text, ensure_ascii=False).replace("</", "<\\/")

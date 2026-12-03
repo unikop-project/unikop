@@ -36,6 +36,7 @@ import copy
 import ipaddress
 import os
 import re
+from .i18n import tr
 
 VERSION = 2
 ACTIONS = ("connection", "bypass", "block")
@@ -62,6 +63,7 @@ DEFAULT_SETTINGS = {
     # Off until checked on the gateway (`unikop srcip check`): see srcip.py.
     "preserve_source_ip": False,
     "log_level": "warn",
+    "language": "ru",             # panel and messages: ru or en
 }
 
 # github.com/ushan0v/forkop-lists — the same lists Forkop offers as «Встроенные списки».
@@ -132,10 +134,11 @@ def _lines(text):
 DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9_*]([a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9_-]{1,63}$")
 
 
-def parse_destinations(text, where="Домены и IP-адреса"):
+def parse_destinations(text, where=None):
     """Forkop's «Домены и IP-адреса»: example.com, .ru, full:, keyword:, regex:, IP, subnet.
     Returns {"domain_suffix": [...], "domain": [...], "domain_keyword": [...], "domain_regex": [...],
     "ip_cidr": [...]} with only the non-empty keys."""
+    where = where or tr("Домены и IP-адреса")
     out = {}
 
     def add(kind, value):
@@ -149,12 +152,12 @@ def parse_destinations(text, where="Домены и IP-адреса"):
             if low.startswith(prefix):
                 value = line[len(prefix):].strip()
                 if not value:
-                    raise ModelError("%s: пустое значение после %s" % (where, prefix))
+                    raise ModelError(tr("%s: пустое значение после %s") % (where, prefix))
                 if kind == "domain_regex":
                     try:
                         re.compile(value)
                     except re.error as exc:
-                        raise ModelError("%s: неверное регулярное выражение %r — %s" % (where, value, exc))
+                        raise ModelError(tr("%s: неверное регулярное выражение %r — %s") % (where, value, exc))
                     add(kind, value)
                 elif kind == "domain":
                     add(kind, _domain(value.lower(), where))
@@ -180,23 +183,24 @@ def _domain(value, where, original=None):
     # "*" never matches in a domain rule, and a numeric last label is a mistyped IP (1.2.3.256): Forkop
     # refuses both instead of writing a rule that silently matches nothing.
     if not DOMAIN_RE.match(value) or "*" in value or value.rsplit(".", 1)[-1].isdigit():
-        raise ModelError("%s: не похоже на домен или адрес: %r" % (where, original or value))
+        raise ModelError(tr("%s: не похоже на домен или адрес: %r") % (where, original or value))
     return value
 
 
-def parse_ports(text, where="Порты"):
+def parse_ports(text, where=None):
     """'443, 50000-65535' -> (ports, ranges as 'a:b')."""
+    where = where or tr("Порты")
     ports, ranges = [], []
     for item in re.split(r"[\s,;]+", str(text or "").strip()):
         if not item:
             continue
         m = re.match(r"^(\d{1,5})(?:-(\d{1,5}))?$", item)
         if not m:
-            raise ModelError("%s: %r — нужен порт или диапазон вида 50000-65535" % (where, item))
+            raise ModelError(tr("%s: %r — нужен порт или диапазон вида 50000-65535") % (where, item))
         a = int(m.group(1))
         b = int(m.group(2)) if m.group(2) else None
         if not 0 < a < 65536 or (b is not None and not a <= b < 65536):
-            raise ModelError("%s: %r вне диапазона 1–65535" % (where, item))
+            raise ModelError(tr("%s: %r вне диапазона 1–65535") % (where, item))
         if b is None or a == b:
             ports.append(a)
         else:
@@ -204,7 +208,8 @@ def parse_ports(text, where="Порты"):
     return ports, ranges
 
 
-def parse_devices(values, where="Устройства"):
+def parse_devices(values, where=None):
+    where = where or tr("Устройства")
     out = []
     for v in values or []:
         v = re.sub(r"\s*#.*$", "", str(v)).strip()  # "192.168.0.20 # Apple TV"
@@ -213,7 +218,7 @@ def parse_devices(values, where="Устройства"):
         try:
             out.append(str(ipaddress.ip_network(v, strict=False)))
         except ValueError:
-            raise ModelError("%s: %r — нужен IP-адрес или подсеть" % (where, v))
+            raise ModelError(tr("%s: %r — нужен IP-адрес или подсеть") % (where, v))
     return out
 
 
@@ -225,11 +230,11 @@ def parse_hosts(text):
         try:
             addr = str(ipaddress.ip_address(parts[0]))
         except ValueError:
-            raise ModelError("Статичные DNS записи: %r — строка начинается с IP-адреса" % line)
+            raise ModelError(tr("Статичные DNS записи: %r — строка начинается с IP-адреса") % line)
         if len(parts) < 2:
-            raise ModelError("Статичные DNS записи: %r — после адреса нужен домен" % line)
+            raise ModelError(tr("Статичные DNS записи: %r — после адреса нужен домен") % line)
         for name in parts[1:]:
-            name = _domain(name.lower(), "Статичные DNS записи")
+            name = _domain(name.lower(), tr("Статичные DNS записи"))
             hosts.setdefault(name, [])
             if addr not in hosts[name]:
                 hosts[name].append(addr)
@@ -243,13 +248,13 @@ def parse_rename(text):
         if not line.strip() or line.strip().startswith("#"):
             continue
         if "=>" not in line:
-            raise ModelError("Переименование: %r — нужен формат «шаблон => замена»" % line.strip())
+            raise ModelError(tr("Переименование: %r — нужен формат «шаблон => замена»") % line.strip())
         pattern, repl = line.split("=>", 1)
         pattern, repl = pattern.strip(), repl.strip()
         try:
             rx = re.compile(go_regex(pattern))
         except re.error as exc:
-            raise ModelError("Переименование: неверный шаблон %r — %s" % (pattern, exc))
+            raise ModelError(tr("Переименование: неверный шаблон %r — %s") % (pattern, exc))
         repl = re.sub(r"\$\{(\d+)\}|\$(\d+)", lambda m: "\\g<%s>" % (m.group(1) or m.group(2)), repl)
         rules.append((rx, repl))
     return rules
@@ -283,10 +288,10 @@ def name_filter(f):
 def normalize(cfg):
     """Fill defaults, migrate v1, validate. Returns a new dict; raises ModelError."""
     if not isinstance(cfg, dict):
-        raise ModelError("конфиг должен быть объектом")
+        raise ModelError(tr("конфиг должен быть объектом"))
     version = cfg.get("version", 1)
     if not isinstance(version, int) or isinstance(version, bool):
-        raise ModelError("version должен быть числом")
+        raise ModelError(tr("version должен быть числом"))
     if version < 2:
         cfg = migrate_v1(cfg)
     cfg = copy.deepcopy(cfg)
@@ -295,43 +300,43 @@ def normalize(cfg):
     settings = dict(DEFAULT_SETTINGS)
     settings.update(cfg.get("settings") or {})
     cfg["settings"] = settings
-    cfg.setdefault("entries", [{"id": "main", "name": "Основной", "port": 51821}])
+    cfg.setdefault("entries", [{"id": "main", "name": tr("Основной"), "port": 51821}])
     _expect(cfg["entries"], list, "entries")
     for e in cfg["entries"]:
-        _expect(e, dict, "точка входа")
+        _expect(e, dict, tr("точка входа"))
     if cfg.get("core", "sing-box") not in ("sing-box", "forkop"):
-        raise ModelError("ядро %r: допустимо sing-box или forkop" % cfg["core"])
+        raise ModelError(tr("ядро %r: допустимо sing-box или forkop") % cfg["core"])
     sections = cfg.get("sections") or []
     _expect(sections, list, "sections")
     names = set()
     for i, s in enumerate(sections):
         if not isinstance(s, dict):
-            raise ModelError("секция №%d должна быть объектом" % (i + 1))
+            raise ModelError(tr("секция №%d должна быть объектом") % (i + 1))
         name = str(s.get("name", "")).strip()
         if not name:
-            raise ModelError("у секции №%d нет названия" % (i + 1))
+            raise ModelError(tr("у секции №%d нет названия") % (i + 1))
         if "/" in name or ":" in name:
-            raise ModelError("название секции %r не может содержать «/» или «:»" % name)
+            raise ModelError(tr("название секции %r не может содержать «/» или «:»") % name)
         if name in names:
-            raise ModelError("две секции называются %r" % name)
+            raise ModelError(tr("две секции называются %r") % name)
         names.add(name)
         s["name"] = name
         s.setdefault("enabled", True)
         s.setdefault("action", "connection")
         if s["action"] not in ACTIONS:
-            raise ModelError("секция %r: действие %r — допустимо connection, bypass, block" % (name, s["action"]))
+            raise ModelError(tr("секция %r: действие %r — допустимо connection, bypass, block") % (name, s["action"]))
         s.setdefault("connections", [])
-        _expect(s["connections"], list, "секция %r: connections" % name)
+        _expect(s["connections"], list, tr("секция %r: connections") % name)
         child = set()
         for c in s["connections"]:
-            _expect(c, dict, "секция %r: подключение" % name)
+            _expect(c, dict, tr("секция %r: подключение") % name)
             ctype, cname = c.get("type"), str(c.get("name", "")).strip()
             if ctype not in CONNECTION_TYPES:
-                raise ModelError("секция %r: неизвестный тип подключения %r" % (name, ctype))
+                raise ModelError(tr("секция %r: неизвестный тип подключения %r") % (name, ctype))
             if not cname or "/" in cname:
-                raise ModelError("секция %r: у подключения нет имени или в нём «/»" % name)
+                raise ModelError(tr("секция %r: у подключения нет имени или в нём «/»") % name)
             if cname in child:
-                raise ModelError("в секции %r два подключения с именем %r" % (name, cname))
+                raise ModelError(tr("в секции %r два подключения с именем %r") % (name, cname))
             child.add(cname)
             c["name"] = cname
             if ctype == "subscription":
@@ -340,76 +345,78 @@ def normalize(cfg):
                 c.setdefault("filter", {"mode": "all"})
                 url = str(c.get("url", ""))
                 if not (url.startswith("https://") or local_path_ok(url)):
-                    raise ModelError("подписка %r: нужен https-адрес или путь к файлу в %s" % (cname, LOCAL_DIR))
+                    raise ModelError(tr("подписка %r: нужен https-адрес или путь к файлу в %s") % (cname, LOCAL_DIR))
                 parse_rename(c.get("rename", ""))
-                _check_filter(c["filter"], "подписка %r" % cname)
+                _check_filter(c["filter"], tr("подписка %r") % cname)
         ut = s.setdefault("urltest", {"enabled": False})
-        _expect(ut, dict, "URLTest секции %r" % name)
-        _check_filter(ut.get("filter"), "URLTest секции %r" % name)
+        _expect(ut, dict, tr("URLTest секции %r") % name)
+        _check_filter(ut.get("filter"), tr("URLTest секции %r") % name)
         fb = s.setdefault("fallback", {"enabled": False, "groups": []})
-        _expect(fb, dict, "Fallback секции %r" % name)
-        _expect(fb.get("groups") or [], list, "Fallback секции %r: groups" % name)
+        _expect(fb, dict, tr("Fallback секции %r") % name)
+        _expect(fb.get("groups") or [], list, tr("Fallback секции %r: groups") % name)
         for g in fb.get("groups") or []:
-            _expect(g, dict, "Fallback секции %r: группа" % name)
+            _expect(g, dict, tr("Fallback секции %r: группа") % name)
             if g.get("mode", "only") not in FALLBACK_MODES:
-                raise ModelError("Fallback секции %r: режим группы %r" % (name, g.get("mode")))
-            _check_filter(dict(g, mode="only" if g.get("mode") == "only" else "except"), "Fallback секции %r" % name)
-        parse_destinations(s.get("destinations", ""), "секция %r, «Домены и IP-адреса»" % name)
+                raise ModelError(tr("Fallback секции %r: режим группы %r") % (name, g.get("mode")))
+            _check_filter(dict(g, mode="only" if g.get("mode") == "only" else "except"), tr("Fallback секции %r") % name)
+        parse_destinations(s.get("destinations", ""), tr("секция %r, «Домены и IP-адреса»") % name)
         lists = s.setdefault("lists", [])
-        _expect(lists, list, "секция %r: lists" % name)
-        _expect(s.setdefault("rule_sets", []), list, "секция %r: rule_sets" % name)
+        _expect(lists, list, tr("секция %r: lists") % name)
+        _expect(s.setdefault("rule_sets", []), list, tr("секция %r: rule_sets") % name)
         for l in lists:
             if l not in COMMUNITY_LISTS:
-                raise ModelError("секция %r: неизвестный встроенный список %r" % (name, l))
+                raise ModelError(tr("секция %r: неизвестный встроенный список %r") % (name, l))
         for big, parts in RU_BLOCKED_PARTS.items():
             if big in lists:
                 clash = sorted(parts & set(lists))
                 if clash:
-                    raise ModelError("секция %r: %s уже входят в %s — выберите их в отдельной секции выше"
+                    raise ModelError(tr("секция %r: %s уже входят в %s — выберите их в отдельной секции выше")
                                      % (name, ", ".join(COMMUNITY_LISTS[c][0] for c in clash), COMMUNITY_LISTS[big][0]))
         for rs in s.setdefault("rule_sets", []):
             if not isinstance(rs, dict):
-                raise ModelError("секция %r: набор правил должен быть объектом" % name)
+                raise ModelError(tr("секция %r: набор правил должен быть объектом") % name)
             url = str(rs.get("url", ""))
             if not (url.startswith("https://") or local_path_ok(url)):
-                raise ModelError("секция %r: набор правил %r — нужен https-адрес или путь в %s" % (name, url, LOCAL_DIR))
-        parse_ports(s.get("ports", ""), "секция %r, «Порты»" % name)
-        parse_devices(s.get("devices"), "секция %r, «Только для устройств»" % name)
-        parse_devices(s.get("all_traffic_devices"), "секция %r, «Весь трафик устройств»" % name)
+                raise ModelError(tr("секция %r: набор правил %r — нужен https-адрес или путь в %s") % (name, url, LOCAL_DIR))
+        parse_ports(s.get("ports", ""), tr("секция %r, «Порты»") % name)
+        parse_devices(s.get("devices"), tr("секция %r, «Только для устройств»") % name)
+        parse_devices(s.get("all_traffic_devices"), tr("секция %r, «Весь трафик устройств»") % name)
     st = cfg["settings"]
     if st["dns_strategy"] not in DNS_STRATEGIES:
-        raise ModelError("Стратегия DNS: %r" % st["dns_strategy"])
+        raise ModelError(tr("Стратегия DNS: %r") % st["dns_strategy"])
     if st["on_failure"] not in ("direct", "block"):
-        raise ModelError("on_failure: direct или block")
-    parse_devices(st.get("excluded_devices"), "Исключённые устройства")
+        raise ModelError(tr("on_failure: direct или block"))
+    if st["language"] not in ("ru", "en"):
+        raise ModelError(tr("язык %r: допустимо %s") % (st["language"], "ru, en"))
+    parse_devices(st.get("excluded_devices"), tr("Исключённые устройства"))
     parse_hosts(st.get("static_hosts", ""))
     for key in ("dns_detour_section", "lists_via_section"):
         if st.get(key) and st[key] not in names:
-            raise ModelError("%s: нет секции %r" % (key, st[key]))
+            raise ModelError(tr("%s: нет секции %r") % (key, st[key]))
     for ip in st.get("bootstrap_dns") or []:
         try:
             ipaddress.ip_address(str(ip).split(":")[0] if str(ip).count(":") == 1 else str(ip))
         except ValueError:
-            raise ModelError("Bootstrap DNS: %r — только IP-адреса" % ip)
+            raise ModelError(tr("Bootstrap DNS: %r — только IP-адреса") % ip)
     return cfg
 
 
 def _expect(value, kind, where):
     if not isinstance(value, kind):
-        raise ModelError("%s: ожидается %s" % (where, {dict: "объект", list: "список"}[kind]))
+        raise ModelError(tr("%s: ожидается %s") % (where, {dict: tr("объект"), list: tr("список")}[kind]))
 
 
 def _check_filter(f, where):
     f = f or {}
     _expect(f, dict, where)
     if f.get("mode", "all") not in FILTER_MODES:
-        raise ModelError("%s: режим фильтра %r" % (where, f.get("mode")))
+        raise ModelError(tr("%s: режим фильтра %r") % (where, f.get("mode")))
     for key in ("include_regex", "exclude_regex"):
         if f.get(key):
             try:
                 re.compile(go_regex(f[key]))
             except re.error as exc:
-                raise ModelError("%s: неверный шаблон %r — %s" % (where, f[key], exc))
+                raise ModelError(tr("%s: неверный шаблон %r — %s") % (where, f[key], exc))
 
 
 # ---------------------------------------------------------------- v1 -> v2
@@ -465,7 +472,7 @@ def _v1_resolve(cfg, target, seen=None):
 
 
 def migrate_v1(cfg):
-    out = {"version": VERSION, "entries": cfg.get("entries") or [{"id": "main", "name": "Основной", "port": 51821}],
+    out = {"version": VERSION, "entries": cfg.get("entries") or [{"id": "main", "name": tr("Основной"), "port": 51821}],
            "settings": dict(DEFAULT_SETTINGS), "sections": []}
     if cfg.get("core"):
         out["core"] = cfg["core"]
@@ -479,7 +486,7 @@ def migrate_v1(cfg):
     rule_sets = {r.get("tag"): r for r in cfg.get("rule_sets") or []}
     for i, s in enumerate(cfg.get("sections") or []):
         target = s.get("outbound", "direct")
-        sec = {"name": (s.get("name") or "Секция %d" % (i + 1)).replace("/", "-").replace(":", "-"),
+        sec = {"name": (s.get("name") or tr("Секция %d") % (i + 1)).replace("/", "-").replace(":", "-"),
                "enabled": s.get("enabled", True)}
         if target == "block":
             sec["action"] = "block"
@@ -515,7 +522,7 @@ def migrate_v1(cfg):
     final = cfg.get("final", "direct")
     if final not in ("direct", "block"):
         conns, ut = _v1_resolve(cfg, final)
-        sec = {"name": "Остальное", "action": "connection", "connections": conns, "all_traffic": True}
+        sec = {"name": tr("Остальное"), "action": "connection", "connections": conns, "all_traffic": True}
         if ut:
             sec["urltest"] = ut
         names = {x["name"] for x in out["sections"]}

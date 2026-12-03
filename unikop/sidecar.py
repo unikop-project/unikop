@@ -16,6 +16,7 @@ import os
 
 from . import core
 from .core import UnikopError
+from .i18n import tr
 
 NS = "unikop-awg"
 VETH_ROOT, VETH_NS = "unikop-awg0", "unikop-awg1"
@@ -110,7 +111,7 @@ def ns_up():
     """Idempotent: namespace, veth, addresses, default route, resolv.conf, firewall."""
     taken = _subnet_taken()
     if taken:
-        raise UnikopError("подсеть 169.254.77.0/30 уже занята интерфейсом %s — пространство AmneziaWG не поднято" % taken)
+        raise UnikopError(tr("подсеть 169.254.77.0/30 уже занята интерфейсом %s — пространство AmneziaWG не поднято") % taken)
     if not _exists_ns():
         run("ip", "netns", "add", NS)
     if not _link_exists(VETH_ROOT):
@@ -251,7 +252,7 @@ def apply(tunnels, log_level="warn", log=print):
     core.write_atomic(staged, json.dumps(cfg, ensure_ascii=False, indent=2))
     p = run(core.core_path("forkop"), "check", "-c", staged, "-D", run_dir(), check=False)
     if p.returncode != 0:
-        raise UnikopError("sing-box-forkop отклонил конфиг AmneziaWG:\n" + p.stdout.strip())
+        raise UnikopError(tr("sing-box-forkop отклонил конфиг AmneziaWG:\n") + p.stdout.strip())
     if os.path.exists(config_path()):
         shutil.copy2(config_path(), prev_path())
     os.replace(staged, config_path())
@@ -279,5 +280,5 @@ def maint():
         return None
     if not firewall_present():
         firewall()
-        return "правила iptables для AmneziaWG восстановлены"
+        return tr("правила iptables для AmneziaWG восстановлены")
     return None

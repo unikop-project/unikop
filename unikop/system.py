@@ -4,6 +4,7 @@ import re
 
 from . import core
 from .core import UnikopError, run, write_atomic
+from .i18n import tr
 
 
 def _read(path):
@@ -121,7 +122,7 @@ def nginx_block():
     """Location for the panel. UniFi's own auth.conf gates it: no UniFi admin session, no panel."""
     auth = os.path.join(NGINX_INCLUDES, "auth.conf")
     if not os.path.exists(auth):
-        raise UnikopError("не найден %s — без авторизации UniFi панель не публикуется" % auth)
+        raise UnikopError(tr("не найден %s — без авторизации UniFi панель не публикуется") % auth)
     includes = "".join("    include %s;\n" % os.path.join(NGINX_INCLUDES, name)
                        for name in ("security.conf", "auth.conf", "proxy.conf")
                        if os.path.exists(os.path.join(NGINX_INCLUDES, name)))
@@ -136,7 +137,7 @@ def _reload_or_restore(path, previous):
             os.unlink(path)
         else:
             write_atomic(path, previous, 0o644)
-        raise UnikopError("nginx -t не прошёл, прежняя конфигурация восстановлена")
+        raise UnikopError(tr("nginx -t не прошёл, прежняя конфигурация восстановлена"))
     run("nginx", "-s", "reload")
 
 
@@ -151,7 +152,7 @@ def _drop_legacy_block():
 
 def nginx_enable():
     if not os.path.isdir(os.path.dirname(NGINX_CONF)):
-        raise UnikopError("нет %s — UniFi OS ещё не запущена?" % os.path.dirname(NGINX_CONF))
+        raise UnikopError(tr("нет %s — UniFi OS ещё не запущена?") % os.path.dirname(NGINX_CONF))
     text = nginx_block()
     previous = _read(NGINX_CONF) if os.path.exists(NGINX_CONF) else None
     _drop_legacy_block()

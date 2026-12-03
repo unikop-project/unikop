@@ -107,6 +107,25 @@ class Api(unittest.TestCase):
         ctype = resp.getheader("Content-Type", "")
         return resp.status, (json.loads(raw) if "json" in ctype else raw.decode()), resp
 
+    def test_errors_follow_panel_language(self):
+        code, body, _ = self.req("GET", "/api/state", admin=False, headers={"X-Unikop-Lang": "en"})
+        self.assertEqual((code, body["error"]), (403, "UniFi administrator rights required"))
+        code, body, _ = self.req("GET", "/api/state", admin=False)
+        self.assertEqual(body["error"], "нужны права администратора UniFi")
+
+    def test_language_saved_without_apply(self):
+        mtime = os.path.getmtime(core.P.config)
+        code, body, _ = self.req("PUT", "/api/language", {"language": "en"})
+        self.assertEqual((code, body), (200, {"language": "en"}))
+        self.assertEqual(os.path.getmtime(core.P.config), mtime)
+        code, body, _ = self.req("GET", "/api/state")
+        self.assertEqual(body["config"]["settings"]["language"], "en")
+        code, body, _ = self.req("GET", "/refresh")  # opened by address: the config's language
+        self.assertIn("Updating the UniFi interface", body)
+        code, body, _ = self.req("PUT", "/api/language", {"language": "de"})
+        self.assertEqual(code, 400)
+        self.req("PUT", "/api/language", {"language": "ru"})
+
     def test_panel_served(self):
         code, body, resp = self.req("GET", "/")
         self.assertEqual(code, 200)
