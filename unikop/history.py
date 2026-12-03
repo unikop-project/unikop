@@ -188,7 +188,7 @@ class History:
                     for k, n in p[3].items():
                         targets[k] = targets.get(k, 0) + n
                 hosts = sorted(([k, v[0]] for k, v in cl["hosts"].items() if since is None or v[1] >= since), key=lambda x: -x[1])[:20]
-                out[ip] = {"series": [p[:3] for p in pts], "targets": targets, "hosts": hosts}
+                out[ip] = {"series": pts, "targets": targets, "hosts": hosts}
             return {"interval": INTERVAL, "clients": out, "live": dict(self.live), "live_at": self.last_read}
 
     def tick_traffic(self):
@@ -224,14 +224,38 @@ class History:
         item = {"ts": round(now if now is not None else time.time(), 3), "level": "warning" if level.startswith("warn") else "error",
                 "text": text[:600], "source": src.group(1) if src else "", "host": dst.group(1) if dst else "",
                 "port": (dst.group(2) or "") if dst else "", "outbound": out.group(1) if out else ""}
+        item["first"] = item["ts"]
         with self.lock:
             last = self.errors[-1] if self.errors else None
-            if last and last["text"] == item["text"] and item["ts"] - last["ts"] < 5:
+            if last and last["text"] == item["text"] and item["ts"] - last["ts"] < 60:
                 last["repeat"] = last.get("repeat", 1) + 1  # a retry storm is one line, not three hundred
                 last["ts"] = item["ts"]
                 return
+            self._attribute(item)
             self.errors.append(item)
             del self.errors[:-KEEP_ERRORS]
+
+    def _attribute(self, item):
+        """An outbound error names the destination but not the device: look for connections to the same
+        host around that time. One device found → it is named ("guess"); several → listed in "maybe".
+        Either way the route of such a connection tells the section and server."""
+        host, ts = item["host"], item["ts"]
+        if not host:
+            return
+        recent = list(self.open.values()) + self.closed[-300:]
+        hits = [c for c in recent if host in (c.get("host"), c.get("ip"))
+                and (c.get("start") or 0) <= ts + 5 and (c.get("end") or ts) >= ts - 120
+                and (not item["source"] or c.get("source") == item["source"])]
+        if not hits:
+            return
+        best = hits[-1]
+        item["rule"], item["chain"] = best.get("rule", ""), best.get("chain", [])
+        if not item["source"]:
+            ips = sorted({c.get("source") for c in hits if c.get("source")})
+            if len(ips) == 1:
+                item["source"], item["guess"] = ips[0], True
+            elif ips:
+                item["maybe"] = ips[:5]
 
     def read_logs(self):
         """Follows the core's log stream (one JSON object per line) until it ends."""

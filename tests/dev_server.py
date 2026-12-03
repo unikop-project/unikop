@@ -65,14 +65,16 @@ def demo_clients(hist, now):
                 continue
             up = int(down * rnd.uniform(0.03, 0.12))
             cl["series"].append([t, up, down, {k: int((up + down) * w / wsum) for k, w in targets.items()}])
-            for j, host in enumerate(hosts):
+            hw = [1 / (j + 1.5) for j in range(len(hosts))]
+            for j, host in enumerate(hosts):  # the hosts share the minute's bytes (with a little to others)
                 hb = cl["hosts"].setdefault(host, [0, t])
-                hb[0] += int((up + down) / (j + 1.5))
+                hb[0] += int((up + down) * 0.9 * hw[j] / sum(hw))
                 hb[1] = t
     hist.live = {"192.168.0.31": {"up": 210000, "down": 5400000, "count": 14}, "192.168.0.20": {"up": 52000, "down": 880000, "count": 37},
                  "192.168.0.45": {"up": 0, "down": 0, "count": 3}}
     hist.last_read = now
     blk = ["fo:ut:Заблокированное", "ut:Заблокированное", "Заблокированное/NL"]
+    blk_rule = "rule_set=list-ru_blocked_all => route(fo:ut:Заблокированное)"
     sites = [("192.168.0.31", "rr4.googlevideo.com", "173.194.57.9", blk, "rule_set=list-ru_blocked_all => route(fo:ut:Заблокированное)"),
              ("192.168.0.20", "github.com", "140.82.121.4", ["direct"], "final"),
              ("192.168.0.20", "ya.ru", "77.88.55.242", ["direct"], "rule_set=list-ru_only => route(direct)"),
@@ -82,15 +84,19 @@ def demo_clients(hist, now):
     for i in range(60):
         ip, host, dip, chain, rule = sites[i % len(sites)]
         start = now - 3600 + i * 55 + rnd.randint(0, 40)
+        blocked = chain == ["block"]
         hist.closed.append({"id": "demo%d" % i, "host": host, "ip": dip, "source": ip, "port": "443", "network": "udp" if i % 7 == 0 else "tcp",
-                            "inbound": "wireguard/in-main", "rule": rule, "chain": chain, "up": rnd.randint(500, 90000),
-                            "down": rnd.randint(1000, 40000000), "start": start, "end": start + rnd.randint(1, 900)})
+                            "inbound": "wireguard/in-main", "rule": rule, "chain": chain, "up": 0 if blocked else rnd.randint(500, 90000),
+                            "down": 0 if blocked else rnd.randint(1000, 40000000), "start": start, "end": start + (0 if blocked else rnd.randint(1, 900))})
     hist.errors = [
-        {"ts": now - 1500, "level": "error", "text": "inbound/tun[in-main]: process connection from 192.168.0.45:51234: open outbound connection: dial tcp 157.240.205.174:443: i/o timeout",
+        {"ts": now - 1500, "first": now - 1500, "level": "error", "rule": blk_rule, "chain": blk, "text": "inbound/tun[in-main]: process connection from 192.168.0.45:51234: open outbound connection: dial tcp 157.240.205.174:443: i/o timeout",
          "source": "192.168.0.45", "host": "157.240.205.174", "port": "443", "outbound": ""},
-        {"ts": now - 600, "level": "warning", "text": "outbound/vless[Заблокированное/NL]: connection to rr4.googlevideo.com:443 refused",
-         "source": "", "host": "rr4.googlevideo.com", "port": "443", "outbound": "Заблокированное/NL", "repeat": 4},
-        {"ts": now - 120, "level": "error", "text": "inbound/tun[in-main]: process connection from 192.168.0.31:50012: dns: lookup googlevideo.com: no such host",
+        {"ts": now - 600, "first": now - 840, "level": "warning", "text": "outbound/vless[Заблокированное/NL]: connection to rr4.googlevideo.com:443 refused",
+         "source": "192.168.0.31", "guess": True, "host": "rr4.googlevideo.com", "port": "443", "outbound": "Заблокированное/NL", "repeat": 4,
+         "rule": blk_rule, "chain": blk},
+        {"ts": now - 300, "first": now - 300, "level": "error", "text": "outbound/vless[Заблокированное/NL]: dial tcp 203.0.113.7:443: i/o timeout",
+         "source": "", "maybe": ["192.168.0.20", "192.168.0.45"], "host": "203.0.113.7", "port": "443", "outbound": "Заблокированное/NL", "rule": blk_rule, "chain": blk},
+        {"ts": now - 120, "first": now - 120, "level": "error", "text": "inbound/tun[in-main]: process connection from 192.168.0.31:50012: dns: lookup googlevideo.com: no such host",
          "source": "192.168.0.31", "host": "googlevideo.com", "port": "", "outbound": ""}]
     hist.record_traffic = lambda conns, now=None: None  # keep the demo numbers
 

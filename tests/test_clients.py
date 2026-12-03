@@ -22,7 +22,7 @@ class Traffic(unittest.TestCase):
         h.record_traffic([], now=660)  # next minute: the first one is kept
         snap = h.clients_snapshot()
         c5 = snap["clients"]["10.0.0.5"]
-        self.assertEqual(c5["series"], [[600, 110, 4020]])
+        self.assertEqual(c5["series"], [[600, 110, 4020, {"ut:Видео": 4100, "direct|rule_set=[list-ru] => route(direct)": 30}]])
         self.assertEqual(c5["targets"], {"ut:Видео": 4100, "direct|rule_set=[list-ru] => route(direct)": 30})
         self.assertEqual(c5["hosts"], [["yt.com", 4100], ["ya.ru", 30]])
         self.assertIn("10.0.0.7", snap["clients"])
@@ -42,7 +42,7 @@ class Traffic(unittest.TestCase):
         h.record_traffic([conn("a", "10.0.0.5", 0, 100)], now=10)
         h.record_traffic([conn("a", "10.0.0.5", 0, 300)], now=70)
         h.record_traffic([conn("a", "10.0.0.5", 0, 300)], now=130)
-        self.assertEqual(h.clients_snapshot(since=60)["clients"]["10.0.0.5"]["series"], [[60, 0, 200]])
+        self.assertEqual(h.clients_snapshot(since=60)["clients"]["10.0.0.5"]["series"], [[60, 0, 200, {"ut:Видео": 200}]])
         later = KEEP_CLIENT_SECONDS + 600
         h.record_traffic([conn("a", "10.0.0.5", 0, 400)], now=later)
         h.record_traffic([], now=later + 60)
@@ -61,7 +61,7 @@ class Traffic(unittest.TestCase):
             h.record_traffic([conn("a", "10.0.0.5", 0, 100)], now=10)
             h.record_traffic([], now=60)
             h.save()
-            self.assertEqual(History(p).clients_snapshot()["clients"]["10.0.0.5"]["series"], [[0, 0, 100]])
+            self.assertEqual(History(p).clients_snapshot()["clients"]["10.0.0.5"]["series"], [[0, 0, 100, {"ut:Видео": 100}]])
 
 
 class ConnLog(unittest.TestCase):
@@ -88,11 +88,25 @@ class ConnLog(unittest.TestCase):
         h.record_log({"type": "info", "payload": "ignored"}, now=51)
         h.record_log({"type": "warning", "payload": "outbound/vless[Видео/NL]: connection to rr4.googlevideo.com:443 refused"}, now=52)
         h.record_log({"type": "warning", "payload": "outbound/vless[Видео/NL]: connection to rr4.googlevideo.com:443 refused"}, now=53)
+        h.record_log({"type": "warning", "payload": "outbound/vless[Видео/NL]: connection to rr4.googlevideo.com:443 refused"}, now=100)
         errs = h.connlog()["errors"]
         self.assertEqual(len(errs), 2)
         self.assertEqual((errs[0]["source"], errs[0]["host"], errs[0]["port"], errs[0]["level"]), ("192.168.0.5", "142.250.1.1", "443", "error"))
         self.assertTrue(errs[0]["text"].startswith("inbound/tun"))
-        self.assertEqual((errs[1]["host"], errs[1]["outbound"], errs[1]["repeat"], errs[1]["ts"]), ("rr4.googlevideo.com", "Видео/NL", 2, 53))
+        self.assertEqual((errs[1]["host"], errs[1]["outbound"], errs[1]["repeat"], errs[1]["ts"]), ("rr4.googlevideo.com", "Видео/NL", 3, 100))
+        self.assertEqual(errs[1]["first"], 52)
+
+    def test_outbound_error_is_attributed_to_the_device_that_went_there(self):
+        h = History()
+        h.record_traffic([conn("a", "10.0.0.31", 0, 0, host="rr4.googlevideo.com")], now=100)
+        h.record_log({"type": "warning", "payload": "outbound/vless[Видео/NL]: connection to rr4.googlevideo.com:443 refused"}, now=104)
+        h.record_log({"type": "error", "payload": "outbound/vless[Видео/NL]: dial tcp other.example:443: i/o timeout"}, now=105)
+        e = h.connlog()["errors"]
+        self.assertEqual((e[0]["source"], e[0].get("guess"), e[0]["chain"]), ("10.0.0.31", True, ["ut:Видео", "nl"]))
+        self.assertEqual(e[1]["source"], "")
+        h.record_traffic([conn("b", "10.0.0.20", 0, 0, host="x.org"), conn("c", "10.0.0.21", 0, 0, host="x.org")], now=110)
+        h.record_log({"type": "error", "payload": "dial tcp x.org:443: connection reset by peer"}, now=111)
+        self.assertEqual(h.connlog()["errors"][-1]["maybe"], ["10.0.0.20", "10.0.0.21"])
 
     def test_parse_time(self):
         from unikop.core import parse_time
