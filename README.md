@@ -83,6 +83,8 @@ ssh root@192.168.1.1 'sh /tmp/unikop/install.sh'
 
 Всё ставится в `/data/unikop`. sing-box закреплён на 1.13.21 и проверяется по SHA-256.
 
+Установка с GitHub без копирования папки: `UNIKOP_REPO=owner/repo sh install.sh`. Чтобы поставить проверенную версию, закрепите коммит и хеш архива: `UNIKOP_REF=<коммит> UNIKOP_SHA256=<sha256 архива>`. Без них установщик предупреждает, что код не закреплён.
+
 Установщик включает панель: `https://<IP шлюза>/proxy/network/unikop/`. Маршрут лежит в собственном файле `/data/unifi-core/config/http/shared-runnable-unikop.conf`: nginx UniFi подключает такие файлы по маске. Файлы UniFi при этом не меняются. Открывайте её по локальному адресу шлюза, через unifi.ui.com она недоступна. Без панели: `UNIKOP_WEB=0 sh install.sh`.
 
 ### Обновление с unifi-forkop

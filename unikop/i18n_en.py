@@ -442,4 +442,12 @@ EN = {
     "подписка %r: patch": "subscription %r: patch",
     "подписка %r: patch не может менять type": "subscription %r: patch cannot change type",
     "подписка %r: поле %s в patch не разрешено — ядро не читает файлы и не запускает программы": "subscription %r: field %s in patch is not allowed: the core does not read files or run programs",
+    "%s: tcp с headerType=http поверх TLS не поддерживается sing-box": "%s: tcp with headerType=http over TLS is not supported by sing-box",
+    "%s: %r — нужна длительность вроде 30s, 3m, 1h": "%s: %r: expected a duration like 30s, 3m, 1h",
+    "%s: регулярное выражение %r — sing-box (RE2) не поддерживает %s": "%s: regular expression %r: sing-box (RE2) does not support %s",
+    "URLTest секции %r: %s": "URLTest of section %r: %s",
+    "URLTest секции %r: tolerance — целое число мс от 0 до 10000": "URLTest of section %r: tolerance must be a whole number of ms from 0 to 10000",
+    "подписка %r: update_interval": "subscription %r: update_interval",
+    "log_level %r: допустимо %s": "log_level %r: allowed values are %s",
+    "%s — не обычный файл": "%s is not a regular file",
 }

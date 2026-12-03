@@ -158,6 +158,9 @@ def parse_destinations(text, where=None):
                         re.compile(value)
                     except re.error as exc:
                         raise ModelError(tr("%s: неверное регулярное выражение %r — %s") % (where, value, exc))
+                    if re2_problem(value):
+                        raise ModelError(tr("%s: регулярное выражение %r — sing-box (RE2) не поддерживает %s")
+                                         % (where, value, re2_problem(value)))
                     add(kind, value)
                 elif kind == "domain":
                     add(kind, _domain(value.lower(), where))
@@ -268,6 +271,28 @@ def parse_rename(text):
     return rules
 
 
+GO_DURATION_RE = re.compile(r"^(\d+(\.\d+)?(ns|us|µs|ms|s|m|h))+$")
+INTERVAL_RE = re.compile(r"^\d+(\.\d+)?[smhd]$")
+LOG_LEVELS = ("trace", "debug", "info", "warn", "error", "fatal", "panic")
+# Python accepts these, Go's RE2 (sing-box domain_regex) does not: the config would pass here and
+# fail `sing-box check`, taking the whole apply down.
+RE2_UNSUPPORTED = ((re.compile(r"\(\?<?[=!]"), "lookaround"), (re.compile(r"\(\?>"), "atomic group"),
+                   (re.compile(r"\(\?P=|\\[1-9]"), "backreference"),
+                   (re.compile(r"[*+?}]\+"), "possessive quantifier"))
+
+
+def re2_problem(pattern):
+    for rx, what in RE2_UNSUPPORTED:
+        if rx.search(pattern):
+            return what
+    return None
+
+
+def _check_duration(value, where, rx=GO_DURATION_RE):
+    if not rx.match(str(value or "").strip()):
+        raise ModelError(tr("%s: %r — нужна длительность вроде 30s, 3m, 1h") % (where, value))
+
+
 def go_regex(pattern):
     """Go RE2 patterns as Forkop documents them; (?i) at the start works in Python as is."""
     return pattern
@@ -365,6 +390,7 @@ def normalize(cfg):
                                      % (cname, field))
                 c.setdefault("user_agent", "Happ")
                 c.setdefault("update_interval", "1h")
+                _check_duration(c["update_interval"], tr("подписка %r: update_interval") % cname, INTERVAL_RE)
                 c.setdefault("filter", {"mode": "all"})
                 url = str(c.get("url", ""))
                 if not (url.startswith("https://") or local_path_ok(url)):
@@ -373,6 +399,13 @@ def normalize(cfg):
                 _check_filter(c["filter"], tr("подписка %r") % cname)
         ut = s.setdefault("urltest", {"enabled": False})
         _expect(ut, dict, tr("URLTest секции %r") % name)
+        for key in ("interval", "idle_timeout"):
+            if ut.get(key):
+                _check_duration(ut[key], tr("URLTest секции %r: %s") % (name, key))
+        tol = ut.get("tolerance", 50)
+        if isinstance(tol, bool) or not isinstance(tol, (int, float)) or not 0 <= tol <= 10000:
+            raise ModelError(tr("URLTest секции %r: tolerance — целое число мс от 0 до 10000") % name)
+        ut["tolerance"] = int(tol)
         _check_filter(ut.get("filter"), tr("URLTest секции %r") % name)
         fb = s.setdefault("fallback", {"enabled": False, "groups": []})
         _expect(fb, dict, tr("Fallback секции %r") % name)
@@ -409,6 +442,9 @@ def normalize(cfg):
         raise ModelError(tr("Стратегия DNS: %r") % st["dns_strategy"])
     if st["on_failure"] not in ("direct", "block"):
         raise ModelError(tr("on_failure: direct или block"))
+    if st["log_level"] not in LOG_LEVELS:
+        raise ModelError(tr("log_level %r: допустимо %s") % (st["log_level"], ", ".join(LOG_LEVELS)))
+    _check_duration(st["update_interval"], "update_interval", INTERVAL_RE)
     if st["language"] not in ("ru", "en"):
         raise ModelError(tr("язык %r: допустимо %s") % (st["language"], "ru, en"))
     parse_devices(st.get("excluded_devices"), tr("Исключённые устройства"))

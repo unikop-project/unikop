@@ -202,7 +202,10 @@ class Api(unittest.TestCase):
         self.assertEqual(self.req("GET", "/api/state", headers={"X-UserId": ""})[0], 403)
         for role in ("owner", "SUPER_ADMIN", "admin"):
             self.assertEqual(self.req("GET", "/api/state", headers={"X-UserRole": role})[0], 200, role)
-        self.assertEqual(self.req("GET", "/", admin=False)[0], 200)  # the page itself is static
+        self.assertEqual(self.req("GET", "/", admin=False)[0], 403)  # the page too, since audit 0.9
+        self.assertEqual(self.req("GET", "/")[0], 200)
+        self.assertEqual(self.req("GET", "/refresh", headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+        self.assertEqual(self.req("GET", "/refresh", headers={"Sec-Fetch-Site": "same-origin"})[0], 200)
         self.assertEqual(self.req("GET", "/api/ping")[0], 200)
 
     def test_save_validates_and_creates_keys(self):

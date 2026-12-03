@@ -128,7 +128,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if self.read_body() is None:
                 return self.fail(413, tr("слишком большой или некорректный запрос"))
             path, parts = self.route()
-            if parts[:1] == ["api"] and not self.is_admin():
+            # The panel page too: a UniFi viewer has no use for it, and the API would refuse them anyway.
+            if not self.is_admin():
                 return self.fail(403, tr("нужны права администратора UniFi"))
             if method != "GET" and not self.mutation_allowed():
                 return self.fail(403, tr("запрос отклонён (CSRF) — обновите страницу"))
@@ -139,6 +140,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                       "style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
                                       "frame-ancestors 'self'"})
             if method == "GET" and path == "/refresh":
+                # Typed or followed from UniFi itself; a link on another site must not wipe the cache.
+                if self.headers.get("Sec-Fetch-Site", "none") not in ("same-origin", "none"):
+                    return self.fail(403, tr("запрос отклонён (CSRF) — обновите страницу"))
                 from .uipatch import refresh_html
                 # One-time cache reset: UniFi serves its chunks with "expires max", so a browser that
                 # saw the original files would never ask for the embedded ones.

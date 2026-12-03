@@ -5,6 +5,7 @@ last 200 switch events, in memory and persisted to run/history.json every few mi
 """
 import json
 import os
+import sys
 import threading
 import time
 
@@ -15,6 +16,9 @@ INTERVAL = 60
 KEEP_POINTS = 24 * 60
 KEEP_EVENTS = 200
 SAVE_EVERY = 5
+# Switch reasons are stored as the Russian message id and translated when shown: the language can change.
+REASON_DOWN, REASON_FASTER, REASON_MANUAL = "предыдущий не отвечает", "быстрее", "выбран вручную"
+REASONS = (REASON_DOWN, REASON_FASTER, REASON_MANUAL)
 
 
 class History:
@@ -61,8 +65,8 @@ class History:
                 before = self.last_now.get(tag)
                 if before is not None and before != current:
                     prev_delay = self._delay(proxies, before)
-                    reason = tr("предыдущий не отвечает") if prev_delay in (None, 0) else (
-                        tr("быстрее") if p.get("type") == "URLTest" else tr("выбран вручную"))
+                    reason = REASON_DOWN if prev_delay in (None, 0) else (
+                        REASON_FASTER if p.get("type") == "URLTest" else REASON_MANUAL)
                     self.events.append({"ts": ts, "group": tag, "from": before, "to": current, "reason": reason})
                     del self.events[:-KEEP_EVENTS]
                 self.last_now[tag] = current
@@ -89,7 +93,8 @@ class History:
     def snapshot(self, since=None):
         with self.lock:
             series = {g: [p for p in pts if since is None or p[0] >= since] for g, pts in self.series.items()}
-            return {"interval": INTERVAL, "series": series, "events": list(reversed(self.events))}
+            events = [dict(e, reason=tr(e.get("reason") or "")) for e in reversed(self.events)]
+            return {"interval": INTERVAL, "series": series, "events": events}
 
     def tick(self):
         try:
@@ -103,7 +108,10 @@ class History:
     def start(self):
         def loop():
             while True:
-                self.tick()
+                try:
+                    self.tick()
+                except Exception as exc:  # a full disk or odd Clash reply must not freeze the chart for good
+                    print("history: %s" % exc, file=sys.stderr)
                 time.sleep(INTERVAL)
         t = threading.Thread(target=loop, name="unikop-history", daemon=True)
         t.start()

@@ -114,6 +114,9 @@ def ns_up():
         raise UnikopError(tr("подсеть 169.254.77.0/30 уже занята интерфейсом %s — пространство AmneziaWG не поднято") % taken)
     if not _exists_ns():
         run("ip", "netns", "add", NS)
+    if _link_exists(VETH_ROOT) and not _link_exists(VETH_NS, NS):
+        # Half-built by an earlier run (the move into the namespace failed): start the pair over.
+        run("ip", "link", "del", VETH_ROOT, check=False)
     if not _link_exists(VETH_ROOT):
         if _link_exists(VETH_NS, NS):
             ns_exec("ip", "link", "del", VETH_NS, check=False)
@@ -162,10 +165,20 @@ def firewall():
 
 
 def firewall_present():
-    def has(table, parent, chain):
+    """Our jumps are there and nothing of UniFi's comes before them."""
+    def first(table, parent, chain):
         p = run("iptables", "-w", "-t", table, "-S", parent, check=False)
-        return ("-A %s -j %s" % (parent, chain)) in (p.stdout or "")
-    return has("filter", "FORWARD", FWD_CHAIN) and has("nat", "POSTROUTING", NAT_CHAIN)
+        ours = {"-A %s -j %s" % (parent, c) for c in OUR_CHAINS}
+        for line in (p.stdout or "").splitlines():
+            line = line.strip()
+            if not line.startswith("-A "):
+                continue
+            if line == "-A %s -j %s" % (parent, chain):
+                return True
+            if line not in ours:
+                return False
+        return False
+    return first("filter", "FORWARD", FWD_CHAIN) and first("nat", "POSTROUTING", NAT_CHAIN)
 
 
 def ns_down():

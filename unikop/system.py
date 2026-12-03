@@ -147,7 +147,7 @@ def nginx_block():
     includes = "".join("    include %s;\n" % os.path.join(NGINX_INCLUDES, name)
                        for name in ("security.conf", "auth.conf", "proxy.conf")
                        if os.path.exists(os.path.join(NGINX_INCLUDES, name)))
-    return ("%s\n# unikop panel. Remove this file (or run `unikop web disable`) to take it away.\n"
+    return ("%s\n# unikop panel. Take it away with `unikop web disable`: the timer puts a deleted file back.\n"
             "location %s {\n%s    client_max_body_size 512k;\n    proxy_read_timeout 120s;\n"
             "    proxy_pass http://unix:%s:/;\n}\n%s\n") % (BEGIN, PANEL_PATH, includes, SOCKET, END)
 

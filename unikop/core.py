@@ -11,6 +11,7 @@ import os
 import re
 import secrets
 import shutil
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -178,12 +179,26 @@ def read_local(path, limit):
     """A user-supplied local file (subscription or rule set): only inside /data, never our own folder,
     symlinks resolved. Anything else is refused before it is opened."""
     from .model import LOCAL_DIR, local_path_ok
-    real = os.path.realpath(path)
     root = os.path.realpath(P.root)
-    if not local_path_ok(path) or not real.startswith(os.path.realpath(LOCAL_DIR) + "/") \
-            or real == root or real.startswith(root + "/"):
+
+    def allowed(real):
+        return real.startswith(os.path.realpath(LOCAL_DIR) + "/") and real != root \
+            and not real.startswith(root + "/")
+
+    real = os.path.realpath(path)
+    if not local_path_ok(path) or not allowed(real):
         raise ValueError(tr("локальный файл допускается только в %s, кроме %s") % (LOCAL_DIR, P.root))
-    with open(real, "rb") as f:
+    # No following a link swapped in after realpath, and no blocking on a FIFO under the apply lock.
+    fd = os.open(real, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as f:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError(tr("%s — не обычный файл") % path)
+        try:
+            opened = os.readlink("/proc/self/fd/%d" % fd)  # where we really are, parents included
+        except OSError:
+            opened = real
+        if not allowed(opened):
+            raise ValueError(tr("локальный файл допускается только в %s, кроме %s") % (LOCAL_DIR, P.root))
         return f.read(limit)
 
 
@@ -750,6 +765,31 @@ def restart(stable=2.0, timeout=12.0, sleep=time.sleep, clock=time.monotonic):
     raise UnikopError(tr("сервис не запустился или перезапускается, смотрите: journalctl -u %s -n 50") % SERVICE)
 
 
+CACHE_GRACE_DAYS = 7
+
+
+def prune_caches(cfg, now=None):
+    """Remove downloads of lists and subscriptions the applied config no longer has. A week of grace:
+    a file can come back with an undo, and an unused one stops being refreshed, so it only ages."""
+    from .generator import wanted_rule_sets
+    cutoff = (now if now is not None else time.time()) - CACHE_GRACE_DAYS * 86400
+    keep_subs = {os.path.basename(sub_path(key)) for key, _ in section_subscriptions(cfg)}
+    keep_rs = {key + ext for key, *_ in wanted_rule_sets(cfg) for ext in (".srs", ".json")}
+    removed = []
+    for folder, keep, ext in ((P.subs, keep_subs, (".txt",)), (os.path.join(P.root, "rulesets"), keep_rs,
+                                                               (".srs", ".json"))):
+        if not os.path.isdir(folder):
+            continue
+        for name in os.listdir(folder):
+            path = os.path.join(folder, name)
+            if name in keep or not name.endswith(ext) or not os.path.isfile(path) or os.path.islink(path):
+                continue
+            if os.path.getmtime(path) < cutoff:
+                os.unlink(path)
+                removed.append(name)
+    return removed
+
+
 def applied_path():
     """The model config behind run/config.json, written on every successful apply: the timer rebuilds
     from it, never from config.json, which may hold saved changes that did not run."""
@@ -833,6 +873,10 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None):
             raise UnikopError(tr("%s. Прежний конфиг восстановлен, неудачный сохранён в %s")
                            % (exc, P.run_config + ".failed"))
         write_atomic(applied_path(), json.dumps(cfg, ensure_ascii=False))
+        try:
+            prune_caches(cfg)
+        except OSError:
+            pass
         from . import srcip
         try:
             srcip.apply(bool(cfg["settings"].get("preserve_source_ip")))
@@ -1111,6 +1155,19 @@ def _probe(tag, timeout_ms=5000):
         return False
 
 
+HEALTH_WORKERS = 8
+
+
+def _parallel(fn, items):
+    """{item: fn(item)}, several at a time: one dead section must not delay the others' fail-open."""
+    items = list(dict.fromkeys(items))
+    if len(items) < 2:
+        return {i: fn(i) for i in items}
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=min(HEALTH_WORKERS, len(items))) as pool:
+        return dict(zip(items, pool.map(fn, items)))
+
+
 def health_tick(now=None, probe=None, log=print):
     """Flip each failover selector fo:<target> to direct after FAILS_TO_SWITCH failed checks of the
     target, and back as soon as it answers. An urltest target gets a full group test before it is
@@ -1123,6 +1180,23 @@ def health_tick(now=None, probe=None, log=print):
         return []  # core down: nothing to steer
     state = read_json(health_path(), {}) if os.path.exists(health_path()) else {}
     events = []
+    members = [m for tag, p in proxies.items() if tag.startswith("fb:") for m in (p.get("all") or [])
+               if m != "direct"]
+    seen = _parallel(probe, members)
+
+    def target_alive(target):
+        alive = probe(target)
+        if not alive and proxies.get(target, {}).get("type") == "URLTest":
+            try:
+                clash("/group/%s/delay?%s" % (urllib.parse.quote(target, safe=""),
+                                              urllib.parse.urlencode({"url": HEALTH_URL, "timeout": 5000})),
+                      timeout=15)
+            except UnikopError:
+                pass
+            alive = probe(target)
+        return alive
+
+    targets = _parallel(target_alive, [tag[3:] for tag in proxies if tag.startswith("fo:")])
     # Fallback groups first: keep each on its first working member, in the order the user set.
     for tag, p in proxies.items():
         if not tag.startswith("fb:"):
@@ -1136,7 +1210,7 @@ def health_tick(now=None, probe=None, log=print):
         cur = order.index(now_tag) if now_tag in order else len(order)
         choice, preferred, any_alive_above = None, None, None
         for i, m in enumerate(order):
-            alive = m == "direct" or probe(m)
+            alive = m == "direct" or seen[m]
             oks[m] = oks.get(m, 0) + 1 if alive else 0
             if i < cur:
                 if alive and any_alive_above is None:
@@ -1161,15 +1235,7 @@ def health_tick(now=None, probe=None, log=print):
             continue
         target = tag[3:]
         st = state.setdefault(tag, {"fails": 0, "mode": "target", "since": now})
-        alive = probe(target)
-        if not alive and proxies.get(target, {}).get("type") == "URLTest":
-            try:
-                clash("/group/%s/delay?%s" % (urllib.parse.quote(target, safe=""),
-                                              urllib.parse.urlencode({"url": HEALTH_URL, "timeout": 5000})),
-                      timeout=15)
-            except UnikopError:
-                pass
-            alive = probe(target)
+        alive = targets[target]
         current = p.get("now")
         if alive:
             st["fails"] = 0

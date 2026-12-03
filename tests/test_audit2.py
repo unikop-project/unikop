@@ -1,6 +1,8 @@
 """Second audit (0.9): one test per fixed finding, named after it (В1, С4, ...)."""
 import base64
+import contextlib
 import http.server
+import io
 import json
 import os
 import socket
@@ -545,3 +547,120 @@ class C15JsonOutbounds(unittest.TestCase):
         self.assertIn("ProtectSystem=strict", system.UNIT)
         self.assertIn("ReadWritePaths={run}", system.UNIT)
         self.assertIn("NoNewPrivileges=yes", system.API_UNIT)
+
+
+class Low3HistoryThread(unittest.TestCase):
+    def test_loop_survives_errors_and_reasons_follow_language(self):
+        from unikop import history, i18n
+        h = history.History()
+        calls = []
+
+        def boom():
+            calls.append(1)
+            if len(calls) == 1:
+                raise ValueError("not JSON")
+            raise SystemExit  # stop the loop on the second tick
+
+        h.tick = boom
+        saved = history.time.sleep
+        history.time.sleep = lambda _s: None
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                t = h.start()
+                t.join(2)
+        finally:
+            history.time.sleep = saved
+        self.assertEqual(len(calls), 2)
+        h.record({"g": {"type": "Selector", "now": "a"}, "a": {}, "b": {"history": [{"delay": 5}]}}, now=1)
+        h.record({"g": {"type": "Selector", "now": "b"}, "a": {}, "b": {"history": [{"delay": 5}]}}, now=2)
+        i18n.set_language("en")
+        try:
+            self.assertEqual(h.snapshot()["events"][0]["reason"], i18n.tr(history.REASON_DOWN))
+            self.assertNotEqual(h.snapshot()["events"][0]["reason"], history.REASON_DOWN)
+        finally:
+            i18n.set_language("ru")
+
+
+class Low6ParallelProbes(Root):
+    def test_dead_sections_checked_together(self):
+        proxies = {"fo:%s" % t: {"type": "Selector", "now": t} for t in "abcd"}
+        proxies.update({t: {"type": "Trojan"} for t in "abcd"})
+        saved = core.clash
+        core.clash = lambda path, *a, **k: {"proxies": proxies}
+        try:
+            def slow(_tag):
+                time.sleep(0.3)
+                return True
+            start = time.monotonic()
+            core.health_tick(now=1, probe=slow, log=lambda *_: None)
+            self.assertLess(time.monotonic() - start, 0.9)
+        finally:
+            core.clash = saved
+
+
+class Low7PruneCaches(Root):
+    def test_old_unused_files_removed(self):
+        url = "https://x.example/list.json"
+        cfg = model.normalize({"version": 2, "sections": [{"name": "A", "action": "bypass",
+                                                           "rule_sets": [{"url": url}], "connections": []}]})
+        rs = os.path.join(core.P.root, "rulesets")
+        os.makedirs(rs)
+        os.makedirs(core.P.subs, exist_ok=True)
+        keep = os.path.join(rs, generator.rule_set_key(url) + ".srs")
+        old = os.path.join(rs, "gone.srs")
+        fresh = os.path.join(rs, "recent.json")
+        sub = os.path.join(core.P.subs, "VPN_s-12345678.txt")
+        for p in (keep, old, fresh, sub):
+            with open(p, "w") as f:
+                f.write("x")
+        week = time.time() - 8 * 86400
+        for p in (keep, old, sub):
+            os.utime(p, (week, week))
+        self.assertEqual(sorted(core.prune_caches(cfg)), ["VPN_s-12345678.txt", "gone.srs"])
+        self.assertTrue(os.path.exists(keep) and os.path.exists(fresh))
+
+
+class Low8to11Links(unittest.TestCase):
+    def test_trojan_password_with_colon_and_empty_security(self):
+        _, ob = links.parse_link("trojan://pa:ss@t.example:443?security=#n")
+        self.assertEqual(ob["password"], "pa:ss")
+        self.assertTrue(ob["tls"]["enabled"])
+
+    def test_decoded_once(self):
+        _, ob = links.parse_link("vless://11111111-2222-3333-4444-555555555555@v.example:443"
+                                 "?security=tls&type=ws&path=%2Fa%2520b#n")
+        self.assertEqual(ob["transport"]["path"], "/a%20b")
+
+    def test_ss_encoded_colon(self):
+        _, ob = links.parse_link("ss://aes-128-gcm%3Apass@s.example:8388#n")
+        self.assertEqual((ob["method"], ob["password"]), ("aes-128-gcm", "pass"))
+
+    def test_tcp_http_header_over_tls_refused(self):
+        with self.assertRaises(links.LinkError):
+            links.parse_link("vless://11111111-2222-3333-4444-555555555555@v.example:443"
+                             "?security=tls&type=tcp&headerType=http#n")
+        _, ob = links.parse_link("vless://11111111-2222-3333-4444-555555555555@v.example:80"
+                                 "?type=tcp&headerType=http&host=a.example#n")
+        self.assertEqual(ob["transport"]["type"], "http")
+
+
+class Low12Validation(unittest.TestCase):
+    def sec(self, **kw):
+        s = {"name": "A", "action": "bypass", "connections": []}
+        s.update(kw)
+        return {"version": 2, "sections": [s]}
+
+    def test_bad_values_refused(self):
+        for cfg in (self.sec(urltest={"enabled": True, "interval": "soon"}),
+                    self.sec(urltest={"enabled": True, "tolerance": "fast"}),
+                    self.sec(destinations="regex:^(?!ads).*$"),
+                    self.sec(destinations="regex:(a)\\1"),
+                    {"version": 2, "sections": [], "settings": {"log_level": "loud"}},
+                    {"version": 2, "sections": [], "settings": {"update_interval": "weekly"}}):
+            with self.assertRaises(model.ModelError, msg=cfg):
+                model.normalize(cfg)
+
+    def test_good_values_pass(self):
+        out = model.normalize(self.sec(urltest={"enabled": True, "interval": "1m30s", "tolerance": 80.0},
+                                       destinations="regex:^ads\\.[a-z]+$"))
+        self.assertEqual(out["sections"][0]["urltest"]["tolerance"], 80)

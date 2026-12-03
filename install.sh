@@ -3,6 +3,7 @@
 #
 #   From a checkout copied to the gateway:   sh ./install.sh
 #   From GitHub (once published):            UNIKOP_REPO=owner/repo sh install.sh
+#     pinned to a commit and its archive hash: UNIKOP_REF=<commit> UNIKOP_SHA256=<sha256 of the tar.gz>
 #   Messages in English:                     UNIKOP_LANG=en sh install.sh
 #
 # Installs into /data/unikop (survives reboots), downloads a pinned sing-box,
@@ -20,6 +21,7 @@ SB_SHA256="3e30b876c9a93c19e503e2a2d6249cf05e6a26766553d4b61e1daf48223f304f"
 
 UNIKOP_REPO="${UNIKOP_REPO:-}"
 UNIKOP_REF="${UNIKOP_REF:-main}"
+UNIKOP_SHA256="${UNIKOP_SHA256:-}"
 
 # Language: UNIKOP_LANG, else settings.language of an existing install, else Russian.
 if [ -z "${UNIKOP_LANG:-}" ]; then
@@ -65,6 +67,12 @@ else
     [ -n "$UNIKOP_REPO" ] || die "$(t "запустите install.sh из папки проекта или задайте UNIKOP_REPO=owner/repo" "run install.sh from the project folder or set UNIKOP_REPO=owner/repo")"
     say "$(t "код: скачиваю" "code: downloading") $UNIKOP_REPO@$UNIKOP_REF"
     curl -fsSL "https://codeload.github.com/$UNIKOP_REPO/tar.gz/$UNIKOP_REF" -o "$TMP/src.tgz"
+    if [ -n "$UNIKOP_SHA256" ]; then
+        [ "$(sha256 "$TMP/src.tgz")" = "$UNIKOP_SHA256" ] || \
+            die "$(t "SHA-256 архива кода не совпадает с UNIKOP_SHA256" "the code archive SHA-256 does not match UNIKOP_SHA256")"
+    else
+        say "$(t "внимание: код не закреплён — задайте UNIKOP_REF=<коммит> и UNIKOP_SHA256, чтобы ставить проверенную версию" "warning: the code is not pinned; set UNIKOP_REF=<commit> and UNIKOP_SHA256 to install a verified version")"
+    fi
     mkdir "$TMP/src"
     tar -xzf "$TMP/src.tgz" -C "$TMP/src" --strip-components=1
     SRC_DIR="$TMP/src"

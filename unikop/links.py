@@ -105,7 +105,7 @@ def _tls(q, host, insecure, default_alpn=None):
     tls["server_name"] = sni or host
     alpn = _first(q, "alpn")
     if alpn:
-        tls["alpn"] = [a for a in unquote(alpn).split(",") if a]
+        tls["alpn"] = [a for a in alpn.split(",") if a]
     elif default_alpn:
         tls["alpn"] = list(default_alpn)
     if insecure:
@@ -131,11 +131,17 @@ def _refuse_unsupported_security(q, scheme):
 
 
 def _transport(q, scheme):
+    """Query values are already percent-decoded once by _query (and vmess JSON is not encoded at all):
+    decoding again would turn a literal %20 in a path into a space."""
     net = _first(q, "type", "net", default="tcp").lower()
-    host = unquote(_first(q, "host"))
-    path = unquote(_first(q, "path"))
+    host = _first(q, "host")
+    path = _first(q, "path")
     if net in ("tcp", "raw", ""):
         if _first(q, "headerType").lower() == "http":
+            if _first(q, "security", default="none").lower() != "none":
+                # Xray sends an HTTP/1.1 disguise inside TLS; sing-box's http transport over TLS is
+                # HTTP/2, so the node would never connect.
+                raise LinkError(tr("%s: tcp с headerType=http поверх TLS не поддерживается sing-box") % scheme)
             t = {"type": "http"}
             if host:
                 t["host"] = [h for h in host.split(",") if h]
@@ -157,7 +163,7 @@ def _transport(q, scheme):
             t["headers"] = {"Host": host}
         return t
     if net == "grpc":
-        return {"type": "grpc", "service_name": unquote(_first(q, "serviceName", "service_name", "path"))}
+        return {"type": "grpc", "service_name": _first(q, "serviceName", "service_name", "path")}
     if net in ("h2", "http"):
         t = {"type": "http"}
         if host:
@@ -233,7 +239,8 @@ def parse_trojan(link, allow_insecure=False):
     parts = urlsplit(link)
     q = _query(parts)
     host, port = _host_port(parts, "trojan")
-    password = unquote(parts.username or "")
+    # The whole userinfo is the password: urlsplit would cut "pa:ss" at the colon.
+    password = unquote(parts.netloc.rpartition("@")[0])
     if not password:
         raise LinkError(tr("trojan: не указан пароль"))
     insecure = _check_insecure(q, allow_insecure, "trojan")
@@ -241,7 +248,8 @@ def parse_trojan(link, allow_insecure=False):
     if _first(q, "flow"):
         raise LinkError(tr("trojan: flow не поддерживается"))
     out = {"type": "trojan", "server": host, "server_port": port, "password": password}
-    q.setdefault("security", "tls")
+    if not q.get("security"):
+        q["security"] = "tls"  # an empty security= must not send the password in the clear
     _apply_security(out, q, host, insecure, "trojan")
     transport = _transport(q, "trojan")
     if transport:
@@ -320,10 +328,9 @@ def parse_ss(link, allow_insecure=False):
         decoded = _b64decode(body)
         body = decoded + ("?" + query if query else "")
     userinfo, _, rest = body.rpartition("@")
+    userinfo = unquote(userinfo)  # "method%3Apassword" is the plain form too
     if ":" not in userinfo:
-        userinfo = _b64decode(unquote(userinfo))
-    else:
-        userinfo = unquote(userinfo)
+        userinfo = _b64decode(userinfo)
     method, sep, password = userinfo.partition(":")
     if not sep or not method or not password:
         raise LinkError(tr("ss: не удалось разобрать метод и пароль"))
@@ -333,7 +340,7 @@ def parse_ss(link, allow_insecure=False):
     q = _query(parts)
     host, port = _host_port(parts, "ss")
     out = {"type": "shadowsocks", "server": host, "server_port": port, "method": method.lower(), "password": password}
-    plugin = unquote(_first(q, "plugin"))
+    plugin = _first(q, "plugin")
     if plugin:
         pname, _, opts = plugin.partition(";")
         if pname not in SS_PLUGINS:
@@ -409,7 +416,7 @@ def parse_hysteria2(link, allow_insecure=False):
     if obfs and obfs != "none":
         if obfs != "salamander":
             raise LinkError(tr("hysteria2: obfs=%s не поддерживается") % obfs)
-        obfs_pw = unquote(_first(q, "obfs-password", "obfs_password"))
+        obfs_pw = _first(q, "obfs-password", "obfs_password")
         if not obfs_pw:
             raise LinkError(tr("hysteria2: obfs=salamander без obfs-password"))
         out["obfs"] = {"type": "salamander", "password": obfs_pw}

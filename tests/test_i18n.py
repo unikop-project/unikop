@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, REPO)
 
-from unikop import core, i18n, model, uipatch  # noqa: E402
+from unikop import core, history, i18n, model, uipatch  # noqa: E402
 from unikop.i18n_en import EN  # noqa: E402
 
 PLACEHOLDER = re.compile(r"%(\([^)]*\))?[-#0 +]*\d*(\.\d+)?[sdrifx%]")
@@ -33,6 +33,7 @@ def backend_messages():
     # module-level texts translated where they are used
     found.update(note for _, note in model.COMMUNITY_LISTS.values() if note)
     found.add(core.FORKOP_MAIN_BLOCKED)
+    found.update(history.REASONS)
     return found
 
 

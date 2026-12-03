@@ -289,6 +289,7 @@ class FakeIptables:
         self.cmds = []
         self.ns = False
         self.links = set()
+        self.ns_links = set()
 
     def __call__(self, *args, check=True):
         self.cmds.append(args)
@@ -327,8 +328,19 @@ class FakeIptables:
             self.ns = True
         elif a[:3] == ["ip", "link", "show"]:
             rc = 0 if a[3] in self.links else 1
+        elif a[:4] == ["ip", "netns", "exec", "unikop-awg"] and a[4:7] == ["ip", "link", "show"]:
+            rc = 0 if a[7] in self.ns_links else 1
         elif a[:3] == ["ip", "link", "add"]:
             self.links.add(a[3])
+            if "peer" in a:
+                self.links.add(a[a.index("peer") + 2])
+        elif a[:3] == ["ip", "link", "set"] and a[4:5] == ["netns"]:
+            self.links.discard(a[3])
+            self.ns_links.add(a[3])
+        elif a[:3] == ["ip", "link", "del"]:  # a veth pair goes away together
+            self.links.discard(a[3])
+            self.links.discard("unikop-awg1")
+            self.ns_links.discard("unikop-awg1")
         elif a[:3] == ["ip", "netns", "del"]:
             self.ns = False
 
@@ -369,6 +381,21 @@ class Sidecar(unittest.TestCase):
         self.assertNotIn("ip netns add unikop-awg", again)
         self.assertFalse(any(c.startswith("ip link add") for c in again))
         self.assertEqual(self.fake.chains[("filter", "FORWARD")].count("-j UNIKOP_AWG_FWD"), 1)
+
+    def test_half_built_pair_rebuilt(self):
+        self.fake.ns, self.fake.links = True, {"unikop-awg0", "unikop-awg1"}  # the move into the ns failed
+        sidecar.ns_up()
+        cmds = [" ".join(c) for c in self.fake.cmds]
+        self.assertIn("ip link del unikop-awg0", cmds)
+        self.assertIn("ip link set unikop-awg1 netns unikop-awg", cmds)
+        self.assertEqual(self.fake.ns_links, {"unikop-awg1"})
+
+    def test_jump_behind_unifi_is_not_present(self):
+        sidecar.ns_up()
+        self.fake.chains[("filter", "FORWARD")] = ["-j UBIOS_FORWARD", "-j UNIKOP_AWG_FWD"]
+        self.assertFalse(sidecar.firewall_present())
+        self.fake.chains[("filter", "FORWARD")] = ["-j UNIKOP_GUARD", "-j UNIKOP_AWG_FWD", "-j UBIOS_FORWARD"]
+        self.assertTrue(sidecar.firewall_present())
 
     def test_unifi_reprovision_restored(self):
         sidecar.ns_up()

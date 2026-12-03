@@ -62,6 +62,25 @@ class LocalFiles(unittest.TestCase):
         with self.assertRaises(ValueError):
             core.read_local(keys_link, 100)
 
+    def test_fifo_and_swapped_link_refused(self):
+        fifo = os.path.join(self.data, "pipe.txt")
+        os.mkfifo(fifo)
+        with self.assertRaises(ValueError):
+            core.read_local(fifo, 100)  # returns at once instead of blocking for a writer
+        target = os.path.join(self.data, "ok.txt")
+        with open(target, "w") as f:
+            f.write("ok\n")
+        self.assertEqual(core.read_local(target, 100), b"ok\n")
+        saved = os.path.realpath
+        os.path.realpath = lambda p: target if p == target else saved(p)
+        try:
+            os.unlink(target)  # swapped for a link between realpath and open
+            os.symlink(os.path.join(self.tmp.name, "elsewhere"), target)
+            with self.assertRaises(OSError):
+                core.read_local(target, 100)
+        finally:
+            os.path.realpath = saved
+
     def test_local_rule_set_errors_do_not_quote_the_file(self):
         path = os.path.join(self.data, "list.txt")
         with open(path, "w") as f:
