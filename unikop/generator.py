@@ -217,7 +217,7 @@ class Built:
             return None
         if seen[1] != body:
             raise ConfigError(tr("%s: тот же ключ WireGuard, что у %s, но с другими настройками — сервер держит "
-                              "один сеанс на ключ, подключения отбирали бы его друг у друга") % (where, seen[2]))
+                              "один сеанс на ключ, и серверы секций отбирали бы его друг у друга") % (where, seen[2]))
         return seen[0]
 
     def add_outbound(self, tag, ob):
@@ -256,7 +256,7 @@ def build_members(s, b, subscription_links):
 
     for c in s.get("connections") or []:
         ctype, cname = c["type"], c["name"]
-        where = tr("секция %r, подключение %r") % (s["name"], cname)
+        where = tr("секция %r, сервер %r") % (s["name"], cname)
         if ctype == "subscription":
             links = subscription_links.get(subscription_key(s["name"], cname), [])
             if not links:
@@ -507,7 +507,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         members = build_members(s, b, subscription_links)
         target = build_section_target(s, members, settings, b)
         if target is None:
-            b.warnings.append(tr("секция %r: нет ни одного подключения — её трафик идёт %s") % (
+            b.warnings.append(tr("секция %r: нет ни одного сервера — её трафик идёт %s") % (
                 s["name"], tr("напрямую") if settings["on_failure"] == "direct" else tr("в блокировку")))
         targets[s["name"]] = target
 

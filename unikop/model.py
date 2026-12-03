@@ -385,20 +385,20 @@ def normalize(cfg):
         _expect(s["connections"], list, tr("секция %r: connections") % name)
         child = set()
         for c in s["connections"]:
-            _expect(c, dict, tr("секция %r: подключение") % name)
+            _expect(c, dict, tr("секция %r: сервер") % name)
             ctype, cname = c.get("type"), str(c.get("name", "")).strip()
             if ctype not in CONNECTION_TYPES:
-                raise ModelError(tr("секция %r: неизвестный тип подключения %r") % (name, ctype))
+                raise ModelError(tr("секция %r: неизвестный тип сервера %r") % (name, ctype))
             if not cname or "/" in cname:
-                raise ModelError(tr("секция %r: у подключения нет имени или в нём «/»") % name)
+                raise ModelError(tr("секция %r: у сервера нет имени или в нём «/»") % name)
             if cname in child:
-                raise ModelError(tr("в секции %r два подключения с именем %r") % (name, cname))
+                raise ModelError(tr("в секции %r два сервера с именем %r") % (name, cname))
             child.add(cname)
             c["name"] = cname
             if ctype == "json":
                 from .generator import ConfigError, check_outbound
                 try:
-                    check_outbound(c.get("outbound"), tr("подключение %r") % cname)
+                    check_outbound(c.get("outbound"), tr("сервер %r") % cname)
                 except ConfigError as exc:
                     raise ModelError(str(exc))
             if ctype == "subscription":

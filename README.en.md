@@ -1,0 +1,253 @@
+# unikop
+
+[Русский](README.md) · English
+
+Routing sections in the spirit of [Forkop](https://github.com/ushan0v/forkop) for UniFi gateways (UDM-SE, UDM-Pro, UCG, UDR), on sing-box.
+
+Settings work as in Forkop: a section is a rule with an action, and its servers live inside it.
+
+## How it works
+
+```
+device ─▶ Policy Engine (UniFi) ─▶ WireGuard VPN Client "main"
+                                         │ udp 127.0.0.1:51821
+                                         ▼
+                   sing-box: WireGuard inbound "in-main"
+                     ├─ "Ads"          [Ads]                  → block
+                     ├─ "Russian"      [RU Only, .ru]         → direct
+                     ├─ "Blocked"      [RU Blocked (All)]     → its servers, URLTest / Fallback
+                     └─ everything else                       → direct (gateway WAN)
+```
+
+A **section** is a rule with an action:
+
+- **Via server**: traffic goes through the section's servers: links (VLESS + REALITY, VMess, Trojan, Shadowsocks/SS2022, Hysteria2, TUIC, plus xhttp/splithttp), WireGuard and AmneziaWG configs, subscriptions, or a raw sing-box outbound. With several servers, **URLTest** picks the fastest, **Fallback** keeps traffic on the first working group by priority (only selected / all except / the rest / direct), otherwise the server is chosen manually on "Overview".
+- **Direct**: bypasses the proxy.
+- **Block**: connections are dropped.
+
+**Section conditions**:
+
+- **Domains and IP addresses** in Forkop syntax: `example.com` (with subdomains), `.ru`, `full:`, `keyword:`, `regex:`, IPs, subnets, `#` for comments.
+- **Built-in lists** from [forkop-lists](https://github.com/ushan0v/forkop-lists): RU Blocked, RU Only, AI, YouTube, Telegram, Ads and others. As in Forkop, parts of RU Blocked can't be chosen in the same section as RU Blocked.
+- **Rule sets**: `.srs`, `.json` or a text list, with a "use IPs" flag.
+- **Ports**.
+- **Only for devices** and **All traffic of devices**, by IP. This needs the "Keep device IPs" setting (see below).
+- **UniFi entry points**: limits the section to particular VPN Clients.
+
+**Subscriptions**: User-Agent, X-HWID, name prefix and suffix, "pattern => replacement" renaming, server filter, a JSON patch for each server, their own update interval (1 h by default).
+
+**Settings**:
+
+- **DNS**: servers, bootstrap, strategy, "DNS through section", static records.
+- **Traffic**: excluded devices, turning off QUIC, BitTorrent direct, behaviour when a server is down.
+- **Updates**: interval, "download lists through section", latency test URL.
+
+Domains are recognized from the connections themselves (TLS SNI, HTTP Host, QUIC): UniFi still hands out DNS to devices. That is why Forkop's "DNS" action and FakeIP are not here.
+
+Configs of the earlier format (global servers and groups) are turned into sections automatically on load and saved in the new form on the first save.
+
+### URLTest and Fallback
+
+When a section has several servers, the server for a connection is chosen in one of three ways.
+
+- **Manual** (the default). The first server in the list works. Another one is chosen on "Overview" in the "Server choice" card, while the service runs.
+- **Fastest (URLTest)**. Every "Check every" (3 min by default) sing-box opens the "Test URL" through each server and takes the fastest one that answered. "Switch if faster by" (50 ms by default) keeps it from hopping between nearly equal servers. "Sleep without traffic after" (30 min by default): if nobody uses the section, checks stop until the next connection. "Which servers take part" narrows the choice by names or a regular expression.
+- **By priority (Fallback)**. Servers are split into groups in order. While the first group has a working server, traffic goes through it, otherwise through the next one. Checked every 30 s. A group takes servers as "Only selected" (by names or a regular expression), "All except", "The rest" (everything the groups above did not take) or "Direct" (the last step: bypass the proxy). The "Section's fastest first" flag inside a group picks by the section's URLTest.
+
+Server names are the ones seen after the subscription's prefix, suffix, renaming and filter. The "Choose from servers" button shows exactly those.
+
+### Device IPs
+
+UniFi does NAT on the way into a VPN Client, and sing-box sees every device as the tunnel address `10.77.N.2`. The "Keep device IPs" setting removes that NAT narrowly: only for the `wgcltN` interface whose peer is our `127.0.0.1:<port>` (rule `UNIKOP_SRC` in nat POSTROUTING). Other VPN Clients and the WAN are not touched. A timer puts the rule back if UniFi rewrites iptables.
+
+The setting is off by default for now. Check it on your gateway before turning it on:
+
+```sh
+unikop srcip check      # removes NAT for 30 s and looks at which addresses new connections come from
+unikop srcip enable     # if the result is "sing-box sees device addresses"
+```
+
+## Check before installing
+
+The check runs on the gateway, installs nothing and changes no system files:
+
+```sh
+cd /tmp && tar -xzf unikop-*.tar.gz && python3 unikop/tools/preflight.py
+```
+
+What it does:
+1. runs the tests on the gateway's Python;
+2. downloads both cores to a temporary folder, verifies their SHA-256 and runs them;
+3. checks the generated configs with a real `sing-box check`;
+4. brings up a WireGuard inbound on port 51999 for a few seconds and checks that it opened;
+5. checks UniFi's nginx and free space, read-only.
+
+It ends with a summary. On errors the script exits with code 1. The temporary folder is removed.
+
+## Installing
+
+Copy the folder to the gateway and run the installer as root:
+
+```sh
+scp -r unikop root@192.168.1.1:/tmp/
+ssh root@192.168.1.1 'sh /tmp/unikop/install.sh'
+```
+
+Everything goes into `/data/unikop`. sing-box is pinned to 1.13.21 and verified by SHA-256.
+
+Installing from GitHub without copying the folder: `UNIKOP_REPO=owner/repo sh install.sh`. To install a reviewed version, pin the commit and the archive hash: `UNIKOP_REF=<commit> UNIKOP_SHA256=<archive sha256>`. Without them the installer warns that the code is not pinned.
+
+The installer turns on the panel: `https://<gateway IP>/proxy/network/unikop/`. The route lives in its own file `/data/unifi-core/config/http/shared-runnable-unikop.conf`: UniFi's nginx includes such files by mask. UniFi's files are not changed. Open it at the gateway's local address; it is not reachable through unifi.ui.com. Without the panel: `UNIKOP_WEB=0 sh install.sh`.
+
+### Upgrading from unifi-forkop
+
+Before version 0.9 the project was called unifi-forkop (command `ufk`). The installer moves such an installation itself:
+
+- stops the old `unifi-forkop*` services and moves `/data/unifi-forkop` to `/data/unikop`. The WireGuard keys move with the folder, so the VPN Client in UniFi needs no changes;
+- removes the old units, nginx routes `shared-runnable-ufk*.conf`, iptables chains `UFK_*`, the `ufk-awg` namespace, the `20-unifi-forkop.sh` hook and the `ufk` command;
+- rebuilds the sing-box config for the new paths and starts the `unikop*` services.
+
+If the gateway already has both folders, the installer moves nothing and only warns: move the files you need by hand. Leftovers of the old version can be removed with `unikop migrate-legacy`. The panel now opens at `/proxy/network/unikop/`.
+
+## Panel
+
+- **Overview**: the service state and the next step when it isn't running. "How traffic flows": devices → entry points → sections in order → "Everything else", with the server each section uses now and its latency. "Server choice" for sections with several servers (manual choice, latency, a 6-hour chart), the switch log, entry points with "Download .conf".
+- **Sections**: a numbered list with the pinned last row "Everything else → Direct", order (arrows, Alt+↑/↓ or "Position in the list" in the editor), on/off, duplicate, the N key for a new section. The editor: the name, then the "Conditions" tab (domains, built-in lists with search, rule sets, ports, devices) and the "Route" tab (position, action, servers, "Fastest" — URLTest, "By priority" — Fallback). A new section opens on "Conditions" and places itself above a section that would take all its traffic. Links, configs and subscriptions are checked before saving: the panel downloads a subscription and shows how many servers remain after the filters; if the provider can't be reached from the router, it can be saved without the check. Devices are picked from UniFi clients, servers for URLTest and Fallback from the section's servers. The table warns about a section without conditions, a section fully shadowed by one above, and device conditions without "Keep device IPs"; a warning opens on click and offers the fix. An empty list offers a template of three sections.
+- **Entry points**, **Settings**: "Routing" (DNS, traffic, updates, log) is applied together with sections; "Applies immediately" (language, embedding, core) doesn't wait for "Save and apply".
+- **Traffic**: active connections with the device, section and server (the original sing-box rule is in the tooltip), refreshed every 3 seconds.
+- **History**: a 6-hour latency chart. The panel service takes a point once a minute and keeps a day in `run/history.json`.
+
+**Language**: Russian or English (Settings → "Language"). It switches at once, without applying: only `settings.language` in `config.json` changes, sing-box is not restarted. The panel, error messages, the `unikop` command and the card in Settings → VPN use this language (after switching, open "Clear cache" once). Over SSH: `unikop language en`. For one command set `UNIKOP_LANG=en`, for the installer `UNIKOP_LANG=en sh install.sh`.
+
+Edits collect in a draft: "Done" in the editor changes nothing on the router yet. Next to "Save and apply" (Ctrl+S) you see how many edits there are and which; changed sections are marked in the table, and a deleted section can be brought back from that list. The draft survives a page reload: it is kept in this browser, and the panel offers to restore it. "Discard all edits" throws the draft away, also with a way back. Before applying, the panel shows warnings (shadowed sections, sections without conditions, device conditions without "Keep device IPs") and applies only after "Apply anyway". The button sends the edits at once. The server checks the whole config and only then restarts sing-box. After applying, the panel shows a summary (how many sections run, how many servers came from subscriptions, what each URLTest picked). An error stays on screen until the next attempt, with a button to open the section it was found in. Esc and a click beside the editor ask before throwing edits away; a deletion can be undone. In the embedded mode and on a phone, the save buttons are pinned to the bottom.
+
+Security: the page and the API are behind UniFi's authorization (`auth.conf` from UniFi's nginx). Without that file the panel is not turned on. Changing requests also need the `X-UNIKOP-Request` header and JSON. Requests the browser marks as cross-site (`Sec-Fetch-Site`) are refused, as are requests whose UniFi CSRF token doesn't match the session's. The API listens only on a unix socket available to the nginx group.
+
+## Setup
+
+```sh
+vi /data/unikop/config.json      # example: /data/unikop/app/examples/config.example.json
+unikop check                              # check the config
+unikop apply                              # build, check with sing-box, restart
+unikop wg-conf main -o /tmp/main.conf     # .conf for UniFi
+```
+
+Then in UniFi:
+
+1. **Settings → VPN → VPN Client → Create New → WireGuard**: upload `main.conf`.
+2. **Policy Engine → Policy Table**: send devices or VLANs to this VPN Client.
+
+Keys are created once and don't change on `apply`, so the VPN Client in UniFi is set up once.
+
+## Checking links and subscriptions
+
+```sh
+python3 unikop/tools/diag-sub.py
+```
+
+The script asks for a link (one or several) or a subscription URL without echoing it. It checks each node the way it will work after installing: regular ones on sing-box 1.13, xhttp on sing-box-forkop in a network namespace. It prints the latency, the reason for errors and the external IP through the fastest node. It installs nothing and cleans up after itself.
+
+## Cores
+
+| Core | Version | Used for |
+|---|---|---|
+| `sing-box` | 1.13.21, official build | the default; this version is tested on UniFi gateways |
+| `forkop` | sing-box-forkop 1.14.4-r1, base | needed for AmneziaWG |
+
+The author ships sing-box-forkop only as OpenWrt packages. `unikop` extracts the static binary from the arm64 package, and the package's SHA-256 is pinned in the code.
+
+Tested on UDM-SE (UniFi OS 6.0.19). sing-box-forkop 1.14 can't be the main core. On Linux sing-box 1.14 looks for the default route only in the `main` table (sing-tun, `monitor_linux_default.go`), while UniFi keeps it in the WAN tables. The core logs `missing default interface` and puts WireGuard to sleep, both inbound and outbound. That is why switching to forkop is blocked.
+
+### AmneziaWG and xhttp: a separate process in its own network namespace
+
+A default route can't go into `main`: UniFi checks `main` first (pref 32000), and all of the gateway's traffic would follow that route. So sing-box-forkop runs in a separate network namespace `unikop-awg`, which has its own `main` table with a default route:
+
+```
+sing-box 1.13 (UniFi, sections) --SOCKS--> 169.254.77.2:52080+i  [netns unikop-awg]
+   sing-box-forkop: an AmneziaWG endpoint or parser outbound (xhttp) for each server
+   default via 169.254.77.1 (veth unikop-awg0) -> UniFi routing -> WAN (MASQUERADE)
+```
+
+All of this comes up automatically on `unikop apply` when the config has AmneziaWG or xhttp servers. The system gets the `unikop-awg` service, the `unikop-awg` namespace, a veth pair and two iptables chains (`UNIKOP_AWG_FWD` in FORWARD, `UNIKOP_AWG_NAT` in nat POSTROUTING). A timer restores the chains if UniFi rewrites them.
+
+A check on the gateway (brings the setup up for a while, then removes everything):
+
+```sh
+python3 unikop/tools/diag-awg-netns.py                  # a test peer: do packets leave
+python3 unikop/tools/diag-awg-netns.py /tmp/my-awg.conf # a real server: external IP through the tunnel
+```
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `unikop init` | folders, a starting config, keys |
+| `unikop check [--print]` | checks `config.json`, prints the resulting sing-box config |
+| `unikop apply [--refresh] [--dry-run]` | build, `sing-box check`, restart |
+| `unikop wg-conf <entry> [-o file]` | WireGuard .conf for UniFi |
+| `unikop status` | service, ports, servers chosen by groups |
+| `unikop guard [--remove]` | iptables: WireGuard ports reachable only from loopback |
+| `unikop srcip status\|check\|enable\|disable` | keeping device IPs for device conditions |
+| `unikop core [list\|install\|use NAME]` | the sing-box and forkop cores |
+| `unikop ui enable\|disable\|status` | the "Sections" card in Settings → VPN |
+| `unikop web enable\|disable` | turn the panel on or off in UniFi's nginx |
+| `unikop boot` | restores units after a firmware update |
+| `unikop language [ru\|en]` | language of the panel and messages |
+| `unikop migrate-legacy` | removes what is left of unifi-forkop |
+
+The `unikop-maint` timer checks the outbounds every 30 seconds and switches them to the fallback when needed. It also repeats `guard`, restores the AmneziaWG rules and the panel route, and updates subscriptions and rule sets. Subscriptions update on their own interval, lists on the common one. If the set of servers or downloaded lists changed, the config is rebuilt.
+
+## When the internet or a proxy goes down
+
+| What happened | What follows |
+|---|---|
+| A section's server doesn't respond | Fallback moves to the next working group. If nothing responds, after two failed checks in a row (every 30 s) the section's traffic goes direct, and back when the server responds. The panel shows a warning. "Block" in the settings drops such traffic instead. |
+| Reboot without internet | The core starts: rule sets are kept as local files (the official sing-box 1.13 doesn't start if a remote rule set was never downloaded). A rule set that wasn't downloaded is skipped; the section works on its other conditions. |
+| A rule set or subscription didn't download | The previous copy stays. |
+| A new config didn't start | The previous one comes back; the failed one is kept in `run/config.json.failed`. |
+| sing-box crashes | systemd restarts it with no limit on attempts. |
+| The AmneziaWG/xhttp process doesn't start | The main core is applied anyway; those nodes go to the fallback. |
+| UniFi rewrote iptables | The timer puts our rules back within 30 s. |
+| DNS | By default the router's own resolver is used; no external DoH is needed. |
+
+If you stop the service completely (`systemctl stop unikop`), the UniFi VPN Client loses its tunnel. For devices to go out directly rather than lose the network in that case, **turn off Kill Switch** in the Policy Engine rules for this VPN Client.
+
+## Teleport and the UniFi VPN server
+
+- We don't change the gateway's own routing. Teleport, the VPN server, UniFi cloud access and updates work as before. Only the traffic of devices that Policy Engine sent to our VPN Client reaches the sections.
+- The iptables rules are narrow: only our entry points' UDP ports are closed to the network, only the address 169.254.77.2 is let through and NATed. The NAT exception for device IPs applies only to VPN Clients connected to our entry points.
+- If an entry point's port is already taken (VPN server, Teleport), `apply` stops with an error and changes nothing. `preflight.py` shows the ports of UniFi's WireGuard interfaces.
+- If the 169.254.77.0/30 subnet is already used by some interface, the AmneziaWG namespace doesn't come up.
+- The interface patch only adds a card to Settings → VPN. The VPN Server page with Teleport is unchanged.
+- To send Teleport clients through the sections, pick the Teleport network as the source in a Policy Engine rule, if UniFi allows it. Local addresses (`private_direct`) always go direct, so Teleport clients keep access to the home network.
+
+## Limitations
+
+- IPv4 only inside the tunnel.
+- After a UniFi OS firmware update run `/data/unikop/app/bin/unikop boot`, or install unifi-common so the units are restored by themselves.
+- The Clash API listens on `127.0.0.1:9090`; its secret is in `/data/unikop/clash.secret`.
+
+## Embedding into the UniFi interface
+
+`unikop ui enable` (the installer does it) adds a fourth card, "Sections", to Settings → VPN. Inside it is the panel in a frame. UniFi's files are not changed. Patched copies of two interface chunks (`settings.*.js` with the route and `settings-vpn-layout.*.js` with the card) live in `/data/unikop-ui/`: nginx runs as the `nginx` user, and `/data/unikop` with the keys is closed with 0700 permissions. Before turning it on, the panel checks that nginx can read the copies. nginx serves them at the original addresses through `shared-runnable-unikop-ui.conf`.
+
+- Insertion points are found by the code's structure, not by variable names. If any of them isn't found exactly once, embedding is not turned on.
+- After a Network update the chunks get new names. The timer notices and patches the new files. If the structure changed, it removes the embedding, and the panel stays available at the direct link.
+- UniFi serves the chunks with `expires max`, so after turning it on, open `https://<gateway IP>/proxy/network/unikop/refresh` once. That page clears the browser cache (`Clear-Site-Data`) and opens "Sections".
+- Tested on UniFi Network 11.1.61: the patch applies to the real chunks, and the result passes `node --check`.
+- `unikop ui disable` removes the embedding.
+
+## Interface diagnostics
+
+`tools/collect-ui.sh` only reads files and changes nothing on the gateway. It collects versions, UniFi's nginx include files and the Network UI bundles with the Settings → VPN pages into `/tmp/unikop-ui-probe.tar.gz`. Those files are what the panel embedding is built from. The script doesn't collect keys or passwords.
+
+## Tests
+
+```sh
+python3 -m unittest discover -s tests -t .
+python3 tests/dev_server.py 8800   # the panel with demo data: http://127.0.0.1:8800/
+```
+
+## License
+
+GPL-2.0-or-later (as Forkop).
