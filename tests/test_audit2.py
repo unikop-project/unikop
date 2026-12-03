@@ -260,3 +260,167 @@ class B2MaintRebuild(Root):
         self.maint()
         self.maint()
         self.assertEqual(len(self.applied), 1)
+
+
+class FakeTable:
+    """iptables for one table: -S, -I n, -D by text or number."""
+    def __init__(self, rules):
+        self.rules, self.cmds = list(rules), []
+
+    def __call__(self, *args, check=True, timeout=None):
+        a = list(args)[4:]  # tool -w -t table
+        self.cmds.append(" ".join(a))
+        rc, out = 0, ""
+        op, parent = a[0], a[1]
+        if op == "-S":
+            out = "\n".join(["-P %s ACCEPT" % parent] + ["-A %s %s" % (parent, r) for r in self.rules])
+        elif op == "-I":
+            self.rules.insert(int(a[2]) - 1, " ".join(a[3:]))
+        elif op == "-D":
+            spec = " ".join(a[2:])
+            if spec in self.rules:
+                self.rules.remove(spec)
+            else:
+                rc = 1
+
+        class R:
+            pass
+        r = R()
+        r.returncode, r.stdout = rc, out
+        return r
+
+
+class C2FirstJump(Root):
+    def test_moves_without_rule_numbers_or_gaps(self):
+        t = FakeTable(["-j UBIOS_INPUT", "-j UNIKOP_GUARD", "-j OTHER", "-j UNIKOP_GUARD"])
+        self.assertTrue(core.ensure_first_jump("iptables", "filter", "INPUT", "UNIKOP_GUARD", runner=t))
+        self.assertEqual(t.rules, ["-j UNIKOP_GUARD", "-j UBIOS_INPUT", "-j OTHER"])
+        self.assertFalse(any(c.split()[0] == "-D" and c.split()[2].isdigit() for c in t.cmds))
+        # the marked copy went in before the first plain jump was deleted: no moment without the jump
+        first_delete = next(i for i, c in enumerate(t.cmds) if c.startswith("-D"))
+        self.assertTrue(t.cmds[first_delete - 1].startswith("-I INPUT 1 -m comment"))
+        # in place: nothing to do
+        t.cmds.clear()
+        self.assertFalse(core.ensure_first_jump("iptables", "filter", "INPUT", "UNIKOP_GUARD", runner=t))
+        self.assertEqual(t.cmds, ["-S INPUT"])
+
+    def test_our_chains_may_stay_ahead(self):
+        t = FakeTable(["-j UNIKOP_SRC", "-j UNIKOP_AWG_NAT", "-j UBIOS"])
+        self.assertFalse(core.ensure_first_jump("iptables", "nat", "POSTROUTING", "UNIKOP_AWG_NAT",
+                                                ours=("UNIKOP_SRC",), runner=t))
+
+    def test_lock_is_reentrant(self):
+        with core.iptables_lock():
+            with core.iptables_lock():
+                pass
+
+
+class C3EntryPorts(Root):
+    def write_run(self, ports):
+        core.write_atomic(core.P.run_config, json.dumps({"endpoints": [
+            {"type": "wireguard", "tag": "in-e%d" % p, "listen_port": p} for p in ports] + [
+            {"type": "wireguard", "tag": "S/wg", "listen_port": 1}]}))
+
+    def test_ports_come_from_what_runs(self):
+        core.write_atomic(core.P.config, json.dumps({"version": 2, "entries": [
+            {"id": "main", "name": "M", "port": 51820}], "sections": []}))
+        self.write_run([51821])
+        self.assertEqual(core.entry_ports(), [51821])
+        os.unlink(core.P.run_config)
+        self.assertEqual(core.entry_ports(), [51820])
+
+    def test_config_without_entries_still_guards_the_default(self):
+        core.write_atomic(core.P.config, json.dumps({"version": 2, "sections": []}))
+        self.assertEqual(core.entry_ports(), [51821])
+
+    def test_unifi_ports_and_bad_mtu_refused(self):
+        for e in ({"id": "a", "port": 4500}, {"id": "a", "port": 51830, "mtu": "x"}, {"id": "a", "port": 51830, "mtu": 9000}):
+            with self.assertRaises(generator.ConfigError):
+                generator.validate_entries({"entries": [e]})
+
+
+class C5SidecarHalfStarted(Root):
+    def test_failed_restart_stops_it_and_marks_touched(self):
+        from unikop import sidecar
+        saved = (sidecar.run, sidecar.install_unit, sidecar.ns_up)
+        cmds = []
+
+        def run(*args, check=True):
+            cmds.append(" ".join(args))
+            if args[:2] == ("systemctl", "restart"):
+                raise core.UnikopError("restart failed")
+
+            class R:
+                returncode, stdout = 0, ""
+            return R()
+        try:
+            sidecar.run, sidecar.install_unit, sidecar.ns_up = run, (lambda: None), (lambda: None)
+            os.makedirs(core.P.bin)
+            with open(core.core_path("forkop"), "w") as f:
+                f.write("#!/bin/sh\n")
+            os.chmod(core.core_path("forkop"), 0o755)
+            with self.assertRaises(core.UnikopError):
+                sidecar.apply([("S/n1", "link", "vless://u@h:443?type=xhttp#n1")])
+            self.assertTrue(sidecar.touched())
+            self.assertIn("systemctl stop %s" % sidecar.SERVICE, cmds)
+        finally:
+            sidecar.run, sidecar.install_unit, sidecar.ns_up = saved
+
+
+class C3ApplyPorts(Root):
+    def setUp(self):
+        super().setUp()
+        from unikop import sidecar
+        self.sidecar = sidecar
+        self.names = [(core, "guard"), (core, "restart"), (core, "check_ports"), (core, "service_state"),
+                      (core, "singbox_check"), (core, "udp_listening"), (sidecar, "apply"), (sidecar, "touched"),
+                      (sidecar, "rollback")]
+        self.saved = [(m, n, getattr(m, n)) for m, n in self.names]
+        core.init(log=lambda *_: None)
+        self.calls = []
+        core.guard = lambda: self.calls.append("guard")
+        core.check_ports = lambda: []
+        core.singbox_check = lambda path: None
+        core.service_state = lambda: "active"
+        sidecar.apply = lambda items, level="warn", log=print: self.calls.append("sidecar") or []
+        sidecar.touched = lambda: False
+        sidecar.rollback = lambda: self.calls.append("sidecar-rollback")
+        core.restart = lambda: self.calls.append("restart")
+        core.udp_listening = lambda port: False
+        core.apply(log=lambda *_: None)  # running on 51821
+        self.calls.clear()
+
+    def tearDown(self):
+        for m, n, v in self.saved:
+            setattr(m, n, v)
+        super().tearDown()
+
+    def set_port(self, port):
+        cfg = core.read_json(core.P.config)
+        cfg["entries"] = [{"id": "main", "name": "M", "port": port}]
+        core.save_config(cfg)
+
+    def test_busy_port_refused_while_running(self):
+        self.set_port(51820)
+        core.udp_listening = lambda port: port in (51820, 51821)  # UniFi's VPN Server, and us
+        with self.assertRaises(core.UnikopError):
+            core.apply(log=lambda *_: None)
+        self.assertEqual(self.calls, [])  # nothing touched: no guard, no sidecar, no restart
+
+    def test_own_port_is_not_busy(self):
+        core.udp_listening = lambda port: port == 51821
+        core.apply(log=lambda *_: None)
+        self.assertIn("restart", self.calls)
+
+    def test_rollback_guards_the_restored_ports_and_leaves_sidecar_alone(self):
+        self.set_port(51830)
+
+        def restart():
+            self.calls.append("restart")
+            if self.calls.count("restart") == 1:
+                raise core.UnikopError("no start")
+        core.restart = restart
+        with self.assertRaises(core.UnikopError):
+            core.apply(log=lambda *_: None)
+        self.assertEqual(self.calls, ["sidecar", "guard", "restart", "guard", "restart"])
+        self.assertEqual(core.entry_ports(), [51821])

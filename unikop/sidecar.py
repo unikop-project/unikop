@@ -140,15 +140,7 @@ OUR_CHAINS = ("UNIKOP_GUARD", "UNIKOP_SRC", FWD_CHAIN, NAT_CHAIN)
 
 
 def _ensure_first_jump(table, parent, chain):
-    listed = run("iptables", "-w", "-t", table, "-S", parent).stdout.splitlines()
-    jump = "-A %s -j %s" % (parent, chain)
-    rules = [l.strip() for l in listed if l.startswith("-A %s" % parent)]
-    ours = {"-A %s -j %s" % (parent, c) for c in OUR_CHAINS}
-    pos = rules.index(jump) if jump in rules else -1
-    if pos < 0 or rules.count(jump) != 1 or any(r not in ours for r in rules[:pos]):
-        for _ in range(rules.count(jump)):
-            run("iptables", "-w", "-t", table, "-D", parent, "-j", chain, check=False)
-        run("iptables", "-w", "-t", table, "-I", parent, "1", "-j", chain)
+    core.ensure_first_jump("iptables", table, parent, chain, OUR_CHAINS, runner=run)
 
 
 def firewall():
@@ -224,6 +216,13 @@ def prev_path():
     return config_path() + ".prev"
 
 
+_touched = False  # did the last apply() change the sidecar? rollback() only undoes what it did
+
+
+def touched():
+    return _touched
+
+
 def apply(tunnels, log_level="warn", log=print):
     """Bring the sidecar in line with the main config. `tunnels` are sidecar items. Returns warnings.
 
@@ -231,6 +230,8 @@ def apply(tunnels, log_level="warn", log=print):
     the sidecar back if the main core then refuses its new config."""
     import json
     import shutil
+    global _touched
+    _touched = False
     warnings = []
     if os.path.exists(prev_path()):
         os.unlink(prev_path())
@@ -240,6 +241,7 @@ def apply(tunnels, log_level="warn", log=print):
             if os.path.exists(config_path()) and \
                     run("systemctl", "is-active", SERVICE, check=False).stdout.strip() == "active":
                 shutil.copy2(config_path(), prev_path())
+            _touched = True
             run("systemctl", "disable", "--now", SERVICE, check=False)
         if _exists_ns() or firewall_present():
             ns_down()  # no forwarding or NAT left behind for a namespace nobody uses
@@ -255,11 +257,19 @@ def apply(tunnels, log_level="warn", log=print):
         raise UnikopError(tr("sing-box-forkop отклонил конфиг AmneziaWG:\n") + p.stdout.strip())
     if os.path.exists(config_path()):
         shutil.copy2(config_path(), prev_path())
+    _touched = True
     os.replace(staged, config_path())
-    install_unit()
-    ns_up()
-    run("systemctl", "enable", SERVICE, check=False)
-    run("systemctl", "restart", SERVICE)
+    try:
+        install_unit()
+        ns_up()
+        run("systemctl", "enable", SERVICE, check=False)
+        run("systemctl", "restart", SERVICE)
+    except UnikopError:
+        # Half-started: stop it rather than leave it (or let Restart= bring it back) on a port layout
+        # nobody expects. The main core's new SOCKS outbounds then fail their checks and fall back;
+        # if the main core is rolled back too, rollback() brings the previous sidecar back.
+        run("systemctl", "stop", SERVICE, check=False)
+        raise
     return warnings
 
 

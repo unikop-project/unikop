@@ -45,6 +45,11 @@ def entry_addresses(index):
     return "10.77.%d.1/32" % (index + 1), "10.77.%d.2/32" % (index + 1)
 
 
+# UDP ports UniFi OS itself uses: a DROP from our guard there would cut the gateway's own services.
+UNIFI_UDP_PORTS = {1194: "OpenVPN", 1701: "L2TP", 1900: "SSDP", 3478: "STUN", 4500: "IPsec NAT-T",
+                   5353: "mDNS", 5514: "syslog", 10001: "device discovery", 10003: "device discovery"}
+
+
 def validate_entries(cfg):
     entries = cfg.get("entries") or []
     if not entries:
@@ -58,6 +63,11 @@ def validate_entries(cfg):
             raise ConfigError(tr("entries: id %r — только a-z, 0-9 и '-', до 16 символов") % (eid,))
         if not isinstance(port, int) or not 1024 <= port <= 65535:
             raise ConfigError(tr("entries[%s]: порт должен быть 1024..65535") % eid)
+        if port in UNIFI_UDP_PORTS:
+            raise ConfigError(tr("entries[%s]: UDP-порт %d занят службами UniFi (%s)") % (eid, port, UNIFI_UDP_PORTS[port]))
+        mtu = e.get("mtu", WG_MTU)
+        if isinstance(mtu, bool) or not isinstance(mtu, int) or not 1280 <= mtu <= 1500:
+            raise ConfigError(tr("entries[%s]: MTU должен быть числом 1280..1500") % eid)
         if eid in ids or port in ports:
             raise ConfigError(tr("entries: повтор id или порта (%s, %s)") % (eid, port))
         ids.add(eid)

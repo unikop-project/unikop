@@ -271,6 +271,8 @@ class GuardNeverOpensPorts(unittest.TestCase):
 
         def run(*args, check=True, timeout=None):
             a = list(args)[2:]  # drop tool, -w
+            if a[0] == "-t":
+                a = a[2:]  # one table is enough here
             self.cmds.append(" ".join(a))
             out, rc = "", 0
             op, chain = a[0], a[1]
@@ -287,7 +289,12 @@ class GuardNeverOpensPorts(unittest.TestCase):
                 body = a[3:] if len(a) > 2 and a[2].isdigit() else a[2:]
                 rules.insert(pos - 1, " ".join(body))
             elif op == "-D":
-                del rules[int(a[2]) - 1]
+                if a[2].isdigit():
+                    del rules[int(a[2]) - 1]
+                elif " ".join(a[2:]) in rules:
+                    rules.remove(" ".join(a[2:]))
+                else:
+                    rc = 1
 
             class R:
                 pass
@@ -386,7 +393,7 @@ class SidecarApplyRollback(unittest.TestCase):
 
     def test_main_rollback_calls_sidecar_rollback(self):
         saved = (core.guard, core.restart, core.check_ports, core.service_state, core.singbox_check,
-                 sidecar.apply, sidecar.rollback)
+                 sidecar.apply, sidecar.rollback, sidecar.touched)
         try:
             core.init(log=lambda *_: None)
             core.guard = lambda: None
@@ -394,6 +401,7 @@ class SidecarApplyRollback(unittest.TestCase):
             core.singbox_check = lambda path: None
             core.service_state = lambda: "active"
             sidecar.apply = lambda items, level="warn", log=print: []
+            sidecar.touched = lambda: True
             core.restart = lambda: None
             core.apply(log=lambda *_: None)
             calls = []
@@ -409,7 +417,7 @@ class SidecarApplyRollback(unittest.TestCase):
             self.assertEqual(calls, ["restart", "rollback", "restart"])
         finally:
             (core.guard, core.restart, core.check_ports, core.service_state, core.singbox_check,
-             sidecar.apply, sidecar.rollback) = saved
+             sidecar.apply, sidecar.rollback, sidecar.touched) = saved
 
 
 class UiChunksFromManifest(unittest.TestCase):

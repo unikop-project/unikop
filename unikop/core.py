@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -576,15 +577,91 @@ def save_language(lang):
         os.utime(P.config, ns=(times.st_atime_ns, times.st_mtime_ns))
 
 
+def _sb_entry_ports(sb):
+    """Entry ports of a sing-box config: our WireGuard endpoints (tags "in-…")."""
+    return [e["listen_port"] for e in (sb or {}).get("endpoints") or []
+            if isinstance(e, dict) and e.get("type") == "wireguard" and str(e.get("tag", "")).startswith("in-")
+            and isinstance(e.get("listen_port"), int)]
+
+
 def entry_ports():
+    """Ports sing-box listens on: from run/config.json, which is what runs (config.json may hold a
+    saved change that failed and was rolled back). Before the first apply, from config.json."""
     try:
-        return [e["port"] for e in validate_entries(read_json(P.config, DEFAULT_CONFIG))]
+        ports = _sb_entry_ports(read_json(P.run_config)) if os.path.exists(P.run_config) else []
+    except (UnikopError, AttributeError):
+        ports = []
+    if ports:
+        return ports
+    try:
+        return [e["port"] for e in validate_entries(load_config())]
     except (ConfigError, UnikopError, KeyError, TypeError):
         return []
 
 
+_ipt = threading.local()
+
+
+@contextlib.contextmanager
+def iptables_lock():
+    """One firewall edit at a time across the timer, the API and ExecStartPre (re-entrant within a
+    thread). Not P.lock: apply holds that while systemd runs ExecStartPre=guard."""
+    depth = getattr(_ipt, "depth", 0)
+    if depth:
+        _ipt.depth = depth + 1
+        try:
+            yield
+        finally:
+            _ipt.depth -= 1
+        return
+    os.makedirs(P.root, exist_ok=True)
+    with open(os.path.join(P.root, "iptables.lock"), "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        _ipt.depth = 1
+        try:
+            yield
+        finally:
+            _ipt.depth = 0
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
+TMP_JUMP_COMMENT = "unikop-moving"
+
+
+def ensure_first_jump(tool, table, parent, chain, ours=(), runner=None):
+    """Our jump exactly once and ahead of everything but our own chains (`ours`) in a chain UniFi owns.
+    Never deletes by rule number — UniFi may have changed the chain since we listed it — and never
+    leaves a moment without the jump: a marked copy goes first, the old ones are deleted by their
+    text, the plain jump takes the top, then the marked copy goes."""
+    run_ = runner or run
+    with iptables_lock():
+        rules = [l.strip() for l in run_(tool, "-w", "-t", table, "-S", parent).stdout.splitlines()
+                 if l.startswith("-A %s " % parent)]
+        jump = "-A %s -j %s" % (parent, chain)
+        allowed = {"-A %s -j %s" % (parent, c) for c in tuple(ours) + (chain,)}
+        pos = rules.index(jump) if jump in rules else -1
+        if pos >= 0 and rules.count(jump) == 1 and all(r in allowed for r in rules[:pos]):
+            return False
+        marked = ["-m", "comment", "--comment", TMP_JUMP_COMMENT, "-j", chain]
+        base = (tool, "-w", "-t", table)
+        run_(*base, "-I", parent, "1", *marked)
+        for _ in range(rules.count(jump) + 1):
+            if run_(*base, "-D", parent, "-j", chain, check=False).returncode != 0:
+                break
+        run_(*base, "-I", parent, "1", "-j", chain)
+        for _ in range(8):  # one normally; leftovers of an interrupted run too
+            if run_(*base, "-D", parent, *marked, check=False).returncode != 0:
+                break
+        return True
+
+
 def guard():
     """Drop non-loopback packets to the WireGuard ports: sing-box binds them on all interfaces."""
+    with iptables_lock():
+        _guard()
+
+
+def _guard():
     ports = entry_ports()
     for tool in ("iptables", "ip6tables"):
         if not shutil.which(tool):
@@ -607,16 +684,8 @@ def guard():
                 run(tool, "-w", "-I", GUARD_CHAIN, str(i), *r)
             for _ in have:
                 run(tool, "-w", "-D", GUARD_CHAIN, str(len(want) + 1))
-        # UniFi re-provisions INPUT; keep our jump first: add the new jump, then drop stale ones.
-        jump = "-A INPUT -j %s" % GUARD_CHAIN
-        rules = [line.strip() for line in run(tool, "-w", "-S", "INPUT").stdout.splitlines()
-                 if line.startswith("-A INPUT")]
-        if not rules or rules[0] != jump or rules.count(jump) != 1:
-            if not rules or rules[0] != jump:
-                run(tool, "-w", "-I", "INPUT", "1", "-j", GUARD_CHAIN)
-                rules.insert(0, jump)
-            for n in sorted((i + 1 for i, r in enumerate(rules) if r == jump and i > 0), reverse=True):
-                run(tool, "-w", "-D", "INPUT", str(n))
+        # UniFi re-provisions INPUT; keep our jump first.
+        ensure_first_jump(tool, "filter", "INPUT", GUARD_CHAIN)
 
 
 def unguard():
@@ -694,27 +763,27 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None):
             warnings.append(note)
         if dry_run:
             return {"applied": False, "warnings": warnings, "staged": staged}
-        if service_state() != "active":
-            busy = [p for p in entry_ports() if udp_listening(p)]
-            if busy:
-                raise UnikopError(tr("UDP-порт %s уже занят другой программой (например, WireGuard-сервером или "
-                               "Teleport UniFi). Выберите другой порт точки входа.") % ", ".join(map(str, busy)))
+        # A port another program holds (UniFi's VPN Server, Teleport): refuse before touching anything,
+        # also while our core runs — its own current ports are the only ones allowed to be taken.
+        ours = set(entry_ports()) if service_state() == "active" else set()
+        busy = [p for p in _sb_entry_ports(sb) if p not in ours and udp_listening(p)]
+        if busy:
+            raise UnikopError(tr("UDP-порт %s уже занят другой программой (например, WireGuard-сервером или "
+                                 "Teleport UniFi). Выберите другой порт точки входа.") % ", ".join(map(str, busy)))
         # Sidecar first (AmneziaWG, xhttp): the main core's SOCKS outbounds point at it. Its failure
         # (say, sing-box-forkop cannot be downloaded without internet) must not block the main core:
         # those nodes then fail health checks and their sections fall back to direct.
         from . import sidecar
-        sidecar_applied = False
+        had_prev = os.path.exists(P.run_config)
+        if had_prev:  # before anything changes: a full disk stops us here, with nothing touched
+            shutil.copy2(P.run_config, P.run_config + ".prev")
         try:
             warnings += sidecar.apply(items, cfg["settings"].get("log_level", "warn"), log=log)
-            sidecar_applied = True
         except UnikopError as exc:
             warnings.append(tr("AmneziaWG/xhttp не запущены: %s") % exc)
-        had_prev = os.path.exists(P.run_config)
-        if had_prev:
-            shutil.copy2(P.run_config, P.run_config + ".prev")
-        os.replace(staged, P.run_config)
-        guard()
         try:
+            os.replace(staged, P.run_config)
+            guard()
             restart()
             # The known way a core fails on UniFi is "running, port never opened" (sing-box 1.14):
             # the VPN Client would be dead, so that counts as a failed start and rolls back too.
@@ -725,21 +794,24 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None):
                         if cfg.get("core") == "forkop" else "")
                 raise UnikopError(tr("sing-box запущен, но порт(ы) %s не открыты — UniFi VPN Client не подключится.%s")
                                % (", ".join(map(str, missing)), hint))
-        except UnikopError as exc:
+        except (UnikopError, OSError) as exc:
             if not had_prev:
                 raise
-            # The new config passed `check` but the core would not run it: bring the old one back.
-            shutil.copy2(P.run_config, P.run_config + ".failed")
+            # The new config passed `check` but the core would not run it: bring the old one back,
+            # with the sidecar and the firewall guard that go with it.
+            if os.path.exists(P.run_config):
+                shutil.copy2(P.run_config, P.run_config + ".failed")
             os.replace(P.run_config + ".prev", P.run_config)
-            if sidecar_applied:
+            if sidecar.touched():
                 try:
                     sidecar.rollback()
                 except UnikopError:
                     pass
-            try:
-                restart()
-            except UnikopError:
-                pass
+            for step in (guard, restart):
+                try:
+                    step()
+                except (UnikopError, OSError):
+                    pass
             raise UnikopError(tr("%s. Прежний конфиг восстановлен, неудачный сохранён в %s")
                            % (exc, P.run_config + ".failed"))
         write_atomic(applied_path(), json.dumps(cfg, ensure_ascii=False))

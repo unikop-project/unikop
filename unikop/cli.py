@@ -141,7 +141,7 @@ def _maint_step(fn):
 
 def cmd_maint(args):
     from . import sidecar, srcip, uipatch
-    core.guard()
+    _maint_step(lambda: core.guard() and None)
     _maint_step(lambda: system.maint_web() and tr("маршрут панели в nginx восстановлен"))
     for step in (uipatch.maint, sidecar.maint, srcip.maint):
         _maint_step(step)

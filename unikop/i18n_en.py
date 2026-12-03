@@ -430,4 +430,6 @@ EN = {
     "загрузка не уложилась в %d с": "download took longer than %d s",
     "не удалось скачать %s: %s": "could not download %s: %s",
     "ссылка не разбирается: %s": "link cannot be parsed: %s",
+    "entries[%s]: MTU должен быть числом 1280..1500": "entries[%s]: MTU must be a number 1280..1500",
+    "entries[%s]: UDP-порт %d занят службами UniFi (%s)": "entries[%s]: UDP port %d is used by UniFi services (%s)",
 }
