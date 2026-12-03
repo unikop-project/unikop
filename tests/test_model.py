@@ -250,6 +250,15 @@ class Generate(unittest.TestCase):
         self.assertTrue(any("ещё не скачан" in w for w in warnings))
         self.assertTrue(any("Реклама" in w and "пропущена" in w for w in warnings))
 
+    def test_missing_list_with_ports_matches_nothing(self):
+        """Block + list + port 443, list not downloaded yet: not every HTTPS connection blocked."""
+        cfg = example()
+        ads = next(x for x in cfg["sections"] if x["name"] == "Реклама")
+        ads["ports"] = "443"
+        sb, warnings, _ = self.gen(cfg, files={})
+        self.assertFalse(any(r.get("action") == "reject" for r in sb["route"]["rules"]))
+        self.assertTrue(any("Реклама" in w and "пропущена" in w for w in warnings))
+
     def test_dns_hosts_and_detour(self):
         cfg = example()
         cfg["settings"]["dns_detour_section"] = "Заблокированное"

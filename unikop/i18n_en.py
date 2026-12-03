@@ -233,7 +233,7 @@ EN = {
     "Fallback секции %r: группа": "Fallback of section %r: group",
     "%s: нет секции %r": "%s: no section %r",
     "%s: %r — нужен IP-адрес или подсеть": "%s: %r — an IP address or subnet is required",
-    "Статичные DNS записи: %r — строка начинается с IP-адреса": "Static DNS records: %r — the line starts with an IP address",
+    "Статичные DNS записи: %r — строка начинается с IP-адреса": "Static DNS records: %r — the line must start with an IP address",
     "Переименование: неверный шаблон %r — %s": "Rename: invalid pattern %r — %s",
     "секция %r: неизвестный тип подключения %r": "section %r: unknown connection type %r",
     "секция %r: у подключения нет имени или в нём «/»": "section %r: a connection has no name or contains \"/\"",

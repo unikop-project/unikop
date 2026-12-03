@@ -521,7 +521,8 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
                                       "rules": [{"rule_set": sets}, dict(narrow)]})
             else:
                 section_rules.append({"rule_set": sets})
-        if not dest and not sets and (ports or ranges):
+        # ports alone narrow nothing down when the section's lists are just not downloaded yet
+        if not dest and not sets and not missing and (ports or ranges):
             section_rules.append(dict(narrow))
         if section_rules:
             for rule in section_rules:
