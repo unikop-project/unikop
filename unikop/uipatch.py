@@ -289,6 +289,17 @@ def maint(js_dir=None):
         return tr("встраивание выключено: %s. Панель доступна по %s") % (exc, PANEL_URL)
 
 
+def relabel():
+    """After a language switch: patch the chunks again so the card's title follows. Errors are only
+    reported: the old copies keep working."""
+    try:
+        if os.path.exists(os.path.join(core.P.root, "ui.enabled")) and os.path.exists(NGINX_UI_CONF):
+            enable()
+    except (UnikopError, OSError) as exc:
+        return str(exc)
+    return None
+
+
 def refresh_html():
     """The page behind /refresh: Clear-Site-Data drops the cached chunks, then it opens the card."""
     return ('<!DOCTYPE html><meta charset="utf-8"><title>%s</title>\n'

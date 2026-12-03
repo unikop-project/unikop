@@ -197,8 +197,12 @@ def cmd_install_units(args):
 
 def cmd_language(args):
     if args.lang:
+        from .uipatch import relabel
         core.save_language(args.lang)
         set_language(args.lang)
+        error = relabel()
+        if error:
+            warn_all([error])
     print(core.configured_language())
 
 

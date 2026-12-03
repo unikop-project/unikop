@@ -223,12 +223,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         lang = str(self.body().get("language", ""))
         core.save_language(lang)
         set_language(lang)
-        from . import uipatch
-        try:
-            if uipatch.status().get("enabled"):
-                uipatch.enable()
-        except UnikopError as exc:
-            sys.stderr.write("api: %s\n" % exc)
+        from .uipatch import relabel
+        error = relabel()
+        if error:
+            sys.stderr.write("api: %s\n" % error)
         self.send(200, {"language": lang})
 
     def h_put_config(self, rest):
