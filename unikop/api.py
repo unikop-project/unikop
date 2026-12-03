@@ -177,7 +177,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         from .model import RU_BLOCKED_PARTS
         lists = [{"id": k, "title": v[0], "note": tr(v[1]), "parts": sorted(RU_BLOCKED_PARTS.get(k, ()))}
                  for k, v in COMMUNITY_LISTS.items()]
-        self.send(200, {"version": __version__, "config": cfg, "status": core.status(), "lists": lists,
+        # applied: what runs now, so the panel can tell saved-but-not-running edits from the running config.
+        self.send(200, {"version": __version__, "config": cfg, "applied": core.applied_config(),
+                        "status": core.status(), "lists": lists,
                         "core": {"current": core.current_core(), "available": cores}})
 
     def h_get_ui(self, rest):
