@@ -26,6 +26,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
 from unikop import core, wgkeys  # noqa: E402
+from unikop.i18n import set_language, tr  # noqa: E402
+
+set_language(os.environ.get("UNIKOP_LANG") or core.configured_language())
 
 IN_PORT = 51998
 SOCKS_PORT = 52080
@@ -90,7 +93,7 @@ def socks_probe():
     try:
         s.sendall(b"\x05\x01\x00")
         if s.recv(2) != b"\x05\x00":
-            return "SOCKS: отказ в приветствии"
+            return tr("SOCKS: отказ в приветствии")
         s.sendall(b"\x05\x01\x00\x01" + socket.inet_aton("1.1.1.1") + struct.pack(">H", 80))
         rep = s.recv(10)
         s.sendall(b"HEAD / HTTP/1.0\r\n\r\n")
@@ -98,7 +101,7 @@ def socks_probe():
             s.recv(64)
         except socket.timeout:
             pass
-        return "SOCKS ответ: %s" % (rep[:2].hex() if rep else "пусто")
+        return tr("SOCKS ответ: %s") % (rep[:2].hex() if rep else tr("пусто"))
     except OSError as exc:
         return "SOCKS: %s" % exc
     finally:
@@ -114,10 +117,10 @@ def main():
     work = tempfile.mkdtemp(prefix="unikop-diag-")
     core.set_root(work)
     try:
-        print("Скачиваю sing-box-forkop…", flush=True)
+        print(tr("Скачиваю sing-box-forkop…"), flush=True)
         print("  ", core.install_core("forkop", log=lambda *_: None))
         binary = core.core_path("forkop")
-        print("ядро Linux:", os.uname().release)
+        print(tr("ядро Linux:"), os.uname().release)
 
         # A. inbound
         sp, spub = wgkeys.keypair()
@@ -130,15 +133,15 @@ def main():
             "outbounds": [{"type": "direct", "tag": "direct"}],
             "route": {"final": "direct"},
         }
-        print("\n== A. WireGuard-вход на порту %d (6 с, debug)" % IN_PORT, flush=True)
+        print(tr("\n== A. WireGuard-вход на порту %d (6 с, debug)") % IN_PORT, flush=True)
         res, out, sockets = run_for(binary, inbound, work, 6)
         if res is None:
-            print("  конфиг отклонён:", out)
+            print(tr("  конфиг отклонён:"), out)
         else:
-            print("  процесс жив: %s" % res["alive"])
-            print("  UDP-сокеты процесса: %s" % (", ".join(sockets) or "нет"))
-            print("  порт %d открыт: %s" % (IN_PORT, core.udp_listening(IN_PORT) or any(":%d" % IN_PORT in s for s in sockets)))
-            print("  лог:\n" + tail(out))
+            print(tr("  процесс жив: %s") % res["alive"])
+            print(tr("  UDP-сокеты процесса: %s") % (", ".join(sockets) or tr("нет")))
+            print(tr("  порт %d открыт: %s") % (IN_PORT, core.udp_listening(IN_PORT) or any(":%d" % IN_PORT in s for s in sockets)))
+            print(tr("  лог:\n") + tail(out))
 
         # B. AWG outbound behind SOCKS
         cpriv = wgkeys.generate_private()
@@ -155,20 +158,20 @@ def main():
             "outbounds": [{"type": "direct", "tag": "direct"}],
             "route": {"final": "awg"},
         }
-        print("\n== B. AmneziaWG-выход за SOCKS 127.0.0.1:%d (8 с, debug)" % SOCKS_PORT, flush=True)
+        print(tr("\n== B. AmneziaWG-выход за SOCKS 127.0.0.1:%d (8 с, debug)") % SOCKS_PORT, flush=True)
         res, out, sockets = run_for(binary, sidecar, work, 8, during=socks_probe)
         if res is None:
-            print("  конфиг отклонён:", out)
+            print(tr("  конфиг отклонён:"), out)
         else:
-            print("  процесс жив: %s" % res["alive"])
+            print(tr("  процесс жив: %s") % res["alive"])
             print("  %s" % res["extra"])
-            print("  UDP-сокеты процесса: %s" % (", ".join(sockets) or "нет"))
+            print(tr("  UDP-сокеты процесса: %s") % (", ".join(sockets) or tr("нет")))
             handshake = bool(re.search(r"handshake initiation|sending handshake", out, re.I))
-            print("  отправлял рукопожатие AWG: %s" % handshake)
-            print("  лог:\n" + tail(out))
+            print(tr("  отправлял рукопожатие AWG: %s") % handshake)
+            print(tr("  лог:\n") + tail(out))
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    print("\nГотово. Пришлите весь вывод.")
+    print(tr("\nГотово. Пришлите весь вывод."))
 
 
 if __name__ == "__main__":

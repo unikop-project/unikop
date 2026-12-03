@@ -195,6 +195,13 @@ def cmd_install_units(args):
     system.install_units()
 
 
+def cmd_language(args):
+    if args.lang:
+        core.save_language(args.lang)
+        set_language(args.lang)
+    print(core.configured_language())
+
+
 def cmd_migrate_legacy(args):
     from . import legacy
     if not legacy.cleanup():
@@ -295,6 +302,9 @@ def main(argv=None):
     sp.add_parser("maint", help=tr("(таймер) guard, маршрут панели, подписки")).set_defaults(fn=cmd_maint)
     sp.add_parser("boot", help=tr("(on_boot) восстановить юниты после обновления прошивки")).set_defaults(fn=cmd_boot)
     sp.add_parser("install-units", help=tr("(установщик) записать systemd-юниты")).set_defaults(fn=cmd_install_units)
+    p = sp.add_parser("language", help=tr("язык панели и сообщений: ru или en"))
+    p.add_argument("lang", nargs="?", choices=["ru", "en"])
+    p.set_defaults(fn=cmd_language)
     sp.add_parser("migrate-legacy", help=tr("(установщик) убрать службы и правила unifi-forkop")).set_defaults(
         fn=cmd_migrate_legacy)
     args = ap.parse_args(argv)

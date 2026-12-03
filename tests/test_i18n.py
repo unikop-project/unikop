@@ -23,7 +23,7 @@ PANEL = os.path.join(REPO, "unikop", "panel", "index.html")
 
 def backend_messages():
     found = set()
-    for path in glob.glob(os.path.join(REPO, "unikop", "*.py")):
+    for path in glob.glob(os.path.join(REPO, "unikop", "*.py")) + glob.glob(os.path.join(REPO, "tools", "*.py")):
         with open(path, encoding="utf-8") as f:
             tree = ast.parse(f.read())
         for node in ast.walk(tree):
@@ -70,6 +70,18 @@ class Catalogs(unittest.TestCase):
     def test_no_cyrillic_left_untranslated_in_english(self):
         for ru, en in EN.items():
             self.assertFalse(CYR.search(en), ru)
+
+
+class Shell(unittest.TestCase):
+    def test_shell_scripts_speak_both(self):
+        """install.sh and collect-ui.sh: every Russian line goes through t "ru" "en" (or is a comment)."""
+        for name in ("install.sh", os.path.join("tools", "collect-ui.sh")):
+            with open(os.path.join(REPO, name), encoding="utf-8") as f:
+                text = f.read()
+            # a t call may span lines: drop them whole, then look for Russian left outside
+            rest = re.sub(r'\$\(t (?:"[^"]*"|\S+) (?:"(?:[^"\\]|\\.)*"|\S+)\)', "", text)
+            left = [l for l in rest.splitlines() if CYR.search(l) and not l.lstrip().startswith("#")]
+            self.assertEqual(left, [], name)
 
 
 class Switching(unittest.TestCase):

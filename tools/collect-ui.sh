@@ -10,6 +10,10 @@
 # (including the WAN address). Review the archive before sending.
 set -u
 
+# Messages: UNIKOP_LANG=en, else settings.language of the install, else Russian.
+UNIKOP_LANG="${UNIKOP_LANG:-$(sed -n 's/.*"language"[[:space:]]*:[[:space:]]*"\([a-z]*\)".*/\1/p' /data/unikop/config.json 2>/dev/null | head -n 1)}"
+t() { if [ "$UNIKOP_LANG" = en ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
 OUT="$(mktemp -d /tmp/unikop-ui-probe.XXXXXX)"
 trap 'rm -rf "$OUT"' EXIT INT TERM
 mkdir -p "$OUT/nginx" "$OUT/bundles" "$OUT/portal"
@@ -75,5 +79,5 @@ PORTAL=/usr/share/unifi-core/app/node_modules/@ubnt/unifi-portal/dist/local/inde
 grep -l -E 'AWG-NATIVE|UNIKOP-' "$NGX" "$JS"/*.js 2>/dev/null > "$OUT/existing-patches.txt"
 
 tar -czf /tmp/unikop-ui-probe.tar.gz -C "$OUT" .
-echo "Готово: /tmp/unikop-ui-probe.tar.gz ($(du -h /tmp/unikop-ui-probe.tar.gz | cut -f1))"
-echo "Скачайте его: scp root@<IP шлюза>:/tmp/unikop-ui-probe.tar.gz ."
+echo "$(t Готово Done): /tmp/unikop-ui-probe.tar.gz ($(du -h /tmp/unikop-ui-probe.tar.gz | cut -f1))"
+echo "$(t "Скачайте его: scp root@<IP шлюза>:/tmp/unikop-ui-probe.tar.gz ." "Download it: scp root@<gateway IP>:/tmp/unikop-ui-probe.tar.gz .")"

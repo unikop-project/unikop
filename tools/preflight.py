@@ -28,6 +28,9 @@ sys.path.insert(0, REPO)
 
 from unikop import core, wgkeys  # noqa: E402
 from unikop.generator import generate  # noqa: E402
+from unikop.i18n import set_language, tr  # noqa: E402
+
+set_language(os.environ.get("UNIKOP_LANG") or core.configured_language())
 
 TEST_PORT = 51999
 results = []
@@ -44,13 +47,13 @@ def section(title):
 
 
 def run_unit_tests():
-    section("1. Тесты")
+    section(tr("1. Тесты"))
     os.environ["UNIKOP_API_LOG"] = ""
     suite = unittest.defaultTestLoader.discover(os.path.join(REPO, "tests"), pattern="test_*.py", top_level_dir=REPO)
     stream = io.StringIO()
     res = unittest.TextTestRunner(stream=stream, verbosity=1).run(suite)
     failed = len(res.failures) + len(res.errors)
-    report("unit-тесты: %d" % res.testsRun, failed == 0, "" if not failed else "%d с ошибками" % failed)
+    report(tr("unit-тесты: %d") % res.testsRun, failed == 0, "" if not failed else tr("%d с ошибками") % failed)
     if failed:
         print(stream.getvalue()[-4000:])
 
@@ -116,12 +119,12 @@ def keys():
 
 
 def check_core(name, work):
-    section("2–4. Ядро %s" % core.CORES[name]["title"])
+    section(tr("2–4. Ядро %s") % core.CORES[name]["title"])
     try:
         version = core.install_core(name, log=lambda *_: None)
-        report("скачано, SHA-256 совпал, запускается", True, version)
+        report(tr("скачано, SHA-256 совпал, запускается"), True, version)
     except core.UnikopError as exc:
-        report("скачивание/запуск ядра", False, str(exc))
+        report(tr("скачивание/запуск ядра"), False, str(exc))
         return
     binary = core.core_path(name)
     rundir = os.path.join(work, "run-" + name)
@@ -134,7 +137,7 @@ def check_core(name, work):
         json.dump(sb, f)
     p = subprocess.run([binary, "check", "-c", path, "-D", rundir],
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
-    report("sing-box check полного конфига (VLESS/REALITY, Trojan, HY2, SS2022, TUIC, WG%s, URLTest, Fallback, списки, DNS)"
+    report(tr("sing-box check полного конфига (VLESS/REALITY, Trojan, HY2, SS2022, TUIC, WG%s, URLTest, Fallback, списки, DNS)")
            % (", AmneziaWG" if name == "forkop" else ""), p.returncode == 0, p.stdout.strip()[-600:])
 
     # Live: only the WireGuard entry and direct, no rule-set downloads, a few seconds.
@@ -147,7 +150,7 @@ def check_core(name, work):
     with open(lpath, "w") as f:
         json.dump(live, f)
     if core.udp_listening(TEST_PORT):
-        report("тест порта", None, "порт %d уже занят — пропускаю" % TEST_PORT)
+        report(tr("тест порта"), None, tr("порт %d уже занят — пропускаю") % TEST_PORT)
         return
     proc = subprocess.Popen([binary, "run", "-c", lpath, "-D", rundir],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
@@ -165,17 +168,17 @@ def check_core(name, work):
     except subprocess.TimeoutExpired:
         proc.kill()
         out = proc.communicate()[0]
-    detail = "UDP %d открылся" % TEST_PORT if opened else (
-        "процесс завершился: " + out.strip()[-400:] if not alive else "процесс работает, но порт не открылся")
-    report("WireGuard-вход открывает порт", opened, detail)
+    detail = tr("UDP %d открылся") % TEST_PORT if opened else (
+        tr("процесс завершился: ") + out.strip()[-400:] if not alive else tr("процесс работает, но порт не открылся"))
+    report(tr("WireGuard-вход открывает порт"), opened, detail)
 
 
 def check_system():
-    section("5. Система (только чтение)")
-    report("архитектура arm64", platform.machine() in ("aarch64", "arm64"), platform.machine())
+    section(tr("5. Система (только чтение)"))
+    report(tr("архитектура arm64"), platform.machine() in ("aarch64", "arm64"), platform.machine())
     report("Python >= 3.7", sys.version_info >= (3, 7), platform.python_version())
     for tool in ("iptables", "systemctl", "nginx", "curl"):
-        report("есть %s" % tool, shutil.which(tool) is not None)
+        report(tr("есть %s") % tool, shutil.which(tool) is not None)
     from unikop import system
     inc = system.NGINX_INCLUDES
     report("nginx UniFi: auth.conf", os.path.exists(os.path.join(inc, "auth.conf")), inc)
@@ -185,27 +188,27 @@ def check_system():
             globbed = "shared-runnable-*.conf" in f.read()
     except OSError:
         globbed = False
-    report("nginx UniFi подключает shared-runnable-*.conf", globbed, defaults)
-    report("папка для файла панели", os.path.isdir(os.path.dirname(system.NGINX_CONF)), os.path.dirname(system.NGINX_CONF))
+    report(tr("nginx UniFi подключает shared-runnable-*.conf"), globbed, defaults)
+    report(tr("папка для файла панели"), os.path.isdir(os.path.dirname(system.NGINX_CONF)), os.path.dirname(system.NGINX_CONF))
     try:
         import grp
         grp.getgrnam("nginx")
-        report("группа nginx", True)
+        report(tr("группа nginx"), True)
     except KeyError:
-        report("группа nginx", None, "нет — сокет API будет только для root; если панель даст 502, это оно")
+        report(tr("группа nginx"), None, tr("нет — сокет API будет только для root; если панель даст 502, это оно"))
     st = os.statvfs("/data") if os.path.isdir("/data") else None
     free = st.f_bavail * st.f_frsize // (1024 * 1024) if st else 0
-    report("свободно в /data", free >= 150, "%d МБ (нужно ~100)" % free)
+    report(tr("свободно в /data"), free >= 150, tr("%d МБ (нужно ~100)") % free)
     report("/data/on_boot.d", True if os.path.isdir("/data/on_boot.d") else None,
-           "есть" if os.path.isdir("/data/on_boot.d") else "нет — после обновления прошивки нужно `unikop boot`")
+           tr("есть") if os.path.isdir("/data/on_boot.d") else tr("нет — после обновления прошивки нужно `unikop boot`"))
     wg = subprocess.run(["wg", "show", "all", "listen-port"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                         universal_newlines=True) if shutil.which("wg") else None
     if wg is not None and wg.returncode == 0 and wg.stdout.strip():
         ports = ", ".join("%s:%s" % tuple(l.split()[:2]) for l in wg.stdout.strip().splitlines() if len(l.split()) >= 2)
-        report("WireGuard-интерфейсы UniFi (VPN-сервер, Teleport и др.)", True, ports)
+        report(tr("WireGuard-интерфейсы UniFi (VPN-сервер, Teleport и др.)"), True, ports)
     for port in (51821, 9090):
         busy = core.udp_listening(port) if port == 51821 else _tcp_busy(port)
-        report("порт %d свободен" % port, not busy)
+        report(tr("порт %d свободен") % port, not busy)
 
 
 def _tcp_busy(port):
@@ -219,7 +222,7 @@ def _tcp_busy(port):
 
 def main():
     if os.path.isdir("/data/unikop"):
-        print("Внимание: /data/unikop уже есть. Проверка его не трогает.")
+        print(tr("Внимание: /data/unikop уже есть. Проверка его не трогает."))
     work = tempfile.mkdtemp(prefix="unikop-preflight-")
     core.set_root(work)
     try:
@@ -233,7 +236,7 @@ def main():
         shutil.rmtree(work, ignore_errors=True)
     fails = [r for r in results if r[0] == "FAIL"]
     warns = [r for r in results if r[0] == "WARN"]
-    print("\n== Итог: %d OK, %d предупреждений, %d ошибок" % (len(results) - len(fails) - len(warns), len(warns), len(fails)))
+    print(tr("\n== Итог: %d OK, %d предупреждений, %d ошибок") % (len(results) - len(fails) - len(warns), len(warns), len(fails)))
     for mark, name, detail in fails + warns:
         print("  [%s] %s%s" % (mark, name, (" — " + detail) if detail else ""))
     sys.exit(1 if fails else 0)

@@ -35,6 +35,9 @@ sys.path.insert(0, os.path.dirname(HERE))
 
 from unikop import core, sidecar  # noqa: E402
 from unikop.links import LinkError, link_summary, needs_forkop, parse_link, parse_subscription, _query  # noqa: E402
+from unikop.i18n import set_language, tr  # noqa: E402
+
+set_language(os.environ.get("UNIKOP_LANG") or core.configured_language())
 
 MAX_NODES = 80
 TEST_URL = "https://www.gstatic.com/generate_204"
@@ -48,9 +51,9 @@ def describe(ob):
         kind += "+reality"
     elif tls.get("enabled"):
         kind += "+tls"
-    tr = (ob.get("transport") or {}).get("type")
-    if tr:
-        kind += "/" + tr
+    transport = (ob.get("transport") or {}).get("type")
+    if transport:
+        kind += "/" + transport
     if ob.get("flow"):
         kind += " (vision)"
     return kind
@@ -151,16 +154,16 @@ def exit_ip(host, port):
     try:
         s = socket.create_connection((host, port), timeout=15)
     except OSError as exc:
-        return "ошибка: %s" % exc
+        return tr("ошибка: %s") % exc
     try:
         s.sendall(b"\x05\x01\x00")
         if s.recv(2) != b"\x05\x00":
-            return "SOCKS: отказ"
+            return tr("SOCKS: отказ")
         name = b"ifconfig.me"
         s.sendall(b"\x05\x01\x00\x03" + bytes([len(name)]) + name + struct.pack(">H", 80))
         rep = s.recv(10)
         if len(rep) < 2 or rep[1] != 0:
-            return "не удалось соединиться"
+            return tr("не удалось соединиться")
         s.sendall(b"GET / HTTP/1.1\r\nHost: ifconfig.me\r\nUser-Agent: curl/8\r\nConnection: close\r\n\r\n")
         data = b""
         while True:
@@ -172,43 +175,43 @@ def exit_ip(host, port):
                 break
             data += chunk
         body = data.split(b"\r\n\r\n", 1)[-1].decode("utf-8", "replace").strip()
-        return body if 0 < len(body) < 64 else "непонятный ответ"
+        return body if 0 < len(body) < 64 else tr("непонятный ответ")
     except OSError as exc:
-        return "ошибка: %s" % exc
+        return tr("ошибка: %s") % exc
     finally:
         s.close()
 
 
 def read_links(args):
-    first = args.url or getpass.getpass("Ссылка vless://… или адрес подписки https://… (ввод скрыт): ").strip()
+    first = args.url or getpass.getpass(tr("Ссылка vless://… или адрес подписки https://… (ввод скрыт): ")).strip()
     if first.startswith("https://"):
-        print("Скачиваю подписку (User-Agent: %s)…" % args.ua, flush=True)
+        print(tr("Скачиваю подписку (User-Agent: %s)…") % args.ua, flush=True)
         try:
             body = core.fetch_subscription({"url": first, "user_agent": args.ua})
         except Exception as exc:
-            sys.exit("не удалось скачать: %s" % exc)
+            sys.exit(tr("не удалось скачать: %s") % exc)
         links, errors = parse_subscription(body)
-        print("  строк со ссылками: %d%s" % (len(links), (", пропущено строк: %d" % len(errors)) if errors else ""))
+        print(tr("  строк со ссылками: %d%s") % (len(links), (tr(", пропущено строк: %d") % len(errors)) if errors else ""))
         if not links:
-            sys.exit("в подписке нет ссылок. Возможно, провайдер отдаёт другой формат для этого User-Agent — "
-                     "попробуйте --ua v2rayN/7.0 или --ua clash-verge")
+            sys.exit(tr("в подписке нет ссылок. Возможно, провайдер отдаёт другой формат для этого User-Agent — "
+                     "попробуйте --ua v2rayN/7.0 или --ua clash-verge"))
         return links, False
     if "://" in first:
         links = [first]
         while not args.url:
-            more = getpass.getpass("Ещё ссылка (Enter — начать проверку): ").strip()
+            more = getpass.getpass(tr("Ещё ссылка (Enter — начать проверку): ")).strip()
             if not more:
                 break
             links.append(more)
-        print("Ссылок: %d" % len(links))
+        print(tr("Ссылок: %d") % len(links))
         return links, True
-    sys.exit("ожидается ссылка вида vless://… или https-адрес подписки")
+    sys.exit(tr("ожидается ссылка вида vless://… или https-адрес подписки"))
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ua", default="Happ/2.0", help="User-Agent для провайдера (по умолчанию Happ/2.0)")
-    ap.add_argument("--url", help="ссылка или адрес подписки (лучше не указывать: спросит скрыто)")
+    ap.add_argument("--ua", default="Happ/2.0", help=tr("User-Agent для провайдера (по умолчанию Happ/2.0)"))
+    ap.add_argument("--url", help=tr("ссылка или адрес подписки (лучше не указывать: спросит скрыто)"))
     args = ap.parse_args()
     links, single = read_links(args)
 
@@ -218,7 +221,7 @@ def main():
             if needs_forkop(link):
                 name, _, server, port = link_summary(link)
                 if not server or not port:
-                    raise LinkError("не указан адрес или порт сервера")
+                    raise LinkError(tr("не указан адрес или порт сервера"))
                 desc, payload = describe_link(link), link
             else:
                 name, payload = parse_link(link)
@@ -226,25 +229,25 @@ def main():
         except LinkError as exc:
             bad[str(exc)[:90]] += 1
             continue
-        tag, n = (name or "узел")[:40], 2
+        tag, n = (name or tr("узел"))[:40], 2
         while tag in names:
-            tag = "%s #%d" % ((name or "узел")[:40], n)
+            tag = "%s #%d" % ((name or tr("узел"))[:40], n)
             n += 1
         names.add(tag)
         kinds[desc] += 1
         (forkop if needs_forkop(link) else plain).append((tag, payload, desc))
-    print("\n== Узлы по типам")
+    print(tr("\n== Узлы по типам"))
     for k, v in kinds.most_common():
-        print("  %-34s %d%s" % (k, v, "   ← ядро sing-box-forkop" if "xhttp" in k else ""))
+        print("  %-34s %d%s" % (k, v, tr("   ← ядро sing-box-forkop") if "xhttp" in k else ""))
     if bad:
-        print("\n== Не поддерживаются")
+        print(tr("\n== Не поддерживаются"))
         for k, v in bad.most_common():
             print("  %-70s %d" % (k, v))
     total = len(plain) + len(forkop)
     if not total:
-        sys.exit("\nнет ни одного поддерживаемого узла")
+        sys.exit(tr("\nнет ни одного поддерживаемого узла"))
     if total > MAX_NODES:
-        print("\n(проверю первые %d из %d)" % (MAX_NODES, total))
+        print(tr("\n(проверю первые %d из %d)") % (MAX_NODES, total))
         plain, forkop = plain[:MAX_NODES], forkop[:max(0, MAX_NODES - len(plain))]
 
     work = tempfile.mkdtemp(prefix="unikop-subdiag-")
@@ -253,7 +256,7 @@ def main():
     results = {}
     try:
         if plain:
-            print("\nСкачиваю sing-box 1.13…", flush=True)
+            print(tr("\nСкачиваю sing-box 1.13…"), flush=True)
             print("  ", core.install_core("sing-box", log=lambda *_: None))
             e = Engine("sing-box 1.13", "127.0.0.1", free_port(), free_port(), core.clash_secret())
             outs = []
@@ -266,16 +269,16 @@ def main():
                 json.dump(base_config(outs, e), f)
             chk = core.run(core.core_path("sing-box"), "check", "-c", path, "-D", work, check=False)
             if chk.returncode != 0:
-                sys.exit("sing-box отклонил конфиг: %s" % chk.stdout.strip()[-500:])
+                sys.exit(tr("sing-box отклонил конфиг: %s") % chk.stdout.strip()[-500:])
             if not e.start([core.core_path("sing-box"), "run", "-c", path, "-D", work]):
-                print("sing-box не запустился:\n" + e.stop()[-1500:])
+                print(tr("sing-box не запустился:\n") + e.stop()[-1500:])
             else:
                 e.tags = {"n-%d" % i: plain[i] for i in range(len(plain))}
                 engines.append(e)
         if forkop:
-            print("\nСкачиваю sing-box-forkop (для xhttp)…", flush=True)
+            print(tr("\nСкачиваю sing-box-forkop (для xhttp)…"), flush=True)
             print("  ", core.install_core("forkop", log=lambda *_: None))
-            print("Поднимаю сетевое пространство %s…" % sidecar.NS, flush=True)
+            print(tr("Поднимаю сетевое пространство %s…") % sidecar.NS, flush=True)
             ns_used = True
             sidecar.ns_up()
             core.run("iptables", "-w", "-I", "INPUT", "1", *INPUT_RULE)
@@ -286,15 +289,15 @@ def main():
                 json.dump(base_config(outs, e), f)
             chk = core.run(core.core_path("forkop"), "check", "-c", path, "-D", work, check=False)
             if chk.returncode != 0:
-                print("sing-box-forkop отклонил конфиг: %s" % chk.stdout.strip()[-800:])
+                print(tr("sing-box-forkop отклонил конфиг: %s") % chk.stdout.strip()[-800:])
             elif not e.start(["ip", "netns", "exec", sidecar.NS, core.core_path("forkop"), "run", "-c", path, "-D", work]):
-                print("sing-box-forkop не запустился:\n" + e.stop()[-1500:])
+                print(tr("sing-box-forkop не запустился:\n") + e.stop()[-1500:])
             else:
                 e.tags = {"x-%d" % i: forkop[i] for i in range(len(forkop))}
                 engines.append(e)
 
         tries = 3 if single else 1
-        print("\n== Проверка (HTTPS через каждый узел%s, таймаут 6 с)" % (", 3 раза" if single else ""), flush=True)
+        print(tr("\n== Проверка (HTTPS через каждый узел%s, таймаут 6 с)") % (tr(", 3 раза") if single else ""), flush=True)
         for e in engines:
             queue = list(e.tags)
             random.shuffle(queue)
@@ -322,34 +325,34 @@ def main():
                 attempts = results.get((e, tag), [])
                 good = [d for d, _ in attempts if d]
                 errs = sorted({m for d, m in attempts if not d and m})
-                shown = ", ".join("%d мс" % d if d else "—" for d, _ in attempts) or "—"
+                shown = ", ".join(tr("%d мс") % d if d else "—" for d, _ in attempts) or "—"
                 if single:
                     print("\n  %s" % name)
-                    print("    тип:      %s" % desc)
+                    print(tr("    тип:      %s") % desc)
                     if isinstance(payload, dict):
-                        print("    сервер:   %s:%s" % (payload.get("server"), payload.get("server_port")))
+                        print(tr("    сервер:   %s:%s") % (payload.get("server"), payload.get("server_port")))
                     else:
-                        print("    сервер:   %s:%s" % link_summary(payload)[2:])
-                    print("    ядро:     %s" % e.name)
-                    print("    задержка: %s" % shown)
+                        print(tr("    сервер:   %s:%s") % link_summary(payload)[2:])
+                    print(tr("    ядро:     %s") % e.name)
+                    print(tr("    задержка: %s") % shown)
                     for m in errs:
-                        print("    ошибка:   %s" % m[:300])
+                        print(tr("    ошибка:   %s") % m[:300])
                 else:
-                    print("  %-40s %-30s %s" % (name[:40], desc[:30], ("%d мс" % min(good)) if good else "не отвечает"))
+                    print("  %-40s %-30s %s" % (name[:40], desc[:30], (tr("%d мс") % min(good)) if good else tr("не отвечает")))
                 if good and (best is None or min(good) < best[0]):
                     best = (min(good), e, tag, name)
         ok = sum(1 for (e, t), a in results.items() if any(d for d, _ in a))
-        print("\n== Итог: работают %d из %d" % (ok, sum(len(e.tags) for e in engines)))
+        print(tr("\n== Итог: работают %d из %d") % (ok, sum(len(e.tags) for e in engines)))
         if best:
             _, e, tag, name = best
             e.call("/proxies/pick", "PUT", {"name": tag})
-            print("== Самый быстрый: %s (%d мс, %s)" % (name, best[0], e.name))
-            print("== Внешний IP через него: %s" % exit_ip(e.host, e.mixed_port))
+            print(tr("== Самый быстрый: %s (%d мс, %s)") % (name, best[0], e.name))
+            print(tr("== Внешний IP через него: %s") % exit_ip(e.host, e.mixed_port))
             direct = core.run("curl", "-s", "-m", "8", "http://ifconfig.me", check=False).stdout.strip()
-            print("== Внешний IP напрямую:   %s" % (direct if 0 < len(direct) < 64 else "не удалось узнать"))
+            print(tr("== Внешний IP напрямую:   %s") % (direct if 0 < len(direct) < 64 else tr("не удалось узнать")))
         for e in engines:
             if e.proc is not None and e.proc.poll() is not None:
-                print("\n%s завершился сам:\n%s" % (e.name, e.stop()[-1500:]))
+                print(tr("\n%s завершился сам:\n%s") % (e.name, e.stop()[-1500:]))
     finally:
         for e in engines:
             e.stop()
@@ -363,7 +366,7 @@ def main():
             except OSError:
                 pass
         shutil.rmtree(work, ignore_errors=True)
-    print("\nГотово, временные файлы%s удалены." % (", сетевое пространство и правила" if ns_used else ""))
+    print(tr("\nГотово, временные файлы%s удалены.") % (tr(", сетевое пространство и правила") if ns_used else ""))
 
 
 if __name__ == "__main__":
