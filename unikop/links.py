@@ -59,6 +59,13 @@ def _truthy(value):
     return str(value).strip().lower() in ("1", "true", "yes", "on")
 
 
+def _int(value, what):
+    try:
+        return int(str(value).strip())
+    except ValueError:
+        raise LinkError(tr("%s: нужно число, а не %r") % (what, str(value)[:20]))
+
+
 def _port(value, scheme):
     try:
         port = int(value)
@@ -228,6 +235,8 @@ def parse_vmess(link, allow_insecure=False):
         v = json.loads(data)
     except ValueError:
         raise LinkError(tr("vmess: поддерживается только формат v2rayN (base64 JSON)"))
+    if not isinstance(v, dict):
+        raise LinkError(tr("vmess: поддерживается только формат v2rayN (base64 JSON)"))
     host = str(v.get("add", "")).strip()
     if not host:
         raise LinkError(tr("vmess: не указан адрес сервера"))
@@ -244,7 +253,7 @@ def parse_vmess(link, allow_insecure=False):
         q["serviceName"] = q["path"]
     insecure = _check_insecure(q, allow_insecure, "vmess")
     out = {"type": "vmess", "server": host, "server_port": port, "uuid": str(v.get("id", "")),
-           "security": str(v.get("scy", "") or "auto"), "alter_id": int(v.get("aid", 0) or 0),
+           "security": str(v.get("scy", "") or "auto"), "alter_id": _int(v.get("aid", 0) or 0, "vmess aid"),
            "packet_encoding": "xudp"}
     if not out["uuid"]:
         raise LinkError(tr("vmess: не указан UUID"))
@@ -427,6 +436,23 @@ PARSERS = {
 }
 
 
+def _guarded(fn):
+    """Links come from subscriptions: whatever a malformed one makes the parsers trip over becomes a
+    LinkError, so the node is skipped with a warning instead of failing the whole config."""
+    import functools
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except LinkError:
+            raise
+        except (ValueError, TypeError, AttributeError, KeyError, IndexError, UnicodeError) as exc:
+            raise LinkError(tr("ссылка не разбирается: %s") % type(exc).__name__)
+    return wrapper
+
+
+@_guarded
 def parse_link(link, allow_insecure=False):
     """Return (display_name, outbound_without_tag)."""
     link = link.strip()
@@ -441,6 +467,7 @@ def parse_link(link, allow_insecure=False):
 FORKOP_TRANSPORTS = ("xhttp", "splithttp")
 
 
+@_guarded
 def needs_forkop(link):
     """Links that only sing-box-forkop can dial (VLESS/VMess/Trojan over xhttp). They are handed
     to the sidecar as they are: its own parser reads every xhttp parameter (extra, xmux, download)."""
@@ -454,10 +481,11 @@ def needs_forkop(link):
             v = json.loads(_b64decode(link[len("vmess://"):]))
         except (LinkError, ValueError):
             return False
-        return str(v.get("net", "")).lower() in FORKOP_TRANSPORTS
+        return isinstance(v, dict) and str(v.get("net", "")).lower() in FORKOP_TRANSPORTS
     return False
 
 
+@_guarded
 def link_summary(link):
     """Display name, scheme, server and port of any share link, without building an outbound."""
     parts = urlsplit(link.strip())

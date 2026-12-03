@@ -175,17 +175,19 @@ def cmd_boot(args):
     generator, the AmneziaWG/xhttp sidecar with its unit, a checked restart that rolls back."""
     from . import sidecar
     system.install_units()
-    core.guard()
+    _maint_step(lambda: core.guard() and None)
     if os.path.exists(core.P.run_config):
         try:
             warn_all(core.apply(log=print)["warnings"])
-        except UnikopError as exc:
+        except Exception as exc:  # whatever went wrong, the previous config must come up
             print(tr("предупреждение: пересборка не удалась (%s) — запускаю прежний конфиг") % exc)
             core.run("systemctl", "restart", core.SERVICE + ".service", check=False)
             if os.path.exists(sidecar.config_path()):
                 sidecar.install_unit()
                 core.run("systemctl", "enable", "--now", sidecar.SERVICE, check=False)
     if os.path.exists(system.web_marker()):
+        # enable too: a firmware update wiped the unit's wants-link with the rest of /etc
+        core.run("systemctl", "enable", core.SERVICE + "-api.service", check=False)
         core.run("systemctl", "restart", core.SERVICE + "-api.service", check=False)
         system.maint_web()
     core.run("systemctl", "start", core.SERVICE + "-maint.timer", check=False)

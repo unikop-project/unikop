@@ -116,8 +116,8 @@ def subscription_nodes(conn, links, warnings):
     allow = bool(conn.get("allow_insecure"))
     out = []
     for link in links:
-        forkop = needs_forkop(link)
         try:
+            forkop = needs_forkop(link)
             if forkop:
                 name = link_summary(link)[0]
                 payload = link
@@ -215,16 +215,19 @@ def build_members(s, b, subscription_links):
         tag = "%s/%s" % (s["name"], name)
         if ctype == "link":
             link = str(c.get("link", ""))
-            if needs_forkop(link):
-                _, _, server, port = link_summary(link)
+            try:
+                forkop = needs_forkop(link)
+                if forkop:
+                    _, _, server, port = link_summary(link)
+                else:
+                    _, ob = parse_link(link, bool(c.get("allow_insecure")))
+            except LinkError as exc:
+                raise ConfigError("%s: %s" % (where, exc))
+            if forkop:
                 if not server or not port:
                     raise ConfigError(tr("%s: в ссылке нет адреса или порта сервера") % where)
                 b.to_sidecar(tag, "link", link)
             else:
-                try:
-                    _, ob = parse_link(link, bool(c.get("allow_insecure")))
-                except LinkError as exc:
-                    raise ConfigError("%s: %s" % (where, exc))
                 b.add_outbound(tag, ob)
         elif ctype == "wireguard":
             try:
@@ -339,17 +342,27 @@ def rule_set_format(path):
 # ---------------------------------------------------------------- DNS
 
 def dns_server(spec, tag, resolver, detour=None):
+    import ipaddress
     spec = str(spec).strip()
-    parts = urlsplit(spec if "://" in spec else "udp://" + spec)
+    bad = ConfigError(tr("DNS-сервер %r: ожидается IP, udp://, tcp://, tls://, https://, quic:// или h3://") % spec)
+    try:
+        ipaddress.ip_address(spec)  # a bare address, IPv6 included (2001:4860:4860::8888)
+        spec_url = "udp://[%s]" % spec if ":" in spec else "udp://" + spec
+    except ValueError:
+        spec_url = spec if "://" in spec else "udp://" + spec
+    try:
+        parts = urlsplit(spec_url)
+        port = parts.port
+    except ValueError:
+        raise bad
     kind = {"https": "https", "tls": "tls", "udp": "udp", "tcp": "tcp", "quic": "quic", "h3": "h3"}.get(parts.scheme)
     if not kind or not parts.hostname:
-        raise ConfigError(tr("DNS-сервер %r: ожидается IP, udp://, tcp://, tls://, https://, quic:// или h3://") % spec)
+        raise bad
     s = {"type": kind, "tag": tag, "server": parts.hostname}
-    if parts.port:
-        s["server_port"] = parts.port
+    if port:
+        s["server_port"] = port
     if kind in ("https", "h3") and parts.path and parts.path != "/dns-query":
         s["path"] = parts.path
-    import ipaddress
     try:
         ipaddress.ip_address(parts.hostname)
     except ValueError:

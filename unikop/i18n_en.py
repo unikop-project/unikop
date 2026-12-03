@@ -425,4 +425,9 @@ EN = {
     "есть %s": "%s present",
     "нет — сокет API будет только для root; если панель даст 502, это оно": "no — the API socket will be root-only; if the panel returns 502, this is why",
     "порт %d свободен": "port %d is free",
+    "%s: нужно число, а не %r": "%s: a number is needed, not %r",
+    "Переименование: в замене %r группа $%d, а в шаблоне групп %d": "Rename: the replacement %r uses group $%d, but the pattern has %d groups",
+    "загрузка не уложилась в %d с": "download took longer than %d s",
+    "не удалось скачать %s: %s": "could not download %s: %s",
+    "ссылка не разбирается: %s": "link cannot be parsed: %s",
 }

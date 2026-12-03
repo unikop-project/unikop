@@ -275,8 +275,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = self.body()
         from .links import link_summary, needs_forkop
         link = str(body.get("link", ""))
-        if needs_forkop(link):
-            name, scheme, server, port = link_summary(link)
+        try:
+            forkop = needs_forkop(link)
+            if forkop:
+                name, scheme, server, port = link_summary(link)
+        except LinkError as exc:
+            raise UnikopError(str(exc))
+        if forkop:
             if not server or not port:
                 raise UnikopError(tr("%s: не указан адрес или порт сервера") % scheme)
             return self.send(200, {"name": name, "type": scheme + "/xhttp", "server": server, "server_port": port,

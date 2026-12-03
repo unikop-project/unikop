@@ -255,7 +255,15 @@ def parse_rename(text):
             rx = re.compile(go_regex(pattern))
         except re.error as exc:
             raise ModelError(tr("Переименование: неверный шаблон %r — %s") % (pattern, exc))
-        repl = re.sub(r"\$\{(\d+)\}|\$(\d+)", lambda m: "\\g<%s>" % (m.group(1) or m.group(2)), repl)
+        # Go's expansion: $1 / ${1} are groups, $$ is a dollar, a backslash is just a character.
+        groups = [int(m.group(1) or m.group(2)) for m in re.finditer(r"\$\$|\$\{(\d+)\}|\$(\d+)", repl)
+                  if m.group(0) != "$$"]
+        if any(g > rx.groups for g in groups):
+            raise ModelError(tr("Переименование: в замене %r группа $%d, а в шаблоне групп %d")
+                             % (repl, max(groups), rx.groups))
+        repl = re.sub(r"\$\$|\$\{(\d+)\}|\$(\d+)|\\",
+                      lambda m: "$" if m.group(0) == "$$" else "\\\\" if m.group(0) == "\\"
+                      else "\\g<%s>" % (m.group(1) or m.group(2)), repl)
         rules.append((rx, repl))
     return rules
 
@@ -393,11 +401,19 @@ def normalize(cfg):
     for key in ("dns_detour_section", "lists_via_section"):
         if st.get(key) and st[key] not in names:
             raise ModelError(tr("%s: нет секции %r") % (key, st[key]))
+    from .generator import ConfigError, dns_server
     for ip in st.get("bootstrap_dns") or []:
         try:
-            ipaddress.ip_address(str(ip).split(":")[0] if str(ip).count(":") == 1 else str(ip))
-        except ValueError:
+            server = dns_server(ip, "bootstrap", "local")
+            ipaddress.ip_address(server["server"])
+        except (ConfigError, ValueError):
             raise ModelError(tr("Bootstrap DNS: %r — только IP-адреса") % ip)
+    for spec in st.get("dns_servers") or []:
+        if str(spec).strip():
+            try:
+                dns_server(spec, "dns", "local")
+            except ConfigError as exc:
+                raise ModelError(str(exc))
     return cfg
 
 

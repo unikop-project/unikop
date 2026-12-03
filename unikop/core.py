@@ -4,6 +4,7 @@ Raises UnikopError for anything the user should see; never exits the process.
 """
 import contextlib
 import fcntl
+import http.client
 import io
 import json
 import os
@@ -66,10 +67,11 @@ def set_root(root):
 # ---------------------------------------------------------------- files
 
 def write_atomic(path, text, mode=0o600):
+    """Text or bytes. On any failure (a full /data) the temporary file goes, the old file stays."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
+        with (os.fdopen(fd, "wb") if isinstance(text, bytes) else os.fdopen(fd, "w", encoding="utf-8")) as f:
             f.write(text)
         os.chmod(tmp, mode)
         os.replace(tmp, path)
@@ -211,6 +213,58 @@ def _open(req, timeout, via_proxy=False):
     return opener.open(req, timeout=timeout)
 
 
+def fetch_bytes(req, limit, timeout, deadline, via_proxy=False):
+    """Up to limit+1 bytes. urllib's timeout covers one socket read, so a server that trickles a byte
+    now and then would keep read() going for ever: the whole download also gets a deadline."""
+    end = time.monotonic() + deadline
+    chunks, size = [], 0
+    with _open(req, timeout, via_proxy) as resp:
+        while size <= limit:
+            if time.monotonic() > end:
+                raise ValueError(tr("загрузка не уложилась в %d с") % deadline)
+            # read1: whatever has arrived; read(n) would wait for all n bytes, past the deadline
+            reader = getattr(resp, "read1", resp.read)
+            chunk = reader(min(65536, limit + 1 - size))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            size += len(chunk)
+    return b"".join(chunks)
+
+
+# A failed download is tried again after 5, 10, 20, 40 min, then hourly — not on every 30-second tick:
+# five unreachable lists would hold the timer for minutes, and providers do not like the hammering.
+RETRY_MINUTES = (5, 10, 20, 40, 60)
+
+
+def _retry_path():
+    return os.path.join(P.run, "fetch-retry.json")
+
+
+def _retry_wait(key, now=None):
+    """Seconds before the next attempt for a key that failed, 0 when it may go now."""
+    entry = read_json(_retry_path(), {}).get(key) if os.path.exists(_retry_path()) else None
+    if not isinstance(entry, dict):
+        return 0
+    n = max(1, int(entry.get("n", 1)))
+    left = float(entry.get("at", 0)) + RETRY_MINUTES[min(n, len(RETRY_MINUTES)) - 1] * 60 - (now or time.time())
+    return max(0, left)
+
+
+def _retry_note(key, failed):
+    try:
+        state = read_json(_retry_path(), {}) if os.path.exists(_retry_path()) else {}
+    except UnikopError:
+        state = {}
+    if failed:
+        state[key] = {"at": time.time(), "n": int((state.get(key) or {}).get("n", 0)) + 1}
+    elif key in state:
+        del state[key]
+    else:
+        return
+    write_atomic(_retry_path(), json.dumps(state))
+
+
 def fetch_subscription(conn, via_proxy=False):
     url = conn.get("url", "")
     if url.startswith("/"):
@@ -221,11 +275,17 @@ def fetch_subscription(conn, via_proxy=False):
     if conn.get("hwid"):
         headers["X-HWID"] = conn["hwid"]
     req = urllib.request.Request(url, headers=headers)
-    with _open(req, 20, via_proxy) as resp:
-        body = resp.read(SUB_MAX_BYTES + 1)
+    body = fetch_bytes(req, SUB_MAX_BYTES, 20, 60, via_proxy)
     if len(body) > SUB_MAX_BYTES:
         raise ValueError(tr("ответ больше 5 МБ"))
     return body.decode("utf-8", "replace")
+
+
+def _note_failure(key):
+    try:
+        _retry_note(key, True)
+    except (OSError, UnikopError):
+        pass  # a full disk: retrying every tick is still better than failing here
 
 
 def refresh_subscriptions(cfg, force=False, only=None, fetch=None):
@@ -236,7 +296,10 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None):
         path = sub_path(key)
         age_h = (time.time() - os.path.getmtime(path)) / 3600 if os.path.exists(path) else None
         due = age_h is None or age_h >= _parse_interval_hours(conn.get("update_interval", "1h"), 1.0)
-        if (force and (only is None or only == key)) or (due and only is None):
+        wanted = (force and (only is None or only == key)) or (due and only is None)
+        if wanted and not force and _retry_wait("sub:" + key):
+            wanted = False  # failed a moment ago: wait before asking the provider again
+        if wanted:
             try:
                 links, errs = parse_subscription(fetch(conn))
                 if not links:
@@ -253,7 +316,9 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None):
                     changed = True
                 else:
                     os.utime(path)
+                _retry_note("sub:" + key, False)
             except Exception as exc:  # provider/network errors must not take the tunnel down
+                _note_failure("sub:" + key)
                 warnings.append(tr("подписка %s не обновлена%s: %s") % (
                     key, tr(" (используется прежний список)") if os.path.exists(path) else "", exc))
         result[key] = _cached_links(key)
@@ -347,8 +412,7 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
             if url.startswith("/"):
                 return read_local(url, RULESET_MAX_BYTES + 1)
             req = urllib.request.Request(url, headers={"User-Agent": "unikop"})
-            with _open(req, 30, via) as resp:
-                return resp.read(RULESET_MAX_BYTES + 1)
+            return fetch_bytes(req, RULESET_MAX_BYTES, 30, 120, via)
     interval = _parse_interval_hours(cfg.get("settings", {}).get("update_interval", "1d"))
     folder = os.path.join(P.root, "rulesets")
     files, warnings, changed = {}, [], False
@@ -356,7 +420,10 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
         existing = [os.path.join(folder, key + ext) for ext in (".srs", ".json")]
         current = next((x for x in existing if os.path.exists(x)), None)
         age_h = (time.time() - os.path.getmtime(current)) / 3600 if current else None
-        if force or age_h is None or age_h >= interval or url.startswith("/"):
+        wanted = force or age_h is None or age_h >= interval or url.startswith("/")
+        if wanted and not force and not url.startswith("/") and _retry_wait("rs:" + key):
+            wanted = False
+        if wanted:
             try:
                 data = fetch(url)
                 if len(data) > RULESET_MAX_BYTES:
@@ -370,12 +437,7 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
                     with open(path, "rb") as f:
                         old = f.read()
                 if data != old:
-                    os.makedirs(folder, exist_ok=True)
-                    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".tmp-")
-                    with os.fdopen(fd, "wb") as f:
-                        f.write(data)
-                    os.chmod(tmp, 0o644)
-                    os.replace(tmp, path)
+                    write_atomic(path, data, 0o644)
                     changed = True
                 else:
                     os.utime(path)
@@ -383,7 +445,11 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
                     if other != path and os.path.exists(other):
                         os.unlink(other)
                 current = path
+                if not url.startswith("/"):
+                    _retry_note("rs:" + key, False)
             except Exception as exc:
+                if not url.startswith("/"):
+                    _note_failure("rs:" + key)
                 label = url.rsplit("/", 1)[-1] if kind == "list" else url
                 warnings.append(tr("список %s не обновлён%s: %s") % (
                     label, tr(" (используется прежний)") if current else "", exc))
@@ -806,10 +872,14 @@ def install_core(name, fetch=None, log=print):
     spec = CORES[name]
     if fetch is None:
         def fetch(url):
-            with urllib.request.urlopen(url, timeout=120) as resp:
-                return resp.read(CORE_MAX_BYTES + 1)
+            return fetch_bytes(url, CORE_MAX_BYTES, timeout=120, deadline=600)
     log(tr("скачиваю %s") % spec["title"])
-    blob = fetch(spec["url"])
+    try:
+        blob = fetch(spec["url"])
+    except UnikopError:
+        raise
+    except (OSError, http.client.HTTPException, ValueError) as exc:  # no network, GitHub blocked, …
+        raise UnikopError(tr("не удалось скачать %s: %s") % (spec["title"], exc))
     if len(blob) > CORE_MAX_BYTES:
         raise UnikopError(tr("архив ядра слишком большой"))
     got = hashlib.sha256(blob).hexdigest()
@@ -818,14 +888,17 @@ def install_core(name, fetch=None, log=print):
     binary = extract_binary(blob, spec["format"])
     os.makedirs(P.bin, exist_ok=True)
     tmp = core_path(name) + ".new"
-    with open(tmp, "wb") as f:
-        f.write(binary)
-    os.chmod(tmp, 0o755)
-    p = run(tmp, "version", check=False)
-    if p.returncode != 0:
-        os.unlink(tmp)
-        raise UnikopError(tr("ядро %s не запускается на этом устройстве: %s") % (name, p.stdout.strip()[:200]))
-    os.replace(tmp, core_path(name))
+    try:
+        with open(tmp, "wb") as f:  # up to ~120 MB: never leave a half-written one on a full /data
+            f.write(binary)
+        os.chmod(tmp, 0o755)
+        p = run(tmp, "version", check=False)
+        if p.returncode != 0:
+            raise UnikopError(tr("ядро %s не запускается на этом устройстве: %s") % (name, p.stdout.strip()[:200]))
+        os.replace(tmp, core_path(name))
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
     return p.stdout.splitlines()[0] if p.stdout else name
 
 
