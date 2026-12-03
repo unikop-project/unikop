@@ -545,7 +545,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
     for index, e in enumerate(entries):
         k = keys.get(e["id"]) or {}
         if not k.get("server_private") or not k.get("client_public"):
-            raise ConfigError("нет ключей для точки входа %r — выполните `ufk init`" % e["id"])
+            raise ConfigError("нет ключей для точки входа %r — выполните `unikop init`" % e["id"])
         local, _ = entry_addresses(index)
         endpoints.append({
             "type": "wireguard", "tag": inbound_tag(e["id"]), "system": False,

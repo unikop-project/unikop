@@ -93,7 +93,7 @@ class History:
     def tick(self):
         try:
             self.record(core.clash("/proxies").get("proxies", {}))
-        except core.UfkError:
+        except core.UnikopError:
             return  # service down: a gap in the chart says so
         self.ticks += 1
         if self.ticks % SAVE_EVERY == 0:
@@ -104,6 +104,6 @@ class History:
             while True:
                 self.tick()
                 time.sleep(INTERVAL)
-        t = threading.Thread(target=loop, name="ufk-history", daemon=True)
+        t = threading.Thread(target=loop, name="unikop-history", daemon=True)
         t.start()
         return t

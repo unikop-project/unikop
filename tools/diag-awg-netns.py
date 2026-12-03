@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Test the AmneziaWG sidecar on the gateway, end to end, then remove every trace.
 
-    python3 unifi-forkop/tools/diag-awg-netns.py                 # fake peer: do packets leave?
-    python3 unifi-forkop/tools/diag-awg-netns.py /tmp/my-awg.conf # real peer: what IP do we exit with?
+    python3 unikop/tools/diag-awg-netns.py                 # fake peer: do packets leave?
+    python3 unikop/tools/diag-awg-netns.py /tmp/my-awg.conf # real peer: what IP do we exit with?
 
 What it touches for ~20 seconds and removes in the end (also on error or Ctrl+C):
-network namespace ufk-awg, veth pair ufk-awg0/ufk-awg1 (169.254.77.1-2), iptables chains
-UFK_AWG_FWD (FORWARD) and UFK_AWG_NAT (nat POSTROUTING), one INPUT rule accepting replies from
-ufk-awg0, a temporary folder.
+network namespace unikop-awg, veth pair unikop-awg0/unikop-awg1 (169.254.77.1-2), iptables chains
+UNIKOP_AWG_FWD (FORWARD) and UNIKOP_AWG_NAT (nat POSTROUTING), one INPUT rule accepting replies from
+unikop-awg0, a temporary folder.
 """
 import json
 import os
@@ -23,8 +23,8 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from ufk import core, sidecar, wgkeys  # noqa: E402
-from ufk.wgconf import parse_conf  # noqa: E402
+from unikop import core, sidecar, wgkeys  # noqa: E402
+from unikop.wgconf import parse_conf  # noqa: E402
 
 
 INPUT_RULE = ("-i", sidecar.VETH_ROOT, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT")
@@ -86,7 +86,7 @@ def main():
                           "h1": "1000-2000", "h2": 3000, "h3": 4000, "h4": 5000}}
         print("Конфиг: тестовый пир 203.0.113.10 (никто не ответит — смотрим, уходят ли пакеты)")
 
-    work = tempfile.mkdtemp(prefix="ufk-awgdiag-")
+    work = tempfile.mkdtemp(prefix="unikop-awgdiag-")
     core.set_root(work)
     proc = None
     try:
@@ -94,7 +94,7 @@ def main():
         print("  ", core.install_core("forkop", log=lambda *_: None))
         print("Поднимаю пространство %s…" % sidecar.NS, flush=True)
         sidecar.ns_up()
-        # what `ufk guard` adds in real use: replies from the namespace to the main core
+        # what `unikop guard` adds in real use: replies from the namespace to the main core
         core.run("iptables", "-w", "-I", "INPUT", "1", *INPUT_RULE)
         route = core.run("ip", "netns", "exec", sidecar.NS, "ip", "route", "show", check=False).stdout.strip()
         print("  маршруты в пространстве: %s" % route.replace("\n", " | "))

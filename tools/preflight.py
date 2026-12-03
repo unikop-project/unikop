@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pre-install check on the gateway. Installs nothing and changes no system files.
 
-    cd /tmp && tar -xzf unifi-forkop-*.tar.gz && python3 unifi-forkop/tools/preflight.py
+    cd /tmp && tar -xzf unikop-*.tar.gz && python3 unikop/tools/preflight.py
 
 Everything happens in a temporary folder that is removed at the end:
   1. unit tests on this Python;
@@ -26,8 +26,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, REPO)
 
-from ufk import core, wgkeys  # noqa: E402
-from ufk.generator import generate  # noqa: E402
+from unikop import core, wgkeys  # noqa: E402
+from unikop.generator import generate  # noqa: E402
 
 TEST_PORT = 51999
 results = []
@@ -45,7 +45,7 @@ def section(title):
 
 def run_unit_tests():
     section("1. Тесты")
-    os.environ["UFK_API_LOG"] = ""
+    os.environ["UNIKOP_API_LOG"] = ""
     suite = unittest.defaultTestLoader.discover(os.path.join(REPO, "tests"), pattern="test_*.py", top_level_dir=REPO)
     stream = io.StringIO()
     res = unittest.TextTestRunner(stream=stream, verbosity=1).run(suite)
@@ -98,8 +98,8 @@ def sample_config(core_name):
 
 def rule_set_files(rundir):
     """A tiny local source rule-set for every list the sample needs, so `check` sees real files."""
-    from ufk.generator import wanted_rule_sets
-    from ufk.model import normalize
+    from unikop.generator import wanted_rule_sets
+    from unikop.model import normalize
     files = {}
     for key, _, _, _ in wanted_rule_sets(normalize(sample_config("sing-box"))):
         path = os.path.join(rundir, key + ".json")
@@ -120,7 +120,7 @@ def check_core(name, work):
     try:
         version = core.install_core(name, log=lambda *_: None)
         report("скачано, SHA-256 совпал, запускается", True, version)
-    except core.UfkError as exc:
+    except core.UnikopError as exc:
         report("скачивание/запуск ядра", False, str(exc))
         return
     binary = core.core_path(name)
@@ -176,7 +176,7 @@ def check_system():
     report("Python >= 3.7", sys.version_info >= (3, 7), platform.python_version())
     for tool in ("iptables", "systemctl", "nginx", "curl"):
         report("есть %s" % tool, shutil.which(tool) is not None)
-    from ufk import system
+    from unikop import system
     inc = system.NGINX_INCLUDES
     report("nginx UniFi: auth.conf", os.path.exists(os.path.join(inc, "auth.conf")), inc)
     defaults = os.path.join(inc, "shared-server-defaults.conf")
@@ -197,7 +197,7 @@ def check_system():
     free = st.f_bavail * st.f_frsize // (1024 * 1024) if st else 0
     report("свободно в /data", free >= 150, "%d МБ (нужно ~100)" % free)
     report("/data/on_boot.d", True if os.path.isdir("/data/on_boot.d") else None,
-           "есть" if os.path.isdir("/data/on_boot.d") else "нет — после обновления прошивки нужно `ufk boot`")
+           "есть" if os.path.isdir("/data/on_boot.d") else "нет — после обновления прошивки нужно `unikop boot`")
     wg = subprocess.run(["wg", "show", "all", "listen-port"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                         universal_newlines=True) if shutil.which("wg") else None
     if wg is not None and wg.returncode == 0 and wg.stdout.strip():
@@ -218,9 +218,9 @@ def _tcp_busy(port):
 
 
 def main():
-    if os.path.isdir("/data/unifi-forkop"):
-        print("Внимание: /data/unifi-forkop уже есть. Проверка его не трогает.")
-    work = tempfile.mkdtemp(prefix="ufk-preflight-")
+    if os.path.isdir("/data/unikop"):
+        print("Внимание: /data/unikop уже есть. Проверка его не трогает.")
+    work = tempfile.mkdtemp(prefix="unikop-preflight-")
     core.set_root(work)
     try:
         run_unit_tests()

@@ -1,11 +1,11 @@
 """Embed the panel into UniFi Network: Settings -> VPN gets a fourth card, "Секции".
 
 Nothing of UniFi's is modified. Two Network UI chunks are read, patched copies are written to
-/data/unifi-forkop/ui/, and nginx serves those copies at the original URLs through exact-match
-locations in our own shared-runnable-ufk-ui.conf. Remove that file and UniFi is as before.
+/data/unikop/ui/, and nginx serves those copies at the original URLs through exact-match
+locations in our own shared-runnable-unikop-ui.conf. Remove that file and UniFi is as before.
 
 Anchors are matched by structure, never by minified names or file hashes: each must match
-exactly once, or nothing is embedded (the panel stays reachable at /proxy/network/ufk/).
+exactly once, or nothing is embedded (the panel stays reachable at /proxy/network/unikop/).
 A Network update renames the chunks; the maintenance timer notices and patches the new ones.
 Verified against UniFi Network 11.1.61 (UniFi OS 6.0.19).
 """
@@ -15,21 +15,21 @@ import os
 import re
 
 from . import core
-from .core import UfkError, run, write_atomic
+from .core import UnikopError, run, write_atomic
 
-JS_DIR = os.environ.get("UFK_UI_JS_DIR", "/usr/lib/unifi/webapps/ROOT/app-unifi/react/js")
+JS_DIR = os.environ.get("UNIKOP_UI_JS_DIR", "/usr/lib/unifi/webapps/ROOT/app-unifi/react/js")
 URL_PREFIX = "/app-assets/network/react/js/"
-NGINX_UI_CONF = os.environ.get("UFK_NGINX_UI_CONF", "/data/unifi-core/config/http/shared-runnable-ufk-ui.conf")
-PANEL_URL = "/proxy/network/ufk/"
+NGINX_UI_CONF = os.environ.get("UNIKOP_NGINX_UI_CONF", "/data/unifi-core/config/http/shared-runnable-unikop-ui.conf")
+PANEL_URL = "/proxy/network/unikop/"
 ROUTE = "[site]/settings/vpn/sections"
-MARK = "/*UFK-UI*/"
+MARK = "/*UNIKOP-UI*/"
 CHUNKS = {
     "settings": re.compile(r"^settings\.[A-Za-z0-9]+\.js$"),
     "layout": re.compile(r"^settings-vpn-layout\.[A-Za-z0-9]+\.js$"),
 }
 
 
-class UiPatchError(UfkError):
+class UiPatchError(UnikopError):
     pass
 
 
@@ -186,14 +186,14 @@ def nginx_text(manifest):
     includes = "".join("    include %s;\n" % os.path.join(NGINX_INCLUDES, n)
                        for n in ("security.conf", "auth.conf")
                        if os.path.exists(os.path.join(NGINX_INCLUDES, n)))
-    blocks = ["# UFK-UI-BEGIN — unifi-forkop: patched copies of two Network UI chunks.",
-              "# Delete this file (or run `ufk ui disable`) and UniFi serves its own files again."]
+    blocks = ["# UNIKOP-UI-BEGIN — unikop: patched copies of two Network UI chunks.",
+              "# Delete this file (or run `unikop ui disable`) and UniFi serves its own files again."]
     for entry in manifest.values():
         blocks.append(
             "location = %s%s {\n%s    alias %s;\n    default_type application/javascript;\n"
             "    add_header Cache-Control \"no-store\" always;\n}" % (
                 URL_PREFIX, entry["name"], includes, os.path.join(ui_dir(), entry["name"])))
-    blocks.append("# UFK-UI-END\n")
+    blocks.append("# UNIKOP-UI-END\n")
     return "\n".join(blocks)
 
 
@@ -258,7 +258,7 @@ def status(js_dir=None):
         chunks = find_chunks(js_dir)
         out["current"] = all(os.path.basename(chunks[k]) == v["name"] and _sha(chunks[k]) == v["vendor_sha256"]
                              for k, v in manifest.items())
-    except (OSError, ValueError, UfkError) as exc:
+    except (OSError, ValueError, UnikopError) as exc:
         out["error"] = str(exc)
     return out
 

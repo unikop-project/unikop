@@ -8,7 +8,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from ufk import core, system, uipatch  # noqa: E402
+from unikop import core, system, uipatch  # noqa: E402
 
 # Minimal fragments with the structure of UniFi Network 11.1 chunks (names are arbitrary on purpose).
 SETTINGS = ('"use strict";(self.w=self.w||[]).push([[1],{1(e,t,s){var i=s(1),Rx=s(2);'
@@ -37,7 +37,7 @@ class Patches(unittest.TestCase):
         self.assertIn('{id:"[site]/settings/vpn/sections"', out)
         self.assertIn("(0,Rx.lazy)(()=>Promise.resolve({default:function(){return Rx.createElement(\"iframe\"", out)
         self.assertIn("layouts:[Lq,Lx],ancestorConfigs:[Ag]}]", out)
-        self.assertIn('src:"/proxy/network/ufk/?embed=1"', out)
+        self.assertIn('src:"/proxy/network/unikop/?embed=1"', out)
         with self.assertRaises(uipatch.UiPatchError):
             uipatch.patch_settings(out)
 
@@ -91,7 +91,7 @@ class Enable(unittest.TestCase):
         core.set_root(os.path.join(t, "root"))
         os.makedirs(core.P.root)
         self.saved = (uipatch.NGINX_UI_CONF, uipatch.run, system.NGINX_INCLUDES, uipatch._node)
-        uipatch.NGINX_UI_CONF = os.path.join(t, "shared-runnable-ufk-ui.conf")
+        uipatch.NGINX_UI_CONF = os.path.join(t, "shared-runnable-unikop-ui.conf")
         system.NGINX_INCLUDES = inc
         uipatch._node = lambda: None
         self.calls = []

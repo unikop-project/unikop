@@ -1,11 +1,11 @@
-"""ufk — command line for unifi-forkop on a UniFi gateway."""
+"""unikop — command line for unikop on a UniFi gateway."""
 import argparse
 import json
 import os
 import sys
 
 from . import __version__, core, system
-from .core import UfkError
+from .core import UnikopError
 
 
 def warn_all(warnings):
@@ -15,7 +15,7 @@ def warn_all(warnings):
 
 def cmd_init(args):
     core.init()
-    print("готово. Отредактируйте %s и выполните `ufk apply`." % core.P.config)
+    print("готово. Отредактируйте %s и выполните `unikop apply`." % core.P.config)
 
 
 def cmd_apply(args):
@@ -56,12 +56,12 @@ def cmd_status(args):
     for e in st["entries"]:
         print("вход:     %-10s udp 127.0.0.1:%d" % (e["id"], e["port"]))
     print("панель:   %s" % ("включена — https://<IP шлюза>" + system.PANEL_PATH
-                            if system.nginx_present() else "выключена (ufk web enable)"))
+                            if system.nginx_present() else "выключена (unikop web enable)"))
     if st["service"] != "active":
         return
     try:
         rt = core.runtime()
-    except UfkError as exc:
+    except UnikopError as exc:
         print(exc)
         return
     for g in rt["groups"]:
@@ -107,7 +107,7 @@ def cmd_srcip(args):
             try:
                 for k, v in srcip.observed_sources(core.clash("/connections").get("connections")).items():
                     seen[k] = max(seen[k], v)
-            except core.UfkError as exc:
+            except core.UnikopError as exc:
                 print("Clash API: %s" % exc)
                 break
             time.sleep(2)
@@ -118,7 +118,7 @@ def cmd_srcip(args):
     for src, n in seen.most_common(10):
         print("  источник %-16s соединений: %d" % (src, n))
     if verdict == "preserved":
-        print("ИТОГ: sing-box видит адреса устройств. Включите: ufk srcip enable")
+        print("ИТОГ: sing-box видит адреса устройств. Включите: unikop srcip enable")
     elif verdict == "masqueraded":
         print("ИТОГ: все соединения приходят с адреса туннеля — UniFi подменяет адрес иначе."
               " Пришлите вывод: iptables -t nat -S POSTROUTING; iptables -t nat -S | grep -i wgclt")
@@ -130,7 +130,7 @@ def _maint_step(fn):
     """One maintenance step; its failure is reported and does not cancel the others."""
     try:
         note = fn()
-    except (UfkError, OSError) as exc:
+    except (UnikopError, OSError) as exc:
         print("предупреждение: " + str(exc))
         return
     if note:
@@ -147,7 +147,7 @@ def cmd_maint(args):
         _maint_step(lambda: core.health_tick() and None)
     try:
         cfg = core.load_config()
-    except UfkError:
+    except UnikopError:
         return
     from .generator import wanted_rule_sets
     if not core.section_subscriptions(cfg) and not wanted_rule_sets(cfg):
@@ -170,7 +170,7 @@ def cmd_maint(args):
 
 
 def cmd_boot(args):
-    """After a firmware update wiped /etc: units back, then the same path as `ufk apply` — current
+    """After a firmware update wiped /etc: units back, then the same path as `unikop apply` — current
     generator, the AmneziaWG/xhttp sidecar with its unit, a checked restart that rolls back."""
     from . import sidecar
     system.install_units()
@@ -178,7 +178,7 @@ def cmd_boot(args):
     if os.path.exists(core.P.run_config):
         try:
             warn_all(core.apply(log=print)["warnings"])
-        except UfkError as exc:
+        except UnikopError as exc:
             print("предупреждение: пересборка не удалась (%s) — запускаю прежний конфиг" % exc)
             core.run("systemctl", "restart", core.SERVICE + ".service", check=False)
             if os.path.exists(sidecar.config_path()):
@@ -192,6 +192,12 @@ def cmd_boot(args):
 
 def cmd_install_units(args):
     system.install_units()
+
+
+def cmd_migrate_legacy(args):
+    from . import legacy
+    if not legacy.cleanup():
+        print("от unifi-forkop ничего не осталось")
 
 
 def cmd_web(args):
@@ -243,8 +249,8 @@ def cmd_serve(args):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="ufk", description="Секции в стиле Forkop поверх UniFi VPN Client")
-    ap.add_argument("--version", action="version", version="ufk " + __version__)
+    ap = argparse.ArgumentParser(prog="unikop", description="Секции в стиле Forkop поверх UniFi VPN Client")
+    ap.add_argument("--version", action="version", version="unikop " + __version__)
     sp = ap.add_subparsers(dest="cmd")
     sp.required = True
     sp.add_parser("init", help="создать каталоги, конфиг и ключи").set_defaults(fn=cmd_init)
@@ -287,10 +293,12 @@ def main(argv=None):
     sp.add_parser("maint", help="(таймер) guard, маршрут панели, подписки").set_defaults(fn=cmd_maint)
     sp.add_parser("boot", help="(on_boot) восстановить юниты после обновления прошивки").set_defaults(fn=cmd_boot)
     sp.add_parser("install-units", help="(установщик) записать systemd-юниты").set_defaults(fn=cmd_install_units)
+    sp.add_parser("migrate-legacy", help="(установщик) убрать службы и правила unifi-forkop").set_defaults(
+        fn=cmd_migrate_legacy)
     args = ap.parse_args(argv)
     try:
         args.fn(args)
-    except UfkError as exc:
+    except UnikopError as exc:
         print("ошибка: " + str(exc), file=sys.stderr)
         sys.exit(1)
 

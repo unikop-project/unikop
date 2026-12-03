@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Check proxy links or a subscription on the gateway: parse, measure every node, show the exit IP.
 
-    python3 unifi-forkop/tools/diag-sub.py            # asks for links or a subscription URL (input hidden)
-    python3 unifi-forkop/tools/diag-sub.py --ua v2rayN/7.0
+    python3 unikop/tools/diag-sub.py            # asks for links or a subscription URL (input hidden)
+    python3 unikop/tools/diag-sub.py --ua v2rayN/7.0
 
 Paste a vless:// (trojan://, ss://, hysteria2://, tuic://, vmess://) link, then more links one by one,
 an empty line to finish. A https:// address is read as a subscription instead.
 
 Nodes run exactly as they will after installation: ordinary ones on sing-box 1.13 (127.0.0.1),
-xhttp ones on sing-box-forkop inside the ufk-awg network namespace. Everything is temporary:
+xhttp ones on sing-box-forkop inside the unikop-awg network namespace. Everything is temporary:
 the namespace, its veth pair and iptables chains, one INPUT rule and the work folder are removed
 at the end, also on errors or Ctrl+C. The URL and node credentials are never printed.
 """
@@ -33,8 +33,8 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from ufk import core, sidecar  # noqa: E402
-from ufk.links import LinkError, link_summary, needs_forkop, parse_link, parse_subscription, _query  # noqa: E402
+from unikop import core, sidecar  # noqa: E402
+from unikop.links import LinkError, link_summary, needs_forkop, parse_link, parse_subscription, _query  # noqa: E402
 
 MAX_NODES = 80
 TEST_URL = "https://www.gstatic.com/generate_204"
@@ -247,7 +247,7 @@ def main():
         print("\n(проверю первые %d из %d)" % (MAX_NODES, total))
         plain, forkop = plain[:MAX_NODES], forkop[:max(0, MAX_NODES - len(plain))]
 
-    work = tempfile.mkdtemp(prefix="ufk-subdiag-")
+    work = tempfile.mkdtemp(prefix="unikop-subdiag-")
     core.set_root(work)
     engines, ns_used = [], False
     results = {}

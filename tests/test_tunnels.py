@@ -10,12 +10,12 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from ufk import core, wgkeys  # noqa: E402
-from ufk.generator import ConfigError, generate, generate_all  # noqa: E402
-from ufk.sidecar import sidecar_config  # noqa: E402
-from ufk import sidecar  # noqa: E402
-from ufk.history import History  # noqa: E402
-from ufk.wgconf import WgConfError, needs_forkop_core, parse_conf  # noqa: E402
+from unikop import core, wgkeys  # noqa: E402
+from unikop.generator import ConfigError, generate, generate_all  # noqa: E402
+from unikop.sidecar import sidecar_config  # noqa: E402
+from unikop import sidecar  # noqa: E402
+from unikop.history import History  # noqa: E402
+from unikop.wgconf import WgConfError, needs_forkop_core, parse_conf  # noqa: E402
 
 PRIV, PUB = wgkeys.keypair()
 PRIV2 = wgkeys.keypair()[0]  # the AmneziaWG fixture's own key: one key may not back two different endpoints
@@ -209,7 +209,7 @@ def _tgz(members):
 
 class SharedWireGuardKey(unittest.TestCase):
     def conf(self, mtu=None):
-        from ufk.wgkeys import keypair
+        from unikop.wgkeys import keypair
         if not hasattr(self, "keys"):
             self.keys = (keypair()[0], keypair()[1])
         return ("[Interface]\nPrivateKey = %s\nAddress = 10.8.0.2/32\n%s[Peer]\nPublicKey = %s\n"
@@ -262,7 +262,7 @@ class Cores(unittest.TestCase):
         self.assertEqual(core.install_core("test", fetch=lambda u: blob, log=lambda *_: None), "sing-box version 9.9.9")
         self.assertTrue(os.access(core.core_path("test"), os.X_OK))
         core.CORES["test"]["sha256"] = "0" * 64
-        with self.assertRaises(core.UfkError):
+        with self.assertRaises(core.UnikopError):
             core.install_core("test", fetch=lambda u: blob, log=lambda *_: None)
 
     def test_select_link(self):
@@ -322,7 +322,7 @@ class FakeIptables:
             elif op == "-X":
                 self.chains.pop(key, None)
         elif a[:3] == ["ip", "netns", "list"]:
-            out = "ufk-awg (id: 0)" if self.ns else ""
+            out = "unikop-awg (id: 0)" if self.ns else ""
         elif a[:3] == ["ip", "netns", "add"]:
             self.ns = True
         elif a[:3] == ["ip", "link", "show"]:
@@ -357,25 +357,25 @@ class Sidecar(unittest.TestCase):
     def test_ns_up_builds_namespace_and_firewall(self):
         sidecar.ns_up()
         cmds = [" ".join(c) for c in self.fake.cmds]
-        self.assertIn("ip netns add ufk-awg", cmds)
-        self.assertIn("ip link add ufk-awg0 type veth peer name ufk-awg1", cmds)
-        self.assertIn("ip netns exec ufk-awg ip route replace default via 169.254.77.1 dev ufk-awg1", cmds)
-        self.assertEqual(self.fake.chains[("filter", "FORWARD")][0], "-j UFK_AWG_FWD")
-        self.assertEqual(self.fake.chains[("nat", "POSTROUTING")][0], "-j UFK_AWG_NAT")
-        self.assertIn("-s 169.254.77.2/32 ! -o ufk-awg0 -j MASQUERADE", self.fake.chains[("nat", "UFK_AWG_NAT")])
+        self.assertIn("ip netns add unikop-awg", cmds)
+        self.assertIn("ip link add unikop-awg0 type veth peer name unikop-awg1", cmds)
+        self.assertIn("ip netns exec unikop-awg ip route replace default via 169.254.77.1 dev unikop-awg1", cmds)
+        self.assertEqual(self.fake.chains[("filter", "FORWARD")][0], "-j UNIKOP_AWG_FWD")
+        self.assertEqual(self.fake.chains[("nat", "POSTROUTING")][0], "-j UNIKOP_AWG_NAT")
+        self.assertIn("-s 169.254.77.2/32 ! -o unikop-awg0 -j MASQUERADE", self.fake.chains[("nat", "UNIKOP_AWG_NAT")])
         n = len(self.fake.cmds)
         sidecar.ns_up()  # idempotent: no second namespace or veth, no duplicate jumps
         again = [" ".join(c) for c in self.fake.cmds[n:]]
-        self.assertNotIn("ip netns add ufk-awg", again)
+        self.assertNotIn("ip netns add unikop-awg", again)
         self.assertFalse(any(c.startswith("ip link add") for c in again))
-        self.assertEqual(self.fake.chains[("filter", "FORWARD")].count("-j UFK_AWG_FWD"), 1)
+        self.assertEqual(self.fake.chains[("filter", "FORWARD")].count("-j UNIKOP_AWG_FWD"), 1)
 
     def test_unifi_reprovision_restored(self):
         sidecar.ns_up()
         self.fake.chains[("filter", "FORWARD")] = ["-j UBIOS_FORWARD"]  # UniFi rewrote FORWARD
         self.assertFalse(sidecar.firewall_present())
         sidecar.firewall()
-        self.assertEqual(self.fake.chains[("filter", "FORWARD")], ["-j UFK_AWG_FWD", "-j UBIOS_FORWARD"])
+        self.assertEqual(self.fake.chains[("filter", "FORWARD")], ["-j UNIKOP_AWG_FWD", "-j UBIOS_FORWARD"])
 
     def test_subnet_conflict_stops_before_any_change(self):
         orig = self.fake.__call__
@@ -387,7 +387,7 @@ class Sidecar(unittest.TestCase):
                 return R()
             return orig(*args, check=check)
         sidecar.run = with_addr
-        with self.assertRaises(core.UfkError):
+        with self.assertRaises(core.UnikopError):
             sidecar.ns_up()
         self.assertFalse(self.fake.ns)
         self.assertEqual(self.fake.chains[("filter", "FORWARD")], [])
@@ -396,7 +396,7 @@ class Sidecar(unittest.TestCase):
         sidecar.ns_up()
         sidecar.ns_down()
         self.assertEqual(self.fake.chains[("filter", "FORWARD")], [])
-        self.assertNotIn(("filter", "UFK_AWG_FWD"), self.fake.chains)
+        self.assertNotIn(("filter", "UNIKOP_AWG_FWD"), self.fake.chains)
         self.assertFalse(self.fake.ns)
 
 
@@ -406,7 +406,7 @@ class SourceIp(unittest.TestCase):
                "wgsrv1\tCCCC=\t198.51.100.7:40000\n")
 
     def setUp(self):
-        from ufk import srcip
+        from unikop import srcip
         self.srcip = srcip
         self.fake = FakeIptables()
         self.fake.chains[("nat", "POSTROUTING")] = ["-j UBIOS_POSTROUTING_USER_HOOK"]
@@ -417,33 +417,33 @@ class SourceIp(unittest.TestCase):
                     returncode, stdout = 0, self.WG_SHOW
                 return R()
             r = self.fake(*args, check=check)
-            if args[3:5] == ("-S", "UFK_SRC") and ("nat", "UFK_SRC") not in self.fake.chains:
+            if args[3:5] == ("-S", "UNIKOP_SRC") and ("nat", "UNIKOP_SRC") not in self.fake.chains:
                 r.returncode = 1
             return r
         self.saved = srcip.run
         srcip.run = run
-        import ufk.sidecar
-        self.saved_side = ufk.sidecar.run
-        ufk.sidecar.run = run
+        import unikop.sidecar
+        self.saved_side = unikop.sidecar.run
+        unikop.sidecar.run = run
 
     def tearDown(self):
-        import ufk.sidecar
+        import unikop.sidecar
         self.srcip.run = self.saved
-        ufk.sidecar.run = self.saved_side
+        unikop.sidecar.run = self.saved_side
 
     def test_only_our_entries_are_exempt(self):
         self.assertEqual(self.srcip.entry_interfaces([51821]), {"wgclt1": 51821})
         note = self.srcip.apply(True, self.srcip.entry_interfaces([51821]))
         self.assertIn("wgclt1", note)
-        self.assertEqual(self.fake.chains[("nat", "UFK_SRC")], ["-o wgclt1 -j ACCEPT"])
-        self.assertEqual(self.fake.chains[("nat", "POSTROUTING")][0], "-j UFK_SRC")
+        self.assertEqual(self.fake.chains[("nat", "UNIKOP_SRC")], ["-o wgclt1 -j ACCEPT"])
+        self.assertEqual(self.fake.chains[("nat", "POSTROUTING")][0], "-j UNIKOP_SRC")
         self.assertIsNone(self.srcip.apply(True, {"wgclt1": 51821}))  # idempotent
         self.fake.chains[("nat", "POSTROUTING")] = ["-j UBIOS_POSTROUTING_USER_HOOK"]  # UniFi re-provisioned
         self.assertIn("восстановлено", self.srcip.apply(True, {"wgclt1": 51821}))
-        self.assertEqual(self.fake.chains[("nat", "POSTROUTING")], ["-j UFK_SRC", "-j UBIOS_POSTROUTING_USER_HOOK"])
+        self.assertEqual(self.fake.chains[("nat", "POSTROUTING")], ["-j UNIKOP_SRC", "-j UBIOS_POSTROUTING_USER_HOOK"])
         self.srcip.apply(False)
         self.assertEqual(self.fake.chains[("nat", "POSTROUTING")], ["-j UBIOS_POSTROUTING_USER_HOOK"])
-        self.assertNotIn(("nat", "UFK_SRC"), self.fake.chains)
+        self.assertNotIn(("nat", "UNIKOP_SRC"), self.fake.chains)
 
     def test_verdict(self):
         conns = [{"metadata": {"type": "wireguard/in-main", "sourceIP": "192.168.0.10"}},

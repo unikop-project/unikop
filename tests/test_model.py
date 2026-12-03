@@ -8,9 +8,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, REPO)
 
-from ufk import wgkeys  # noqa: E402
-from ufk.generator import ConfigError, generate, generate_all, list_key, rule_set_key, wanted_rule_sets  # noqa: E402
-from ufk.model import (ModelError, migrate_v1, name_filter, normalize, parse_destinations, parse_hosts,  # noqa: E402
+from unikop import wgkeys  # noqa: E402
+from unikop.generator import ConfigError, generate, generate_all, list_key, rule_set_key, wanted_rule_sets  # noqa: E402
+from unikop.model import (ModelError, migrate_v1, name_filter, normalize, parse_destinations, parse_hosts,  # noqa: E402
                        parse_ports, parse_rename)
 
 

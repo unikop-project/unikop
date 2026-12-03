@@ -209,7 +209,7 @@ async function api(path, opts = {}) {
     const ping = await fetch("api/ping", { credentials: "same-origin", cache: "no-store" });
     const fresh = ping.headers.get("X-Csrf-Token");
     if (fresh) S.csrf = fresh;
-    init.headers["X-UFK-Request"] = "1";
+    init.headers["X-UNIKOP-Request"] = "1";
     if (S.csrf) init.headers["X-Csrf-Token"] = S.csrf;  // compared by UniFi's auth.conf and by us
   }
   const res = await fetch("api/" + path, init);
@@ -832,7 +832,7 @@ VIEWS.settings = () => {
       bCheck(st, "bittorrent_direct", "BitTorrent всегда напрямую", rerender),
       bCheck(st, "private_direct", "Локальные адреса (10.x, 192.168.x и т. п.) всегда напрямую", rerender),
       bCheck(st, "preserve_source_ip", "Сохранять IP устройств — нужно для условий «Только для устройств» и «Весь трафик устройств»", rerender),
-      h("div", { class: "hint muted", style: "font-size:12px;margin:-6px 0 14px 40px" }, "Убирает NAT UniFi только для своего VPN Client. Перед включением проверьте на роутере: ufk srcip check"),
+      h("div", { class: "hint muted", style: "font-size:12px;margin:-6px 0 14px 40px" }, "Убирает NAT UniFi только для своего VPN Client. Перед включением проверьте на роутере: unikop srcip check"),
       devicesField(st, "excluded_devices", "Исключённые устройства", "Их трафик всегда идёт напрямую, мимо всех секций."))),
     card("Обновления", null, null, h("div", { class: "card-body" },
       h("div", { class: "row" },
@@ -841,7 +841,7 @@ VIEWS.settings = () => {
       field("Адрес проверки задержки", onBlur(bText(st, "latency_test_url", { placeholder: "https://www.gstatic.com/generate_204" }))))),
     uiCard(),
     coreCard(),
-    card("Служба", "unifi-forkop " + (S.version || ""), null, h("div", { class: "card-body" }, field("Уровень журнала", bSelect(st, "log_level", ["error", "warn", "info", "debug"].map((v) => ({ v, t: v })), rerender), "journalctl -u unifi-forkop"))),
+    card("Служба", "unikop " + (S.version || ""), null, h("div", { class: "card-body" }, field("Уровень журнала", bSelect(st, "log_level", ["error", "warn", "info", "debug"].map((v) => ({ v, t: v })), rerender), "journalctl -u unikop"))),
   ];
 };
 

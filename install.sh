@@ -1,14 +1,14 @@
 #!/bin/sh
-# unifi-forkop installer for UniFi OS gateways (UDM-SE, UDM-Pro, UCG, UDR...).
+# unikop installer for UniFi OS gateways (UDM-SE, UDM-Pro, UCG, UDR...).
 #
 #   From a checkout copied to the gateway:   sh ./install.sh
-#   From GitHub (once published):            UFK_REPO=owner/repo sh install.sh
+#   From GitHub (once published):            UNIKOP_REPO=owner/repo sh install.sh
 #
-# Installs into /data/unifi-forkop (survives reboots), downloads a pinned sing-box,
-# verifies its SHA-256, writes systemd units and runs `ufk init`.
+# Installs into /data/unikop (survives reboots), downloads a pinned sing-box,
+# verifies its SHA-256, writes systemd units and runs `unikop init`.
 set -eu
 
-ROOT="/data/unifi-forkop"
+ROOT="/data/unikop"
 APP="$ROOT/app"
 BIN="$ROOT/bin"
 
@@ -17,8 +17,8 @@ BIN="$ROOT/bin"
 SB_VERSION="1.13.21"
 SB_SHA256="3e30b876c9a93c19e503e2a2d6249cf05e6a26766553d4b61e1daf48223f304f"
 
-UFK_REPO="${UFK_REPO:-}"
-UFK_REF="${UFK_REF:-main}"
+UNIKOP_REPO="${UNIKOP_REPO:-}"
+UNIKOP_REF="${UNIKOP_REF:-main}"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'ошибка: %s\n' "$*" >&2; exit 1; }
@@ -35,33 +35,48 @@ command -v iptables >/dev/null 2>&1 || die "нужен iptables"
 command -v curl >/dev/null 2>&1 || die "нужен curl"
 command -v systemctl >/dev/null 2>&1 || die "нужен systemd"
 
-TMP="$(mktemp -d /tmp/ufk-install.XXXXXX)"
+TMP="$(mktemp -d /tmp/unikop-install.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT INT TERM
 
 sha256() { sha256sum "$1" | awk '{print $1}'; }
 
 # --- application code -------------------------------------------------------
 SRC_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)"
-if [ -n "$SRC_DIR" ] && [ -f "$SRC_DIR/ufk/cli.py" ]; then
+if [ -n "$SRC_DIR" ] && [ -f "$SRC_DIR/unikop/cli.py" ]; then
     say "код: из локальной копии $SRC_DIR"
 else
-    [ -n "$UFK_REPO" ] || die "запустите install.sh из папки проекта или задайте UFK_REPO=owner/repo"
-    say "код: скачиваю $UFK_REPO@$UFK_REF"
-    curl -fsSL "https://codeload.github.com/$UFK_REPO/tar.gz/$UFK_REF" -o "$TMP/src.tgz"
+    [ -n "$UNIKOP_REPO" ] || die "запустите install.sh из папки проекта или задайте UNIKOP_REPO=owner/repo"
+    say "код: скачиваю $UNIKOP_REPO@$UNIKOP_REF"
+    curl -fsSL "https://codeload.github.com/$UNIKOP_REPO/tar.gz/$UNIKOP_REF" -o "$TMP/src.tgz"
     mkdir "$TMP/src"
     tar -xzf "$TMP/src.tgz" -C "$TMP/src" --strip-components=1
     SRC_DIR="$TMP/src"
-    [ -f "$SRC_DIR/ufk/cli.py" ] || die "в архиве нет ufk/cli.py"
+    [ -f "$SRC_DIR/unikop/cli.py" ] || die "в архиве нет unikop/cli.py"
+fi
+
+# --- unifi-forkop (the name up to 0.8) -> unikop ------------------------------
+# Same keys, so the VPN Client in UniFi keeps working; the old units go first so the ports are free.
+OLD_ROOT="/data/unifi-forkop"
+MIGRATED=0
+if [ -d "$OLD_ROOT" ] && [ ! -e "$ROOT" ]; then
+    say "перенос: $OLD_ROOT -> $ROOT (ключи и настройки сохраняются)"
+    for u in unifi-forkop-maint.timer unifi-forkop.service unifi-forkop-api.service unifi-forkop-awg.service; do
+        systemctl disable --now "$u" >/dev/null 2>&1 || true
+    done
+    mv "$OLD_ROOT" "$ROOT"
+    MIGRATED=1
+elif [ -d "$OLD_ROOT" ]; then
+    say "внимание: есть и $OLD_ROOT, и $ROOT — переносить нечего, старую папку удалите сами"
 fi
 
 mkdir -p "$ROOT" "$BIN"
 chmod 700 "$ROOT"
 rm -rf "$APP.new"
 mkdir -p "$APP.new"
-cp -R "$SRC_DIR/ufk" "$SRC_DIR/bin" "$APP.new/"
+cp -R "$SRC_DIR/unikop" "$SRC_DIR/bin" "$APP.new/"
 [ -d "$SRC_DIR/examples" ] && cp -R "$SRC_DIR/examples" "$APP.new/"
 find "$APP.new" -name '__pycache__' -type d -prune -exec rm -rf {} +
-chmod 755 "$APP.new/bin/ufk"
+chmod 755 "$APP.new/bin/unikop"
 rm -rf "$APP.old"
 [ -d "$APP" ] && mv "$APP" "$APP.old"
 mv "$APP.new" "$APP"
@@ -90,26 +105,31 @@ fi
 [ -L "$BIN/core" ] || ln -sfn sing-box "$BIN/core"
 
 # --- units, config, keys ----------------------------------------------------
-"$APP/bin/ufk" install-units
-"$APP/bin/ufk" init
+"$APP/bin/unikop" migrate-legacy || true
+"$APP/bin/unikop" install-units
+"$APP/bin/unikop" init
+if [ "$MIGRATED" = 1 ] && [ -f "$ROOT/run/config.json" ]; then
+    # the old runtime config points at /data/unifi-forkop: rebuild it under the new paths
+    "$APP/bin/unikop" apply || say "предупреждение: unikop apply не прошёл, повторите после установки"
+fi
 
 PANEL_NOTE=""
-if [ "${UFK_WEB:-1}" = 1 ]; then
-    if "$APP/bin/ufk" web enable; then
-        PANEL_NOTE="Панель: https://<IP шлюза>/proxy/network/ufk/ (вход под администратором UniFi)"
-        if [ "${UFK_UI:-1}" = 1 ]; then
-            if UI_OUT="$("$APP/bin/ufk" ui enable 2>&1)"; then
+if [ "${UNIKOP_WEB:-1}" = 1 ]; then
+    if "$APP/bin/unikop" web enable; then
+        PANEL_NOTE="Панель: https://<IP шлюза>/proxy/network/unikop/ (вход под администратором UniFi)"
+        if [ "${UNIKOP_UI:-1}" = 1 ]; then
+            if UI_OUT="$("$APP/bin/unikop" ui enable 2>&1)"; then
                 PANEL_NOTE="$PANEL_NOTE
-Встроено в UniFi: Settings → VPN → «Секции». Один раз откройте https://<IP шлюза>/proxy/network/ufk/refresh
+Встроено в UniFi: Settings → VPN → «Секции». Один раз откройте https://<IP шлюза>/proxy/network/unikop/refresh
 (если раздел не появился — сбросьте кеш браузера для этого адреса)"
             else
                 PANEL_NOTE="$PANEL_NOTE
 Встроить в меню UniFi не удалось: $UI_OUT
-Панель работает по прямой ссылке. Повторить: ufk ui enable"
+Панель работает по прямой ссылке. Повторить: unikop ui enable"
             fi
         fi
     else
-        PANEL_NOTE="Панель не включилась (см. ошибку выше); ядро работает. Повторить: ufk web enable"
+        PANEL_NOTE="Панель не включилась (см. ошибку выше); ядро работает. Повторить: unikop web enable"
     fi
 fi
 
@@ -118,12 +138,12 @@ say "Установлено."
 [ -n "$PANEL_NOTE" ] && say "$PANEL_NOTE"
 say ""
 say "Дальше (в панели или по SSH):"
-say "  1. Добавьте подключения и секции, нажмите «Применить» (или правьте $ROOT/config.json и ufk apply)"
-say "  2. Скачайте .conf точки входа (Обзор → «Скачать .conf» или ufk wg-conf main -o /tmp/main.conf)"
+say "  1. Добавьте подключения и секции, нажмите «Применить» (или правьте $ROOT/config.json и unikop apply)"
+say "  2. Скачайте .conf точки входа (Обзор → «Скачать .conf» или unikop wg-conf main -o /tmp/main.conf)"
 say "     и загрузите его в UniFi: Settings → VPN → VPN Client → Create New → WireGuard"
 say "  3. Policy Engine → Policy Table: направьте устройства/VLAN в этот VPN Client"
 if [ ! -d /data/on_boot.d ]; then
     say ""
     say "Примечание: после обновления прошивки UniFi OS юниты systemd стираются."
-    say "Тогда выполните: $APP/bin/ufk boot  (или поставьте unifi-common для автоматического восстановления)."
+    say "Тогда выполните: $APP/bin/unikop boot  (или поставьте unifi-common для автоматического восстановления)."
 fi

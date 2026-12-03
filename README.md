@@ -1,4 +1,4 @@
-# unifi-forkop
+# unikop
 
 Секции маршрутизации в духе [Forkop](https://github.com/ushan0v/forkop) для шлюзов UniFi (UDM-SE, UDM-Pro, UCG, UDR) на sing-box.
 
@@ -46,13 +46,13 @@
 
 ### IP устройств
 
-UniFi делает NAT на входе в VPN Client, и sing-box видит у всех устройств адрес туннеля `10.77.N.2`. Настройка «Сохранять IP устройств» снимает NAT точечно: только для интерфейса `wgcltN`, чей пир — наш `127.0.0.1:<порт>` (правило `UFK_SRC` в nat POSTROUTING). Другие VPN Client и WAN не затрагиваются. Таймер возвращает правило, если UniFi перезапишет iptables.
+UniFi делает NAT на входе в VPN Client, и sing-box видит у всех устройств адрес туннеля `10.77.N.2`. Настройка «Сохранять IP устройств» снимает NAT точечно: только для интерфейса `wgcltN`, чей пир — наш `127.0.0.1:<порт>` (правило `UNIKOP_SRC` в nat POSTROUTING). Другие VPN Client и WAN не затрагиваются. Таймер возвращает правило, если UniFi перезапишет iptables.
 
 Пока настройка выключена по умолчанию. Перед включением проверьте её на своём шлюзе:
 
 ```sh
-ufk srcip check      # на 30 с снимает NAT и смотрит, с каких адресов приходят новые соединения
-ufk srcip enable     # если итог «sing-box видит адреса устройств»
+unikop srcip check      # на 30 с снимает NAT и смотрит, с каких адресов приходят новые соединения
+unikop srcip enable     # если итог «sing-box видит адреса устройств»
 ```
 
 ## Проверка перед установкой
@@ -60,7 +60,7 @@ ufk srcip enable     # если итог «sing-box видит адреса ус
 Проверка запускается на шлюзе, ничего не ставит и не меняет системные файлы:
 
 ```sh
-cd /tmp && tar -xzf unifi-forkop-*.tar.gz && python3 unifi-forkop/tools/preflight.py
+cd /tmp && tar -xzf unikop-*.tar.gz && python3 unikop/tools/preflight.py
 ```
 
 Что она делает:
@@ -77,13 +77,23 @@ cd /tmp && tar -xzf unifi-forkop-*.tar.gz && python3 unifi-forkop/tools/prefligh
 Скопируйте папку на шлюз и запустите установщик от root:
 
 ```sh
-scp -r unifi-forkop root@192.168.1.1:/tmp/
-ssh root@192.168.1.1 'sh /tmp/unifi-forkop/install.sh'
+scp -r unikop root@192.168.1.1:/tmp/
+ssh root@192.168.1.1 'sh /tmp/unikop/install.sh'
 ```
 
-Всё ставится в `/data/unifi-forkop`. sing-box закреплён на 1.13.21 и проверяется по SHA-256.
+Всё ставится в `/data/unikop`. sing-box закреплён на 1.13.21 и проверяется по SHA-256.
 
-Установщик включает панель: `https://<IP шлюза>/proxy/network/ufk/`. Маршрут лежит в собственном файле `/data/unifi-core/config/http/shared-runnable-ufk.conf`: nginx UniFi подключает такие файлы по маске. Файлы UniFi при этом не меняются. Открывайте её по локальному адресу шлюза, через unifi.ui.com она недоступна. Без панели: `UFK_WEB=0 sh install.sh`.
+Установщик включает панель: `https://<IP шлюза>/proxy/network/unikop/`. Маршрут лежит в собственном файле `/data/unifi-core/config/http/shared-runnable-unikop.conf`: nginx UniFi подключает такие файлы по маске. Файлы UniFi при этом не меняются. Открывайте её по локальному адресу шлюза, через unifi.ui.com она недоступна. Без панели: `UNIKOP_WEB=0 sh install.sh`.
+
+### Обновление с unifi-forkop
+
+До версии 0.9 проект назывался unifi-forkop (команда `ufk`). Установщик сам переносит такую установку:
+
+- останавливает старые службы `unifi-forkop*` и переносит `/data/unifi-forkop` в `/data/unikop`. Вместе с папкой переезжают ключи WireGuard, поэтому VPN Client в UniFi перенастраивать не нужно;
+- убирает старые юниты, маршруты nginx `shared-runnable-ufk*.conf`, цепочки iptables `UFK_*`, пространство `ufk-awg`, хук `20-unifi-forkop.sh` и команду `ufk`;
+- пересобирает конфиг sing-box под новые пути и запускает службы `unikop*`.
+
+Если на шлюзе уже есть обе папки, установщик ничего не переносит и только предупреждает: перенесите нужные файлы вручную. Остатки старой версии можно убрать отдельно командой `unikop migrate-legacy`. Панель теперь открывается по адресу `/proxy/network/unikop/`.
 
 ## Панель
 
@@ -95,15 +105,15 @@ ssh root@192.168.1.1 'sh /tmp/unifi-forkop/install.sh'
 
 Правки копятся в браузере, кнопка «Сохранить и применить» отправляет их разом. Сервер проверяет конфиг целиком и только потом перезапускает sing-box.
 
-Безопасность: страницу и API закрывает авторизация UniFi (`auth.conf` из nginx UniFi). Если этого файла нет, панель не включается. Изменяющие запросы дополнительно требуют заголовок `X-UFK-Request` и JSON. Отклоняются запросы, которые браузер помечает как межсайтовые (`Sec-Fetch-Site`), и запросы, чей CSRF-токен UniFi не совпал с токеном сессии. API слушает только unix-сокет, доступный группе nginx.
+Безопасность: страницу и API закрывает авторизация UniFi (`auth.conf` из nginx UniFi). Если этого файла нет, панель не включается. Изменяющие запросы дополнительно требуют заголовок `X-UNIKOP-Request` и JSON. Отклоняются запросы, которые браузер помечает как межсайтовые (`Sec-Fetch-Site`), и запросы, чей CSRF-токен UniFi не совпал с токеном сессии. API слушает только unix-сокет, доступный группе nginx.
 
 ## Настройка
 
 ```sh
-vi /data/unifi-forkop/config.json      # пример: /data/unifi-forkop/app/examples/config.example.json
-ufk check                              # проверить конфиг
-ufk apply                              # собрать, проверить sing-box'ом, перезапустить
-ufk wg-conf main -o /tmp/main.conf     # .conf для UniFi
+vi /data/unikop/config.json      # пример: /data/unikop/app/examples/config.example.json
+unikop check                              # проверить конфиг
+unikop apply                              # собрать, проверить sing-box'ом, перезапустить
+unikop wg-conf main -o /tmp/main.conf     # .conf для UniFi
 ```
 
 Затем в UniFi:
@@ -116,7 +126,7 @@ ufk wg-conf main -o /tmp/main.conf     # .conf для UniFi
 ## Проверка ссылок и подписок
 
 ```sh
-python3 unifi-forkop/tools/diag-sub.py
+python3 unikop/tools/diag-sub.py
 ```
 
 Скрипт скрыто спрашивает ссылку (одну или несколько) или адрес подписки. Каждый узел он проверяет так, как тот будет работать после установки: обычные — на sing-box 1.13, xhttp — на sing-box-forkop в сетевом пространстве. Выводит задержку, причину ошибки и внешний IP через самый быстрый узел. Ничего не устанавливает и всё за собой убирает.
@@ -128,46 +138,47 @@ python3 unifi-forkop/tools/diag-sub.py
 | `sing-box` | 1.13.21, официальная сборка | по умолчанию; эта версия проверена на шлюзах UniFi |
 | `forkop` | sing-box-forkop 1.14.4-r1, base | нужно для AmneziaWG |
 
-Сборка sing-box-forkop от автора выходит только пакетами OpenWrt. Из arm64-пакета `ufk` извлекает статический бинарник, а SHA-256 пакета закреплён в коде.
+Сборка sing-box-forkop от автора выходит только пакетами OpenWrt. Из arm64-пакета `unikop` извлекает статический бинарник, а SHA-256 пакета закреплён в коде.
 
 Проверено на UDM-SE (UniFi OS 6.0.19). sing-box-forkop 1.14 нельзя сделать основным ядром. На Linux sing-box 1.14 ищет маршрут по умолчанию только в таблице `main` (sing-tun, `monitor_linux_default.go`), а UniFi держит его в таблицах WAN. Ядро пишет `missing default interface` и усыпляет WireGuard — и вход, и выход. Поэтому переключение на forkop заблокировано.
 
 ### AmneziaWG и xhttp: отдельный процесс в своём сетевом пространстве
 
-Положить маршрут по умолчанию в `main` нельзя: UniFi проверяет `main` первой (pref 32000), и через этот маршрут пошёл бы весь трафик шлюза. Поэтому sing-box-forkop запускается в отдельном сетевом пространстве `ufk-awg`, где есть своя таблица `main` с маршрутом по умолчанию:
+Положить маршрут по умолчанию в `main` нельзя: UniFi проверяет `main` первой (pref 32000), и через этот маршрут пошёл бы весь трафик шлюза. Поэтому sing-box-forkop запускается в отдельном сетевом пространстве `unikop-awg`, где есть своя таблица `main` с маршрутом по умолчанию:
 
 ```
-sing-box 1.13 (UniFi, секции) --SOCKS--> 169.254.77.2:52080+i  [netns ufk-awg]
+sing-box 1.13 (UniFi, секции) --SOCKS--> 169.254.77.2:52080+i  [netns unikop-awg]
    sing-box-forkop: AmneziaWG-endpoint или parser-outbound (xhttp) на каждое подключение
-   default via 169.254.77.1 (veth ufk-awg0) -> маршрутизация UniFi -> WAN (MASQUERADE)
+   default via 169.254.77.1 (veth unikop-awg0) -> маршрутизация UniFi -> WAN (MASQUERADE)
 ```
 
-Всё это поднимается автоматически при `ufk apply`, если в конфиге есть AmneziaWG-подключения или xhttp-узлы. В системе появляются служба `unifi-forkop-awg`, пространство `ufk-awg`, пара veth и две цепочки iptables (`UFK_AWG_FWD` в FORWARD, `UFK_AWG_NAT` в nat POSTROUTING). Таймер восстанавливает цепочки, если UniFi их перезапишет.
+Всё это поднимается автоматически при `unikop apply`, если в конфиге есть AmneziaWG-подключения или xhttp-узлы. В системе появляются служба `unikop-awg`, пространство `unikop-awg`, пара veth и две цепочки iptables (`UNIKOP_AWG_FWD` в FORWARD, `UNIKOP_AWG_NAT` в nat POSTROUTING). Таймер восстанавливает цепочки, если UniFi их перезапишет.
 
 Проверка на шлюзе (временно поднимает схему и затем убирает всё):
 
 ```sh
-python3 unifi-forkop/tools/diag-awg-netns.py                  # тестовый пир: уходят ли пакеты
-python3 unifi-forkop/tools/diag-awg-netns.py /tmp/my-awg.conf # реальный сервер: внешний IP через туннель
+python3 unikop/tools/diag-awg-netns.py                  # тестовый пир: уходят ли пакеты
+python3 unikop/tools/diag-awg-netns.py /tmp/my-awg.conf # реальный сервер: внешний IP через туннель
 ```
 
 ## Команды
 
 | Команда | Что делает |
 |---|---|
-| `ufk init` | каталоги, стартовый конфиг, ключи |
-| `ufk check [--print]` | проверка `config.json`, вывод итогового конфига sing-box |
-| `ufk apply [--refresh] [--dry-run]` | сборка, `sing-box check`, перезапуск |
-| `ufk wg-conf <entry> [-o file]` | WireGuard .conf для UniFi |
-| `ufk status` | сервис, порты, выбранные серверы групп |
-| `ufk guard [--remove]` | iptables: порты WireGuard доступны только с loopback |
-| `ufk srcip status\|check\|enable\|disable` | сохранение IP устройств для условий по устройствам |
-| `ufk core [list\|install\|use NAME]` | ядра sing-box и forkop |
-| `ufk ui enable\|disable\|status` | карточка «Секции» в Settings → VPN |
-| `ufk web enable\|disable` | включить или убрать панель из nginx UniFi |
-| `ufk boot` | восстановление юнитов после обновления прошивки |
+| `unikop init` | каталоги, стартовый конфиг, ключи |
+| `unikop check [--print]` | проверка `config.json`, вывод итогового конфига sing-box |
+| `unikop apply [--refresh] [--dry-run]` | сборка, `sing-box check`, перезапуск |
+| `unikop wg-conf <entry> [-o file]` | WireGuard .conf для UniFi |
+| `unikop status` | сервис, порты, выбранные серверы групп |
+| `unikop guard [--remove]` | iptables: порты WireGuard доступны только с loopback |
+| `unikop srcip status\|check\|enable\|disable` | сохранение IP устройств для условий по устройствам |
+| `unikop core [list\|install\|use NAME]` | ядра sing-box и forkop |
+| `unikop ui enable\|disable\|status` | карточка «Секции» в Settings → VPN |
+| `unikop web enable\|disable` | включить или убрать панель из nginx UniFi |
+| `unikop boot` | восстановление юнитов после обновления прошивки |
+| `unikop migrate-legacy` | убрать то, что осталось от unifi-forkop |
 
-Таймер `unifi-forkop-maint` раз в 30 секунд проверяет выходы и при необходимости переключает их на резерв. Он же повторяет `guard`, возвращает правила AmneziaWG и маршрут панели, а ещё обновляет подписки и rule-set. Подписки обновляются по своему интервалу, списки — по общему. Если состав серверов или набор скачанных списков изменился, конфиг пересобирается.
+Таймер `unikop-maint` раз в 30 секунд проверяет выходы и при необходимости переключает их на резерв. Он же повторяет `guard`, возвращает правила AmneziaWG и маршрут панели, а ещё обновляет подписки и rule-set. Подписки обновляются по своему интервалу, списки — по общему. Если состав серверов или набор скачанных списков изменился, конфиг пересобирается.
 
 ## Если интернет или прокси отваливаются
 
@@ -182,7 +193,7 @@ python3 unifi-forkop/tools/diag-awg-netns.py /tmp/my-awg.conf # реальный
 | UniFi перезаписал iptables | Таймер возвращает наши правила в течение 30 с. |
 | DNS | По умолчанию используется резолвер самого роутера, внешний DoH не нужен. |
 
-Если остановить службу целиком (`systemctl stop unifi-forkop`), UniFi VPN Client теряет туннель. Чтобы устройства в этом случае выходили напрямую, а не теряли сеть, **выключите Kill Switch** в правилах Policy Engine для этого VPN Client.
+Если остановить службу целиком (`systemctl stop unikop`), UniFi VPN Client теряет туннель. Чтобы устройства в этом случае выходили напрямую, а не теряли сеть, **выключите Kill Switch** в правилах Policy Engine для этого VPN Client.
 
 ## Teleport и VPN-сервер UniFi
 
@@ -196,27 +207,27 @@ python3 unifi-forkop/tools/diag-awg-netns.py /tmp/my-awg.conf # реальный
 ## Ограничения
 
 - Только IPv4 внутри туннеля.
-- После обновления прошивки UniFi OS выполните `/data/unifi-forkop/app/bin/ufk boot` или поставьте unifi-common: тогда юниты восстановятся сами.
-- Clash API слушает `127.0.0.1:9090`, секрет лежит в `/data/unifi-forkop/clash.secret`.
+- После обновления прошивки UniFi OS выполните `/data/unikop/app/bin/unikop boot` или поставьте unifi-common: тогда юниты восстановятся сами.
+- Clash API слушает `127.0.0.1:9090`, секрет лежит в `/data/unikop/clash.secret`.
 
 ## Встраивание в интерфейс UniFi
 
-`ufk ui enable` (установщик делает это сам) добавляет в Settings → VPN четвёртую карточку «Секции». Внутри неё — панель во фрейме. Файлы UniFi не меняются. Изменённые копии двух чанков интерфейса (`settings.*.js` с маршрутом и `settings-vpn-layout.*.js` с карточкой) лежат в `/data/unifi-forkop-ui/`: nginx работает от пользователя `nginx`, а `/data/unifi-forkop` с ключами закрыта правами 0700. Перед включением проверяется, что nginx сможет прочитать копии. nginx отдаёт их по исходным адресам через `shared-runnable-ufk-ui.conf`.
+`unikop ui enable` (установщик делает это сам) добавляет в Settings → VPN четвёртую карточку «Секции». Внутри неё — панель во фрейме. Файлы UniFi не меняются. Изменённые копии двух чанков интерфейса (`settings.*.js` с маршрутом и `settings-vpn-layout.*.js` с карточкой) лежат в `/data/unikop-ui/`: nginx работает от пользователя `nginx`, а `/data/unikop` с ключами закрыта правами 0700. Перед включением проверяется, что nginx сможет прочитать копии. nginx отдаёт их по исходным адресам через `shared-runnable-unikop-ui.conf`.
 
 - Места вставки ищутся по структуре кода, а не по именам переменных. Если хоть одно не найдено ровно один раз, встраивание не включается.
 - После обновления Network у чанков меняются имена. Таймер это замечает и патчит новые файлы. Если структура изменилась, он убирает встраивание, а панель остаётся доступной по прямой ссылке.
-- UniFi отдаёт чанки с `expires max`, поэтому после включения один раз откройте `https://<IP шлюза>/proxy/network/ufk/refresh`. Эта страница сбрасывает кеш браузера (`Clear-Site-Data`) и открывает «Секции».
+- UniFi отдаёт чанки с `expires max`, поэтому после включения один раз откройте `https://<IP шлюза>/proxy/network/unikop/refresh`. Эта страница сбрасывает кеш браузера (`Clear-Site-Data`) и открывает «Секции».
 - Проверено на UniFi Network 11.1.61: патч применяется к настоящим чанкам, результат проходит `node --check`.
-- `ufk ui disable` — убрать встраивание.
+- `unikop ui disable` — убрать встраивание.
 
 ## Диагностика интерфейса
 
-`tools/collect-ui.sh` только читает файлы и ничего не меняет на шлюзе. Он собирает версии, include-файлы nginx UniFi и бандлы Network UI со страницами Settings → VPN в `/tmp/ufk-ui-probe.tar.gz`. По этим файлам делается встраивание панели в меню. Ключи и пароли скрипт не собирает.
+`tools/collect-ui.sh` только читает файлы и ничего не меняет на шлюзе. Он собирает версии, include-файлы nginx UniFi и бандлы Network UI со страницами Settings → VPN в `/tmp/unikop-ui-probe.tar.gz`. По этим файлам делается встраивание панели в меню. Ключи и пароли скрипт не собирает.
 
 ## Тесты
 
 ```sh
-python3 -m unittest tests.test_all tests.test_api tests.test_tunnels tests.test_uipatch tests.test_resilience
+python3 -m unittest discover -s tests -t .
 python3 tests/dev_server.py 8800   # панель с демо-данными: http://127.0.0.1:8800/
 ```
 

@@ -10,9 +10,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, REPO)
 
-from ufk import wgkeys  # noqa: E402
-from ufk.generator import ConfigError, client_conf, generate  # noqa: E402
-from ufk.links import LinkError, parse_link, parse_subscription  # noqa: E402
+from unikop import wgkeys  # noqa: E402
+from unikop.generator import ConfigError, client_conf, generate  # noqa: E402
+from unikop.links import LinkError, parse_link, parse_subscription  # noqa: E402
 
 
 def example():
@@ -63,14 +63,14 @@ class Links(unittest.TestCase):
                                            "headers": {"Host": "cdn.example"}})
 
     def test_vless_xhttp_rejected_by_upstream_parser_but_routed_to_forkop(self):
-        from ufk.links import needs_forkop, with_fragment
+        from unikop.links import needs_forkop, with_fragment
         link = "vless://u@h.example:443?security=reality&type=xhttp&mode=auto&extra=%7B%22xmux%22%3A%7B%7D%7D#FI"
         with self.assertRaises(LinkError):
             parse_link(link)
         self.assertTrue(needs_forkop(link))
         self.assertTrue(needs_forkop(link.replace("type=xhttp", "type=splithttp")))
         self.assertFalse(needs_forkop("vless://u@h.example:443?security=tls&type=ws"))
-        self.assertTrue(with_fragment(link, "ufk 1").endswith("#ufk%201"))
+        self.assertTrue(with_fragment(link, "unikop 1").endswith("#unikop%201"))
 
     def test_insecure_requires_opt_in(self):
         link = "trojan://pw@h.example:443?allowInsecure=1"
@@ -167,22 +167,22 @@ class ClientConf(unittest.TestCase):
 class Cli(unittest.TestCase):
     def test_init_check_wgconf(self):
         with tempfile.TemporaryDirectory() as root:
-            env = dict(os.environ, UFK_ROOT=root)
-            ufk = [sys.executable, os.path.join(REPO, "bin", "ufk")]
-            out = subprocess.run(ufk + ["init"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            env = dict(os.environ, UNIKOP_ROOT=root)
+            unikop = [sys.executable, os.path.join(REPO, "bin", "unikop")]
+            out = subprocess.run(unikop + ["init"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                  universal_newlines=True)
             self.assertEqual(out.returncode, 0, out.stdout)
             with open(os.path.join(root, "keys.json")) as f:
                 keys = json.load(f)
             self.assertEqual(oct(os.stat(os.path.join(root, "keys.json")).st_mode & 0o777), "0o600")
-            out = subprocess.run(ufk + ["check"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            out = subprocess.run(unikop + ["check"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                  universal_newlines=True)
             self.assertEqual(out.returncode, 0, out.stdout)
-            out = subprocess.run(ufk + ["wg-conf"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            out = subprocess.run(unikop + ["wg-conf"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                  universal_newlines=True)
             self.assertIn("PrivateKey = " + keys["main"]["client_private"], out.stdout)
             # init again must not rotate keys
-            subprocess.run(ufk + ["init"], env=env, stdout=subprocess.DEVNULL)
+            subprocess.run(unikop + ["init"], env=env, stdout=subprocess.DEVNULL)
             with open(os.path.join(root, "keys.json")) as f:
                 self.assertEqual(json.load(f), keys)
 

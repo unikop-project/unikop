@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
-from ufk import api, core  # noqa: E402
+from unikop import api, core  # noqa: E402
 from test_api import FakeClash  # noqa: E402
 
 
@@ -40,7 +40,7 @@ class DemoClash(FakeClash):
 
 
 def main(port):
-    root = tempfile.mkdtemp(prefix="ufk-dev-")
+    root = tempfile.mkdtemp(prefix="unikop-dev-")
     core.set_root(root)
     core.init(log=lambda *_: None)
     shutil.copy(os.path.join(HERE, "..", "examples", "config.example.json"), core.P.config)
@@ -55,7 +55,7 @@ def main(port):
     core.guard = lambda: None
     core.restart = lambda: None
     core.check_ports = lambda: []
-    from ufk.history import History
+    from unikop.history import History
     hist = History()
     import random
     import time as _t

@@ -3,7 +3,7 @@
 UniFi's auth.conf passes the user on as X-UserId / X-UserRole and the session's CSRF token as
 X-Expected-Csrf-Token next to the one the browser sent (X-Provided-Csrf-Token). Every API call needs
 an administrator role (the panel controls a root service and hands out WireGuard keys); mutating
-calls need both CSRF tokens, equal, plus `X-UFK-Request: 1` with a JSON body, and are refused when
+calls need both CSRF tokens, equal, plus `X-UNIKOP-Request: 1` with a JSON body, and are refused when
 the browser marks them cross-site (Sec-Fetch-Site). The same rules DjGreeZ/UniFi-AmneziaWG uses.
 """
 import grp
@@ -18,7 +18,7 @@ import traceback
 import urllib.parse
 
 from . import __version__, core
-from .core import UfkError
+from .core import UnikopError
 from .history import History
 from .links import LinkError, parse_link
 from .wgconf import WgConfError, needs_forkop_core, parse_conf
@@ -29,7 +29,7 @@ PANEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "panel", "index
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
-    server_version = "ufk/" + __version__
+    server_version = "unikop/" + __version__
     protocol_version = "HTTP/1.1"
 
     # unix sockets have no peer address
@@ -37,7 +37,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return "unix"
 
     def log_message(self, fmt, *args):
-        if os.environ.get("UFK_API_LOG"):
+        if os.environ.get("UNIKOP_API_LOG"):
             sys.stderr.write("api: " + (fmt % args) + "\n")
 
     # ---------------------------------------------------------- helpers
@@ -80,14 +80,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             return json.loads(raw.decode("utf-8") or "{}")
         except ValueError:
-            raise UfkError("тело запроса — не JSON")
+            raise UnikopError("тело запроса — не JSON")
 
     def is_admin(self):
         return bool(self.headers.get("X-UserId")) and \
             (self.headers.get("X-UserRole") or "").lower() in ADMIN_ROLES
 
     def mutation_allowed(self):
-        if self.headers.get("X-UFK-Request") != "1":
+        if self.headers.get("X-UNIKOP-Request") != "1":
             return False
         if not (self.headers.get("Content-Type") or "").startswith("application/json"):
             return False
@@ -145,11 +145,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not handler:
                 return self.fail(404, "не найдено")
             return handler(parts[2:])
-        except UfkError as exc:
+        except UnikopError as exc:
             self.fail(400, str(exc))
         except Exception:
             traceback.print_exc()
-            self.fail(500, "внутренняя ошибка, смотрите journalctl -u unifi-forkop-api")
+            self.fail(500, "внутренняя ошибка, смотрите journalctl -u unikop-api")
 
     # ---------------------------------------------------------- endpoints
 
@@ -160,7 +160,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def h_get_state(self, rest):
         try:
             cfg = core.load_config()
-        except UfkError:
+        except UnikopError:
             from .model import normalize
             cfg = normalize(dict(core.DEFAULT_CONFIG))
         cores = [{"name": n, "title": c["title"], "installed": os.access(core.core_path(n), os.X_OK)}
@@ -189,7 +189,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             hours = float((q.get("hours") or ["6"])[0])
         except ValueError:
-            raise UfkError("hours: нужно число")
+            raise UnikopError("hours: нужно число")
         hours = min(24.0, max(0.25, hours)) if hours == hours else 6.0  # NaN -> default
         hist = getattr(self.server, "history", None)
         if hist is None:
@@ -199,14 +199,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def h_post_core(self, rest):
         name = str(self.body().get("name", ""))
         if name not in core.CORES:
-            raise UfkError("неизвестное ядро %r" % name)
+            raise UnikopError("неизвестное ядро %r" % name)
         self.send(200, core.use_core(name, log=lambda *_: None))
 
     def h_post_parse_wg(self, rest):
         try:
             kind, ep, summary = parse_conf(str(self.body().get("conf", "")))
         except WgConfError as exc:
-            raise UfkError(str(exc))
+            raise UnikopError(str(exc))
         self.send(200, {"type": kind, "summary": summary, "needs_forkop": needs_forkop_core(ep),
                         "peers": len(ep["peers"])})
 
@@ -225,7 +225,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.fail(404, "не найдено")
         entry, text = core.client_conf(rest[0])
         self.send(200, text, "text/plain; charset=utf-8",
-                  {"Content-Disposition": 'attachment; filename="ufk-%s.conf"' % entry})
+                  {"Content-Disposition": 'attachment; filename="unikop-%s.conf"' % entry})
 
     def h_post_subscriptions(self, rest):
         # POST subscriptions/refresh {"key": "<section>/<name>"}: the key holds a «/», which proxies
@@ -235,7 +235,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         key = str(self.body().get("key", ""))
         cfg = core.load_config()
         if key not in [k for k, _ in core.section_subscriptions(cfg)]:
-            raise UfkError("нет подписки %r — сохраните конфигурацию" % key)
+            raise UnikopError("нет подписки %r — сохраните конфигурацию" % key)
         with core.locked():
             _, warnings, changed = core.refresh_subscriptions(cfg, True, only=key)
         self.send(200, {"warnings": warnings, "changed": changed,
@@ -262,13 +262,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if needs_forkop(link):
             name, scheme, server, port = link_summary(link)
             if not server or not port:
-                raise UfkError("%s: не указан адрес или порт сервера" % scheme)
+                raise UnikopError("%s: не указан адрес или порт сервера" % scheme)
             return self.send(200, {"name": name, "type": scheme + "/xhttp", "server": server, "server_port": port,
                                    "sidecar": True})
         try:
             name, ob = parse_link(str(body.get("link", "")), bool(body.get("allow_insecure")))
         except LinkError as exc:
-            raise UfkError(str(exc))
+            raise UnikopError(str(exc))
         self.send(200, {"name": name, "type": ob["type"], "server": ob.get("server"),
                         "server_port": ob.get("server_port")})
 

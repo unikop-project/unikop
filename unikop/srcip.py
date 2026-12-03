@@ -12,7 +12,7 @@ import collections
 
 from . import core
 
-CHAIN = "UFK_SRC"
+CHAIN = "UNIKOP_SRC"
 
 
 def run(*args, check=True):
@@ -85,7 +85,7 @@ def remove():
 def maint():
     try:
         cfg = core.load_config()
-    except core.UfkError:
+    except core.UnikopError:
         return None
     return apply(bool(cfg["settings"].get("preserve_source_ip")))
 

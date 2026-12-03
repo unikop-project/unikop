@@ -3,24 +3,24 @@ import os
 import re
 
 from . import core
-from .core import UfkError, run, write_atomic
+from .core import UnikopError, run, write_atomic
 
 
 def _read(path):
     with open(path, encoding="utf-8") as f:
         return f.read()
 
-SYSTEMD_DIR = os.environ.get("UFK_SYSTEMD_DIR", "/etc/systemd/system")
+SYSTEMD_DIR = os.environ.get("UNIKOP_SYSTEMD_DIR", "/etc/systemd/system")
 ON_BOOT_DIR = "/data/on_boot.d"
-NGINX_CONF = os.environ.get("UFK_NGINX_CONF", "/data/unifi-core/config/http/shared-runnable-ufk.conf")
-NGINX_INCLUDES = os.environ.get("UFK_NGINX_INCLUDES", "/usr/share/unifi-core/http")
-SOCKET = os.environ.get("UFK_SOCKET", "/run/unifi-forkop/api.sock")
-PANEL_PATH = "/proxy/network/ufk/"
-BEGIN, END = "# UFK-BEGIN", "# UFK-END"
-BLOCK_RE = re.compile(r"\n?# UFK-BEGIN.*?# UFK-END\n?", re.S)
+NGINX_CONF = os.environ.get("UNIKOP_NGINX_CONF", "/data/unifi-core/config/http/shared-runnable-unikop.conf")
+NGINX_INCLUDES = os.environ.get("UNIKOP_NGINX_INCLUDES", "/usr/share/unifi-core/http")
+SOCKET = os.environ.get("UNIKOP_SOCKET", "/run/unikop/api.sock")
+PANEL_PATH = "/proxy/network/unikop/"
+BEGIN, END = "# UNIKOP-BEGIN", "# UNIKOP-END"
+BLOCK_RE = re.compile(r"\n?# UNIKOP-BEGIN.*?# UNIKOP-END\n?", re.S)
 
 UNIT = """[Unit]
-Description=unifi-forkop (sing-box sections behind UniFi WireGuard VPN Client)
+Description=unikop (sing-box sections behind UniFi WireGuard VPN Client)
 After=network-online.target
 Wants=network-online.target
 RequiresMountsFor=/data
@@ -39,14 +39,14 @@ WantedBy=multi-user.target
 """
 
 API_UNIT = """[Unit]
-Description=unifi-forkop panel API (unix socket behind UniFi nginx)
+Description=unikop panel API (unix socket behind UniFi nginx)
 After=network.target
 RequiresMountsFor=/data
 StartLimitIntervalSec=0
 
 [Service]
 ExecStart={app} serve
-RuntimeDirectory=unifi-forkop
+RuntimeDirectory=unikop
 RuntimeDirectoryMode=0755
 Restart=on-failure
 RestartSec=3
@@ -56,7 +56,7 @@ WantedBy=multi-user.target
 """
 
 MAINT_UNIT = """[Unit]
-Description=unifi-forkop maintenance (health and fail-open, firewall guard, panel route, subscriptions, rule-sets)
+Description=unikop maintenance (health and fail-open, firewall guard, panel route, subscriptions, rule-sets)
 
 [Service]
 Type=oneshot
@@ -64,7 +64,7 @@ ExecStart={app} maint
 """
 
 MAINT_TIMER = """[Unit]
-Description=unifi-forkop maintenance timer
+Description=unikop maintenance timer
 
 [Timer]
 OnBootSec=60s
@@ -76,7 +76,7 @@ WantedBy=timers.target
 """
 
 ON_BOOT = """#!/bin/sh
-# unifi-common udm-boot hook: restore unifi-forkop units after a firmware update wiped /etc.
+# unifi-common udm-boot hook: restore unikop units after a firmware update wiped /etc.
 [ -x {app} ] && {app} boot
 """
 
@@ -96,13 +96,13 @@ def install_units():
     }
     for name, text in files.items():
         write_atomic(os.path.join(SYSTEMD_DIR, name), text, 0o644)
-    link = "/usr/local/bin/ufk"
+    link = "/usr/local/bin/unikop"
     os.makedirs(os.path.dirname(link), exist_ok=True)
     if os.path.islink(link) or os.path.exists(link):
         os.unlink(link)
     os.symlink(P.app_bin, link)
     if os.path.isdir(ON_BOOT_DIR):
-        write_atomic(os.path.join(ON_BOOT_DIR, "20-unifi-forkop.sh"), ON_BOOT.format(app=P.app_bin), 0o755)
+        write_atomic(os.path.join(ON_BOOT_DIR, "20-unikop.sh"), ON_BOOT.format(app=P.app_bin), 0o755)
     run("systemctl", "daemon-reload")
     run("systemctl", "enable", core.SERVICE + ".service", core.SERVICE + "-maint.timer")
 
@@ -121,11 +121,11 @@ def nginx_block():
     """Location for the panel. UniFi's own auth.conf gates it: no UniFi admin session, no panel."""
     auth = os.path.join(NGINX_INCLUDES, "auth.conf")
     if not os.path.exists(auth):
-        raise UfkError("не найден %s — без авторизации UniFi панель не публикуется" % auth)
+        raise UnikopError("не найден %s — без авторизации UniFi панель не публикуется" % auth)
     includes = "".join("    include %s;\n" % os.path.join(NGINX_INCLUDES, name)
                        for name in ("security.conf", "auth.conf", "proxy.conf")
                        if os.path.exists(os.path.join(NGINX_INCLUDES, name)))
-    return ("%s\n# unifi-forkop panel. Remove this file (or run `ufk web disable`) to take it away.\n"
+    return ("%s\n# unikop panel. Remove this file (or run `unikop web disable`) to take it away.\n"
             "location %s {\n%s    client_max_body_size 512k;\n    proxy_read_timeout 120s;\n"
             "    proxy_pass http://unix:%s:/;\n}\n%s\n") % (BEGIN, PANEL_PATH, includes, SOCKET, END)
 
@@ -136,7 +136,7 @@ def _reload_or_restore(path, previous):
             os.unlink(path)
         else:
             write_atomic(path, previous, 0o644)
-        raise UfkError("nginx -t не прошёл, прежняя конфигурация восстановлена")
+        raise UnikopError("nginx -t не прошёл, прежняя конфигурация восстановлена")
     run("nginx", "-s", "reload")
 
 
@@ -151,7 +151,7 @@ def _drop_legacy_block():
 
 def nginx_enable():
     if not os.path.isdir(os.path.dirname(NGINX_CONF)):
-        raise UfkError("нет %s — UniFi OS ещё не запущена?" % os.path.dirname(NGINX_CONF))
+        raise UnikopError("нет %s — UniFi OS ещё не запущена?" % os.path.dirname(NGINX_CONF))
     text = nginx_block()
     previous = _read(NGINX_CONF) if os.path.exists(NGINX_CONF) else None
     _drop_legacy_block()

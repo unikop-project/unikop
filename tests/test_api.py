@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, REPO)
 
-from ufk import api, core, system  # noqa: E402
+from unikop import api, core, system  # noqa: E402
 
 
 class UnixConn(http.client.HTTPConnection):
@@ -97,7 +97,7 @@ class Api(unittest.TestCase):
             data = json.dumps(body).encode()
             h["Content-Type"] = "application/json"
         if csrf and method != "GET":
-            h["X-UFK-Request"] = "1"
+            h["X-UNIKOP-Request"] = "1"
             h.setdefault("Content-Type", "application/json")
         h.update(headers or {})
         conn.request(method, path, body=data, headers=h)
@@ -138,7 +138,7 @@ class Api(unittest.TestCase):
 
     def test_local_paths_outside_data_refused(self):
         cfg = self.req("GET", "/api/state")[1]["config"]
-        for url in ("/etc/shadow", "/data/../etc/shadow", "/data/unifi-forkop/keys.json"):
+        for url in ("/etc/shadow", "/data/../etc/shadow", "/data/unikop/keys.json"):
             bad = dict(cfg, sections=[{"name": "R", "action": "bypass", "rule_sets": [{"url": url}]}])
             self.assertEqual(self.req("POST", "/api/validate", bad)[0], 400, url)
             bad = dict(cfg, sections=[{"name": "S", "connections": [{"type": "subscription", "name": "x", "url": url}]}])
@@ -164,14 +164,14 @@ class Api(unittest.TestCase):
         self.assertEqual(code, 403)
         conn = UnixConn(self.sock)  # preflight never succeeds: no CORS grant
         conn.request("OPTIONS", "/api/config", headers={"Origin": "https://evil.example",
-                                                        "Access-Control-Request-Headers": "x-ufk-request"})
+                                                        "Access-Control-Request-Headers": "x-unikop-request"})
         resp = conn.getresponse()
         resp.read()
         self.assertIsNone(resp.getheader("Access-Control-Allow-Origin"))
         self.assertNotEqual(resp.status, 200)
         conn.close()
         conn = UnixConn(self.sock)  # form-encoded post with the header still refused
-        conn.request("POST", "/api/apply", body="x=1", headers={"X-UFK-Request": "1", "Content-Type": "text/plain"})
+        conn.request("POST", "/api/apply", body="x=1", headers={"X-UNIKOP-Request": "1", "Content-Type": "text/plain"})
         self.assertEqual(conn.getresponse().status, 403)
         conn.close()
 
@@ -204,7 +204,7 @@ class Api(unittest.TestCase):
         code, text, resp = self.req("GET", "/api/entries/tv/conf")
         self.assertEqual(code, 200)
         self.assertIn("Endpoint = 127.0.0.1:51822", text)
-        self.assertIn("ufk-tv.conf", resp.getheader("Content-Disposition"))
+        self.assertIn("unikop-tv.conf", resp.getheader("Content-Disposition"))
         self.assertTrue(os.path.exists(core.P.config + ".prev"))
 
     def test_subscription_refresh_by_key_in_body(self):
@@ -280,7 +280,7 @@ class Api(unittest.TestCase):
         conn = UnixConn(self.sock)
         conn.putrequest("PUT", "/api/config")
         conn.putheader("Content-Length", str(api.MAX_BODY + 1))
-        conn.putheader("X-UFK-Request", "1")
+        conn.putheader("X-UNIKOP-Request", "1")
         conn.putheader("Content-Type", "application/json")
         conn.endheaders()
         resp = conn.getresponse()
@@ -306,7 +306,7 @@ class Nginx(unittest.TestCase):
         self.network_text = "location /proxy/network/ {\n    proxy_pass http://network_api_backend/;\n}\n"
         with open(self.network, "w") as f:
             f.write(self.network_text)
-        self.conf = os.path.join(self.dir, "shared-runnable-ufk.conf")
+        self.conf = os.path.join(self.dir, "shared-runnable-unikop.conf")
         core.set_root(os.path.join(self.tmp.name, "root"))
         os.makedirs(core.P.root)
         self.saved = (system.NGINX_CONF, system.NGINX_INCLUDES, system.run)
@@ -334,10 +334,10 @@ class Nginx(unittest.TestCase):
     def test_own_file_unifi_file_untouched(self):
         self.assertTrue(system.nginx_enable())
         t = self.read(self.conf)
-        self.assertIn("location /proxy/network/ufk/", t)
+        self.assertIn("location /proxy/network/unikop/", t)
         self.assertIn("auth.conf;", t)
         self.assertNotIn("cors.conf", t)
-        self.assertIn("proxy_pass http://unix:/run/unifi-forkop/api.sock:/;", t)
+        self.assertIn("proxy_pass http://unix:/run/unikop/api.sock:/;", t)
         self.assertEqual(self.read(self.network), self.network_text)
         self.assertIn(("nginx", "-s", "reload"), self.calls)
         self.calls.clear()
@@ -346,13 +346,13 @@ class Nginx(unittest.TestCase):
 
     def test_missing_auth_refuses(self):
         os.unlink(os.path.join(system.NGINX_INCLUDES, "auth.conf"))
-        with self.assertRaises(core.UfkError):
+        with self.assertRaises(core.UnikopError):
             system.nginx_enable()
         self.assertFalse(os.path.exists(self.conf))
 
     def test_failed_nginx_test_removes_new_file(self):
         self.nginx_ok = False
-        with self.assertRaises(core.UfkError):
+        with self.assertRaises(core.UnikopError):
             system.nginx_enable()
         self.assertFalse(os.path.exists(self.conf))
         self.assertNotIn(("nginx", "-s", "reload"), self.calls)
@@ -361,15 +361,15 @@ class Nginx(unittest.TestCase):
         with open(self.conf, "w") as f:
             f.write("# old\n")
         self.nginx_ok = False
-        with self.assertRaises(core.UfkError):
+        with self.assertRaises(core.UnikopError):
             system.nginx_enable()
         self.assertEqual(self.read(self.conf), "# old\n")
 
     def test_legacy_block_in_unifi_file_removed(self):
         with open(self.network, "a") as f:
-            f.write("\n# UFK-BEGIN\nlocation /proxy/network/ufk/ {}\n# UFK-END\n")
+            f.write("\n# UNIKOP-BEGIN\nlocation /proxy/network/unikop/ {}\n# UNIKOP-END\n")
         system.nginx_enable()
-        self.assertNotIn("UFK-BEGIN", self.read(self.network))
+        self.assertNotIn("UNIKOP-BEGIN", self.read(self.network))
         self.assertIn("network_api_backend", self.read(self.network))
 
     def test_disable_and_maint_restore(self):

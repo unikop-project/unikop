@@ -6,7 +6,7 @@ reroute the gateway. Inside a namespace the core gets a main table with a defaul
 own and never pauses. Verified cause on a UDM-SE (UniFi OS 6.0.19): "missing default interface".
 
     root ns: sing-box 1.13 (UniFi side, sections)  --socks-->  169.254.77.2:52080+i
-    ns ufk-awg: sing-box-forkop, one mixed inbound per AmneziaWG connection -> its endpoint
+    ns unikop-awg: sing-box-forkop, one mixed inbound per AmneziaWG connection -> its endpoint
     ns default route -> 169.254.77.1 (veth) -> UniFi routing -> WAN, MASQUERADE
 
 The root side needs: FORWARD accept for the veth, MASQUERADE for the namespace address. UniFi
@@ -15,15 +15,15 @@ rewrites its iptables on provisioning, so the maintenance timer re-asserts both 
 import os
 
 from . import core
-from .core import UfkError
+from .core import UnikopError
 
-NS = "ufk-awg"
-VETH_ROOT, VETH_NS = "ufk-awg0", "ufk-awg1"
+NS = "unikop-awg"
+VETH_ROOT, VETH_NS = "unikop-awg0", "unikop-awg1"
 ROOT_IP, NS_IP, PREFIX = "169.254.77.1", "169.254.77.2", 30
 BASE_PORT = 52080
-FWD_CHAIN, NAT_CHAIN = "UFK_AWG_FWD", "UFK_AWG_NAT"
+FWD_CHAIN, NAT_CHAIN = "UNIKOP_AWG_FWD", "UNIKOP_AWG_NAT"
 SERVICE = core.SERVICE + "-awg"
-DNS = os.environ.get("UFK_AWG_DNS", "1.1.1.1")
+DNS = os.environ.get("UNIKOP_AWG_DNS", "1.1.1.1")
 
 
 def run(*args, check=True):
@@ -110,7 +110,7 @@ def ns_up():
     """Idempotent: namespace, veth, addresses, default route, resolv.conf, firewall."""
     taken = _subnet_taken()
     if taken:
-        raise UfkError("подсеть 169.254.77.0/30 уже занята интерфейсом %s — пространство AmneziaWG не поднято" % taken)
+        raise UnikopError("подсеть 169.254.77.0/30 уже занята интерфейсом %s — пространство AmneziaWG не поднято" % taken)
     if not _exists_ns():
         run("ip", "netns", "add", NS)
     if not _link_exists(VETH_ROOT):
@@ -135,7 +135,7 @@ def ns_up():
 # Our own chains in shared parents. Their rules never overlap, so their order among themselves does
 # not matter: each only has to come before UniFi's rules. Without this, srcip and the sidecar would
 # keep moving each other out of first place and logging a "restore" every time.
-OUR_CHAINS = ("UFK_GUARD", "UFK_SRC", FWD_CHAIN, NAT_CHAIN)
+OUR_CHAINS = ("UNIKOP_GUARD", "UNIKOP_SRC", FWD_CHAIN, NAT_CHAIN)
 
 
 def _ensure_first_jump(table, parent, chain):
@@ -188,7 +188,7 @@ def ns_down():
 # ---------------------------------------------------------------- service
 
 UNIT = """[Unit]
-Description=unifi-forkop AmneziaWG sidecar (sing-box-forkop in netns {ns})
+Description=unikop AmneziaWG sidecar (sing-box-forkop in netns {ns})
 After=network-online.target
 Wants=network-online.target
 RequiresMountsFor=/data
@@ -251,7 +251,7 @@ def apply(tunnels, log_level="warn", log=print):
     core.write_atomic(staged, json.dumps(cfg, ensure_ascii=False, indent=2))
     p = run(core.core_path("forkop"), "check", "-c", staged, "-D", run_dir(), check=False)
     if p.returncode != 0:
-        raise UfkError("sing-box-forkop отклонил конфиг AmneziaWG:\n" + p.stdout.strip())
+        raise UnikopError("sing-box-forkop отклонил конфиг AmneziaWG:\n" + p.stdout.strip())
     if os.path.exists(config_path()):
         shutil.copy2(config_path(), prev_path())
     os.replace(staged, config_path())

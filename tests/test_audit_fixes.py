@@ -8,7 +8,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from ufk import core, links, model, sidecar, srcip  # noqa: E402
+from unikop import core, links, model, sidecar, srcip  # noqa: E402
 from tests.test_tunnels import FakeIptables  # noqa: E402
 
 
@@ -19,29 +19,29 @@ class LocalFiles(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.data = os.path.join(self.tmp.name, "data")
         os.makedirs(self.data)
-        self.saved = (model.LOCAL_DIR, os.environ.get("UFK_ROOT"))
+        self.saved = (model.LOCAL_DIR, os.environ.get("UNIKOP_ROOT"))
         model.LOCAL_DIR = self.data
-        os.environ["UFK_ROOT"] = os.path.join(self.data, "unifi-forkop")
-        core.set_root(os.environ["UFK_ROOT"])
+        os.environ["UNIKOP_ROOT"] = os.path.join(self.data, "unikop")
+        core.set_root(os.environ["UNIKOP_ROOT"])
         core.init(log=lambda *_: None)
 
     def tearDown(self):
         model.LOCAL_DIR = self.saved[0]
         if self.saved[1] is None:
-            os.environ.pop("UFK_ROOT", None)
+            os.environ.pop("UNIKOP_ROOT", None)
         else:
-            os.environ["UFK_ROOT"] = self.saved[1]
+            os.environ["UNIKOP_ROOT"] = self.saved[1]
         self.tmp.cleanup()
 
     def test_paths(self):
         ok = os.path.join(self.data, "lists", "my.txt")
         self.assertTrue(model.local_path_ok(ok))
         for bad in ("/etc/shadow", self.data + "/../etc/shadow", self.data + "/./x", self.data + "/x/",
-                    os.environ["UFK_ROOT"], os.environ["UFK_ROOT"] + "/keys.json"):
+                    os.environ["UNIKOP_ROOT"], os.environ["UNIKOP_ROOT"] + "/keys.json"):
             self.assertFalse(model.local_path_ok(bad), bad)
 
     def test_normalize_refuses(self):
-        for url in ("/etc/shadow", self.data + "/../etc/shadow", os.environ["UFK_ROOT"] + "/keys.json"):
+        for url in ("/etc/shadow", self.data + "/../etc/shadow", os.environ["UNIKOP_ROOT"] + "/keys.json"):
             with self.assertRaises(model.ModelError):
                 model.normalize({"version": 2, "sections": [{"name": "R", "action": "bypass",
                                                              "rule_sets": [{"url": url}]}]})
@@ -181,7 +181,7 @@ class Restart(unittest.TestCase):
             cycle = self.t[0] % 3.5
             return ("active", str(int(self.t[0] // 3.5) + 100)) if cycle < 1.0 else ("activating", "0")
         core.unit_state = state
-        with self.assertRaises(core.UfkError):
+        with self.assertRaises(core.UnikopError):
             core.restart(sleep=self.sleep, clock=self.clock)
 
     def test_slow_start_passes(self):
@@ -201,7 +201,7 @@ class HealthSurvivesClashErrors(unittest.TestCase):
         core.clash = lambda path, *a, **k: {"proxies": proxies}
 
         def select(group, name):
-            raise core.UfkError("Clash API недоступен")
+            raise core.UnikopError("Clash API недоступен")
         core.select = select
 
     def tearDown(self):
@@ -235,10 +235,10 @@ class SidecarFirewall(unittest.TestCase):
 
     def test_new_connections_from_lan_dropped(self):
         sidecar.firewall()
-        fwd = self.fake.chains[("filter", "UFK_AWG_FWD")]
-        self.assertEqual(fwd[-1], "-o ufk-awg0 -j DROP")
-        self.assertLess(fwd.index("-o ufk-awg0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT"),
-                        fwd.index("-o ufk-awg0 -j DROP"))
+        fwd = self.fake.chains[("filter", "UNIKOP_AWG_FWD")]
+        self.assertEqual(fwd[-1], "-o unikop-awg0 -j DROP")
+        self.assertLess(fwd.index("-o unikop-awg0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT"),
+                        fwd.index("-o unikop-awg0 -j DROP"))
 
     def test_srcip_and_sidecar_do_not_fight_for_first_place(self):
         sidecar.firewall()
@@ -254,7 +254,7 @@ class SidecarFirewall(unittest.TestCase):
         # but UniFi's rule in front still gets us moved up
         self.fake.chains[("nat", "POSTROUTING")].insert(0, "-j UBIOS_FIRST")
         sidecar._ensure_first_jump("nat", "POSTROUTING", sidecar.NAT_CHAIN)
-        self.assertEqual(self.fake.chains[("nat", "POSTROUTING")][0], "-j UFK_AWG_NAT")
+        self.assertEqual(self.fake.chains[("nat", "POSTROUTING")][0], "-j UNIKOP_AWG_NAT")
 
 
 class GuardNeverOpensPorts(unittest.TestCase):
@@ -302,15 +302,15 @@ class GuardNeverOpensPorts(unittest.TestCase):
 
     def test_idempotent_and_ordered(self):
         core.guard()
-        self.assertEqual(self.chains["INPUT"], ["-j UFK_GUARD", "-j UBIOS_INPUT"])
-        self.assertIn("! -i lo -p udp -m udp --dport 51821 -j DROP", self.chains["UFK_GUARD"])
+        self.assertEqual(self.chains["INPUT"], ["-j UNIKOP_GUARD", "-j UBIOS_INPUT"])
+        self.assertIn("! -i lo -p udp -m udp --dport 51821 -j DROP", self.chains["UNIKOP_GUARD"])
         n = len(self.cmds)
         core.guard()
         self.assertFalse(any(c.startswith(("-F", "-D", "-I")) for c in self.cmds[n:]))  # nothing touched
         # UniFi put its rule in front and left a stale jump below: ours goes first, stale one removed
-        self.chains["INPUT"] = ["-j UBIOS_FIRST", "-j UFK_GUARD", "-j UBIOS_INPUT"]
+        self.chains["INPUT"] = ["-j UBIOS_FIRST", "-j UNIKOP_GUARD", "-j UBIOS_INPUT"]
         core.guard()
-        self.assertEqual(self.chains["INPUT"], ["-j UFK_GUARD", "-j UBIOS_FIRST", "-j UBIOS_INPUT"])
+        self.assertEqual(self.chains["INPUT"], ["-j UNIKOP_GUARD", "-j UBIOS_FIRST", "-j UBIOS_INPUT"])
         self.assertFalse(any(c.startswith("-F") for c in self.cmds))
 
 
@@ -344,14 +344,14 @@ class SidecarApplyRollback(unittest.TestCase):
         os.chmod(exe, 0o755)
         self.unit_dir = os.path.join(self.tmp.name, "systemd")
         os.makedirs(self.unit_dir)
-        from ufk import system
+        from unikop import system
         self.saved_dir = system.SYSTEMD_DIR
         system.SYSTEMD_DIR = self.unit_dir
 
     def tearDown(self):
         (sidecar.run, sidecar.install_unit, sidecar.ns_up, sidecar.ns_down, sidecar._exists_ns,
          sidecar.firewall_present) = self.saved
-        from ufk import system
+        from unikop import system
         system.SYSTEMD_DIR = self.saved_dir
         self.tmp.cleanup()
 
@@ -402,9 +402,9 @@ class SidecarApplyRollback(unittest.TestCase):
             def restart():
                 calls.append("restart")
                 if calls.count("restart") == 1:
-                    raise core.UfkError("сервис не запустился")
+                    raise core.UnikopError("сервис не запустился")
             core.restart = restart
-            with self.assertRaises(core.UfkError):
+            with self.assertRaises(core.UnikopError):
                 core.apply(log=lambda *_: None)
             self.assertEqual(calls, ["restart", "rollback", "restart"])
         finally:
@@ -416,7 +416,7 @@ class UiChunksFromManifest(unittest.TestCase):
     """Chunks left over from an older Network build must not block embedding."""
 
     def test_manifest_picks_live_chunks(self):
-        from ufk import uipatch
+        from unikop import uipatch
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         js = os.path.join(tmp.name, "app-unifi", "react", "js")
@@ -437,7 +437,7 @@ class UiPatchRetry(unittest.TestCase):
     """Audit 8: a patch that fails on given chunks is reported once, not every 30 s."""
 
     def test_reported_once_per_chunk_set(self):
-        from ufk import uipatch
+        from unikop import uipatch
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         core.set_root(os.path.join(tmp.name, "root"))

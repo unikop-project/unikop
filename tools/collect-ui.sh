@@ -2,7 +2,7 @@
 # Read-only probe of a UniFi OS device (UDM-SE etc.) or UniFi OS Server container.
 # Collects what is needed to embed the panel into the UniFi Network UI:
 # versions, nginx include files, the Network UI bundles that define Settings → VPN.
-# Changes nothing. Output: /tmp/ufk-ui-probe.tar.gz
+# Changes nothing. Output: /tmp/unikop-ui-probe.tar.gz
 #
 #   sh collect-ui.sh            # on the gateway, as root
 #
@@ -10,7 +10,7 @@
 # (including the WAN address). Review the archive before sending.
 set -u
 
-OUT="$(mktemp -d /tmp/ufk-ui-probe.XXXXXX)"
+OUT="$(mktemp -d /tmp/unikop-ui-probe.XXXXXX)"
 trap 'rm -rf "$OUT"' EXIT INT TERM
 mkdir -p "$OUT/nginx" "$OUT/bundles" "$OUT/portal"
 
@@ -72,8 +72,8 @@ PORTAL=/usr/share/unifi-core/app/node_modules/@ubnt/unifi-portal/dist/local/inde
 } > "$OUT/routing.txt" 2>&1
 
 # Is any other integration already patching the UI? (UniFi-AmneziaWG etc.)
-grep -l -E 'AWG-NATIVE|UFK-' "$NGX" "$JS"/*.js 2>/dev/null > "$OUT/existing-patches.txt"
+grep -l -E 'AWG-NATIVE|UNIKOP-' "$NGX" "$JS"/*.js 2>/dev/null > "$OUT/existing-patches.txt"
 
-tar -czf /tmp/ufk-ui-probe.tar.gz -C "$OUT" .
-echo "Готово: /tmp/ufk-ui-probe.tar.gz ($(du -h /tmp/ufk-ui-probe.tar.gz | cut -f1))"
-echo "Скачайте его: scp root@<IP шлюза>:/tmp/ufk-ui-probe.tar.gz ."
+tar -czf /tmp/unikop-ui-probe.tar.gz -C "$OUT" .
+echo "Готово: /tmp/unikop-ui-probe.tar.gz ($(du -h /tmp/unikop-ui-probe.tar.gz | cut -f1))"
+echo "Скачайте его: scp root@<IP шлюза>:/tmp/unikop-ui-probe.tar.gz ."

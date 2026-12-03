@@ -9,8 +9,8 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from ufk import core, sidecar  # noqa: E402
-from ufk.model import normalize  # noqa: E402
+from unikop import core, sidecar  # noqa: E402
+from unikop.model import normalize  # noqa: E402
 
 
 class Root(unittest.TestCase):
@@ -36,11 +36,11 @@ class RuleSets(Root):
         return b"SRS\x03DATA-" + url.encode()
 
     def keys(self):
-        from ufk.generator import list_key, rule_set_key
+        from unikop.generator import list_key, rule_set_key
         return sorted([list_key("youtube"), rule_set_key(self.RU), rule_set_key(self.JS)])
 
     def test_download_keep_and_skip(self):
-        from ufk.generator import rule_set_key
+        from unikop.generator import rule_set_key
         files, warnings, changed = core.refresh_rule_sets(self.CFG, fetch=self.body)
         self.assertTrue(changed)
         self.assertEqual(sorted(files), self.keys())
@@ -71,7 +71,7 @@ class RuleSets(Root):
 
     def test_interval(self):
         files, _, _ = core.refresh_rule_sets(self.CFG, fetch=self.body)
-        from ufk.generator import rule_set_key
+        from unikop.generator import rule_set_key
         old = time.time() - 7 * 3600
         os.utime(files[rule_set_key(self.JS)], (old, old))
         fetched = []
@@ -188,7 +188,7 @@ class Health(Root):
 
     def test_core_down_is_quiet(self):
         def down(*a, **k):
-            raise core.UfkError("Clash API недоступен")
+            raise core.UnikopError("Clash API недоступен")
         core.clash = down
         self.assertEqual(self.tick(1), [])
 
@@ -226,9 +226,9 @@ class ApplyRollback(Root):
         def restart():
             calls.append(1)
             if len(calls) == 1:
-                raise core.UfkError("сервис не запустился")
+                raise core.UnikopError("сервис не запустился")
         core.restart = restart
-        with self.assertRaises(core.UfkError) as ctx:
+        with self.assertRaises(core.UnikopError) as ctx:
             core.apply(log=lambda *_: None)
         self.assertIn("Прежний конфиг восстановлен", str(ctx.exception))
         with open(core.P.run_config) as f:
@@ -240,7 +240,7 @@ class ApplyRollback(Root):
         core.restart = lambda: None
         self.state = "inactive"
         core.udp_listening = lambda port, *a: port == 51821
-        with self.assertRaises(core.UfkError) as ctx:
+        with self.assertRaises(core.UnikopError) as ctx:
             core.apply(log=lambda *_: None)
         self.assertIn("51821", str(ctx.exception))
         self.assertIn("Teleport", str(ctx.exception))
@@ -250,7 +250,7 @@ class ApplyRollback(Root):
         core.restart = lambda: None
 
         def boom(items, level="warn", log=print):
-            raise core.UfkError("не удалось скачать sing-box-forkop")
+            raise core.UnikopError("не удалось скачать sing-box-forkop")
         sidecar.apply = boom
         res = core.apply(log=lambda *_: None)
         self.assertTrue(res["applied"])

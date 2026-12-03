@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Targeted diagnostic of sing-box-forkop on this gateway. Installs nothing.
 
-    python3 unifi-forkop/tools/diag-forkop.py
+    python3 unikop/tools/diag-forkop.py
 
 A. WireGuard *inbound* (listen_port): which UDP sockets does the process really open, and
    what does its debug log say? (preflight saw the port stay closed)
@@ -25,7 +25,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from ufk import core, wgkeys  # noqa: E402
+from unikop import core, wgkeys  # noqa: E402
 
 IN_PORT = 51998
 SOCKS_PORT = 52080
@@ -111,7 +111,7 @@ def tail(text, n=40):
 
 
 def main():
-    work = tempfile.mkdtemp(prefix="ufk-diag-")
+    work = tempfile.mkdtemp(prefix="unikop-diag-")
     core.set_root(work)
     try:
         print("Скачиваю sing-box-forkop…", flush=True)

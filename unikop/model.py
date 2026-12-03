@@ -59,7 +59,7 @@ DEFAULT_SETTINGS = {
     "lists_via_section": "",
     "on_failure": "direct",
     "private_direct": True,
-    # Off until checked on the gateway (`ufk srcip check`): see srcip.py.
+    # Off until checked on the gateway (`unikop srcip check`): see srcip.py.
     "preserve_source_ip": False,
     "log_level": "warn",
 }
@@ -102,7 +102,7 @@ LOCAL_DIR = "/data"
 
 
 def private_root():
-    return os.path.normpath(os.environ.get("UFK_ROOT", "/data/unifi-forkop"))
+    return os.path.normpath(os.environ.get("UNIKOP_ROOT", "/data/unikop"))
 
 
 def local_path_ok(path):
