@@ -24,8 +24,8 @@ PANEL_URL = "/proxy/network/ufk/"
 ROUTE = "[site]/settings/vpn/sections"
 MARK = "/*UFK-UI*/"
 CHUNKS = {
-    "settings": re.compile(r"^settings\.[0-9a-f]{16,32}\.js$"),
-    "layout": re.compile(r"^settings-vpn-layout\.[0-9a-f]{16,32}\.js$"),
+    "settings": re.compile(r"^settings\.[A-Za-z0-9]+\.js$"),
+    "layout": re.compile(r"^settings-vpn-layout\.[A-Za-z0-9]+\.js$"),
 }
 
 
@@ -105,15 +105,33 @@ def manifest_path():
     return os.path.join(ui_dir(), "manifest.json")
 
 
+def _active_names(js_dir):
+    """Chunk names the running Network build loads, from app-unifi/manifest.json ("prefetch"), or None.
+    After an update old chunks may stay on disk; only the manifest says which ones are live
+    (DjGreeZ/UniFi-AmneziaWG reads the same file for the same reason)."""
+    import json as _json
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(js_dir))), "manifest.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            prefetch = _json.load(f).get("prefetch") or []
+    except (OSError, ValueError, AttributeError):
+        return None
+    return [p.rsplit("/", 1)[-1] for p in prefetch if isinstance(p, str) and p.startswith("react/js/")]
+
+
 def find_chunks(js_dir=None):
     js_dir = js_dir or JS_DIR
     try:
         names = os.listdir(js_dir)
     except OSError:
         raise UiPatchError("нет каталога интерфейса Network %s" % js_dir)
+    active = _active_names(js_dir)
     found = {}
     for key, rx in CHUNKS.items():
         matches = [n for n in names if rx.match(n)]
+        if active is not None:
+            live = [n for n in matches if n in active]
+            matches = live or matches  # a manifest without this chunk: fall back to what is on disk
         if len(matches) != 1:
             raise UiPatchError("чанк %s: найдено %d файлов" % (key, len(matches)))
         found[key] = os.path.join(js_dir, matches[0])
@@ -212,10 +230,13 @@ def _clear_failure():
 def _chunk_signature(js_dir=None):
     """Names of the Network chunks now on disk: a failed patch is retried only when they change."""
     try:
-        names = sorted(os.listdir(js_dir or JS_DIR))
-    except OSError:
-        return ""
-    return ",".join(n for n in names if any(rx.match(n) for rx in CHUNKS.values()))
+        return ",".join(sorted(os.path.basename(p) for p in find_chunks(js_dir).values()))
+    except UiPatchError:
+        try:
+            names = sorted(os.listdir(js_dir or JS_DIR))
+        except OSError:
+            return ""
+        return ",".join(n for n in names if any(rx.match(n) for rx in CHUNKS.values()))
 
 
 def disable():

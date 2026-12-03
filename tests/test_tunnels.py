@@ -18,6 +18,7 @@ from ufk.history import History  # noqa: E402
 from ufk.wgconf import WgConfError, needs_forkop_core, parse_conf  # noqa: E402
 
 PRIV, PUB = wgkeys.keypair()
+PRIV2 = wgkeys.keypair()[0]  # the AmneziaWG fixture's own key: one key may not back two different endpoints
 PEER = wgkeys.keypair()[1]
 
 WG = """[Interface]
@@ -57,7 +58,7 @@ PublicKey = %s
 PresharedKey = %s
 Endpoint = [2001:db8::1]:443
 AllowedIPs = 0.0.0.0/0
-""" % (PRIV, PUB, PEER, PUB)
+""" % (PRIV2, PUB, PEER, PUB)
 
 
 def keys_for(cfg):
@@ -158,10 +159,15 @@ class GeneratorTunnels(unittest.TestCase):
 
     def test_several_awg_get_their_own_ports(self):
         cfg = self.cfg()
-        cfg["sections"][0]["connections"].append({"type": "wireguard", "name": "awg2", "conf": AWG})
+        cfg["sections"][0]["connections"].append({"type": "wireguard", "name": "awg2",
+                                                   "conf": AWG.replace(PRIV2, wgkeys.keypair()[0])})
         sb, _ = generate(cfg, keys_for(cfg))
         ports = {o["tag"]: o.get("server_port") for o in sb["outbounds"] if o["type"] == "socks"}
         self.assertEqual(ports, {"x/awg": 52080, "x/awg2": 52081})
+        # the very same AmneziaWG config twice is one tunnel, not two sessions fighting over a key
+        cfg["sections"][0]["connections"].append({"type": "wireguard", "name": "awg3", "conf": AWG})
+        _, _, items = generate_all(cfg, keys_for(cfg))
+        self.assertEqual(len(items), 2)
 
     def test_forkop_core_emits_endpoints(self):
         cfg = self.cfg("forkop")
@@ -199,6 +205,33 @@ def _tgz(members):
             info.size = len(data)
             t.addfile(info, io.BytesIO(data))
     return buf.getvalue()
+
+
+class SharedWireGuardKey(unittest.TestCase):
+    def conf(self, mtu=None):
+        from ufk.wgkeys import keypair
+        if not hasattr(self, "keys"):
+            self.keys = (keypair()[0], keypair()[1])
+        return ("[Interface]\nPrivateKey = %s\nAddress = 10.8.0.2/32\n%s[Peer]\nPublicKey = %s\n"
+                "Endpoint = 1.2.3.4:51820\n" % (self.keys[0], "MTU = %d\n" % mtu if mtu else "", self.keys[1]))
+
+    def cfg(self, second):
+        return {"version": 2, "entries": [{"id": "main", "port": 51821}], "sections": [
+            {"name": "A", "all_traffic": True, "connections": [{"type": "wireguard", "name": "Дом", "conf": self.conf()}]},
+            {"name": "B", "destinations": "b.com", "connections": [{"type": "wireguard", "name": "Дом", "conf": second}]}]}
+
+    def test_same_endpoint_reused(self):
+        cfg = self.cfg(self.conf())
+        sb, _ = generate(cfg, keys_for(cfg))
+        wg = [e for e in sb["endpoints"] if e["tag"] != "in-main"]
+        self.assertEqual([e["tag"] for e in wg], ["A/Дом"])
+        b = next(r for r in sb["route"]["rules"] if r.get("domain_suffix") == ["b.com"])
+        self.assertEqual(b["outbound"], "fo:A/Дом")
+
+    def test_same_key_different_settings_refused(self):
+        with self.assertRaises(ConfigError):
+            cfg = self.cfg(self.conf(mtu=1300))
+            generate(cfg, keys_for(cfg))
 
 
 class Cores(unittest.TestCase):

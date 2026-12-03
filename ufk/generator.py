@@ -144,6 +144,21 @@ class Built:
         self.outbounds, self.endpoints, self.items, self.warnings = [], [], [], []
         self.tags = {"direct"}
         self.native = native  # main core is sing-box-forkop: AWG and xhttp run in it directly
+        self.wg_keys = {}     # private key -> (tag, endpoint without tag, where)
+
+    def shared_wireguard(self, tag, ep, where):
+        """A WireGuard/AmneziaWG key already used by another section: the same endpoint is reused
+        (one device per key, like Forkop); different settings with the same key are refused, since
+        the server keeps one session per key and two devices would keep taking it from each other."""
+        body = {k: v for k, v in ep.items() if k != "tag"}
+        seen = self.wg_keys.get(ep.get("private_key"))
+        if seen is None:
+            self.wg_keys[ep.get("private_key")] = (tag, body, where)
+            return None
+        if seen[1] != body:
+            raise ConfigError("%s: тот же ключ WireGuard, что у %s, но с другими настройками — сервер держит "
+                              "один сеанс на ключ, подключения отбирали бы его друг у друга" % (where, seen[2]))
+        return seen[0]
 
     def add_outbound(self, tag, ob):
         ob = dict(ob)
@@ -215,6 +230,11 @@ def build_members(s, b, subscription_links):
                 _, ep, _ = parse_conf(str(c.get("conf", "")))
             except WgConfError as exc:
                 raise ConfigError("%s: %s" % (where, exc))
+            existing = b.shared_wireguard(tag, ep, where)
+            if existing:
+                if all(t != existing for t, _ in members):  # not twice in one group
+                    members.append((existing, name))
+                continue
             if needs_forkop_core(ep):
                 b.to_sidecar(tag, "awg", ep)
             else:
@@ -479,20 +499,32 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             b.warnings.append("%s: %s ещё не скачан(ы), секция работает без них" % (where, ", ".join(labels)))
         ports, ranges = parse_ports(s.get("ports", ""))
         devices = parse_devices(s.get("devices"))
-        cond = dict(dest)
-        if sets:
-            cond["rule_set"] = sets
+        narrow = {}  # what narrows the section: ports, «Только для устройств», UniFi entries
         if ports:
-            cond["port"] = ports
+            narrow["port"] = ports
         if ranges:
-            cond["port_range"] = ranges
-        if cond:
-            rule = dict(cond)
-            if devices:
-                rule["source_ip_cidr"] = devices
-            if inbound:
-                rule["inbound"] = inbound
-            rules.append(action(s, rule))
+            narrow["port_range"] = ranges
+        if devices:
+            narrow["source_ip_cidr"] = devices
+        if inbound:
+            narrow["inbound"] = inbound
+        # As Forkop does: own domains/IPs and rule sets are separate rules. sing-box ANDs a rule set of
+        # more than one rule with the domains of the rule naming it, and a rule set's own ports or
+        # addresses would widen the section, so a narrowed rule-set rule becomes logical AND.
+        section_rules = []
+        if dest:
+            section_rules.append(dict(dest, **narrow))
+        if sets:
+            if narrow:
+                section_rules.append({"type": "logical", "mode": "and",
+                                      "rules": [{"rule_set": sets}, dict(narrow)]})
+            else:
+                section_rules.append({"rule_set": sets})
+        if not dest and not sets and (ports or ranges):
+            section_rules.append(dict(narrow))
+        if section_rules:
+            for rule in section_rules:
+                rules.append(action(s, rule))
         elif missing:
             b.warnings.append("%s: пропущена — кроме не скачанных списков условий нет" % where)
         whole = parse_devices(s.get("all_traffic_devices"))

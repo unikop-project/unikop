@@ -566,8 +566,10 @@ function editSection(orig) {
       if (!w.name) throw new Error("Укажите название секции");
       if (/[\/:]/.test(w.name)) throw new Error("В названии не может быть «/» и «:»");
       if (S.cfg.sections.some((x) => x !== orig && x.name === w.name)) throw new Error("Секция «" + w.name + "» уже есть");
-      const hasCond = condLines(w.destinations).length || w.lists.length || w.rule_sets.length || String(w.ports || "").trim() || w.all_traffic_devices.length || w.all_traffic;
-      if (!hasCond) throw new Error("Добавьте условие на вкладке «Условия»: домены, списки, порты или устройства");
+      // As in Forkop: a connection section needs something to connect through; a section without
+      // conditions is fine (it can still serve «DNS через секцию» / «Скачивать списки через секцию»).
+      if (w.action === "connection" && !(w.connections || []).length)
+        throw new Error("Добавьте подключение на вкладке «Маршрут»: ссылку, подписку, WireGuard или JSON outbound");
       if (!isNew && orig.name !== w.name) for (const k of ["dns_detour_section", "lists_via_section"]) if (ST()[k] === orig.name) ST()[k] = w.name;
       if (isNew) S.cfg.sections.push(w); else S.cfg.sections[S.cfg.sections.indexOf(orig)] = w;
     },

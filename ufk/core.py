@@ -393,11 +393,14 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
 
 # ---------------------------------------------------------------- system
 
-def run(*args, check=True):
+def run(*args, check=True, timeout=None):
     try:
-        p = subprocess.run(list(args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+        p = subprocess.run(list(args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
+                           timeout=timeout)
     except FileNotFoundError:
         raise UfkError("не найдена команда %s" % args[0])
+    except subprocess.TimeoutExpired:
+        raise UfkError("%s: не ответила за %d с" % (args[0], timeout))
     if check and p.returncode != 0:
         raise UfkError("%s: %s" % (" ".join(args), (p.stdout or "").strip()))
     return p
@@ -423,7 +426,7 @@ def build(cfg, force_subs=False, with_items=False):
 def singbox_check(path):
     if not os.access(P.singbox, os.X_OK):
         return "sing-box не найден, проверка пропущена"
-    p = run(P.singbox, "check", "-c", path, "-D", P.run, check=False)
+    p = run(P.singbox, "check", "-c", path, "-D", P.run, check=False, timeout=60)
     if p.returncode != 0:
         raise UfkError("sing-box отклонил конфиг:\n" + p.stdout.strip())
     return None
@@ -481,21 +484,32 @@ def guard():
             if tool == "iptables":
                 raise UfkError("iptables не найден — порт WireGuard нельзя закрыть от сети")
             continue
-        run(tool, "-w", "-N", GUARD_CHAIN, check=False)
-        run(tool, "-w", "-F", GUARD_CHAIN)
+        want = []
         if tool == "iptables":  # replies from the AmneziaWG namespace to the main core
-            run(tool, "-w", "-A", GUARD_CHAIN, "-i", "ufk-awg0", "-m", "conntrack", "--ctstate",
-                "RELATED,ESTABLISHED", "-j", "ACCEPT")
+            want.append(["-i", "ufk-awg0", "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"])
         for port in ports:
-            run(tool, "-w", "-A", GUARD_CHAIN, "!", "-i", "lo", "-p", "udp", "--dport", str(port), "-j", "DROP")
-        # UniFi re-provisions INPUT; keep our jump first. The timer re-runs this.
-        listed = run(tool, "-w", "-S", "INPUT").stdout.splitlines()
+            want.append(["!", "-i", "lo", "-p", "udp", "-m", "udp", "--dport", str(port), "-j", "DROP"])
+        # The timer runs this every 30 s: touch the chain only when it differs, so the ports are never
+        # open for the moment between a flush and the new rules (proxy-unifi checks before it edits).
+        listed = run(tool, "-w", "-S", GUARD_CHAIN, check=False)
+        have = [l.strip() for l in (listed.stdout or "").splitlines() if l.startswith("-A %s " % GUARD_CHAIN)]
+        if listed.returncode != 0:
+            run(tool, "-w", "-N", GUARD_CHAIN)
+        if have != ["-A %s %s" % (GUARD_CHAIN, " ".join(r)) for r in want]:
+            for i, r in enumerate(want, 1):  # new rules in front first, then the old ones go
+                run(tool, "-w", "-I", GUARD_CHAIN, str(i), *r)
+            for _ in have:
+                run(tool, "-w", "-D", GUARD_CHAIN, str(len(want) + 1))
+        # UniFi re-provisions INPUT; keep our jump first: add the new jump, then drop stale ones.
         jump = "-A INPUT -j %s" % GUARD_CHAIN
-        rules = [line.strip() for line in listed if line.startswith("-A INPUT")]
+        rules = [line.strip() for line in run(tool, "-w", "-S", "INPUT").stdout.splitlines()
+                 if line.startswith("-A INPUT")]
         if not rules or rules[0] != jump or rules.count(jump) != 1:
-            for _ in range(rules.count(jump)):
-                run(tool, "-w", "-D", "INPUT", "-j", GUARD_CHAIN, check=False)
-            run(tool, "-w", "-I", "INPUT", "1", "-j", GUARD_CHAIN)
+            if not rules or rules[0] != jump:
+                run(tool, "-w", "-I", "INPUT", "1", "-j", GUARD_CHAIN)
+                rules.insert(0, jump)
+            for n in sorted((i + 1 for i, r in enumerate(rules) if r == jump and i > 0), reverse=True):
+                run(tool, "-w", "-D", "INPUT", str(n))
 
 
 def unguard():
@@ -576,6 +590,15 @@ def apply(force_subs=False, dry_run=False, log=print):
         guard()
         try:
             restart()
+            # The known way a core fails on UniFi is "running, port never opened" (sing-box 1.14):
+            # the VPN Client would be dead, so that counts as a failed start and rolls back too.
+            missing = check_ports()
+            if missing:
+                hint = (" Ядро sing-box-forkop основано на 1.14, а 1.14 замечали не открывающим порт WireGuard"
+                        " на ядре UniFi — вернитесь на sing-box: `ufk core use sing-box`."
+                        if cfg.get("core") == "forkop" else "")
+                raise UfkError("sing-box запущен, но порт(ы) %s не открыты — UniFi VPN Client не подключится.%s"
+                               % (", ".join(map(str, missing)), hint))
         except UfkError as exc:
             if not had_prev:
                 raise
@@ -598,12 +621,6 @@ def apply(force_subs=False, dry_run=False, log=print):
             srcip.apply(bool(cfg["settings"].get("preserve_source_ip")))
         except UfkError as exc:
             warnings.append("IP устройств не сохраняются (условия «Только для устройств» не сработают): %s" % exc)
-        missing = check_ports()
-        if missing:
-            hint = (" Ядро sing-box-forkop основано на 1.14, а 1.14 замечали не открывающим порт WireGuard на ядре"
-                    " UniFi — вернитесь на ядро sing-box: `ufk core use sing-box`.") if cfg.get("core") == "forkop" else ""
-            warnings.append("sing-box запущен, но порт(ы) %s не открыты — UniFi VPN Client не подключится.%s"
-                            % (", ".join(map(str, missing)), hint))
         return {"applied": True, "warnings": warnings,
                 "entries": len(sb["endpoints"]), "sections": len(cfg.get("sections") or [])}
 
@@ -852,6 +869,9 @@ def check_ports(timeout=5.0):
 
 HEALTH_URL = "https://www.gstatic.com/generate_204"
 FAILS_TO_SWITCH = 2
+# Going back up takes three good checks in a row (DjGreeZ/UniFi-AmneziaWG does the same): fail-open
+# selectors interrupt connections on every switch, so a flapping node must not bounce a section.
+OKS_TO_RETURN = 3
 
 
 def health_path():
@@ -884,11 +904,30 @@ def health_tick(now=None, probe=None, log=print):
         if not tag.startswith("fb:"):
             continue
         order = p.get("all") or []
-        choice = None
-        for m in order:
-            if m == "direct" or probe(m):
-                choice = m
+        now_tag = p.get("now")
+        oks = state.setdefault(tag, {}).setdefault("ok", {})
+        for m in list(oks):
+            if m not in order:
+                del oks[m]
+        cur = order.index(now_tag) if now_tag in order else len(order)
+        choice, preferred, any_alive_above = None, None, None
+        for i, m in enumerate(order):
+            alive = m == "direct" or probe(m)
+            oks[m] = oks.get(m, 0) + 1 if alive else 0
+            if i < cur:
+                if alive and any_alive_above is None:
+                    any_alive_above = m
+                if alive and preferred is None and oks[m] >= OKS_TO_RETURN:
+                    preferred = m
+            elif i == cur:
+                if alive:
+                    choice = preferred or now_tag  # current works: move up only to a steady member
+                    break
+            elif alive:
+                choice = any_alive_above or m  # current is down: first working one, at once
                 break
+        if choice is None:
+            choice = any_alive_above
         choice = choice or (order[0] if order else None)
         if choice and choice != p.get("now") and _try_select(tag, choice, events):
             events.append("%s: переключение %s → %s" % (tag[3:], p.get("now"), choice))
@@ -910,10 +949,12 @@ def health_tick(now=None, probe=None, log=print):
         current = p.get("now")
         if alive:
             st["fails"] = 0
-            if current != target and _try_select(tag, target, events):
+            st["ok"] = st.get("ok", 0) + 1
+            if current != target and st["ok"] >= OKS_TO_RETURN and _try_select(tag, target, events):
                 st.update(mode="target", since=now)
                 events.append("%s снова доступен — секции вернулись на него" % target)
         else:
+            st["ok"] = 0
             st["fails"] = st.get("fails", 0) + 1
             if current != "direct" and st["fails"] >= FAILS_TO_SWITCH and _try_select(tag, "direct", events):
                 st.update(mode="direct", since=now)

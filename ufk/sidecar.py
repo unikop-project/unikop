@@ -191,6 +191,7 @@ UNIT = """[Unit]
 Description=unifi-forkop AmneziaWG sidecar (sing-box-forkop in netns {ns})
 After=network-online.target
 Wants=network-online.target
+RequiresMountsFor=/data
 # Keep retrying forever: a core that failed while the network was down must come back by itself.
 StartLimitIntervalSec=0
 

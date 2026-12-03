@@ -246,17 +246,22 @@ class Api(unittest.TestCase):
         orig = (core.guard, core.restart, core.check_ports)
         core.guard = lambda: None
         core.restart = lambda: None
-        core.check_ports = lambda: [51821]
+        core.check_ports = lambda: []
         try:
             code, body, _ = self.req("POST", "/api/apply", {})
+            self.assertEqual(code, 200, body)
+            self.assertTrue(body["applied"])
+            with open(core.P.run_config) as f:
+                sb = json.load(f)
+            self.assertEqual(sb["endpoints"][0]["tag"], "in-main")
+            # running but the entry port never opened: a failed start, the previous config comes back
+            core.check_ports = lambda: [51821]
+            code, body, _ = self.req("POST", "/api/apply", {})
+            self.assertEqual(code, 400)
+            self.assertIn("51821", body["error"])
+            self.assertIn("Прежний конфиг восстановлен", body["error"])
         finally:
             core.guard, core.restart, core.check_ports = orig
-        self.assertEqual(code, 200, body)
-        self.assertTrue(body["applied"])
-        self.assertTrue(any("51821" in w for w in body["warnings"]))
-        with open(core.P.run_config) as f:
-            sb = json.load(f)
-        self.assertEqual(sb["endpoints"][0]["tag"], "in-main")
 
     def test_rejected_body_does_not_leak_into_next_request(self):
         conn = UnixConn(self.sock)

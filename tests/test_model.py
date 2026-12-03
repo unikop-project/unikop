@@ -160,14 +160,17 @@ class Generate(unittest.TestCase):
         self.assertEqual(rules[2], {"source_ip_cidr": ["192.168.0.250/32"], "action": "route", "outbound": "direct"})
         self.assertEqual(rules[3]["ip_is_private"], True)
         self.assertEqual(rules[4], {"protocol": "bittorrent", "action": "route", "outbound": "direct"})
-        ads, ru, blocked, tv = rules[5:9]
+        ads, ru_own, ru_list, blocked_own, blocked_list, tv = rules[5:11]
         self.assertEqual(ads, {"rule_set": ["list-ads"], "action": "reject"})
-        self.assertEqual(ru, {"domain_suffix": ["ru", "xn--p1ai"], "rule_set": ["list-ru_only"],
-                              "action": "route", "outbound": "direct"})
-        self.assertEqual(blocked["rule_set"], ["list-ru_blocked_all"])
-        self.assertEqual(blocked["domain_suffix"], ["example.org"])
-        self.assertEqual(blocked["domain_keyword"], ["openai"])
-        self.assertEqual(blocked["outbound"], "fo:ut:Заблокированное")
+        # own domains and rule sets are separate rules, as in Forkop
+        self.assertEqual(ru_own, {"domain_suffix": ["ru", "xn--p1ai"], "action": "route", "outbound": "direct"})
+        self.assertEqual(ru_list, {"rule_set": ["list-ru_only"], "action": "route", "outbound": "direct"})
+        self.assertEqual(blocked_own["domain_suffix"], ["example.org"])
+        self.assertEqual(blocked_own["domain_keyword"], ["openai"])
+        self.assertNotIn("rule_set", blocked_own)
+        self.assertEqual(blocked_list, {"rule_set": ["list-ru_blocked_all"], "action": "route",
+                                        "outbound": "fo:ut:Заблокированное"})
+        self.assertEqual(blocked_own["outbound"], "fo:ut:Заблокированное")
         self.assertEqual(tv, {"source_ip_cidr": ["192.168.0.60/32"], "action": "route", "outbound": "fo:ТВ/NL"})
         self.assertEqual(sb["route"]["final"], "direct")
         self.assertEqual(warnings, [])
@@ -226,10 +229,16 @@ class Generate(unittest.TestCase):
         s["entries"] = ["tv"]
         s["ports"] = "443"
         sb, _, _ = self.gen(cfg)
-        rule = next(r for r in sb["route"]["rules"] if r.get("rule_set") == ["list-ru_blocked_all"])
-        self.assertEqual(rule["source_ip_cidr"], ["192.168.0.30/32"])
-        self.assertEqual(rule["inbound"], ["in-tv"])
-        self.assertEqual(rule["port"], [443])
+        own = next(r for r in sb["route"]["rules"] if r.get("domain_keyword") == ["openai"])
+        self.assertEqual(own["source_ip_cidr"], ["192.168.0.30/32"])
+        self.assertEqual(own["inbound"], ["in-tv"])
+        self.assertEqual(own["port"], [443])
+        # a rule set next to ports/devices: AND, so the set's own rules cannot widen the section
+        listed = next(r for r in sb["route"]["rules"] if r.get("type") == "logical")
+        self.assertEqual(listed["mode"], "and")
+        self.assertEqual(listed["rules"], [{"rule_set": ["list-ru_blocked_all"]},
+                                           {"port": [443], "source_ip_cidr": ["192.168.0.30/32"], "inbound": ["in-tv"]}])
+        self.assertEqual(listed["outbound"], "fo:ut:Заблокированное")
 
     def test_missing_lists_do_not_match_everything(self):
         sb, warnings, _ = self.gen(files={})

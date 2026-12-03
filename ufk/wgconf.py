@@ -35,6 +35,11 @@ PARAMS = {
 }
 SIGNATURE_TAGS = {"b", "c", "t", "r", "rc", "rd", "d", "ds", "dz"}
 U32 = 4294967295
+# wg-quick allows these on several lines; they add up. Any other key repeated is an error.
+MULTI = {"address", "dns", "allowedips"}
+# AmneziaWG pads packets (S1–S4) on top of the payload; a conservative MTU keeps them under a
+# PPPoE path. DjGreeZ/UniFi-AmneziaWG pins 1280 for the same reason.
+AWG_DEFAULT_MTU = 1280
 
 
 def _key(value, what):
@@ -106,6 +111,14 @@ def parse_conf(text):
             raise WgConfError("строка %d: ожидается «Ключ = значение» внутри [Interface] или [Peer]" % n)
         key, value = (s.strip() for s in line.split("=", 1))
         k = key.lower()
+        if not value:
+            continue  # "I2 =" in exported configs means "not set"
+        target = iface if section == "interface" else peers[-1]
+        if k in MULTI and k in target:
+            target[k] += "," + value
+            continue
+        if (k in target if section == "peer" or k not in PARAMS else PARAMS[k][0] in seen):
+            raise WgConfError("строка %d: параметр %s указан дважды" % (n, key))
         if section == "interface":
             if k in PARAMS:
                 jkey, kind, _ = PARAMS[k]
@@ -171,6 +184,7 @@ def parse_conf(text):
     if amnezia:
         _check_set(amnezia)
         ep["amnezia"] = amnezia
+        ep.setdefault("mtu", AWG_DEFAULT_MTU)
     ep["type"] = kind
     first = ep["peers"][0]
     summary = "%s · %s:%d" % (kind, first["address"], first["port"])
@@ -190,7 +204,7 @@ def _check_set(a):
             for j in range(i + 1, 4):
                 if bounds[i][0] <= bounds[j][1] and bounds[j][0] <= bounds[i][1]:
                     raise WgConfError("заголовки %s и %s пересекаются" % (hs[i].upper(), hs[j].upper()))
-    if a.get("jmin", 0) > a.get("jmax", 0):
+    if "jmin" in a and "jmax" in a and a["jmin"] > a["jmax"]:
         raise WgConfError("Jmin больше Jmax")
 
 

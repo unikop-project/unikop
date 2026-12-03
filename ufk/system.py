@@ -23,6 +23,7 @@ UNIT = """[Unit]
 Description=unifi-forkop (sing-box sections behind UniFi WireGuard VPN Client)
 After=network-online.target
 Wants=network-online.target
+RequiresMountsFor=/data
 # Keep retrying forever: a core that failed while the network was down must come back by itself.
 StartLimitIntervalSec=0
 
@@ -40,6 +41,7 @@ WantedBy=multi-user.target
 API_UNIT = """[Unit]
 Description=unifi-forkop panel API (unix socket behind UniFi nginx)
 After=network.target
+RequiresMountsFor=/data
 StartLimitIntervalSec=0
 
 [Service]

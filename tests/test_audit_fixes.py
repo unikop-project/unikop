@@ -104,6 +104,45 @@ class Links(unittest.TestCase):
         self.assertNotIn("secret", str(ctx.exception))
 
 
+class LinkValidation(unittest.TestCase):
+    """Nodes sing-box would reject at `check` (and so block every apply) are refused one by one."""
+    K32 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"  # 32 bytes, padding stripped
+    K16 = "AAAAAAAAAAAAAAAAAAAAAA"
+
+    def bad(self, link):
+        with self.assertRaises(links.LinkError, msg=link):
+            links.parse_link(link)
+
+    def test_ss2022(self):
+        import base64
+        cred = base64.urlsafe_b64encode(("2022-blake3-aes-256-gcm:" + self.K32).encode()).decode()
+        _, ob = links.parse_link("ss://%s@h.example:443#a" % cred)
+        self.assertEqual(ob["password"], self.K32 + "=")  # padding restored
+        cred = base64.urlsafe_b64encode(b"2022-blake3-aes-256-gcm:AAAA").decode()
+        self.bad("ss://%s@h.example:443" % cred)
+        cred = base64.urlsafe_b64encode(("2022-blake3-aes-128-gcm:" + self.K16 + ":" + self.K16).encode()).decode()
+        self.assertEqual(links.parse_link("ss://%s@h.example:443" % cred)[1]["method"], "2022-blake3-aes-128-gcm")
+
+    def test_refused(self):
+        u = "vless://00000000-0000-4000-8000-000000000000@h.example:443?security=tls&"
+        for q in ("encryption=mlkem768x25519plus.native.0rtt.x", "pcs=ab12", "vcn=x.example", "ech=AEX",
+                  "fp=chrome_120", "sni=a%0D%0Ab", "sni=a&sni=b"):
+            self.bad(u + q)
+        self.assertEqual(links.parse_link(u + "sni=a&sni=a&fp=Firefox")[1]["tls"]["utls"]["fingerprint"], "firefox")
+        self.bad("trojan://pw@h.example:443?flow=xtls-rprx-vision")
+        self.bad("hysteria2://pw@h.example:443?mport=6000-5000")
+        self.bad("hysteria2://pw@h.example:6000-5000")
+        self.bad("hysteria2://pw@h.example:443?obfs=salamander")
+
+
+class Destinations(unittest.TestCase):
+    def test_typos_refused(self):
+        for bad in ("*.example.com", "1.2.3.256", "full:*.x.com"):
+            with self.assertRaises(model.ModelError, msg=bad):
+                model.parse_destinations(bad)
+        self.assertEqual(model.parse_destinations("example.com\n1.2.3.4")["ip_cidr"], ["1.2.3.4/32"])
+
+
 class Redirects(unittest.TestCase):
     def test_https_to_http_refused(self):
         import urllib.request
@@ -218,6 +257,63 @@ class SidecarFirewall(unittest.TestCase):
         self.assertEqual(self.fake.chains[("nat", "POSTROUTING")][0], "-j UFK_AWG_NAT")
 
 
+class GuardNeverOpensPorts(unittest.TestCase):
+    """The 30 s guard re-run must not flush the chain (ports open for a moment) when nothing changed."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        core.set_root(self.tmp.name)
+        core.init(log=lambda *_: None)
+        self.chains = {"INPUT": ["-j UBIOS_INPUT"]}
+        self.cmds = []
+        self.saved = (core.run, core.shutil.which)
+        core.shutil.which = lambda tool: "/sbin/" + tool if tool == "iptables" else None
+
+        def run(*args, check=True, timeout=None):
+            a = list(args)[2:]  # drop tool, -w
+            self.cmds.append(" ".join(a))
+            out, rc = "", 0
+            op, chain = a[0], a[1]
+            rules = self.chains.get(chain)
+            if op == "-S":
+                if rules is None:
+                    rc = 1
+                else:
+                    out = "\n".join(["-N %s" % chain] + ["-A %s %s" % (chain, r) for r in rules])
+            elif op == "-N":
+                self.chains[chain] = []
+            elif op == "-I":
+                pos = int(a[2]) if len(a) > 2 and a[2].isdigit() else 1
+                body = a[3:] if len(a) > 2 and a[2].isdigit() else a[2:]
+                rules.insert(pos - 1, " ".join(body))
+            elif op == "-D":
+                del rules[int(a[2]) - 1]
+
+            class R:
+                pass
+            r = R()
+            r.returncode, r.stdout = rc, out
+            return r
+        core.run = run
+
+    def tearDown(self):
+        core.run, core.shutil.which = self.saved
+        self.tmp.cleanup()
+
+    def test_idempotent_and_ordered(self):
+        core.guard()
+        self.assertEqual(self.chains["INPUT"], ["-j UFK_GUARD", "-j UBIOS_INPUT"])
+        self.assertIn("! -i lo -p udp -m udp --dport 51821 -j DROP", self.chains["UFK_GUARD"])
+        n = len(self.cmds)
+        core.guard()
+        self.assertFalse(any(c.startswith(("-F", "-D", "-I")) for c in self.cmds[n:]))  # nothing touched
+        # UniFi put its rule in front and left a stale jump below: ours goes first, stale one removed
+        self.chains["INPUT"] = ["-j UBIOS_FIRST", "-j UFK_GUARD", "-j UBIOS_INPUT"]
+        core.guard()
+        self.assertEqual(self.chains["INPUT"], ["-j UFK_GUARD", "-j UBIOS_FIRST", "-j UBIOS_INPUT"])
+        self.assertFalse(any(c.startswith("-F") for c in self.cmds))
+
+
 class SidecarApplyRollback(unittest.TestCase):
     """Audit 6 and 9: the sidecar follows a main-core rollback; no leftovers without tunnels."""
 
@@ -314,6 +410,27 @@ class SidecarApplyRollback(unittest.TestCase):
         finally:
             (core.guard, core.restart, core.check_ports, core.service_state, core.singbox_check,
              sidecar.apply, sidecar.rollback) = saved
+
+
+class UiChunksFromManifest(unittest.TestCase):
+    """Chunks left over from an older Network build must not block embedding."""
+
+    def test_manifest_picks_live_chunks(self):
+        from ufk import uipatch
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        js = os.path.join(tmp.name, "app-unifi", "react", "js")
+        os.makedirs(js)
+        for n in ("settings.old111.js", "settings.new222.js", "settings-vpn-layout.aaa.js", "settings-vpn-client.x.js"):
+            open(os.path.join(js, n), "w").close()
+        with self.assertRaises(uipatch.UiPatchError):
+            uipatch.find_chunks(js)  # two settings chunks, no manifest
+        with open(os.path.join(tmp.name, "app-unifi", "manifest.json"), "w") as f:
+            json.dump({"uiIndex": "react/js/swai.1.js",
+                       "prefetch": ["react/js/settings.new222.js", "react/js/settings-vpn-layout.aaa.js"]}, f)
+        found = uipatch.find_chunks(js)
+        self.assertEqual(os.path.basename(found["settings"]), "settings.new222.js")
+        self.assertEqual(os.path.basename(found["layout"]), "settings-vpn-layout.aaa.js")
 
 
 class UiPatchRetry(unittest.TestCase):

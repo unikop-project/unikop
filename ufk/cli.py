@@ -170,10 +170,20 @@ def cmd_maint(args):
 
 
 def cmd_boot(args):
+    """After a firmware update wiped /etc: units back, then the same path as `ufk apply` — current
+    generator, the AmneziaWG/xhttp sidecar with its unit, a checked restart that rolls back."""
+    from . import sidecar
     system.install_units()
     core.guard()
     if os.path.exists(core.P.run_config):
-        core.run("systemctl", "restart", core.SERVICE + ".service", check=False)
+        try:
+            warn_all(core.apply(log=print)["warnings"])
+        except UfkError as exc:
+            print("предупреждение: пересборка не удалась (%s) — запускаю прежний конфиг" % exc)
+            core.run("systemctl", "restart", core.SERVICE + ".service", check=False)
+            if os.path.exists(sidecar.config_path()):
+                sidecar.install_unit()
+                core.run("systemctl", "enable", "--now", sidecar.SERVICE, check=False)
     if os.path.exists(system.web_marker()):
         core.run("systemctl", "restart", core.SERVICE + "-api.service", check=False)
         system.maint_web()

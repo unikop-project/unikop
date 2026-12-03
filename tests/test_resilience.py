@@ -152,7 +152,10 @@ class Health(Root):
         self.assertEqual(core.failover_state()["auto"]["mode"], "direct")
         self.assertEqual(self.proxies["fo:nl"]["now"], "nl")  # an unrelated target stays put
         self.alive["auto"] = True
-        events = self.tick(4)
+        self.assertEqual(self.tick(4), [])
+        self.assertEqual(self.tick(5), [])          # back only after three good checks in a row
+        self.assertEqual(self.proxies["fo:auto"]["now"], "direct")
+        events = self.tick(6)
         self.assertEqual(self.proxies["fo:auto"]["now"], "auto")
         self.assertIn("снова доступен", events[0])
         self.assertEqual(core.failover_state(), {})
@@ -169,9 +172,19 @@ class Health(Root):
         self.tick(3)
         self.assertEqual(self.proxies["fb:S"]["now"], "direct")
         self.alive["S/a"] = True
-        events = self.tick(4)
-        self.assertEqual(self.proxies["fb:S"]["now"], "S/a")  # back to the preferred one as soon as it answers
+        self.tick(4)
+        self.tick(5)
+        self.assertEqual(self.proxies["fb:S"]["now"], "direct")  # not on the first good answer
+        events = self.tick(6)
+        self.assertEqual(self.proxies["fb:S"]["now"], "S/a")  # back to the preferred one once it is steady
         self.assertIn("S/a", events[0])
+        # a dead current member is left at once, for the first working one above it, steady or not
+        self.alive["S/a"], self.alive["S/b"] = False, True
+        self.tick(7)
+        self.assertEqual(self.proxies["fb:S"]["now"], "S/b")
+        self.alive["S/a"], self.alive["S/b"] = True, False
+        self.tick(8)
+        self.assertEqual(self.proxies["fb:S"]["now"], "S/a")
 
     def test_core_down_is_quiet(self):
         def down(*a, **k):

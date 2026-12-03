@@ -8,7 +8,7 @@ import base64
 import binascii
 import json
 import re
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 
 class LinkError(ValueError):
@@ -16,6 +16,11 @@ class LinkError(ValueError):
 
 
 SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]{0,19}://")
+CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+# uTLS fingerprints sing-box knows; anything else fails `sing-box check` and with it the whole apply.
+UTLS = {"chrome", "firefox", "edge", "safari", "360", "qq", "ios", "android", "random", "randomized"}
+SS2022_KEY_BYTES = {"2022-blake3-aes-128-gcm": 16, "2022-blake3-aes-256-gcm": 32,
+                    "2022-blake3-chacha20-poly1305": 32}
 
 
 def _b64decode(text):
@@ -30,7 +35,16 @@ def _b64decode(text):
 
 
 def _query(parts):
-    return {k: v[-1] for k, v in parse_qs(parts.query, keep_blank_values=True).items()}
+    """Query parameters. A decoded newline in an SNI or Host would reach the config and the wire, and
+    one parameter given twice with different values is ambiguous (proxy-unifi refuses both too)."""
+    out = {}
+    for k, v in parse_qsl(parts.query, keep_blank_values=True):
+        if CONTROL_RE.search(k + v):
+            raise LinkError("параметр %r содержит управляющие символы" % CONTROL_RE.sub("?", k))
+        if k in out and out[k] != v:
+            raise LinkError("параметр %r указан дважды с разными значениями" % k)
+        out[k] = v
+    return out
 
 
 def _first(q, *names, default=""):
@@ -88,10 +102,24 @@ def _tls(q, host, insecure, default_alpn=None):
         tls["alpn"] = list(default_alpn)
     if insecure:
         tls["insecure"] = True
-    fp = _first(q, "fp", "fingerprint")
+    fp = _first(q, "fp", "fingerprint").lower()
     if fp and fp != "none":
+        if fp not in UTLS:
+            raise LinkError("отпечаток fp=%s не поддерживается sing-box" % fp[:20])
         tls["utls"] = {"enabled": True, "fingerprint": fp}
     return tls
+
+
+def _refuse_unsupported_security(q, scheme):
+    """Options that harden a connection and that sing-box 1.13 cannot express. Dropping them would
+    leave a dead node (VLESS Encryption) or a quietly weaker one (pinning, ECH, post-quantum check)."""
+    enc = _first(q, "encryption").lower()
+    if enc and enc != "none":
+        raise LinkError("%s: encryption=%s (VLESS Encryption) не поддерживается sing-box" % (scheme, enc[:24]))
+    for key, what in (("pcs", "закрепление сертификата (pcs)"), ("vcn", "проверка сертификата по имени (vcn)"),
+                      ("ech", "ECH"), ("pqv", "постквантовая проверка REALITY (pqv)")):
+        if _first(q, key):
+            raise LinkError("%s: %s не поддерживается sing-box — без него соединение было бы слабее" % (scheme, what))
 
 
 def _transport(q, scheme):
@@ -161,6 +189,7 @@ def parse_vless(link, allow_insecure=False):
     if not uuid:
         raise LinkError("vless: не указан UUID")
     insecure = _check_insecure(q, allow_insecure, "vless")
+    _refuse_unsupported_security(q, "vless")
     out = {"type": "vless", "server": host, "server_port": port, "uuid": uuid, "packet_encoding": "xudp"}
     flow = _first(q, "flow")
     if flow:
@@ -180,6 +209,9 @@ def parse_trojan(link, allow_insecure=False):
     if not password:
         raise LinkError("trojan: не указан пароль")
     insecure = _check_insecure(q, allow_insecure, "trojan")
+    _refuse_unsupported_security(q, "trojan")
+    if _first(q, "flow"):
+        raise LinkError("trojan: flow не поддерживается")
     out = {"type": "trojan", "server": host, "server_port": port, "password": password}
     q.setdefault("security", "tls")
     _apply_security(out, q, host, insecure, "trojan")
@@ -205,6 +237,8 @@ def parse_vmess(link, allow_insecure=False):
         "sni": str(v.get("sni", "")), "alpn": str(v.get("alpn", "")), "fp": str(v.get("fp", "")),
         "allowInsecure": str(v.get("allowInsecure", v.get("skip-cert-verify", ""))),
     }
+    if any(CONTROL_RE.search(v) for v in q.values()):
+        raise LinkError("vmess: в параметрах управляющие символы")
     if q["type"] == "grpc":
         q["serviceName"] = q["path"]
     insecure = _check_insecure(q, allow_insecure, "vmess")
@@ -218,6 +252,30 @@ def parse_vmess(link, allow_insecure=False):
     if transport:
         out["transport"] = transport
     return str(v.get("ps", "")).strip() or host, out
+
+
+def _ss2022_key(method, password):
+    """SS2022 takes fixed-length base64 PSKs (several, colon-separated, for multi-user AES). A wrong
+    length fails `sing-box check`; missing padding is restored, as proxy-unifi does."""
+    size = SS2022_KEY_BYTES.get(method)
+    if not size:
+        raise LinkError("ss: метод %s не поддерживается" % method[:40])
+    parts = password.split(":")
+    if not 1 <= len(parts) <= 8 or any(not p for p in parts):
+        raise LinkError("ss: ключ SS2022 — от 1 до 8 частей через «:»")
+    if len(parts) > 1 and method == "2022-blake3-chacha20-poly1305":
+        raise LinkError("ss: несколько ключей SS2022 возможны только с AES-GCM")
+    out = []
+    for n, part in enumerate(parts, 1):
+        padded = part + "=" * (-len(part) % 4)
+        try:
+            raw = base64.b64decode(padded, validate=True)
+        except (binascii.Error, ValueError):
+            raise LinkError("ss: ключ SS2022 №%d — не base64" % n)
+        if len(raw) != size:
+            raise LinkError("ss: ключ SS2022 №%d должен быть %d байт, а не %d" % (n, size, len(raw)))
+        out.append(padded)
+    return ":".join(out)
 
 
 SS_PLUGINS = {"obfs-local": "obfs-local", "simple-obfs": "obfs-local", "v2ray-plugin": "v2ray-plugin"}
@@ -239,6 +297,8 @@ def parse_ss(link, allow_insecure=False):
     method, sep, password = userinfo.partition(":")
     if not sep or not method or not password:
         raise LinkError("ss: не удалось разобрать метод и пароль")
+    if method.lower().startswith("2022-"):
+        password = _ss2022_key(method.lower(), password)
     parts = urlsplit("ss://x@" + rest)
     q = _query(parts)
     host, port = _host_port(parts, "ss")
@@ -256,6 +316,13 @@ def parse_ss(link, allow_insecure=False):
     return name or host, out
 
 
+def _port_range(a, b, scheme):
+    a, b = _port(a, scheme), _port(b, scheme)
+    if a > b:
+        raise LinkError("%s: диапазон портов %d-%d перевёрнут" % (scheme, a, b))
+    return "%d:%d" % (a, b)
+
+
 def _hy2_ports(netloc_port):
     # "443" or "443,20000-30000"
     items = [p for p in netloc_port.split(",") if p]
@@ -264,7 +331,7 @@ def _hy2_ports(netloc_port):
     for item in items:
         if "-" in item:
             a, b = item.split("-", 1)
-            ranges.append("%d:%d" % (_port(a, "hysteria2"), _port(b, "hysteria2")))
+            ranges.append(_port_range(a, b, "hysteria2"))
         elif main is None:
             main = _port(item, "hysteria2")
         else:
@@ -292,7 +359,7 @@ def parse_hysteria2(link, allow_insecure=False):
     for item in (mport.split(",") if mport else []):
         if "-" in item:
             a, b = item.split("-", 1)
-            ranges.append("%d:%d" % (_port(a, scheme), _port(b, scheme)))
+            ranges.append(_port_range(a, b, scheme))
         elif item:
             p = _port(item, scheme)
             ranges.append("%d:%d" % (p, p))
@@ -312,7 +379,10 @@ def parse_hysteria2(link, allow_insecure=False):
     if obfs and obfs != "none":
         if obfs != "salamander":
             raise LinkError("hysteria2: obfs=%s не поддерживается" % obfs)
-        out["obfs"] = {"type": "salamander", "password": unquote(_first(q, "obfs-password", "obfs_password"))}
+        obfs_pw = unquote(_first(q, "obfs-password", "obfs_password"))
+        if not obfs_pw:
+            raise LinkError("hysteria2: obfs=salamander без obfs-password")
+        out["obfs"] = {"type": "salamander", "password": obfs_pw}
     for key, field in (("upmbps", "up_mbps"), ("up", "up_mbps"), ("downmbps", "down_mbps"), ("down", "down_mbps")):
         val = _first(q, key)
         if val and field not in out:

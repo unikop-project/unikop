@@ -177,7 +177,9 @@ def _domain(value, where, original=None):
         value = value.encode("idna").decode("ascii") if any(ord(c) > 127 for c in value) else value
     except UnicodeError:
         pass
-    if not DOMAIN_RE.match(value):
+    # "*" never matches in a domain rule, and a numeric last label is a mistyped IP (1.2.3.256): Forkop
+    # refuses both instead of writing a rule that silently matches nothing.
+    if not DOMAIN_RE.match(value) or "*" in value or value.rsplit(".", 1)[-1].isdigit():
         raise ModelError("%s: не похоже на домен или адрес: %r" % (where, original or value))
     return value
 
