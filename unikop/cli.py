@@ -140,7 +140,8 @@ def cmd_srcip(args):
     for src, n in seen.most_common(10):
         print(tr("  источник %-16s соединений: %d") % (src, n))
     if verdict == "preserved":
-        print(tr("ИТОГ: sing-box видит адреса устройств. Включите: unikop srcip enable"))
+        print(tr("ИТОГ: sing-box видит адреса устройств.") if on else
+              tr("ИТОГ: sing-box видит адреса устройств. Включите: unikop srcip enable"))
     elif verdict == "masqueraded":
         print(tr("ИТОГ: все соединения приходят с адреса туннеля — UniFi подменяет адрес иначе."
               " Пришлите вывод: iptables -t nat -S POSTROUTING; iptables -t nat -S | grep -i wgclt"))

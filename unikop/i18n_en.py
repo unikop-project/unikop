@@ -27,6 +27,7 @@ EN = {
     "исключение из NAT: %s": "NAT exclusion: %s",
     "Исключение включено на %d с. Откройте пару сайтов на устройстве, которое идёт через VPN Client (новые соединения — старые остаются с прежним NAT)…": "Exclusion enabled for %d s. Open a couple of websites on a device that goes through the VPN Client (new connections only — existing ones keep the old NAT)…",
     "ИТОГ: sing-box видит адреса устройств. Включите: unikop srcip enable": "RESULT: sing-box sees device addresses. Enable: unikop srcip enable",
+    "ИТОГ: sing-box видит адреса устройств.": "RESULT: sing-box sees device addresses.",
     "подписки или списки изменились — пересобираю конфиг": "subscriptions or lists changed — rebuilding the config",
     "панель выключена": "panel disabled",
     "ядро: %s": "core: %s",
