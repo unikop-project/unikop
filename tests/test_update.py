@@ -106,7 +106,14 @@ class Check(Root):
     def answer(self, releases):
         core.fetch_bytes = lambda req, limit, timeout, deadline, via_proxy=False: json.dumps(releases).encode()
 
+    def beta(self):
+        # pre-releases are offered only to a beta: what these tests install, not the version in the tree
+        saved = update.__version__
+        update.__version__ = "0.1.0-beta.2"
+        self.addCleanup(setattr, update, "__version__", saved)
+
     def test_newest_of_ours(self):
+        self.beta()
         self.answer([release("0.1.0-beta.1", pre=True), release("9.0.0", draft=True), release("8.0.0", assets=False),
                      release("7.0.0-beta.1", pre=True), release("not-a-version")])
         info = update.check(now=100)
@@ -176,6 +183,9 @@ class Stage(Root):
         self.assertFalse(os.path.lexists(os.path.join(update._p("stage"), "unikop", "evil")))
 
     def test_download_checks_the_hash(self):
+        saved = update.__version__
+        update.__version__ = "0.1.0-beta.2"  # a beta: the 7.0.0-beta.1 below is offered to it
+        self.addCleanup(setattr, update, "__version__", saved)
         data = tar_gz(project("7.0.0-beta.1"))
         import hashlib
         good = hashlib.sha256(data).hexdigest()
