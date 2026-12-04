@@ -5,9 +5,11 @@ The language is per thread: the API sets it for each request from the panel's X-
 the command line from settings.language in config.json. Keep the %-placeholders of a message in its
 translation: tests/test_i18n.py checks that every message in the code has one and that they match.
 """
+import re
 import threading
 
 LANGUAGES = ("ru", "en")
+_CYR = re.compile("[а-яА-ЯёЁ]")
 DEFAULT = "ru"
 _state = threading.local()
 
@@ -25,3 +27,50 @@ def tr(text):
         from .i18n_en import EN
         return EN.get(text, text)
     return text
+
+
+_PH = re.compile(r"%[-#0 +]*\d*(?:\.\d+)?[sdirf]")
+_templates = None
+
+
+def _compile():
+    """Messages with placeholders as patterns: (literal prefix, regex, English with the same placeholders)."""
+    from .i18n_en import EN
+    out = []
+    for ru, en in EN.items():
+        parts = _PH.split(ru.replace("%%", "\0"))
+        if len(parts) < 2:
+            continue
+        rx = "(.+?)".join(re.escape(p.replace("\0", "%")) for p in parts)
+        out.append((parts[0].replace("\0", "%"), re.compile(rx + r"\Z", re.S), en))
+    return out
+
+
+def translate_line(text):
+    """A line unikop wrote to the journal in Russian, in the current language: the text of a message
+    from the catalogue, its placeholders filled from the line. Lines that match no message, and every
+    line when the language is Russian, come back unchanged. Parts joined by ": " are tried one by one."""
+    if language() != "en" or not _CYR.search(text):
+        return text
+    global _templates
+    from .i18n_en import EN
+    if _templates is None:
+        _templates = _compile()
+
+    def one(part):
+        if part in EN:
+            return EN[part]
+        for prefix, rx, en in _templates:
+            if part.startswith(prefix):
+                m = rx.match(part)
+                if m:
+                    vals = iter(m.groups())
+                    return _PH.sub(lambda _m: next(vals, ""), en.replace("%%", "\0")).replace("\0", "%")
+        return None
+
+    whole = one(text)
+    if whole is not None:
+        return whole
+    parts = text.split(": ")
+    done = [one(p) for p in parts]
+    return ": ".join(d if d is not None else p for d, p in zip(done, parts)) if any(d is not None for d in done) else text

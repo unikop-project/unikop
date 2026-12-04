@@ -44,8 +44,9 @@ function serviceCard() {
   const lines = [];
   if (live) {
     lines.push(h("div", { class: "muted" }, T("применено ") + fmtAgo(st.applied_at)));
-    if (rt && rt.total) lines.push(h("div", {}, trafficLine(rt), " ", h("button", { class: "btn small ghost", type: "button", onclick: () => go("monitor") }, T("Открыть «Трафик»"))));
+    if (rt && rt.total) lines.push(h("div", {}, trafficLine(rt), " ", toTraffic()));
     else if (rt && rt.error) lines.push(h("div", { class: "muted" }, errorText(rt.error)));
+    lines.push(failuresLine());
   } else {
     if (si.detail) lines.push(h("div", {}, si.detail, si.cmd ? [" ", cmd(si.cmd)] : null));
     if (si.start) lines.push(h("div", {}, startServiceButton()));
@@ -56,16 +57,56 @@ function serviceCard() {
   return h("div", { class: "card svc" }, h("div", { class: "card-body" }, head, lines));
 }
 
+// «Служба работает» says nothing about whether traffic goes through: the last 15 minutes' failures
+// stand under it, the same count the «Трафик» menu item and its card show.
+const toTraffic = (label, hash) => h("button", { class: "link-btn go", type: "button", onclick: () => go(hash || "monitor") }, label || T("Трафик"), h("span", { "aria-hidden": "true" }, " →"));
+function failuresLine() {
+  const log = S.connlog;
+  if (!log) return h("div", { class: "muted" }, T("Проверяю сбои за 15 минут…"));
+  if (log.error) return h("div", { class: "muted" }, T("Сбои за 15 минут не проверены: история соединений не загрузилась."));
+  const list = problems();
+  if (!list.length) return h("div", { class: "svc-line" }, h("span", { class: "dot ok", "aria-hidden": "true" }), T("Сбоев за 15 минут нет"));
+  const more = list.length > 1 ? "; " + T("и ещё %s").replace("%s", list.length - 1) : "";
+  return h("div", { class: "svc-line warn" }, h("span", { class: "dot " + (list[0].sev === "high" ? "err" : "warn"), "aria-hidden": "true" }),
+    h("span", {}, h("b", {}, plural(list.length, "проблема", "проблемы", "проблем") + T(" за 15 минут: ")), problemTitle(list[0]) + more, " ", toTraffic(T("Подробнее"), "monitor/conns?state=error&win=15")));
+}
+// Failures of the last 15 minutes by section: a section whose server fails is not «→ NL ● 87 мс».
+function sectionFailures() {
+  const by = {};
+  if (!S.connlog || S.connlog.error) return by;
+  for (const p of problems()) {
+    if (!p.outbound) continue;
+    const sec = connRoute(p.latest).sec;
+    if (sec) (by[sec.name] = by[sec.name] || []).push(p);
+  }
+  return by;
+}
+
 // The README's picture, live: devices → UniFi → entry points → sections in order → the rest.
 function flowCard() {
   const rt = S.runtime;
   const groupOf = (s) => rt && !rt.error ? (rt.groups || []).find((g) => g.section === s.name) : null;
-  const where = (s) => {
+  const where = (s, failing) => {
     if (s.action !== "connection") return h("span", { class: "chip " + (s.action === "block" ? "red" : "") }, T(ACTIONS[s.action]));
-    const g = groupOf(s);
-    if (!g) return h("span", { class: "chip blue" }, routeSummary(s));
+    const g = groupOf(s), cls = "chip " + (failing ? "warn" : "blue");
+    if (!g) return h("span", { class: cls }, routeSummary(s));
     const now = g.members.find((m) => m.tag === g.now) || {};
-    return h("span", { class: "chip blue" }, memberLabel(g, g.now || "") + (now.delay ? " · " + now.delay + T(" мс") : ""));
+    return h("span", { class: cls }, memberLabel(g, g.now || "") + (now.delay && !failing ? " · " + now.delay + T(" мс") : ""));
+  };
+  const fails = sectionFailures();
+  // What would make a section not do what it says, and the servers that fail now: under its step,
+  // with the fix, not only behind the click on «Секции».
+  const issues = (s, i) => {
+    const probs = sectionProblems(s, i), bad = fails[s.name] || [];
+    if (!probs.length && !bad.length) return null;
+    const errs = bad.reduce((a, p) => a + p.rows.length, 0);
+    return h("div", { class: "flow-issues" },
+      probs.map((p) => h("div", { class: "flow-issue" }, h("span", { class: "chip warn" }, T("не сработает")), h("span", { class: "grow" }, p.text),
+        p.fix ? h("button", { class: "btn small", type: "button", "data-focus-key": "flow-fix:" + i + ":" + p.key, onclick: () => { p.fix.run(); render(); focusKey("apply"); } }, p.fix.label)
+          : h("button", { class: "btn small", type: "button", onclick: () => { go("sections"); editSection(s, null, undefined, p.tab); } }, T("Добавить условия")))),
+      bad.length ? h("div", { class: "flow-issue" }, h("span", { class: "chip warn" }, T("сбои")),
+        h("span", { class: "grow" }, T("Сервер «") + tagLabel(bad[0].outbound) + T("»: ") + plural(errs, "ошибка", "ошибки", "ошибок") + T(" за 15 минут.")),
+        toTraffic(T("Что случилось"), "monitor/conns?state=error&win=15&srv=" + encodeURIComponent(bad[0].outbound))) : null);
   };
   const off = S.cfg.sections.filter((s) => s.enabled === false).length;
   const entries = S.cfg.entries.map((e) => (e.name || e.id) + " :" + e.port).join(", ");
@@ -76,7 +117,7 @@ function flowCard() {
     steps.push(h("li", { class: isOff ? "off" : null }, h("button", { type: "button", class: "flow-step", "data-focus-key": "flow:" + i, onclick: () => { go("sections"); editSection(s); } },
       h("span", { class: "flow-n" }, i + 1),
       h("span", { class: "flow-what" }, h("span", { class: "flow-name" }, s.name), h("span", { class: "muted" }, isOff ? T("выключена — пропускается") : condSummary(s))),
-      h("span", { class: "flow-to" }, isOff ? null : ["→ ", where(s)]))));
+      h("span", { class: "flow-to" }, isOff ? null : ["→ ", where(s, !!fails[s.name])])), isOff ? null : issues(s, i)));
   });
   steps.push(h("li", { class: "flow-rest" }, h("span", { class: "flow-what" }, h("span", { class: "flow-name" }, T("Всё остальное"))), h("span", { class: "flow-to" }, "→ ", h("span", { class: "chip" }, T("Напрямую")))));
   const desc = T("Секции проверяются сверху вниз, первая подходящая забирает соединение.") + (off ? " " + T("Выключено: ") + off + "." : "");
@@ -89,7 +130,7 @@ function flowCard() {
 const DELAY_SLOW = 300, DELAY_BAD = 800;
 function delayBadge(d, failed) {
   if (failed) return h("span", { class: "srv-delay bad" }, h("span", { class: "dot err", "aria-hidden": "true" }), T("нет ответа"));
-  if (!d) return h("span", { class: "srv-delay none muted" }, T("н/д"));
+  if (!d) return h("span", { class: "srv-delay none muted" }, T("не проверен"));
   const cls = d <= DELAY_SLOW ? "ok" : d <= DELAY_BAD ? "warn" : "err";
   return h("span", { class: "srv-delay " + cls }, h("span", { class: "dot " + cls, "aria-hidden": "true" }), d + T(" мс"));
 }
@@ -137,7 +178,7 @@ function serversGrid(g) {
       const main = h(pickable ? "button" : "div", Object.assign({ class: "srv-main" }, pickable
         ? { type: "button", role: "radio", "aria-checked": String(cur), "data-focus-key": "srv:" + g.tag + ":" + m.tag, onclick: () => { if (!cur) selectMember(g, m.tag); } }
         : { role: "listitem" }),
-        h("span", { class: "srv-name" }, name),
+        h("span", { class: "srv-name" }, name, cur ? h("span", { class: "srv-now" }, T("сейчас")) : null),
         h("span", { class: "srv-meta" }, h("span", { class: "muted srv-fmt", title: m.format || null }, m.format || typeLabel(m.type)), delayBadge(md.d, md.failed)));
       const canTest = m.tag !== "direct" && !/^(ut|fb):/.test(m.tag);
       return h("div", { class: "srv-tile" + (cur ? " now" : "") + (md.failed ? " down" : "") },
@@ -151,7 +192,7 @@ function groupsRuntimeCard() {
   const rt = S.runtime;
   // Rows, not a table: on a phone the row wraps under its name and the servers' tiles take the full width.
   const head = h("div", { class: "grp-row grp-head", "aria-hidden": "true" },
-    h("span", {}, T("Секция")), h("span", {}, T("Сейчас")), h("span", { class: "num" }, T("Задержка")), h("span", { class: "hide-sm" }, T("6 часов")), h("span", {}));
+    h("span", {}, T("Секция")), h("span", {}, T("Сейчас")), h("span", { class: "num" }, T("Задержка")), h("span", { class: "hide-sm" }, T("6 часов"), h("span", { class: "spark-key" }, h("span", { class: "spark-miss", "aria-hidden": "true" }), T("нет ответа"))), h("span", {}));
   const rows = rt.groups.map((g, i) => {
     const now = g.members.find((m) => m.tag === g.now) || {};
     const open = !!S.openGroups[g.tag];
@@ -163,7 +204,7 @@ function groupsRuntimeCard() {
     return h("div", { class: "grp" + (open ? " open" : "") },
       h("div", { class: "grp-row" },
         h("span", { class: "grp-name" }, g.section, " ", h("span", { class: "chip" }, T(MODES[g.type]))),
-        h("span", { class: "grp-pick" }, pick),
+        h("span", { class: "grp-pick" }, h("span", { class: "grp-lbl muted", "aria-hidden": "true" }, T("Сейчас:")), pick),
         h("span", { class: "num grp-delay" }, now.tag ? delayBadge(nd.d, nd.failed) : "—"),
         h("span", { class: "hide-sm" }, sparkline(S.history && S.history.series ? S.history.series[g.tag] : null)),
         h("span", { class: "toolbar grp-act" },
@@ -204,7 +245,7 @@ function sectionProblems(s, i) {
       } } });
   }
   if (usesDevices(s) && !ST().preserve_source_ip) {
-    out.push({ key: "srcip", chip: T("IP устройств не сохраняются"), text: [T("Условия по устройствам не сработают, пока выключено «Сохранять IP устройств». Перед включением проверьте роутер:"), " ", cmd("unikop srcip check")],
+    out.push({ key: "srcip", chip: T("не сработает: условия по устройствам"), text: [T("Условия по устройствам не сработают, пока выключено «Сохранять IP устройств». Перед включением проверьте роутер:"), " ", cmd("unikop srcip check")],
       fix: { label: T("Включить «Сохранять IP устройств»"), run: () => { ST().preserve_source_ip = true; } } });
   }
   return out;
@@ -368,7 +409,7 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
     return out;
   };
   bodyEl = drawer(isNew ? T("Новая секция") : T("Секция ") + q(orig.name), [], {
-    wide: true, onCancel,
+    wide: true, onCancel, hash: isNew ? null : "sections/" + encodeURIComponent(orig.name),
     // A preset (template, copy) is work the reader has not kept yet: closing it asks too.
     isDirty: () => (isNew && preset) || JSON.stringify(w) !== initial || st.place() !== idx,
     onDelete: isNew ? null : () => {
@@ -448,7 +489,7 @@ function sectionSentence(w, st) {
   }
   const total = st.others.length + 1;
   return h("div", { class: "sentence", "aria-live": "polite" }, cond, " → ", act, ".",
-    total > 1 ? " " + T("Очередь: ") + (Math.min(st.place(), total - 1) + 1) + T(" из ") + total + "." : null);
+    total > 1 ? " " + T("Место в списке: ") + (Math.min(st.place(), total - 1) + 1) + T(" из ") + total + "." : null);
 }
 function stepSummary(w, st, k) {
   if (k === "cond") return hasConditions(w) ? condSummary(w) : T("нет условий");
@@ -558,7 +599,7 @@ function routeStep(w, st, paint) {
   out.push(h("div", { class: "list" }, w.connections.length ? w.connections.map((c, i) => h("div", { class: "item" },
     orderButtons(w.connections, i, paint, c.name),
     h("div", { class: "grow" }, h("div", {}, c.name),
-      h("div", { class: "conn-meta" }, connFormats(w, c).map((f) => h("span", { class: "chip fmt" }, f)), h("span", { class: "muted mono" }, connSummary(w, c)))),
+      h("div", { class: "conn-meta" }, connFormats(w, c).map((f) => h("span", { class: "chip fmt" }, f)), h("span", { class: "muted" + (c.type === "link" || c.type === "wireguard" ? " mono" : "") }, connSummary(w, c)))),
     h("button", { class: "btn small", type: "button", "aria-label": T("Изменить") + ": " + c.name, "data-focus-key": "conn:" + i, onclick: () => editConnection(w, c, c.type, paint, st) }, T("Изменить"))))
     : h("div", { class: "empty" }, T("Серверов пока нет. Добавьте хотя бы один — или выберите «Напрямую»."))));
   out.push(h("div", { style: "margin:10px 0 14px" }, h("button", { class: "btn small" + (w.connections.length ? "" : " primary"), type: "button", "data-field": "add-conn", "data-focus-key": "add-conn",
@@ -636,6 +677,12 @@ function coveredBy(ids) {
 }
 // The list catalogue in a drawer above: a tab per source, search across all of them, grouped,
 // covered ones last and greyed.
+// Three sources that overlap: one is the place to start, and each says in a line when to take it.
+const LIST_PICK = {
+  forkop: "Рекомендуем начать с него: RU Blocked закрывает большинство блокировок одним списком.",
+  itdog: "Если привыкли к podkop или нужны сервисы вместе с подсетями.",
+  runetfreedom: "Самый полный реестр РКН: больше доменов, обновляется чаще.",
+};
 function listsPicker(w, st, paint) {
   const sel = new Set(w.lists);
   const sources = Object.keys(S.listSources || {});
@@ -650,10 +697,10 @@ function listsPicker(w, st, paint) {
     fill(tabs, sources.map((k) => {
       const n = S.lists.filter((l) => l.source === k && sel.has(l.id)).length;
       return h("button", { type: "button", "aria-pressed": String(!q && src === k), "data-focus-key": "lsrc:" + k,
-        onclick: () => { src = k; q = ""; search.value = ""; draw(); focusKey("lsrc:" + k); } }, S.listSources[k].title, n ? h("b", { class: "lists-n" }, String(n)) : null);
+        onclick: () => { src = k; q = ""; search.value = ""; draw(); focusKey("lsrc:" + k); } }, S.listSources[k].title, k === "forkop" ? h("span", { class: "lists-rec" }, T("рекомендуем")) : null, n ? h("b", { class: "lists-n" }, String(n)) : null);
     }));
     const info = S.listSources[src] || {};
-    fill(about, q ? T("Поиск по всем источникам.") : [info.note, info.note ? ". " : "", info.url ? h("a", { href: info.url, target: "_blank", rel: "noopener" }, info.url.replace(/^https:\/\/github\.com\//, "github.com/")) : null]);
+    fill(about, q ? T("Поиск по всем источникам.") : [LIST_PICK[src] ? h("span", { class: "lists-pick" }, T(LIST_PICK[src])) : null, LIST_PICK[src] ? " " : "", info.note, info.note ? ". " : "", info.url ? h("a", { href: info.url, target: "_blank", rel: "noopener" }, info.url.replace(/^https:\/\/github\.com\//, "github.com/")) : null]);
     const pool = S.lists.filter((l) => q ? (l.title + " " + (l.note || "") + " " + l.id).toLowerCase().includes(q) : l.source === src);
     const placed = new Set(), groups = [];
     const take = (title, ls) => { ls = ls.filter((l) => !placed.has(l.id)); ls.forEach((l) => placed.add(l.id)); if (ls.length) groups.push([title, ls]); };

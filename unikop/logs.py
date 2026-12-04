@@ -12,7 +12,7 @@ import re
 import time
 
 from . import core
-from .i18n import tr
+from .i18n import tr, translate_line
 
 # panel id -> systemd unit
 SOURCES = {
@@ -145,5 +145,9 @@ def read(sources=None, level="info", lines=300):
             continue
         entries.append(e)
     out["entries"] = entries[-lines:]
+    # unikop's own lines are written in the language of the moment they were written: shown in the panel's.
+    for e in out["entries"]:
+        if e["source"] in ("maint", "api"):
+            e["text"] = translate_line(e["text"])
     out["truncated"] = len(entries) > lines
     return out

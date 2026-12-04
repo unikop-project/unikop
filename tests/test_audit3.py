@@ -130,6 +130,17 @@ class ForkopLinks(unittest.TestCase):
                 check_forkop_link(link, allow_insecure=True)
 
 
+class WrongInput(unittest.TestCase):
+    """What a provider hands out instead of a server link gets a message that says what to do."""
+
+    def test_messages(self):
+        from unikop.links import parse_link
+        for text, says in (("https://sub.example.com/abc", "Подписка"), ("dmxlc3M6Ly9hYmNkZWY=", "vless://"),
+                           ("socks5://1.2.3.4:1080", "подходят vless")):
+            with self.subTest(text), self.assertRaisesRegex(LinkError, says):
+                parse_link(text)
+
+
 class SingBoxLinks(unittest.TestCase):
     """V3–V7, O1, O2, O4: links for sing-box itself."""
 

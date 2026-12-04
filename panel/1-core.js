@@ -527,7 +527,7 @@ const SETTING_LABELS = {
   dns_mode: "DNS устройств", dns_devices: "DNS только для устройств", fakeip: "FakeIP", dns_fallback: "При сбое DNS", dns_servers: "DNS-серверы", bootstrap_dns: "Bootstrap DNS", dns_strategy: "Стратегия DNS", dns_detour_section: "DNS через секцию",
   static_hosts: "Статические записи", on_failure: "Если сервер не отвечает", disable_quic: "QUIC", bittorrent_direct: "BitTorrent",
   private_direct: "Локальные адреса", preserve_source_ip: "Сохранять IP устройств", excluded_devices: "Исключённые устройства",
-  update_interval: "Обновление списков", lists_via_section: "Скачивать через секцию", latency_test_url: "Адрес проверки задержки", log_level: "Уровень журнала",
+  update_interval: "Обновление списков", lists_via_section: "Скачивать через секцию", latency_test_url: "Адрес проверки задержки", log_level: "Уровень логов",
 };
 function sectionChange(s) {
   if (!S.saved) return null;
@@ -698,7 +698,7 @@ function connSummary(s, c) {
   if (c.type === "wireguard") return wgSummary(c.conf || "");
   if (c.type === "json") return T("JSON sing-box") + ((c.outbound || {}).server ? " · " + c.outbound.server + (c.outbound.server_port ? ":" + c.outbound.server_port : "") : "");
   const info = (S.status.subscriptions || {})[subKey(s, c)];
-  return T("подписка · ") + (info && info.updated ? (info.nodes + T(" серв. · ") + fmtAgo(info.updated)) : T("ещё не загружена"));
+  return T("подписка · ") + (info && info.updated ? (plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated)) : T("ещё не загружена"));
 }
 const MODES = { urltest: "Самый быстрый", fallback: "По приоритету", selector: "Вручную" };
 function routeSummary(s) {
@@ -744,22 +744,36 @@ function coverage(s, above) {
   const full = keys.length && !s.all_traffic && !usesDevices(s) && keys.every((k) => by[k]);
   return { by, all: full ? by[keys[0]] : null };
 }
+// Six hours of one-minute delays in 160 px: grouped into 48 slots, the band is each slot's range and
+// the line its median, so a jittery server reads as a band, not as noise. Red marks: no answer.
 function sparkline(points) {
-  const ns = "http://www.w3.org/2000/svg", W = 160, H = 28;
+  const ns = "http://www.w3.org/2000/svg", W = 160, H = 28, N = 48;
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("class", "spark"); svg.setAttribute("viewBox", "0 0 " + W + " " + H);
   if (!points || points.length < 2) return svg;
   const t0 = points[0][0], t1 = points[points.length - 1][0] || t0 + 1;
   const vals = points.map((p) => p[2]).filter((v) => v);
   const max = Math.max(50, ...vals) * 1.15;
-  let d = "", gaps = "", pen = false;
+  const slots = Array.from({ length: N }, () => ({ v: [], miss: false }));
   for (const [t, , v] of points) {
-    const x = ((t - t0) / Math.max(1, t1 - t0)) * W;
-    if (!v) { gaps += "M" + x.toFixed(1) + " " + (H - 1) + "h2"; pen = false; continue; }
-    const y = H - 2 - (v / max) * (H - 4);
-    d += (pen ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1); pen = true;
+    const sl = slots[Math.min(N - 1, Math.floor(((t - t0) / Math.max(1, t1 - t0)) * N))];
+    if (v) sl.v.push(v); else sl.miss = true;
   }
-  const a = document.createElementNS(ns, "path"); a.setAttribute("d", d); svg.append(a);
+  const x = (i) => ((i + 0.5) / N) * W, y = (v) => H - 2 - (v / max) * (H - 4);
+  let line = "", top = [], bottom = [], gaps = "", pen = false;
+  const flush = () => {
+    if (top.length > 1) { const b = document.createElementNS(ns, "path"); b.setAttribute("class", "band"); b.setAttribute("d", "M" + top.join("L") + "L" + bottom.reverse().join("L") + "Z"); svg.append(b); }
+    top = []; bottom = [];
+  };
+  slots.forEach((sl, i) => {
+    if (sl.miss) gaps += "M" + (x(i) - 1).toFixed(1) + " " + (H - 1) + "h2";
+    if (!sl.v.length) { pen = false; flush(); return; }
+    const sorted = sl.v.slice().sort((p, q) => p - q), med = sorted[Math.floor(sorted.length / 2)];
+    line += (pen ? "L" : "M") + x(i).toFixed(1) + " " + y(med).toFixed(1); pen = true;
+    top.push(x(i).toFixed(1) + " " + y(sorted[sorted.length - 1]).toFixed(1)); bottom.push(x(i).toFixed(1) + " " + y(sorted[0]).toFixed(1));
+  });
+  flush();
+  const a = document.createElementNS(ns, "path"); a.setAttribute("d", line); svg.append(a);
   if (gaps) { const g = document.createElementNS(ns, "path"); g.setAttribute("class", "gap"); g.setAttribute("d", gaps); svg.append(g); }
   const title = document.createElementNS(ns, "title");
   title.textContent = vals.length ? T("мин ") + Math.min(...vals) + T(" мс, макс ") + Math.max(...vals) + T(" мс за 6 ч") : T("нет данных");
@@ -799,6 +813,8 @@ function tagLabel(tag) {
   if (sec && t.startsWith(sec + "/")) return t.slice(sec.length + 1);
   if (/^ut:/.test(t)) return T(MODES.urltest);
   if (/^fb:/.test(t)) return T(MODES.fallback);
+  // A server of a section that is gone (renamed or deleted since): its own name, said as such.
+  if (!sec && /^[^/]+\/./.test(t)) return t.slice(t.indexOf("/") + 1) + T(" (секции больше нет)");
   return sec || t;
 }
 const memberLabel = (g, t) => (t === "direct" ? T("Напрямую") : t.startsWith("ut:") ? T(MODES.urltest) : t.slice(g.section.length + 1) || t);
@@ -827,7 +843,7 @@ function serviceInfo() {
 
 // ------------------------------------------------------------------ chrome
 const PAGES = [
-  ["overview", "Обзор"], ["monitor", "Трафик", () => (S.connlog && !S.connlog.error ? recentErrors().length : 0), "bad"],
+  ["overview", "Обзор"], ["monitor", "Трафик", () => (S.connlog && !S.connlog.error ? problems().length : 0), "bad"],
   "-", ["sections", "Секции", () => S.cfg.sections.length], ["entries", "Точки входа", () => S.cfg.entries.length], ["settings", "Настройки"],
   "-", ["logs", "Логи"], ["setup", "Подключение"],
 ];
@@ -844,7 +860,7 @@ function renderNav() {
 // A count beside a menu item; «Трафик» counts the errors of the last 15 minutes and hides at zero.
 function navCount(p) {
   const n = p[2]();
-  return h("span", { class: "count" + (p[3] ? " " + p[3] : ""), hidden: p[3] && !n, title: p[3] ? T("Ошибки за 15 минут") : null }, n || (p[3] ? "" : n));
+  return h("span", { class: "count" + (p[3] ? " " + p[3] : ""), hidden: p[3] && !n, title: p[3] ? T("Проблемы за 15 минут") : null }, n || (p[3] ? "" : n));
 }
 // On a phone the menu is a scrolling strip: fade its right edge while more items wait there.
 function navEdge() {
@@ -946,6 +962,7 @@ function render() {
 }
 
 let monitorTimer = null;
+const safeDecode = (x) => { try { return decodeURIComponent(x); } catch (_) { return x; } };
 function go(page) {
   const full = String(page || "");
   page = full.split(/[/?]/)[0];
@@ -963,11 +980,22 @@ function go(page) {
         // The journal on both views: the summary of failures stands above either.
         Promise.all([loadRuntime(), n % 3 === 0 ? loadConnlog() : null, n % 3 === 0 && S.monView === "devices" ? loadClients() : null]).then(() => S.page === "monitor" && paintMonitor());
       }, 3000);
-    } else loadRuntime().then(render);
+    } else {
+      // The overview's «Сбоев за 15 минут нет» is a claim: checked on open and every 30 s, and not
+      // repainted under an open card or the draft's list.
+      Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "overview" && render());
+      monitorTimer = setInterval(() => {
+        if (document.hidden || topDrawer() || changesOpen) return;
+        Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "overview" && !topDrawer() && !changesOpen && render());
+      }, 30000);
+    }
   }
   if (page === "settings") { loadUpdate().then(() => S.page === "settings" && render()); loadLists(); }
   if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); loadLogs().then(() => S.page === "logs" && render()); }
   if (page === "setup") { S.setupStep = null; monitorTimer = setupPoll(); loadRuntime().then(() => S.page === "setup" && render()); }
   history.replaceState(null, "", page === "monitor" ? monHash() : "#" + page);
   render();
+  // #sections/<name> opens that section's card.
+  const sec = page === "sections" && /^sections\/(.+)$/.exec(full);
+  if (sec) { const s = S.cfg.sections.find((x) => x.name === safeDecode(sec[1])); if (s) editSection(s); }
 }

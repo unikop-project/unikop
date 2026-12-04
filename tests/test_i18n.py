@@ -144,5 +144,26 @@ class Stored(unittest.TestCase):
         self.assertEqual(core.configured_language(), "ru")
 
 
+class LogLines(unittest.TestCase):
+    """unikop's own journal lines, written in Russian, read in English on the Logs page."""
+
+    def tearDown(self):
+        i18n.set_language("ru")
+
+    def test_messages_with_and_without_placeholders(self):
+        i18n.set_language("en")
+        self.assertEqual(i18n.translate_line("скачиваю sing-box 1.13.21"), "downloading sing-box 1.13.21")
+        self.assertEqual(i18n.translate_line("sing-box 1.13.21: уже установлено"), "sing-box 1.13.21: already installed")
+        self.assertEqual(i18n.translate_line("протокол 'foo' не поддерживается: подходят vless, vmess, trojan, ss, hysteria2 и tuic"),
+                         EN["протокол %r не поддерживается: подходят vless, vmess, trojan, ss, hysteria2 и tuic"] % "foo")
+
+    def test_unknown_lines_and_russian_stay(self):
+        i18n.set_language("en")
+        for line in ("что-то своё", "plain english", "Traceback (most recent call last):"):
+            self.assertEqual(i18n.translate_line(line), line)
+        i18n.set_language("ru")
+        self.assertEqual(i18n.translate_line("скачиваю x"), "скачиваю x")
+
+
 if __name__ == "__main__":
     unittest.main()

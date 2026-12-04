@@ -160,7 +160,7 @@ VIEWS.setup = () => {
       : h("button", { class: "btn primary", type: "button", onclick: () => { markSetup(true); S.setupStep = null; toast(T("Мастер всегда можно открыть снова: «Подключение» в меню."), "ok"); go("overview"); } }, T("Готово")));
   const head = h("div", { class: "setup-head" },
     h("p", {}, T("Устройства попадают в секции unikop через WireGuard VPN Client в UniFi Network. Четыре шага, около пяти минут; панель проверяет роутер сама и отмечает, что уже сделано.")),
-    setupDone() ? null : h("button", { class: "btn small ghost", type: "button", onclick: () => { markSetup(true); go("overview"); } }, T("Скрыть мастер")));
+    setupDone() ? null : h("button", { class: "btn small ghost", type: "button", onclick: () => { markSetup(true); go("overview"); } }, T("Скрыть «Подключение»")));
   return [head, steps, card(T(SETUP_STEPS[i][1]), null, null, h("div", { class: "card-body setup-step" }, SETUP_BODY[key](ok)), { level: 2 }), nav];
 };
 
@@ -335,7 +335,7 @@ function templateDrawing() {
     const out = [].concat(overview());
     if (!setupDone() && needsSetup()) out.unshift(h("div", { class: "banner" }, h("div", { class: "grow" }, h("div", { class: "title" }, T("UniFi ещё не подключён")),
       T("Ни один VPN Client в UniFi не смотрит на unikop, поэтому трафик устройств сюда не попадает.")),
-      h("div", { class: "toolbar" }, h("button", { class: "btn primary small", type: "button", onclick: () => go("setup") }, icon("plug"), T("Открыть мастер")))));
+      h("div", { class: "toolbar" }, h("button", { class: "btn primary small", type: "button", onclick: () => go("setup") }, icon("plug"), T("Открыть «Подключение»")))));
     return out;
   };
 }

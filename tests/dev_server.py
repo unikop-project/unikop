@@ -201,7 +201,7 @@ def demo_updates(run):
     def wrapped(*args, check=True, timeout=None):
         if args and args[0] == "systemd-run":
             def work():
-                for line in ("== установка unikop " + nv, "код: из локальной копии", "sing-box-extended 1.14.6 (2.7.4): уже установлено"):
+                for line in ("== установка unikop " + nv, "код: из локальной копии", "sing-box 1.14.6 · extended 2.7.4: уже установлено"):
                     _t.sleep(1.5)
                     with open(update._p("log"), "a") as f:
                         f.write(line + "\n")

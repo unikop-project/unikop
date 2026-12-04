@@ -1702,7 +1702,7 @@ def service_detail():
 DEFAULT_CORE = "extended"
 CORES = {
     "extended": {
-        "title": "sing-box-extended 1.14.6 (2.7.4)",
+        "title": "sing-box 1.14.6 · extended 2.7.4",
         "version": "1.14.6-extended-2.7.4",
         "file": "sing-box-extended",
         "url": "https://github.com/shtorm-7/sing-box-extended/releases/download/v1.14.6-extended-2.7.4/"

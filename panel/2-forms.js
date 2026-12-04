@@ -23,6 +23,8 @@ function closeDrawer(all) {
   const open = [...document.querySelectorAll(".drawer")];
   const top = all ? open : open.slice(-1);
   for (const d of top) { d.remove(); if (d._shade) d._shade.remove(); }
+  // A card that put itself in the address takes itself out again.
+  if (top.some((d) => d._hash) && S.page) history.replaceState(null, "", S.page === "monitor" ? monHash() : "#" + S.page);
   syncInert();
   if (!all && top.length) focusBack(top[0]._opener);
 }
@@ -97,7 +99,7 @@ function showError(drawerEl, e) {
 }
 
 let drawerSeq = 0;
-function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty, saveLabel = T("Готово"), level = 1, wide = false, readOnly = false } = {}) {
+function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty, saveLabel = T("Готово"), level = 1, wide = false, readOnly = false, hash = null } = {}) {
   if (readOnly) onSave = () => true;  // nothing to keep: Ctrl+Enter and «Закрыть» just close
   const opener = document.activeElement;
   if (level === 1) closeDrawer(true);
@@ -123,7 +125,9 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
   const el = h("div", { class: "drawer" + (level > 1 ? " l2" : "") + (wide ? " wide" : ""), style: "z-index:" + (z + 1), role: "dialog", "aria-modal": "true", "aria-labelledby": hid, tabindex: "-1" },
     h("header", {}, h("h3", { id: hid }, title), h("button", { class: "btn ghost", type: "button", onclick: () => askClose(el), "aria-label": T("Закрыть") }, icon("close"))),
     bodyEl, foot);
-  el._opener = opener; el._shade = shade; el._dirty = isDirty; el._save = save; el._onCancel = onCancel;
+  el._opener = opener; el._shade = shade; el._dirty = isDirty; el._save = save; el._onCancel = onCancel; el._hash = hash;
+  // #sections/<name>: a reload or a shared link opens the same card.
+  if (hash) history.replaceState(null, "", "#" + hash);
   // Tab stays inside the dialog: from the last control back to the first, and the other way.
   el.addEventListener("keydown", (e) => {
     if (e.key !== "Tab") return;
@@ -334,7 +338,8 @@ function durationInput(o, k, def, key) {
 const durationOk = (v) => !String(v || "").trim() || parseDuration(v) > 0;
 function card(title, desc, action, body, { level = 2, help = null } = {}) {
   return h("div", { class: "card" },
-    h("div", { class: "card-head" }, h("div", {}, h("h" + level, {}, title, help), desc ? h("p", {}, desc) : null), action || null),
+    // The «?» stands beside the heading, not in it: the heading's name stays the title alone.
+    h("div", { class: "card-head" }, h("div", {}, help ? h("div", { class: "card-title" }, h("h" + level, {}, title), help) : h("h" + level, {}, title), desc ? h("p", {}, desc) : null), action || null),
     body && body.tagName === "TABLE" ? h("div", { class: "table-wrap" }, body) : body);
 }
 function move(list, i, d, after) { const j = i + d; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; (after || render)(); }

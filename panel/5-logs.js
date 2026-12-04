@@ -28,15 +28,15 @@ const logSourceName = (s) => T((LOG_SOURCES.find((x) => x[0] === s) || [, s])[1]
 function logLines() {
   const L = S.logs, d = L.data;
   if (!d) return [h("div", { class: "loading" }, T("Загрузка…"))];
-  if (d.error) return [h("div", { class: "empty" }, h("div", {}, T("Журнал не загрузился: ") + plainError(d.error).text),
+  if (d.error) return [h("div", { class: "empty" }, h("div", {}, T("Логи не загрузились: ") + plainError(d.error).text),
     h("div", { class: "hint" }, T("По SSH:"), " ", cmd("journalctl -u unikop -u unikop-api -n 100")))];
   const needle = L.q.trim().toLowerCase();
   const rows = (d.entries || []).filter((e) => !needle || e.text.toLowerCase().includes(needle)).reverse();
   if (!rows.length) {
-    const why = needle ? T("Ничего не найдено.") : d.cleared_at ? T("Новых записей нет с ") + logTime(d.cleared_at) + T(" — тогда журнал очищали.") : T("Записей нет.");
+    const why = needle ? T("Ничего не найдено.") : d.cleared_at ? T("Новых записей нет с ") + logTime(d.cleared_at) + T(" — тогда логи очищали.") : T("Записей нет.");
     return [h("div", { class: "empty" }, why)];
   }
-  return [h("ol", { class: "logs", "aria-label": T("Записи журнала, новые сверху") }, rows.map((e) => h("li", { class: "log-" + e.level },
+  return [h("ol", { class: "logs", "aria-label": T("Записи логов, новые сверху") }, rows.map((e) => h("li", { class: "log-" + e.level },
     h("time", { datetime: new Date(e.ts * 1000).toISOString() }, logTime(e.ts)),
     h("span", { class: "log-src" }, logSourceName(e.source)),
     h("span", { class: "log-text" }, LOG_LEVEL_WORD[e.level] ? h("span", { class: "chip " + (e.level === "error" ? "red" : "warn") }, T(LOG_LEVEL_WORD[e.level])) : null, e.text)))),
@@ -71,7 +71,7 @@ async function clearLogs() {
     await api("logs/clear", { method: "POST", body: {} });
     L.ask = false;
     await loadLogs();
-    toast(T("Журнал очищен"));
+    toast(T("Логи очищены"));
   } catch (e) { toast(plainError(e.message).text, "err"); }
   L.busy = false; render(); focusKey("logs-clear");
 }
@@ -80,7 +80,8 @@ VIEWS.logs = () => {
   const reload = () => { L.data = null; render(); loadLogs().then(() => S.page === "logs" && render()); };
   const src = h("div", { class: "seg small", role: "group", "aria-label": T("Служба") }, LOG_SOURCES.map(([k, label]) =>
     h("button", { type: "button", "aria-pressed": String(L.source === k), "data-focus-key": "log-src:" + k, onclick: () => { L.source = k; reload(); focusKey("log-src:" + k); } }, T(label))));
-  const level = select(L.level, LOG_LEVELS.map(([v, t]) => ({ v, t: T(t) })), { "aria-label": T("Уровень"), "data-focus-key": "log-level", onchange: (e) => { L.level = e.target.value; reload(); focusKey("log-level"); } });
+  const levelSel = select(L.level, LOG_LEVELS.map(([v, t]) => ({ v, t: T(t) })), { id: "log-level", "data-focus-key": "log-level", onchange: (e) => { L.level = e.target.value; reload(); focusKey("log-level"); } });
+  const level = h("span", { class: "log-level" }, h("label", { for: "log-level", class: "muted" }, T("Уровень:")), levelSel);
   const search = h("input", { type: "search", value: L.q, placeholder: T("Поиск по тексту"), "aria-label": T("Поиск по тексту"), "data-focus-key": "log-q",
     oninput: (e) => { L.q = e.target.value; paintLogs(); } });
   const tools = h("div", { class: "toolbar wrap" },
@@ -88,17 +89,17 @@ VIEWS.logs = () => {
     h("button", { class: "btn", type: "button", onclick: reload }, icon("restart"), T("Обновить")),
     h("button", { class: "btn", type: "button", disabled: !(L.data && L.data.entries && L.data.entries.length), onclick: downloadLogs }, icon("download"), T("Скачать")),
     h("button", { class: "btn danger", type: "button", "data-focus-key": "logs-clear", disabled: L.busy, onclick: () => { L.ask = true; render(); focusKey("logs-clear-yes"); } }, T("Очистить")));
-  const ask = L.ask ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Очистить журнал?") },
-    h("p", {}, h("b", {}, T("Очистить журнал?")), " ", T("Записи, что есть сейчас, перестанут показываться здесь — для всех, кто открывает панель. Системный журнал роутера не меняется: по SSH они видны, как прежде.")),
+  const ask = L.ask ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Очистить логи?") },
+    h("p", {}, h("b", {}, T("Очистить логи?")), " ", T("Записи, что есть сейчас, перестанут показываться здесь — для всех, кто открывает панель. Системный журнал роутера не меняется: по SSH они видны, как прежде.")),
     h("div", { class: "toolbar" },
       h("button", { class: "btn danger", type: "button", "data-focus-key": "logs-clear-yes", disabled: L.busy, onclick: clearLogs }, L.busy ? T("Очищаю…") : T("Очистить")),
       h("button", { class: "btn", type: "button", onclick: () => { L.ask = false; render(); focusKey("logs-clear"); } }, T("Отмена")))) : null;
   const lvl = (S.cfg.settings || {}).log_level || "warn";
   const quiet = (L.level === "info" || L.level === "debug") && (lvl === "error" || lvl === "warn" || (L.level === "debug" && lvl !== "debug"))
-    ? h("p", { class: "hint muted" }, T("sing-box пишет в журнал только уровень «") + lvl + T("» и выше. Подробнее — "),
-      h("button", { class: "btn link-btn", type: "button", onclick: () => go("settings") }, T("Настройки → Журнал")), ".") : null;
+    ? h("p", { class: "hint muted" }, T("sing-box пишет в логи только уровень «") + lvl + T("» и выше. Подробнее — "),
+      h("button", { class: "btn link-btn", type: "button", onclick: () => go("settings") }, T("Настройки → Логи")), ".") : null;
   return [
-    card(T("Журнал служб"), h("span", { id: "logs-count" }, logCount()), null, h("div", { class: "card-body" },
+    card(T("Логи служб"), h("span", { id: "logs-count" }, logCount()), null, h("div", { class: "card-body" },
       h("div", { class: "log-tools" }, src, level, search), tools, ask, quiet,
       h("div", { id: "logs-body", class: "logs-body", "aria-live": "off" }, logLines()))),
     h("p", { class: "muted fine" }, T("sing-box — маршрутизация трафика, AmneziaWG — отдельный процесс для AmneziaWG и xhttp (с ядром sing-box 1.13), обслуживание — проверки раз в 30 секунд, панель — эта страница и её API. Ошибки соединений с разбором по устройствам — на странице «Трафик»."))];
@@ -225,9 +226,16 @@ function updChannelBlock(d) {
 function updTokenBlock(d) {
   const U = S.upd, t = d.token || {};
   if (t.set && !U.tokenEdit) {
+    if (U.ask === "token") {
+      return h("div", { class: "svc-ask", role: "group", "aria-label": T("Удалить токен GitHub?") },
+        h("p", {}, h("b", {}, T("Удалить токен GitHub?")), " ", T("Пока репозиторий приватный, без токена роутер не увидит релизы и обновления из панели перестанут проверяться.")),
+        h("div", { class: "toolbar" },
+          h("button", { class: "btn danger", type: "button", "data-focus-key": "upd-token-yes", disabled: !!U.busy, onclick: () => { U.ask = null; updAction("token", { body: { token: "" } }, "token").then(updRepaint); } }, T("Удалить")),
+          h("button", { class: "btn", type: "button", onclick: () => { U.ask = null; updRepaint(); focusKey("upd-token-del"); } }, T("Отмена"))));
+    }
     return h("div", { class: "upd-row" }, h("span", {}, T("Токен GitHub: "), h("code", {}, t.hint)),
       h("button", { class: "btn small", type: "button", onclick: () => { U.tokenEdit = true; updRepaint(); focusKey("upd-token"); } }, T("Заменить")),
-      h("button", { class: "btn small danger", type: "button", disabled: !!U.busy, onclick: () => updAction("token", { body: { token: "" } }, "token").then(updRepaint) }, T("Удалить")));
+      h("button", { class: "btn small danger", type: "button", "data-focus-key": "upd-token-del", disabled: !!U.busy, onclick: () => { U.ask = "token"; updRepaint(); focusKey("upd-token-yes"); } }, T("Удалить…")));
   }
   const input = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "github_pat_…", "data-focus-key": "upd-token", "aria-label": T("Токен GitHub") });
   const save = async () => {
@@ -251,7 +259,7 @@ function updateCard() {
   const body = h("div", { class: "card-body", "data-focus-key": "update", tabindex: "-1" });
   if (!d) {
     body.append(h("p", { class: "muted" }, T("Загрузка…")));
-    return card(T("Обновления"), null, null, body, { level: 3 });
+    return card(T("Обновления unikop"), null, null, body, { level: 3 });
   }
   const j = d.job || {}, c = d.check, st = d.staged, busy = U.busy;
   const tail = (log) => h("pre", { class: "upd-log" }, String(log || "").trim().split("\n").slice(-14).join("\n") || "…");
@@ -259,7 +267,7 @@ function updateCard() {
     body.append(h("div", { class: "upd-run", role: "status" },
       h("p", {}, h("b", {}, (j.kind === "rollback" ? T("Возвращаю unikop ") : T("Устанавливаю unikop ")) + (j.version || "")),
         " ", T("Панель перезапустится — страница обновится сама.")), tail(j.log)));
-    return card(T("Обновления"), null, null, body, { level: 3 });
+    return card(T("Обновления unikop"), null, null, body, { level: 3 });
   }
   if (j.rc != null && j.rc !== 0 && U.seen !== j.started_at) {
     body.append(h("div", { class: "svc-ask upd-failed", role: "alert" },
@@ -314,5 +322,5 @@ function updateCard() {
         h("button", { class: "btn small", type: "button", "data-focus-key": "upd-rollback", disabled: !!busy, onclick: () => { U.ask = "rollback"; updRepaint(); focusKey("upd-rollback-yes"); } }, T("Вернуть"))));
   }
   body.append(updTokenBlock(d));
-  return card(T("Обновления"), null, null, body, { level: 3 });
+  return card(T("Обновления unikop"), null, null, body, { level: 3 });
 }

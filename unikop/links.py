@@ -624,7 +624,11 @@ def parse_link(link, allow_insecure=False, core=None):
     parser = PARSERS.get(scheme)
     if not parser:
         # Only a scheme-shaped prefix is echoed: these errors end up in the panel's warnings.
-        raise LinkError(tr("протокол %r не поддерживается") % (scheme if SCHEME_RE.match(link) else "?"))
+        if scheme in ("http", "https"):
+            raise LinkError(tr("это адрес подписки, а не ссылка сервера: выберите тип «Подписка»"))
+        if not SCHEME_RE.match(link):
+            raise LinkError(tr("не похоже на ссылку сервера: нужна ссылка vless://, vmess://, trojan://, ss://, hysteria2:// или tuic://"))
+        raise LinkError(tr("протокол %r не поддерживается: подходят vless, vmess, trojan, ss, hysteria2 и tuic") % scheme)
     return parser(link, allow_insecure, core) if scheme == "vless" else parser(link, allow_insecure)
 
 
