@@ -93,6 +93,24 @@ class Links(unittest.TestCase):
         self.assertEqual(ob["transport"], {"type": "grpc", "service_name": "svc"})
         self.assertEqual(ob["server_port"], 443)
 
+    def test_upgrade_transports_drop_h2_from_alpn(self):
+        # a panel's alpn=h2,http/1.1 on a ws node: the server picks h2 and the upgrade never happens
+        _, ob = parse_link("vless://u@h.example:443?security=tls&type=ws&path=%2Fw&alpn=h2%2Chttp%2F1.1#W")
+        self.assertEqual(ob["tls"]["alpn"], ["http/1.1"])
+        _, ob = parse_link("vless://u@h.example:443?security=tls&type=httpupgrade&alpn=h2#U")
+        self.assertEqual(ob["tls"]["alpn"], ["http/1.1"])
+        _, ob = parse_link("trojan://pw@h.example:443?type=grpc&serviceName=svc&alpn=h2%2Chttp%2F1.1#G")
+        self.assertEqual(ob["tls"]["alpn"], ["h2", "http/1.1"])  # gRPC is HTTP/2: left as it is
+
+    def test_grpc_custom_path_is_refused(self):
+        # Xray: serviceName=/a/b is the path /a/b; sing-box would send /%2Fa%2Fb/Tun
+        with self.assertRaises(LinkError) as cm:
+            parse_link("trojan://pw@h.example:443?type=grpc&serviceName=%2F12108%2Fabc#G")
+        self.assertIn("собственным путём", str(cm.exception))
+        raw = {"v": "2", "add": "vm.example", "port": "443", "id": "u", "net": "grpc", "path": "/a/b", "tls": "tls"}
+        with self.assertRaises(LinkError):
+            parse_link("vmess://" + base64.b64encode(json.dumps(raw).encode()).decode())
+
     def test_ss_sip002_and_plugin(self):
         ui = base64.urlsafe_b64encode(b"chacha20-ietf-poly1305:secret").decode().rstrip("=")
         _, ob = parse_link("ss://%s@ss.example:8388/?plugin=obfs-local%%3Bobfs%%3Dhttp%%3Bobfs-host%%3Dbing.com#SS" % ui)

@@ -155,6 +155,8 @@ EN = {
     "проверка сертификата по имени (vcn)": "certificate name verification (vcn)",
     "постквантовая проверка REALITY (pqv)": "post-quantum REALITY check (pqv)",
     "%s: транспорт %r не поддерживается sing-box": "%s: transport %r is not supported by sing-box",
+    "%s: gRPC с собственным путём (serviceName=%s, формат Xray) не поддерживается sing-box — сервер ждёт другой путь":
+        "%s: gRPC with a custom path (serviceName=%s, Xray format) is not supported by sing-box — the server expects another path",
     "vless: не указан UUID": "vless: UUID not specified",
     "trojan: не указан пароль": "trojan: password not specified",
     "trojan: flow не поддерживается": "trojan: flow is not supported",

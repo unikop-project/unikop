@@ -187,7 +187,13 @@ def _transport(q, scheme):
             t["headers"] = {"Host": host}
         return t
     if net == "grpc":
-        return {"type": "grpc", "service_name": _first(q, "serviceName", "service_name", "path")}
+        name = _first(q, "serviceName", "service_name", "path")
+        if name.startswith("/"):
+            # Xray reads a leading "/" as a custom path (/a/b is the path itself, no /Tun); sing-box
+            # always sends /<name>/Tun with the slashes escaped, so the server would never answer.
+            raise LinkError(tr("%s: gRPC с собственным путём (serviceName=%s, формат Xray) не поддерживается "
+                               "sing-box — сервер ждёт другой путь") % (scheme, name[:40]))
+        return {"type": "grpc", "service_name": name}
     if net in ("h2", "http"):
         t = {"type": "http"}
         if host:
@@ -201,6 +207,17 @@ def _transport(q, scheme):
             t["host"] = host
         return t
     raise LinkError(tr("%s: транспорт %r не поддерживается sing-box") % (scheme, net))
+
+
+def _set_transport(out, transport):
+    """WebSocket and HTTPUpgrade are HTTP/1.1 upgrades: offered h2 in the link's alpn, a server that
+    speaks both picks h2 and the upgrade never happens. sing-box adds http/1.1 only when alpn is empty."""
+    if not transport:
+        return
+    out["transport"] = transport
+    tls = out.get("tls") or {}
+    if transport["type"] in ("ws", "httpupgrade") and tls.get("alpn"):
+        tls["alpn"] = [a for a in tls["alpn"] if a not in ("h2", "h3")] or ["http/1.1"]
 
 
 def _reality_key(pbk, scheme):
@@ -272,8 +289,7 @@ def parse_vless(link, allow_insecure=False):
         if transport or security == "none":
             raise LinkError(tr("vless: flow=%s работает только с type=tcp и TLS или REALITY") % flow[:40])
         out["flow"] = VLESS_FLOWS[flow.lower()]
-    if transport:
-        out["transport"] = transport
+    _set_transport(out, transport)
     return _name(parts, host), out
 
 
@@ -295,8 +311,7 @@ def parse_trojan(link, allow_insecure=False):
     if _apply_security(out, q, host, insecure, "trojan") == "none":
         _check_plain(allow_insecure, "trojan", "security=none")
     transport = _transport(q, "trojan")
-    if transport:
-        out["transport"] = transport
+    _set_transport(out, transport)
     return _name(parts, host), out
 
 
@@ -334,8 +349,7 @@ def parse_vmess(link, allow_insecure=False):
     if _apply_security(out, q, host, insecure, "vmess") == "none" and scy in ("none", "zero"):
         _check_plain(allow_insecure, "vmess", tr("scy=%s без TLS") % scy)
     transport = _transport(q, "vmess")
-    if transport:
-        out["transport"] = transport
+    _set_transport(out, transport)
     return str(v.get("ps", "")).strip() or host, out
 
 
