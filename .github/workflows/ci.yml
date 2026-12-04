@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+    tags-ignore: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.9: UniFi OS 4 (Debian 11) gateways; 3.11: UniFi OS on Debian 12; newest: catch deprecations early
+        python: ["3.9", "3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Unit tests
+        run: python -m unittest discover -s tests -t . -v
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: pyflakes
+        run: |
+          python -m pip install --quiet pyflakes
+          python -m pyflakes unikop tests tools panel/build.py
+      - name: Shell syntax
+        run: |
+          sh -n install.sh
+          sh -n tools/collect-ui.sh
+      - name: Panel built from panel/
+        run: python panel/build.py --check
+      - name: Panel script syntax
+        run: |
+          python - <<'PY'
+          html = open("unikop/panel/index.html", encoding="utf-8").read()
+          start = html.rindex("<script>") + len("<script>")
+          open("/tmp/panel.js", "w", encoding="utf-8").write(html[start:html.index("</script>", start)])
+          PY
+          node --check /tmp/panel.js
+      - name: Release files build
+        run: python tools/release.py --out "$RUNNER_TEMP/release"
+
+  panel:
+    name: Panel smoke (browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Install Playwright
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Every page, RU/EN, desktop/phone
+        run: |
+          python tests/dev_server.py 8800 > dev_server.log 2>&1 &
+          for i in $(seq 30); do curl -fs -o /dev/null http://127.0.0.1:8800/ && break; sleep 1; done
+          node tests/e2e/smoke.js http://127.0.0.1:8800/
+      - name: Dev server log
+        if: failure()
+        run: cat dev_server.log

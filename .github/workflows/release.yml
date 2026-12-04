@@ -1,0 +1,38 @@
+name: Release
+
+# Push a tag v<version> (the version in unikop/__init__.py, with an entry in CHANGELOG.md):
+#   git tag -a v0.1.0-beta.1 -m "unikop 0.1.0-beta.1" && git push origin v0.1.0-beta.1
+# A version with -alpha/-beta/-rc is published as a pre-release.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.9"
+      - name: Tests
+        run: python -m unittest discover -s tests -t .
+      - name: Build release files
+        id: build
+        run: python tools/release.py --tag "$GITHUB_REF_NAME" --out dist/release
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.build.outputs.version }}
+          PRERELEASE: ${{ steps.build.outputs.prerelease }}
+        run: |
+          flag=""
+          [ "$PRERELEASE" = true ] && flag="--prerelease"
+          gh release create "$GITHUB_REF_NAME" $flag --verify-tag \
+            --title "unikop $VERSION" --notes-file dist/release/NOTES.md \
+            "dist/release/unikop-$VERSION.tar.gz" dist/release/install.sh dist/release/SHA256SUMS

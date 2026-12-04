@@ -2,8 +2,10 @@
 # unikop installer for UniFi OS gateways (UDM-SE, UDM-Pro, UCG, UDR...).
 #
 #   From a checkout copied to the gateway:   sh ./install.sh
-#   From GitHub (once published):            UNIKOP_REPO=owner/repo sh install.sh
-#     pinned to a commit and its archive hash: UNIKOP_REF=<commit> UNIKOP_SHA256=<sha256 of the tar.gz>
+#   From a GitHub release:                   UNIKOP_REPO=owner/repo UNIKOP_VERSION=0.1.0-beta.1 sh install.sh
+#     (the install.sh attached to a release already names its repository, version and archive hash:
+#      curl -fsSL https://github.com/<owner>/<repo>/releases/download/v<version>/install.sh | sh)
+#   From a commit:                           UNIKOP_REPO=owner/repo UNIKOP_REF=<commit> UNIKOP_SHA256=<sha256 of the tar.gz>
 #   Messages in English:                     UNIKOP_LANG=en sh install.sh
 #
 # Installs into /data/unikop (survives reboots), downloads a pinned sing-box,
@@ -19,9 +21,20 @@ BIN="$ROOT/bin"
 SB_VERSION="1.13.21"
 SB_SHA256="3e30b876c9a93c19e503e2a2d6249cf05e6a26766553d4b61e1daf48223f304f"
 
-UNIKOP_REPO="${UNIKOP_REPO:-}"
+# Filled in by tools/release.py in the install.sh attached to a release; empty in the source.
+REL_REPO=""
+REL_VERSION=""
+REL_SHA256=""
+
+UNIKOP_REPO="${UNIKOP_REPO:-$REL_REPO}"
+UNIKOP_VERSION="${UNIKOP_VERSION:-$REL_VERSION}"
+UNIKOP_VERSION="${UNIKOP_VERSION#v}"
 UNIKOP_REF="${UNIKOP_REF:-main}"
 UNIKOP_SHA256="${UNIKOP_SHA256:-}"
+# the hash baked into a release's install.sh is for that release's archive only
+if [ -z "$UNIKOP_SHA256" ] && [ -n "$REL_VERSION" ] && [ "$UNIKOP_VERSION" = "$REL_VERSION" ]; then
+    UNIKOP_SHA256="$REL_SHA256"
+fi
 
 # Language: UNIKOP_LANG, else settings.language of an existing install, else Russian.
 if [ -z "${UNIKOP_LANG:-}" ]; then
@@ -65,13 +78,25 @@ if [ -n "$SRC_DIR" ] && [ -f "$SRC_DIR/unikop/cli.py" ]; then
     say "$(t "код: из локальной копии" "code: from the local copy") $SRC_DIR"
 else
     [ -n "$UNIKOP_REPO" ] || die "$(t "запустите install.sh из папки проекта или задайте UNIKOP_REPO=owner/repo" "run install.sh from the project folder or set UNIKOP_REPO=owner/repo")"
-    say "$(t "код: скачиваю" "code: downloading") $UNIKOP_REPO@$UNIKOP_REF"
-    curl -fsSL "https://codeload.github.com/$UNIKOP_REPO/tar.gz/$UNIKOP_REF" -o "$TMP/src.tgz"
+    if [ -n "$UNIKOP_VERSION" ]; then
+        rel="https://github.com/$UNIKOP_REPO/releases/download/v$UNIKOP_VERSION"
+        say "$(t "код: скачиваю релиз" "code: downloading release") $UNIKOP_REPO v$UNIKOP_VERSION"
+        curl -fsSL "$rel/unikop-$UNIKOP_VERSION.tar.gz" -o "$TMP/src.tgz" || \
+            die "$(t "нет такого релиза" "no such release"): $rel/unikop-$UNIKOP_VERSION.tar.gz"
+        if [ -z "$UNIKOP_SHA256" ]; then
+            curl -fsSL "$rel/SHA256SUMS" -o "$TMP/SHA256SUMS" || die "$(t "в релизе нет" "not in the release:") SHA256SUMS"
+            UNIKOP_SHA256="$(awk -v f="unikop-$UNIKOP_VERSION.tar.gz" '$2 == f || $2 == "*" f {print $1}' "$TMP/SHA256SUMS")"
+            [ -n "$UNIKOP_SHA256" ] || die "$(t "в SHA256SUMS нет" "not in SHA256SUMS:") unikop-$UNIKOP_VERSION.tar.gz"
+        fi
+    else
+        say "$(t "код: скачиваю" "code: downloading") $UNIKOP_REPO@$UNIKOP_REF"
+        curl -fsSL "https://codeload.github.com/$UNIKOP_REPO/tar.gz/$UNIKOP_REF" -o "$TMP/src.tgz"
+    fi
     if [ -n "$UNIKOP_SHA256" ]; then
         [ "$(sha256 "$TMP/src.tgz")" = "$UNIKOP_SHA256" ] || \
             die "$(t "SHA-256 архива кода не совпадает с UNIKOP_SHA256" "the code archive SHA-256 does not match UNIKOP_SHA256")"
     else
-        say "$(t "внимание: код не закреплён — задайте UNIKOP_REF=<коммит> и UNIKOP_SHA256, чтобы ставить проверенную версию" "warning: the code is not pinned; set UNIKOP_REF=<commit> and UNIKOP_SHA256 to install a verified version")"
+        say "$(t "внимание: код не закреплён — задайте UNIKOP_VERSION=<релиз> или UNIKOP_REF=<коммит> и UNIKOP_SHA256, чтобы ставить проверенную версию" "warning: the code is not pinned; set UNIKOP_VERSION=<release> or UNIKOP_REF=<commit> with UNIKOP_SHA256 to install a verified version")"
     fi
     mkdir "$TMP/src"
     tar -xzf "$TMP/src.tgz" -C "$TMP/src" --strip-components=1
@@ -173,7 +198,7 @@ $(t "Панель работает по прямой ссылке. Повтор�
 fi
 
 say ""
-say "$(t "Установлено." "Installed.")"
+say "$(t "Установлено" "Installed"): $("$APP/bin/unikop" --version 2>/dev/null || echo unikop)"
 [ -n "$PANEL_NOTE" ] && say "$PANEL_NOTE"
 say ""
 say "$(t "Дальше (в панели или по SSH):" "Next (in the panel or over SSH):")"

@@ -2,6 +2,10 @@
 
 [English](README.en.md) · Русский
 
+[![CI](https://github.com/adkhomukha/unikop/actions/workflows/ci.yml/badge.svg)](https://github.com/adkhomukha/unikop/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/adkhomukha/unikop?include_prereleases&label=версия)](https://github.com/adkhomukha/unikop/releases) [![License](https://img.shields.io/badge/license-GPL--2.0-blue)](LICENSE)
+
+> **Бета.** Текущая версия — `0.1.0-beta.1`, проверена на UDM-SE с UniFi Network 11.1. Об ошибках — в [Issues](https://github.com/adkhomukha/unikop/issues), об уязвимостях — приватно (см. [SECURITY.md](SECURITY.md)). Что менялось — [CHANGELOG.md](CHANGELOG.md).
+
 Секции маршрутизации в духе [Forkop](https://github.com/ushan0v/forkop) для шлюзов UniFi (UDM-SE, UDM-Pro, UCG, UDR) на sing-box.
 
 Настройки устроены как в Forkop: секция — это правило с действием, и её серверы живут внутри неё.
@@ -72,7 +76,8 @@ unikop srcip enable     # если итог «sing-box видит адреса �
 Проверка запускается на шлюзе, ничего не ставит и не меняет системные файлы:
 
 ```sh
-cd /tmp && tar -xzf unikop-*.tar.gz && python3 unikop/tools/preflight.py
+cd /tmp && curl -fsSLO https://github.com/adkhomukha/unikop/releases/download/v0.1.0-beta.1/unikop-0.1.0-beta.1.tar.gz
+tar -xzf unikop-0.1.0-beta.1.tar.gz && python3 unikop/tools/preflight.py
 ```
 
 Что она делает:
@@ -86,22 +91,29 @@ cd /tmp && tar -xzf unikop-*.tar.gz && python3 unikop/tools/preflight.py
 
 ## Установка
 
-Скопируйте папку на шлюз и запустите установщик от root:
+На шлюзе по SSH, от root — установщик из [релиза](https://github.com/adkhomukha/unikop/releases):
 
 ```sh
-scp -r unikop root@192.168.1.1:/tmp/
-ssh root@192.168.1.1 'sh /tmp/unikop/install.sh'
+curl -fsSL https://github.com/adkhomukha/unikop/releases/download/v0.1.0-beta.1/install.sh | sh
 ```
 
-Всё ставится в `/data/unikop`. sing-box закреплён на 1.13.21 и проверяется по SHA-256.
+`install.sh` релиза знает свою версию и SHA-256 архива: скачивает `unikop-<версия>.tar.gz` этого релиза и сверяет хеш. Всё ставится в `/data/unikop`. sing-box закреплён на 1.13.21 и тоже проверяется по SHA-256.
 
-Установка с GitHub без копирования папки: `UNIKOP_REPO=owner/repo sh install.sh`. Чтобы поставить проверенную версию, закрепите коммит и хеш архива: `UNIKOP_REF=<коммит> UNIKOP_SHA256=<sha256 архива>`. Без них установщик предупреждает, что код не закреплён.
+**Обновление** — та же команда с адресом нового релиза. Ключи WireGuard, секции и настройки остаются на месте, VPN Client в UniFi перенастраивать не нужно. Установленная версия: `unikop --version` или карточка «Журнал» в настройках панели.
+
+Другие способы:
+
+- из скопированной папки: `scp -r unikop root@192.168.1.1:/tmp/`, затем `sh /tmp/unikop/install.sh`;
+- любая версия из релизов: `UNIKOP_REPO=adkhomukha/unikop UNIKOP_VERSION=<версия> sh install.sh` — хеш берётся из `SHA256SUMS` релиза;
+- конкретный коммит: `UNIKOP_REPO=adkhomukha/unikop UNIKOP_REF=<коммит> UNIKOP_SHA256=<sha256 архива>`. Без хеша установщик предупреждает, что код не закреплён.
+
+Версии — [SemVer](https://semver.org/lang/ru/): `0.x` — бета, между ними может меняться формат настроек (переносится автоматически, описано в [CHANGELOG.md](CHANGELOG.md)).
 
 Установщик включает панель: `https://<IP шлюза>/proxy/network/unikop/`. Маршрут лежит в собственном файле `/data/unifi-core/config/http/shared-runnable-unikop.conf`: nginx UniFi подключает такие файлы по маске. Файлы UniFi при этом не меняются. Открывайте её по локальному адресу шлюза, через unifi.ui.com она недоступна. Без панели: `UNIKOP_WEB=0 sh install.sh`.
 
 ### Обновление с unifi-forkop
 
-До версии 0.9 проект назывался unifi-forkop (команда `ufk`). Установщик сам переносит такую установку:
+Раньше проект назывался unifi-forkop (команда `ufk`, внутренние версии до 0.8). Установщик сам переносит такую установку:
 
 - останавливает старые службы `unifi-forkop*` и переносит `/data/unifi-forkop` в `/data/unikop`. Вместе с папкой переезжают ключи WireGuard, поэтому VPN Client в UniFi перенастраивать не нужно;
 - убирает старые юниты, маршруты nginx `shared-runnable-ufk*.conf`, цепочки iptables `UFK_*`, пространство `ufk-awg`, хук `20-unifi-forkop.sh` и команду `ufk`;
@@ -290,12 +302,15 @@ python3 unikop/tools/diag-awg-netns.py /tmp/my-awg.conf # реальный се�
 
 `tools/collect-ui.sh` только читает файлы и ничего не меняет на шлюзе. Он собирает версии, include-файлы nginx UniFi и бандлы Network UI со страницами Settings → VPN в `/tmp/unikop-ui-probe.tar.gz`. По этим файлам делается встраивание панели в меню. Ключи и пароли скрипт не собирает.
 
-## Тесты
+## Разработка
 
 ```sh
 python3 -m unittest discover -s tests -t .
 python3 tests/dev_server.py 8800   # панель с демо-данными: http://127.0.0.1:8800/
+python3 panel/build.py             # собрать unikop/panel/index.html из panel/
 ```
+
+Каждый push проверяет GitHub Actions: тесты на Python 3.9, 3.11 и 3.13, pyflakes, синтаксис установщика и панели и прогон всех страниц панели в браузере. Релиз публикуется по тегу `v<версия>`. Подробнее — [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Лицензия
 

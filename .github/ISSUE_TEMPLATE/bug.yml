@@ -1,0 +1,51 @@
+name: Ошибка / Bug
+description: Что-то работает не так / Something does not work
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Перед отправкой уберите из вывода ссылки на серверы, ключи, пароли и публичные IP — issue видят все.
+        Remove server links, keys, passwords and public IPs from the output: issues are public.
+  - type: input
+    id: version
+    attributes:
+      label: Версия unikop / unikop version
+      description: "`unikop --version`"
+      placeholder: unikop 0.1.0-beta.1
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Шлюз и версии UniFi / Gateway and UniFi versions
+      description: Модель, UniFi OS, Network (Settings → Control Plane → Updates)
+      placeholder: UDM-SE, UniFi OS 4.4.6, Network 10.0.160
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: Что случилось / What happened
+      description: Что делали, что ожидали, что получили. Скриншот панели приветствуется.
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: unikop status
+      description: Вывод `unikop status` по SSH
+      render: json
+  - type: textarea
+    id: log
+    attributes:
+      label: Журнал / Log
+      description: "`journalctl -u unikop -u unikop-api -n 100 --no-pager`"
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Проверено / Checked
+      options:
+        - label: Секреты и публичные адреса убраны из вывода / Secrets and public addresses are removed
+          required: true

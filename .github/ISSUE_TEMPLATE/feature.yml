@@ -1,0 +1,20 @@
+name: Предложение / Feature request
+description: Чего не хватает / What is missing
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Задача / Problem
+      description: Что вы хотите сделать и почему сейчас не получается
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Как это могло бы работать / Proposed solution
+  - type: input
+    id: device
+    attributes:
+      label: Шлюз / Gateway
+      placeholder: UDM-SE, Network 10.0.160

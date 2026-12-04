@@ -2,6 +2,10 @@
 
 [Русский](README.md) · English
 
+[![CI](https://github.com/adkhomukha/unikop/actions/workflows/ci.yml/badge.svg)](https://github.com/adkhomukha/unikop/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/adkhomukha/unikop?include_prereleases&label=version)](https://github.com/adkhomukha/unikop/releases) [![License](https://img.shields.io/badge/license-GPL--2.0-blue)](LICENSE)
+
+> **Beta.** The current version is `0.1.0-beta.1`, tested on a UDM-SE with UniFi Network 11.1. Report bugs in [Issues](https://github.com/adkhomukha/unikop/issues) and vulnerabilities privately (see [SECURITY.md](SECURITY.md)). What changed: [CHANGELOG.md](CHANGELOG.md) (in Russian).
+
 Routing sections in the spirit of [Forkop](https://github.com/ushan0v/forkop) for UniFi gateways (UDM-SE, UDM-Pro, UCG, UDR), on sing-box.
 
 Settings work as in Forkop: a section is a rule with an action, and its servers live inside it.
@@ -72,7 +76,8 @@ unikop srcip enable     # if the result is "sing-box sees device addresses"
 The check runs on the gateway, installs nothing and changes no system files:
 
 ```sh
-cd /tmp && tar -xzf unikop-*.tar.gz && python3 unikop/tools/preflight.py
+cd /tmp && curl -fsSLO https://github.com/adkhomukha/unikop/releases/download/v0.1.0-beta.1/unikop-0.1.0-beta.1.tar.gz
+tar -xzf unikop-0.1.0-beta.1.tar.gz && python3 unikop/tools/preflight.py
 ```
 
 What it does:
@@ -86,22 +91,29 @@ It ends with a summary. On errors the script exits with code 1. The temporary fo
 
 ## Installing
 
-Copy the folder to the gateway and run the installer as root:
+On the gateway over SSH, as root, run the installer from a [release](https://github.com/adkhomukha/unikop/releases):
 
 ```sh
-scp -r unikop root@192.168.1.1:/tmp/
-ssh root@192.168.1.1 'sh /tmp/unikop/install.sh'
+curl -fsSL https://github.com/adkhomukha/unikop/releases/download/v0.1.0-beta.1/install.sh | UNIKOP_LANG=en sh
 ```
 
-Everything goes into `/data/unikop`. sing-box is pinned to 1.13.21 and verified by SHA-256.
+A release's `install.sh` knows its version and the archive's SHA-256: it downloads that release's `unikop-<version>.tar.gz` and checks the hash. Everything goes into `/data/unikop`. sing-box is pinned to 1.13.21 and verified by SHA-256 as well.
 
-Installing from GitHub without copying the folder: `UNIKOP_REPO=owner/repo sh install.sh`. To install a reviewed version, pin the commit and the archive hash: `UNIKOP_REF=<commit> UNIKOP_SHA256=<archive sha256>`. Without them the installer warns that the code is not pinned.
+**Updating** is the same command with the new release's address. WireGuard keys, sections and settings stay, the VPN Client in UniFi needs no changes. The installed version: `unikop --version` or the "Log" card in the panel's settings.
+
+Other ways:
+
+- from a copied folder: `scp -r unikop root@192.168.1.1:/tmp/`, then `sh /tmp/unikop/install.sh`;
+- any released version: `UNIKOP_REPO=adkhomukha/unikop UNIKOP_VERSION=<version> sh install.sh` (the hash comes from the release's `SHA256SUMS`);
+- a specific commit: `UNIKOP_REPO=adkhomukha/unikop UNIKOP_REF=<commit> UNIKOP_SHA256=<archive sha256>`. Without the hash the installer warns that the code is not pinned.
+
+Versions follow [SemVer](https://semver.org/): `0.x` is beta, and the settings format may change between them (migrated automatically, listed in [CHANGELOG.md](CHANGELOG.md)).
 
 The installer turns on the panel: `https://<gateway IP>/proxy/network/unikop/`. The route lives in its own file `/data/unifi-core/config/http/shared-runnable-unikop.conf`: UniFi's nginx includes such files by mask. UniFi's files are not changed. Open it at the gateway's local address; it is not reachable through unifi.ui.com. Without the panel: `UNIKOP_WEB=0 sh install.sh`.
 
 ### Upgrading from unifi-forkop
 
-Before version 0.9 the project was called unifi-forkop (command `ufk`). The installer moves such an installation itself:
+The project used to be called unifi-forkop (command `ufk`, internal versions up to 0.8). The installer moves such an installation itself:
 
 - stops the old `unifi-forkop*` services and moves `/data/unifi-forkop` to `/data/unikop`. The WireGuard keys move with the folder, so the VPN Client in UniFi needs no changes;
 - removes the old units, nginx routes `shared-runnable-ufk*.conf`, iptables chains `UFK_*`, the `ufk-awg` namespace, the `20-unifi-forkop.sh` hook and the `ufk` command;
@@ -290,12 +302,15 @@ Turn IPv6 off for the networks routed to unikop: **Settings → Networks → net
 
 `tools/collect-ui.sh` only reads files and changes nothing on the gateway. It collects versions, UniFi's nginx include files and the Network UI bundles with the Settings → VPN pages into `/tmp/unikop-ui-probe.tar.gz`. Those files are what the panel embedding is built from. The script doesn't collect keys or passwords.
 
-## Tests
+## Development
 
 ```sh
 python3 -m unittest discover -s tests -t .
 python3 tests/dev_server.py 8800   # the panel with demo data: http://127.0.0.1:8800/
+python3 panel/build.py             # build unikop/panel/index.html from panel/
 ```
+
+GitHub Actions checks every push: tests on Python 3.9, 3.11 and 3.13, pyflakes, installer and panel syntax, and every panel page in a browser. A release is published from a tag `v<version>`. More in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

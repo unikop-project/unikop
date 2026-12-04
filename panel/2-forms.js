@@ -1,0 +1,298 @@
+
+// ------------------------------------------------------------------ drawers (stacked: section, its connection, a picker)
+// Only the top drawer takes input; the page and the drawers below wait behind it.
+function syncInert() {
+  const open = [...document.querySelectorAll(".drawer")];
+  document.querySelector(".app").inert = open.length > 0;
+  $("savebar").inert = open.length > 0;
+  open.forEach((d, i) => { d.inert = i < open.length - 1; });
+  document.body.classList.toggle("drawer-open", open.length > 0);
+}
+// Focus goes back where the drawer was opened from. A save re-renders the page, so the opener may be a
+// new element by then: data-focus-key finds its successor.
+function focusBack(el) {
+  if (!el || el === document.body) return;
+  const key = el.dataset && el.dataset.focusKey;
+  setTimeout(() => {
+    const target = el.isConnected ? el : key ? document.querySelector('[data-focus-key="' + CSS.escape(key) + '"]') : null;
+    if (target && !target.closest("[inert]")) target.focus();
+  });
+}
+const topDrawer = () => [...document.querySelectorAll(".drawer")].pop() || null;
+function closeDrawer(all) {
+  const open = [...document.querySelectorAll(".drawer")];
+  const top = all ? open : open.slice(-1);
+  for (const d of top) { d.remove(); if (d._shade) d._shade.remove(); }
+  syncInert();
+  if (!all && top.length) focusBack(top[0]._opener);
+}
+// Closed by the reader without «Готово»: the drawer may want to say what was left undone.
+function cancelDrawer(d) {
+  d = d || topDrawer();
+  closeDrawer();
+  if (d && d._onCancel) d._onCancel();
+}
+// Esc, a click beside the drawer or its × close it; with unsaved edits the footer asks first.
+function askClose(d) {
+  d = d || topDrawer();
+  if (!d) return;
+  const foot = d.querySelector("footer");
+  if (foot._asking) return foot._restore();
+  if (!d._dirty || !d._dirty()) return cancelDrawer(d);
+  const kept = [...foot.childNodes];
+  foot._asking = true;
+  foot._restore = () => { foot._asking = false; fill(foot, kept); (d.querySelector(".body [aria-invalid=true]") || d.querySelector(".body input,.body textarea,.body select") || d).focus(); };
+  const stay = h("button", { class: "btn", type: "button", onclick: foot._restore }, T("Продолжить правку"));
+  fill(foot, h("span", { class: "confirm-text", role: "alert" }, T("Изменения в этой панели не сохранятся.")),
+    h("div", { class: "toolbar" }, stay, h("button", { class: "btn danger", type: "button", onclick: () => cancelDrawer(d) }, T("Закрыть без сохранения"))));
+  stay.focus();
+}
+
+// Errors stay next to their cause: under the field (aria-invalid, focus moves there) or, when no field
+// is to blame, in a strip above the drawer's buttons. A toast would cover those buttons and fade.
+class FieldError extends Error { constructor(key, message) { super(message); this.field = key; } }
+// Not an error but a question: shown in amber above the buttons, with the two ways forward as buttons.
+class Question extends Error { constructor(message, actions) { super(message); this.actions = actions; } }
+function clearErrors(root) {
+  root.querySelectorAll(".field-error,.form-error,.form-warn").forEach((e) => e.remove());
+  root.querySelectorAll("[aria-invalid],[data-error-id]").forEach((el) => unmarkError(el));
+}
+function unmarkError(el) {
+  el.removeAttribute("aria-invalid");
+  const id = el.dataset.errorId;
+  if (!id) return;
+  const rest = (el.getAttribute("aria-describedby") || "").split(" ").filter((x) => x && x !== id);
+  if (rest.length) el.setAttribute("aria-describedby", rest.join(" ")); else el.removeAttribute("aria-describedby");
+  delete el.dataset.errorId;
+  const msg = document.getElementById(id); if (msg) msg.remove();
+}
+function showError(drawerEl, e) {
+  const body = drawerEl.querySelector(".body");
+  clearErrors(drawerEl);
+  if (e.actions) {
+    const box = h("div", { class: "form-warn", role: "alert" }, h("div", {}, e.message),
+      h("div", { class: "toolbar wrap" }, e.actions.map(([label, run, primary]) => h("button", { class: "btn small" + (primary ? " primary" : ""), type: "button", onclick: run }, label))));
+    drawerEl.querySelector("footer").before(box);
+    box.querySelector("button").focus();
+    return;
+  }
+  const target = e.field && body.querySelector('[data-field="' + CSS.escape(e.field) + '"]');
+  if (!target) {
+    drawerEl.querySelector("footer").before(h("div", { class: "form-error", role: "alert" }, errorText(e.message)));
+    return;
+  }
+  const id = "err" + (++fieldSeq);
+  const msg = h("div", { class: "field-error", id }, e.message);
+  const ctl = target.matches("input,select,textarea,button") ? target : target.querySelector("input,select,textarea,button") || target;
+  const det = target.closest("details");
+  if (det) det.open = true;
+  const holder = target.closest(".field");
+  if (holder) holder.append(msg); else target.after(msg);
+  if (!ctl.matches("button")) ctl.setAttribute("aria-invalid", "true");
+  ctl.dataset.errorId = id;
+  ctl.setAttribute("aria-describedby", [ctl.getAttribute("aria-describedby"), id].filter(Boolean).join(" "));
+  if (!ctl.matches("button")) ctl.addEventListener("input", () => unmarkError(ctl), { once: true });
+  ctl.focus();
+}
+
+let drawerSeq = 0;
+function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty, saveLabel = T("Готово"), level = 1, wide = false, readOnly = false } = {}) {
+  if (readOnly) onSave = () => true;  // nothing to keep: Ctrl+Enter and «Закрыть» just close
+  const opener = document.activeElement;
+  if (level === 1) closeDrawer(true);
+  const z = 10 + level * 10;
+  const shade = h("div", { class: "drawer-shade", style: "z-index:" + z, onclick: () => askClose(el) });
+  const bodyEl = h("div", { class: "body" }, body);
+  const save = async () => {
+    clearErrors(el);
+    try { if ((await onSave()) !== false) { closeDrawer(); if (level === 1) render(); return true; } }
+    catch (e) { showError(el, e); }
+    return false;
+  };
+  // On a phone the side actions shrink to icons, so the footer stays one row with «Готово» on the right.
+  const side = (cls, ico, label, onclick) => h("button", { class: "btn side-act " + cls, type: "button", title: label, "aria-label": label, onclick }, icon(ico), h("span", { class: "lbl", "aria-hidden": "true" }, label));
+  const foot = h("footer", {},
+    h("div", { class: "toolbar" },
+      onDelete ? side("danger", "trash", T("Удалить"), () => { onDelete(); closeDrawer(); if (level === 1) render(); }) : null,
+      onDuplicate ? side("", "copy", T("Дублировать"), onDuplicate) : null),
+    h("div", { class: "toolbar end" }, readOnly ? h("button", { class: "btn", type: "button", onclick: save }, T("Закрыть")) : [
+      h("button", { class: "btn", type: "button", onclick: () => cancelDrawer(el) }, T("Отмена")),
+      h("button", { class: "btn primary", type: "button", title: "Ctrl+Enter", "aria-keyshortcuts": "Control+Enter", onclick: save }, saveLabel)]));
+  const hid = "drawer-title-" + (++drawerSeq);
+  const el = h("div", { class: "drawer" + (level > 1 ? " l2" : "") + (wide ? " wide" : ""), style: "z-index:" + (z + 1), role: "dialog", "aria-modal": "true", "aria-labelledby": hid, tabindex: "-1" },
+    h("header", {}, h("h3", { id: hid }, title), h("button", { class: "btn ghost", type: "button", onclick: () => askClose(el), "aria-label": T("Закрыть") }, icon("close"))),
+    bodyEl, foot);
+  el._opener = opener; el._shade = shade; el._dirty = isDirty; el._save = save; el._onCancel = onCancel;
+  // Tab stays inside the dialog: from the last control back to the first, and the other way.
+  el.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const all = [...el.querySelectorAll(FOCUSABLE)].filter((x) => !x.disabled && x.tabIndex >= 0 && x.offsetParent !== null && !x.closest("[inert]"));
+    if (!all.length) return;
+    const first = all[0], last = all[all.length - 1];
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === el)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+  document.body.append(shade, el);
+  syncInert();
+  // Callers fill the body after this returns: look for the first field on the next turn.
+  setTimeout(() => {
+    if (!el.isConnected) return;
+    const first = el.querySelector(".body input:not([type=hidden]):not([type=checkbox]):not([type=radio]),.body select,.body textarea");
+    (first || el).focus();
+  });
+  return bodyEl;
+}
+
+// ------------------------------------------------------------------ form helpers, bound to an object
+let fieldSeq = 0;
+function field(label, control, hint) {
+  const id = "f" + (++fieldSeq);
+  const lab = h("label", { id: id + "-l" }, label);
+  const hintEl = hint ? h("div", { class: "hint", id: id + "-h" }, hint) : null;
+  const ctl = control && control.nodeType === 1 ? control : null;
+  const inputs = !ctl ? [] : ctl.matches("input,select,textarea") ? [ctl] : [...ctl.querySelectorAll("input,select,textarea")];
+  if (ctl && ctl.dataset.single) {  // a control with its own unit select: the number carries the label
+    inputs[0].id = inputs[0].id || id;
+    lab.htmlFor = inputs[0].id;
+    if (hintEl) inputs[0].setAttribute("aria-describedby", hintEl.id);
+  } else if (inputs.length === 1 && !inputs[0].closest("label")) {  // one control: an ordinary label
+    inputs[0].id = inputs[0].id || id;
+    lab.htmlFor = inputs[0].id;
+    if (hintEl) inputs[0].setAttribute("aria-describedby", hintEl.id);
+  } else if (ctl) {  // several controls or a custom one: a named group
+    if (!ctl.getAttribute("role")) ctl.setAttribute("role", "group");
+    ctl.setAttribute("aria-labelledby", lab.id);
+    if (hintEl) ctl.setAttribute("aria-describedby", hintEl.id);
+  }
+  return h("div", { class: "field" }, lab, control, hintEl);
+}
+function select(value, options, attrs = {}) {
+  return h("select", attrs, options.map((o) => h("option", { value: o.v, selected: o.v === value ? "selected" : null }, o.t)));
+}
+function toggle(checked, onchange, { name = null, inLabel = false } = {}) {
+  return h(inLabel ? "span" : "label", { class: "switch", onclick: inLabel ? null : (e) => e.stopPropagation() },
+    h("input", { type: "checkbox", checked, "aria-label": name, onchange: (e) => onchange(e.target.checked) }), h("span", { "aria-hidden": "true" }));
+}
+const bText = (o, k, attrs = {}) => h("input", Object.assign({ type: "text", value: o[k] ?? "", oninput: (e) => { o[k] = e.target.value; } }, attrs));
+const bArea = (o, k, attrs = {}) => h("textarea", Object.assign({ spellcheck: "false", oninput: (e) => { o[k] = e.target.value; } }, attrs), o[k] || "");
+const bList = (o, k, attrs = {}) => h("textarea", Object.assign({ spellcheck: "false", oninput: (e) => { o[k] = textLines(e.target.value); } }, attrs), (o[k] || []).join("\n"));
+const bSelect = (o, k, options, after) => select(o[k], options, { onchange: (e) => { o[k] = e.target.value; if (after) after(); } });
+const bCheck = (o, k, label, after) => h("label", { class: "checks", style: "margin-bottom:12px" }, toggle(!!o[k], (v) => { o[k] = v; if (after) after(); }, { inLabel: true }), label);
+// A whole number in a range; the object keeps a number, an empty field keeps nothing (the default).
+function bNumber(o, k, { min, max, placeholder, field: key } = {}) {
+  return h("input", { type: "number", inputmode: "numeric", min, max, step: 1, value: o[k] ?? "", placeholder, "data-field": key,
+    oninput: (e) => { if (e.target.value === "") delete o[k]; else o[k] = Math.round(+e.target.value); } });
+}
+// Go durations ("3m", "1h30m") as a number and a unit. A value the pair cannot show stays a text field.
+const DUR_UNITS = [["s", "с", 1], ["m", "мин", 60], ["h", "ч", 3600]];
+function parseDuration(v) {
+  const t = String(v || "").trim();
+  if (!t) return null;
+  const re = /(\d+(?:\.\d+)?)(ns|us|µs|ms|s|m|h)/gy; let total = 0, x, pos = 0;
+  const mult = { ns: 1e-9, us: 1e-6, "µs": 1e-6, ms: 1e-3, s: 1, m: 60, h: 3600 };
+  while ((x = re.exec(t))) { total += +x[1] * mult[x[2]]; pos = re.lastIndex; }
+  return pos === t.length ? total : NaN;
+}
+function durationInput(o, k, def, key) {
+  const secs = parseDuration(o[k]), defSecs = parseDuration(def);
+  const show = secs === null ? defSecs : secs;
+  if (secs !== null && !(Number.isInteger(secs) && secs > 0)) return bText(o, k, { placeholder: def, "data-field": key });
+  const unit = [...DUR_UNITS].reverse().find(([, , m]) => show % m === 0) || DUR_UNITS[0];
+  const num = h("input", { type: "number", inputmode: "numeric", min: 1, step: 1, "data-field": key,
+    value: secs === null ? "" : secs / unit[2], placeholder: String(defSecs / unit[2]), oninput: () => sync() });
+  const sel = select(unit[0], DUR_UNITS.map(([v, t]) => ({ v, t: T(t) })), { "aria-label": T("Единица"), onchange: () => {
+    if (num.value === "") num.placeholder = String(Math.max(1, Math.round(defSecs / DUR_UNITS.find((u) => u[0] === sel.value)[2])));
+    sync();
+  } });
+  const sync = () => { o[k] = num.value === "" ? "" : Math.round(+num.value) + sel.value; };
+  return h("div", { class: "unit", "data-single": "1" }, num, sel);
+}
+const durationOk = (v) => !String(v || "").trim() || parseDuration(v) > 0;
+function card(title, desc, action, body, { level = 2, help = null } = {}) {
+  return h("div", { class: "card" },
+    h("div", { class: "card-head" }, h("div", {}, h("h" + level, {}, title, help), desc ? h("p", {}, desc) : null), action || null),
+    body && body.tagName === "TABLE" ? h("div", { class: "table-wrap" }, body) : body);
+}
+function move(list, i, d, after) { const j = i + d; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; (after || render)(); }
+let orderFocus = null;  // which arrow to focus after the list re-renders
+function orderButtons(list, i, after, name) {
+  const what = name ? ": " + name : "";
+  const press = (d) => () => { orderFocus = { list, i: i + d, d }; move(list, i, d, after); };
+  const up = h("button", { type: "button", title: T("Выше"), "aria-label": T("Выше") + what, disabled: i === 0, onclick: press(-1) }, icon("up"));
+  const down = h("button", { type: "button", title: T("Ниже"), "aria-label": T("Ниже") + what, disabled: i === list.length - 1, onclick: press(1) }, icon("down"));
+  if (orderFocus && orderFocus.list === list && orderFocus.i === i) {
+    const want = orderFocus.d < 0 ? up : down;
+    orderFocus = null;
+    setTimeout(() => (want.disabled ? (want === up ? down : up) : want).focus());
+  }
+  return h("span", { class: "order", onclick: (e) => e.stopPropagation() }, up, down);
+}
+const rowLink = (text, onclick, key, onkeydown) => h("button", { type: "button", class: "row-link", "data-focus-key": key, onkeydown, onclick: (e) => { e.stopPropagation(); onclick(); } }, text);
+function secret(o, k, placeholder, key) {
+  const inp = h("input", { type: "password", value: o[k] || "", placeholder, autocomplete: "off", spellcheck: "false", "data-field": key, oninput: (e) => { o[k] = e.target.value; } });
+  return h("div", { class: "secret" }, inp, h("button", { class: "btn small", type: "button", "aria-pressed": "false", onclick: (e) => {
+    const show = inp.type === "password"; inp.type = show ? "text" : "password";
+    e.currentTarget.textContent = show ? T("Скрыть") : T("Показать"); e.currentTarget.setAttribute("aria-pressed", String(show));
+  } }, T("Показать")));
+}
+// A warning with a way out, inside a form.
+const note = (text, ...actions) => h("div", { class: "note", role: "note" }, h("div", {}, text), actions.length ? h("div", { class: "toolbar wrap" }, actions) : null);
+// Device conditions match the device's own address, which only reaches sing-box with this setting on.
+function srcipNote(after) {
+  if (ST().preserve_source_ip) return null;
+  return note([T("Условия по устройствам не сработают: выключено «Сохранять IP устройств», и sing-box видит у всех один адрес туннеля. Перед включением проверьте роутер:"), " ", cmd("unikop srcip check")],
+    h("button", { class: "btn small", type: "button", onclick: () => { ST().preserve_source_ip = true; toast(T("«Сохранять IP устройств» включится после «Применить»"), "ok"); after(); } },
+      T("Включить «Сохранять IP устройств»")));
+}
+
+// UniFi clients, for the device pickers: same origin when the panel runs inside UniFi.
+let clientsCache = null;
+async function unifiClients() {
+  if (clientsCache) return clientsCache;
+  let res;
+  // Outside UniFi this address may never answer: give up after a few seconds rather than wait forever.
+  const ctl = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = ctl && setTimeout(() => ctl.abort(), 6000);
+  try { res = await fetch("/proxy/network/api/s/default/stat/sta", { credentials: "same-origin", signal: ctl ? ctl.signal : undefined }); }
+  catch (_) { throw new Error(T("UniFi не отдал список клиентов: нет связи")); }
+  finally { if (timer) clearTimeout(timer); }
+  if (!res.ok) throw new Error(T("UniFi не отдал список клиентов (HTTP ") + res.status + ")");
+  const data = (await res.json()).data || [];
+  clientsCache = data.filter((c) => c.ip).map((c) => ({ ip: c.ip, name: c.name || c.hostname || c.oui || c.mac, fixed: !!c.use_fixedip, mac: c.mac || "", vendor: c.oui || "" }))
+    .sort((a, b) => a.name.localeCompare(b.name, locale()));
+  return clientsCache;
+}
+// A checklist in a drawer above: pick from what the router knows instead of typing it from memory.
+function picker(title, intro, items, chosen, onPick) {
+  const q = h("input", { type: "search", placeholder: T("Поиск"), "aria-label": T("Поиск"), class: "lists-search" });
+  const box = h("div", { class: "checks col", style: "max-height:min(60vh,520px)" }, items.map((it) =>
+    h("label", { "data-q": (it.label + " " + (it.extra || "")).toLowerCase() }, h("input", { type: "checkbox", value: it.value, checked: chosen.has(it.value) }), it.label,
+      it.extra ? h("span", { class: "muted mono" }, " " + it.extra) : null, it.chip || null)));
+  q.addEventListener("input", () => { const t = q.value.trim().toLowerCase(); box.querySelectorAll("label").forEach((l) => { l.hidden = !!t && !l.dataset.q.includes(t); }); });
+  const initial = [...chosen].sort().join("\n");
+  const picked = () => [...box.querySelectorAll("input:checked")].map((i) => i.value);
+  drawer(title, [intro ? h("p", { class: "muted", style: "margin-top:0" }, intro) : null, items.length > 12 ? q : null, box], {
+    level: (document.querySelectorAll(".drawer").length || 0) + 1, saveLabel: T("Выбрать"),
+    isDirty: () => picked().sort().join("\n") !== initial,
+    onSave: () => onPick(picked()),
+  });
+}
+function devicesField(o, k, label, hint, key) {
+  const ta = bList(o, k, { placeholder: T("напр. 192.168.0.20 # Apple TV") + "\n192.168.10.0/24", style: "min-height:70px", "data-field": key });
+  const pick = async (ev) => {
+    const btn = ev.currentTarget;
+    let clients;
+    btn.disabled = true;
+    try { clients = await unifiClients(); } catch (e) { toast(plainError(e.message).text, "err"); btn.disabled = false; return; }
+    btn.disabled = false;
+    const chosen = new Set((o[k] || []).map((v) => v.split("#")[0].trim()));
+    picker(T("Клиенты UniFi"), T("Условие работает по IP-адресу: закрепите адрес устройства в UniFi (Fixed IP), иначе он может смениться."),
+      clients.map((c) => ({ value: c.ip, label: c.name, extra: c.ip, chip: c.fixed ? null : h("span", { class: "chip", title: T("Адрес может смениться: закрепите его в UniFi (Fixed IP)") }, "DHCP") })),
+      chosen, (ips) => {
+        const keep = (o[k] || []).filter((v) => !clients.some((c) => c.ip === v.split("#")[0].trim()));
+        o[k] = [...keep, ...ips.map((ip) => ip + " # " + clients.find((x) => x.ip === ip).name)];
+        ta.value = o[k].join("\n");
+      });
+  };
+  return field(label, h("div", {}, ta, h("button", { class: "btn small", style: "margin-top:6px", type: "button", onclick: pick }, T("Выбрать из клиентов UniFi"))), hint);
+}

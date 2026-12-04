@@ -1,0 +1,728 @@
+<script>
+"use strict";
+// ------------------------------------------------------------------ language (ru / en)
+// settings.language in the config decides; localStorage only keeps the first paint in the same language.
+const LANGS = { ru: "Русский", en: "English" };
+let LANG = (() => { try { const l = localStorage.getItem("unikop.lang"); return LANGS[l] ? l : "ru"; } catch (_) { return "ru"; } })();
+const T = (s) => (LANG === "en" && Object.prototype.hasOwnProperty.call(EN, s) ? EN[s] : s);
+// Russian has three plural forms, English two: plural(5, "изменение", "изменения", "изменений").
+function plural(n, one, few, many) {
+  if (LANG === "en") return n + " " + (n === 1 ? T(one) : T(many));
+  const m10 = n % 10, m100 = n % 100;
+  return n + " " + (m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many);
+}
+function setLang(lang) {
+  LANG = LANGS[lang] ? lang : "ru";
+  try { localStorage.setItem("unikop.lang", LANG); } catch (_) { /* private mode */ }
+  document.documentElement.lang = LANG;
+}
+setLang(LANG);
+document.querySelector("#content .loading").textContent = T("Загрузка…");
+// ------------------------------------------------------------------ tiny DOM helper (textContent only: no HTML injection)
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "class") el.className = v;
+    else if (k === "value") el.value = v;
+    else if (k === "checked") el.checked = !!v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid === null || kid === undefined || kid === false) continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+// replaceChildren() would print null and false as text; h() skips them, and so does this.
+const fill = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
+const ICONS = {
+  up: "M4 10l4-4 4 4", down: "M4 6l4 4 4-4", top: "M4 3h8M4 11l4-4 4 4", close: "M4 4l8 8M12 4l-8 8",
+  copy: "M6 6h7v7H6zM3 10V3h7", check: "M3.5 8.5l3 3 6-7",
+  trash: "M2.5 4.5h11M6.5 4.5V2.5h3v2M4 4.5l.7 9h6.6l.7-9M6.8 7v4.5M9.2 7v4.5",
+  help: "M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM6.2 6.3a1.9 1.9 0 1 1 2.7 1.7c-.6.3-.9.7-.9 1.3v.2M8 11.4v.1",
+};
+function icon(name) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path");
+  svg.setAttribute("viewBox", "0 0 16 16"); svg.setAttribute("class", "icon"); svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", ICONS[name]); svg.append(path);
+  return svg;
+}
+const $ = (id) => document.getElementById(id);
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const textLines = (t) => String(t || "").split("\n").map((s) => s.trim()).filter(Boolean);
+const condLines = (t) => textLines(t).filter((l) => !/^(#|\/\/)/.test(l));
+// The visible one of the elements with this key: phone and desktop layouts can both carry it.
+const byFocusKey = (key) => {
+  const all = [...document.querySelectorAll('[data-focus-key="' + CSS.escape(key) + '"]')].filter((el) => !el.closest("[inert]"));
+  return all.find((el) => el.offsetParent || el.getClientRects().length) || null;
+};
+const focusKey = (key) => setTimeout(() => { const el = byFocusKey(key); if (el) el.focus(); });
+
+// ------------------------------------------------------------------ API
+// A message the reader can act on, for answers that are not ours (nginx pages, a dropped network).
+function httpMessage(status) {
+  if (!status) return T("Нет связи с роутером. Проверьте сеть и нажмите «Повторить».");
+  if (status === 401 || status === 403) return T("Сессия UniFi истекла — обновите страницу и войдите снова");
+  if (status === 404) return T("Роутер не знает адрес панели (HTTP 404). Включите её снова по SSH: unikop web enable");
+  if (status === 413) return T("Запрос слишком большой (HTTP 413)");
+  if (status >= 502 && status <= 504) return T("Служба панели не отвечает (HTTP ") + status + T("). Перезапустите её по SSH: systemctl restart unikop-api");
+  return T("Ошибка сервера (HTTP ") + status + ")";
+}
+function apiError(status, message) {
+  const e = new Error(message || httpMessage(status));
+  e.status = status;
+  return e;
+}
+async function api(path, opts = {}) {
+  const init = { method: opts.method || "GET", headers: { "X-Unikop-Lang": LANG }, credentials: "same-origin" };
+  if (opts.body !== undefined) {
+    init.body = JSON.stringify(opts.body);
+    init.headers["Content-Type"] = "application/json";
+  }
+  let res;
+  try {
+    if (init.method !== "GET") {
+      // UniFi hands out the session's CSRF token on responses; take a fresh one right before a change.
+      const ping = await fetch("api/ping", { credentials: "same-origin", cache: "no-store" });
+      const fresh = ping.headers.get("X-Csrf-Token");
+      if (fresh) S.csrf = fresh;
+      init.headers["X-UNIKOP-Request"] = "1";
+      if (S.csrf) init.headers["X-Csrf-Token"] = S.csrf;  // compared by UniFi's auth.conf and by us
+    }
+    res = await fetch("api/" + path, init);
+  } catch (_) { throw apiError(0); }
+  const token = res.headers.get("X-Csrf-Token");
+  if (token) S.csrf = token;
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : {}; } catch (_) { data = null; /* an HTML page from nginx */ }
+  if (res.status === 401 || (res.status === 403 && !(data && data.error))) throw apiError(401);
+  if (!res.ok) throw apiError(res.status, data && data.error);
+  return data || {};
+}
+
+const TOAST_KINDS = { ok: "ok", warn: "warn", err: "err" };
+// action: {label, run}: the toast waits longer and offers to take the step back.
+function toast(msg, kind = "", action = null) {
+  const el = h("div", { class: "toast " + kind, role: kind === "err" ? "alert" : null },
+    h("span", { class: "dot " + (TOAST_KINDS[kind] || ""), "aria-hidden": "true" }), h("span", {}, msg),
+    action ? h("button", { class: "btn small", type: "button", onclick: () => { el.remove(); action.run(); } }, action.label) : null);
+  // Two at most: a third pushes the oldest out instead of stacking over the page.
+  const box = $("toasts");
+  while (box.children.length >= 2) box.firstElementChild.remove();
+  box.append(el);
+  setTimeout(() => el.remove(), action ? 12000 : kind === "err" ? 9000 : 4500);
+}
+// A command to run on the router, with a copy button: the reader is in a browser, the fix is in SSH.
+function cmd(text) {
+  const btn = h("button", { class: "btn small ghost icon-only", type: "button", title: T("Скопировать"), "aria-label": T("Скопировать команду") + ": " + text,
+    onclick: async () => {
+      try { await navigator.clipboard.writeText(text); }
+      catch (_) { const r = document.createRange(); r.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return; }
+      fill(btn, icon("check")); setTimeout(() => fill(btn, icon("copy")), 1500);
+    } }, icon("copy"));
+  const code = h("code", {}, text);
+  return h("span", { class: "cmd" }, code, btn);
+}
+// The README chapter for a topic, in the panel's language: [Russian anchor, English anchor].
+const HELP = {
+  traffic: ['панель', "panel"], journal: ['панель', "panel"], failures: ['если-интернет-или-прокси-отваливаются', "when-the-internet-or-a-proxy-goes-down"],
+  setup: ['настройка', "setup"], how: ['как-работает', "how-it-works"], srcip: ['ip-устройств', "device-ips"],
+  embed: ['встраивание-в-интерфейс-unifi', "embedding-into-the-unifi-interface"], cores: ['ядра', "cores"],
+  groups: ['urltest-и-fallback', "urltest-and-fallback"], ipv6: ['dns-и-ipv6', "dns-and-ipv6"],
+};
+const README = (key) => "https://github.com/adkhomukha/unikop/blob/HEAD/" + (LANG === "en" ? "README.en.md#" + HELP[key][1] : "README.md#" + HELP[key][0]);
+// The short answer, in place; the README chapter for the rest.
+const HELP_TEXT = {
+  ipv6: "Туннель между UniFi и unikop несёт только IPv4. Если в сети включён IPv6, устройства открывают по нему YouTube, Google и сайты за Cloudflare напрямую — секции, блокировки и DNS через sing-box этот трафик не видят. Выключите IPv6 для сетей, которые направлены в unikop.",
+  traffic: "Роутер раз в 10 секунд смотрит открытые соединения и складывает их по устройствам и минутам; график — средняя скорость за 5 минут, «сейчас» — последний замер. Мини-графики в таблице в одном масштабе. Соединение короче 10 секунд может не попасть в цифры.",
+  journal: "Открытые соединения — от sing-box сейчас, закрытые — замеченные роутером (последние 1000), ошибки — из журнала sing-box (последние 300). Строка раскрывается: время, сообщение, куда отправлено. Устройство у ошибки сервера определяется по соединениям к тому же адресу.",
+  failures: "Ошибки за 15 минут, собранные по причине: ошибки одного сервера — одна проблема, сбои DNS — одна, остальные — по адресу. Красное — повторяется или задевает несколько сайтов и устройств, жёлтое — разовый сбой.",
+  setup: "Точка входа — WireGuard VPN Client в UniFi. Скачайте её .conf, загрузите в Settings → VPN → VPN Client и в Policy Engine направьте нужные устройства или сети в этот клиент.",
+  how: "Каждое соединение проверяется по секциям сверху вниз; первая подходящая решает, куда его отправить. Что не подошло ни в одну — идёт напрямую. Поэтому частные случаи (YouTube) ставят выше общих (RU Blocked).",
+  srcip: "Без «Сохранять IP устройств» UniFi подменяет адреса устройств адресом туннеля, и условия по устройствам не срабатывают. Перед включением проверьте роутер командой unikop srcip check.",
+  embed: "Добавляет карточку «Unikop» в Settings → VPN интерфейса UniFi. Файлы UniFi не меняются: nginx отдаёт изменённые копии. После обновления UniFi встраивание повторяется само.",
+  cores: "Ядро — программа sing-box, которая ведёт трафик. Официальная сборка проверена на UniFi; sing-box-forkop нужен только для AmneziaWG и xhttp и запускается для них сам.",
+  groups: "Вручную — работает выбранный сервер. Самый быстрый (URLTest) — раз в несколько минут меряет задержку и берёт лучший. По приоритету (Fallback) — группы по порядку: следующая, только если предыдущая не отвечает.",
+};
+let helpOpen = null;
+function helpLink(key, topic) {
+  const id = "help-" + key + "-" + (++helpSeq);
+  const pop = h("div", { class: "help-pop", id, role: "note", hidden: true },
+    h("p", {}, T(HELP_TEXT[key])), h("a", { href: README(key), target: "_blank", rel: "noopener" }, T("Подробнее в README") + " ↗"));
+  const btn = h("button", { class: "btn small ghost icon-only", type: "button", title: T("Справка"), "aria-label": T("Справка") + ": " + topic, "aria-expanded": "false", "aria-controls": id,
+    onclick: (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const show = pop.hidden;
+      if (helpOpen && helpOpen !== pop) closeHelp();
+      pop.hidden = !show; btn.setAttribute("aria-expanded", String(show)); helpOpen = show ? pop : null;
+    } }, icon("help"));
+  pop._btn = btn;
+  return h("span", { class: "help", onclick: (e) => e.stopPropagation() }, btn, pop);
+}
+let helpSeq = 0;
+function closeHelp() { if (!helpOpen) return; helpOpen.hidden = true; helpOpen._btn.setAttribute("aria-expanded", "false"); helpOpen = null; }
+document.addEventListener("click", (e) => { if (helpOpen && !e.target.closest(".help")) closeHelp(); });
+// A name in quotes of the current language: «Секция» / "Section".
+const q = (name) => T("«") + name + T("»");
+// Backend and network errors in plain words, with the original text kept for «Подробности».
+function plainError(msg) {
+  const m = String(msg || "");
+  const rules = [
+    [/Tunnel connection failed|Connection refused|timed? ?out|Name or service not known|getaddrinfo|Network is unreachable|No route to host|urlopen error/i,
+      T("Роутер не достучался до сервера: адрес недоступен с роутера или закрыт сетью.")],
+    [/CERTIFICATE_VERIFY_FAILED|SSL|certificate/i, T("Сертификат сервера не прошёл проверку.")],
+    [/HTTP Error (\d+)/i, (x) => T("Сервер ответил ошибкой HTTP ") + x[1] + "."],
+    [/Job for unikop|systemctl|start-limit|exit-code|Main process exited/i, T("sing-box не запустился с новой конфигурацией.")],
+  ];
+  for (const [re, text] of rules) {
+    const x = m.match(re);
+    if (x) return { text: typeof text === "function" ? text(x) : text, raw: m };
+  }
+  return { text: m, raw: null };
+}
+// The plain text, and the original under a disclosure when it differs.
+function errorText(msg, extra) {
+  const p = plainError(msg);
+  return [h("div", {}, p.text), extra || null, p.raw ? h("details", { class: "raw" }, h("summary", {}, T("Подробности")), h("code", {}, p.raw)) : null];
+}
+
+// ------------------------------------------------------------------ state
+const S = { saved: null, cfg: null, status: null, runtime: null, lists: [], page: "overview", busy: false, filter: "", secFilter: "", notice: null, connSort: { k: "start", dir: -1 }, connState: "all", connWindow: "all", connGroup: "none", connDev: "", connSrv: "", chartMode: "dir", connlog: null, monPaused: false, monView: "devices", devSort: { k: "total", dir: -1 }, devFilter: "", clients: null };
+const dirty = () => S.cfg && JSON.stringify(S.cfg) !== S.saved;
+const ST = () => S.cfg.settings;
+// Sections carry a hidden id from the last load, so the change list can tell a renamed section from a new one.
+let uidSeq = 0;
+const tagUid = (o, uid) => { Object.defineProperty(o, "_uid", { value: uid === undefined ? ++uidSeq : uid, configurable: true }); return o; };
+function tagSections() { S.cfg.sections.forEach((s, i) => tagUid(s, "saved:" + i)); }
+
+async function load() {
+  let st = await api("state");
+  const lang = st.config.settings && st.config.settings.language;
+  // The list notes come in the language the request asked for: ask again in the saved one.
+  if (lang && lang !== LANG) { setLang(lang); st = await api("state"); }
+  S.saved = JSON.stringify(st.config);
+  S.applied = st.applied ? JSON.stringify(st.applied) : null;
+  S.cfg = clone(st.config);
+  tagSections();
+  S.status = st.status;
+  S.version = st.version;
+  S.lists = st.lists || [];
+  S.core = st.core || { current: null, available: [] };
+}
+
+// ------------------------------------------------------------------ the draft survives a reload
+// Kept in this browser only, next to the configuration it was made from: a draft of an older
+// configuration is not offered.
+const DRAFT_KEY = "unikop.draft";
+function keepDraft() {
+  if (S.notice && S.notice.draft) return;  // the offer to restore it is still on screen
+  try {
+    if (!dirty()) { localStorage.removeItem(DRAFT_KEY); return; }
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ base: S.saved, cfg: S.cfg, uids: S.cfg.sections.map((s) => s._uid) }));
+  } catch (_) { /* private mode or full storage: the draft lives in this tab only */ }
+}
+function storedDraft() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+    if (d && d.base === S.saved && JSON.stringify(d.cfg) !== S.saved) return d;
+    localStorage.removeItem(DRAFT_KEY);
+  } catch (_) { /* nothing kept */ }
+  return null;
+}
+function restoreDraft(d) {
+  S.cfg = d.cfg;
+  S.cfg.sections.forEach((s, i) => tagUid(s, String(d.uids[i] || "").startsWith("saved:") ? d.uids[i] : undefined));
+  S.notice = null; render();
+}
+
+async function loadConnlog() {
+  try { S.connlog = await api("connlog"); } catch (e) { S.connlog = { error: e.message }; }
+}
+async function loadClients() {
+  try { S.clients = await api("clients?hours=6"); } catch (e) { S.clients = { error: e.message }; }
+}
+async function loadRuntime() {
+  try { S.history = await api("history?hours=6"); } catch (_) { S.history = null; }
+  if (S.status && S.status.service !== "active") { S.runtime = null; return; }
+  try { S.runtime = await api("runtime"); } catch (e) { S.runtime = { error: e.message }; }
+}
+
+// The section an error is about: the server names it as 'name', «name» or name/connection.
+function sectionInMessage(msg) {
+  const names = S.cfg.sections.map((s) => s.name).sort((a, b) => b.length - a.length);
+  return names.find((n) => ["'" + n + "'", "«" + n + "»", "\"" + n + "\"", n + "/"].some((x) => msg.includes(x))) || null;
+}
+
+// What would ship broken without an error: said before the restart, each with a way to the section.
+// Only what this draft brings: problems the running configuration already had stay as chips on
+// «Секции» and do not stop every apply.
+function problemsOf(cfg) {
+  const was = S.cfg, out = [];
+  S.cfg = cfg;
+  try { cfg.sections.forEach((s, i) => sectionProblems(s, i).forEach((p) => out.push(Object.assign({ section: s }, p)))); }
+  finally { S.cfg = was; }
+  return out;
+}
+function preflight() {
+  const before = new Set(problemsOf(JSON.parse(S.saved)).map((p) => p.section.name + "|" + p.key));
+  return problemsOf(S.cfg).filter((p) => !before.has(p.section.name + "|" + p.key));
+}
+// The draft's sections back on the uids of a new baseline, matched by their saved names.
+function retag(oldBase) {
+  const old = JSON.parse(oldBase).sections, now = JSON.parse(S.saved).sections, used = new Set();
+  S.cfg.sections.forEach((s) => {
+    const u = String(s._uid || "");
+    const name = u.startsWith("saved:") && old[+u.slice(6)] ? old[+u.slice(6)].name : null;
+    const j = name === null ? -1 : now.findIndex((x, k) => x.name === name && !used.has(k));
+    if (j >= 0) { used.add(j); tagUid(s, "saved:" + j); } else tagUid(s);
+  });
+}
+// The router keeps saved edits that do not run (a failed apply, a change over SSH): put the running
+// configuration back in config.json and keep those edits here as the draft, with their change list.
+async function runningBack(draft = S.cfg, base = S.saved) {
+  await api("config", { method: "PUT", body: JSON.parse(S.applied) });
+  await load();
+  S.cfg = draft; retag(base);
+}
+const pendingOnRouter = () => !!(S.applied && S.status && S.status.config_changed && S.applied !== S.saved);
+async function saveAndApply(force) {
+  if (S.busy) return;
+  const pre = force === true ? [] : preflight();
+  if (pre.length) {
+    showChanges(false);
+    S.notice = { kind: "warn", title: plural(pre.length, "предупреждение", "предупреждения", "предупреждений") + T(" перед применением"), preflight: pre };
+    render(); focusKey("notice");
+    return;
+  }
+  // Apply restarts sing-box: said while it happens, not only on the button.
+  S.busy = true; showChanges(false);
+  S.notice = { kind: "", title: T("Применяю…"), lines: [T("sing-box перезапускается: открытые соединения прервутся на пару секунд.")] };
+  render();
+  let stage = "save", warnings = [];
+  const draft = S.cfg, base = S.saved;
+  try {
+    warnings = (await api("config", { method: "PUT", body: S.cfg })).warnings || [];
+    stage = "apply";
+    const res = await api("apply", { method: "POST", body: {} });
+    warnings = warnings.concat(res.warnings || []);
+    await load(); await loadRuntime();
+    const live = S.status.service === "active";
+    S.notice = { kind: !live ? "err" : warnings.length ? "warn" : "ok", title: (live ? T("Применено в ") : T("Сохранено в ")) + fmtClock(Date.now() / 1000), lines: applySummary(res), warnings };
+  } catch (e) {
+    // The core rolled back to the running configuration; config.json still holds the failed one.
+    // Put the running one back there and keep the edits as the draft, so nothing is lost or hidden.
+    let kept = false;
+    if (stage === "apply") {
+      try { await load(); if (pendingOnRouter()) { await runningBack(draft, base); kept = true; } }
+      catch (_) { S.cfg = draft; }
+    }
+    S.notice = { kind: "err", title: stage === "save" ? T("Не сохранено: конфигурация не прошла проверку") : T("Не применено: работает прежняя конфигурация"),
+      lines: kept ? [T("Правки остались в черновике: исправьте и примените снова или сбросьте их.")] : [],
+      warnings: [e.message], section: sectionInMessage(e.message), applyErr: stage === "apply" };
+  }
+  S.busy = false; render();
+  focusKey("notice");
+}
+
+// What «Применено» promises, from what runs: the service, how many servers came, what each group picked.
+function applySummary(res) {
+  const si = serviceInfo();
+  if (S.status.service !== "active") return [T("Конфигурация сохранена, но служба не работает: ") + si.label.toLowerCase() + "."];
+  const on = S.cfg.sections.filter((s) => s.enabled !== false).length;
+  const nodes = Object.values(S.status.subscriptions || {}).reduce((a, s) => a + s.nodes, 0);
+  const lines = [[T("служба работает"), plural(on, "секция включена", "секции включены", "секций включено"),
+    plural(res.entries || S.cfg.entries.length, "точка входа", "точки входа", "точек входа"),
+    nodes ? plural(nodes, "сервер из подписок", "сервера из подписок", "серверов из подписок") : null].filter(Boolean).join(" · ")];
+  for (const g of ((S.runtime && S.runtime.groups) || []).slice(0, 4)) {
+    const now = g.members.find((m) => m.tag === g.now) || {};
+    lines.push(g.section + " → " + memberLabel(g, g.now || "") + (now.delay ? " · " + now.delay + T(" мс") : T(" · задержка проверяется")));
+  }
+  return lines;
+}
+
+// Throws the draft away (asked first in the change list), with a way back while the toast is up.
+function discard() {
+  const n = changes().length, was = S.cfg, uids = S.cfg.sections.map((s) => s._uid);
+  S.cfg = JSON.parse(S.saved); tagSections(); showChanges(false);
+  if (S.notice && S.notice.preflight) S.notice = null;
+  render();
+  toast(T("Сброшено: ") + plural(n, "правка", "правки", "правок") + ".", "", { label: T("Вернуть"), run: () => {
+    S.cfg = was; S.cfg.sections.forEach((s, i) => tagUid(s, uids[i])); render();
+  } });
+  focusKey("apply");
+}
+
+// ------------------------------------------------------------------ what changed since the last save
+const SETTING_LABELS = {
+  dns_mode: "DNS устройств", dns_servers: "DNS-серверы", bootstrap_dns: "Bootstrap DNS", dns_strategy: "Стратегия DNS", dns_detour_section: "DNS через секцию",
+  static_hosts: "Статические записи", on_failure: "Если сервер не отвечает", disable_quic: "QUIC", bittorrent_direct: "BitTorrent",
+  private_direct: "Локальные адреса", preserve_source_ip: "Сохранять IP устройств", excluded_devices: "Исключённые устройства",
+  update_interval: "Обновление списков", lists_via_section: "Скачивать через секцию", latency_test_url: "Адрес проверки задержки", log_level: "Уровень журнала",
+};
+function sectionChange(s) {
+  if (!S.saved) return null;
+  const saved = JSON.parse(S.saved).sections;
+  const i = String(s._uid || "").startsWith("saved:") ? +s._uid.slice(6) : -1;
+  if (i < 0) return "new";
+  return JSON.stringify(saved[i]) === JSON.stringify(s) ? null : "changed";
+}
+// Each change can be taken back on its own (undo), back to how it is saved.
+function changes() {
+  if (!dirty()) return [];
+  const saved = JSON.parse(S.saved), out = [];
+  const cur = S.cfg.sections;
+  const refKeys = ["dns_detour_section", "lists_via_section"];
+  cur.forEach((s, i) => {
+    const kind = sectionChange(s);
+    if (kind === "new") out.push({ text: T("Новая секция ") + q(s.name), open: () => editSection(s), key: "sec:" + i, undoLabel: T("Убрать"), undo: () => {
+      cur.splice(cur.indexOf(s), 1);
+      for (const k of refKeys) if (ST()[k] === s.name) ST()[k] = saved.settings[k] || "";
+    } });
+    else if (kind) out.push({ text: T("Изменена секция ") + q(s.name), open: () => editSection(s), key: "sec:" + i, undo: () => {
+      const was = saved.sections[+s._uid.slice(6)];
+      for (const k of refKeys) if (ST()[k] === s.name && s.name !== was.name) ST()[k] = was.name;
+      cur[cur.indexOf(s)] = tagUid(clone(was), s._uid);
+    } });
+  });
+  const kept = new Set(cur.map((s) => s._uid));
+  // A deleted section can come back until the draft is applied: at its old place, as it was saved.
+  saved.sections.forEach((s, i) => { if (!kept.has("saved:" + i)) out.push({ text: T("Удалена секция ") + q(s.name), undo: () => {
+    const at = cur.findIndex((x) => String(x._uid).startsWith("saved:") && +x._uid.slice(6) > i);
+    cur.splice(at < 0 ? cur.length : at, 0, tagUid(clone(s), "saved:" + i));
+    for (const k of refKeys) if (saved.settings[k] === s.name && !ST()[k]) ST()[k] = s.name;
+  } }); });
+  const order = cur.filter((s) => String(s._uid).startsWith("saved:")).map((s) => +s._uid.slice(6));
+  if (order.some((v, i) => i && v < order[i - 1])) out.push({ text: T("Изменён порядок секций"), undo: () => {
+    // Saved sections back in their saved order; new ones keep their places.
+    const slots = cur.map((s, i) => (String(s._uid).startsWith("saved:") ? i : -1)).filter((i) => i >= 0);
+    const sorted = slots.map((i) => cur[i]).sort((a, b) => +a._uid.slice(6) - +b._uid.slice(6));
+    slots.forEach((i, k) => { cur[i] = sorted[k]; });
+  } });
+  if (JSON.stringify(saved.entries) !== JSON.stringify(S.cfg.entries)) out.push({ text: T("Точки входа"), go: "entries", undo: () => {
+    S.cfg.entries = clone(saved.entries);
+    const ids = new Set(S.cfg.entries.map((e) => e.id));
+    cur.forEach((s) => { if (s.entries) s.entries = s.entries.filter((x) => ids.has(x)); });
+  } });
+  const keys = Object.keys(Object.assign({}, saved.settings, ST())).filter((k) => k !== "language" && JSON.stringify(saved.settings[k]) !== JSON.stringify(ST()[k]));
+  if (keys.length) out.push({ text: T("Настройки: ") + keys.map((k) => T(SETTING_LABELS[k] || k)).join(", "), go: "settings", undo: () => {
+    keys.forEach((k) => { if (k in saved.settings) ST()[k] = clone(saved.settings[k]); else delete ST()[k]; });
+  } });
+  const rest = Object.keys(saved).filter((k) => !["sections", "entries", "settings"].includes(k) && JSON.stringify(saved[k]) !== JSON.stringify(S.cfg[k]));
+  if (rest.length) out.push({ text: rest.join(", ") });
+  return out;
+}
+let changesOpen = false, askDiscard = false;
+function showChanges(open) {
+  changesOpen = open;
+  if (!open) askDiscard = false;
+  // The header button, or the bottom bar's one where the header hides it (phone, UniFi frame).
+  const btns = [...document.querySelectorAll("[data-focus-key=changes]")];
+  const btn = btns.find((b) => b.offsetParent && !b.closest("[inert]")) || null;
+  btns.forEach((b) => b.setAttribute("aria-expanded", String(open && b === btn)));
+  document.querySelectorAll(".changes-pop").forEach((p) => p.remove());
+  if (!open || !btn) return;
+  const list = changes();
+  const again = () => { render(); if (changes().length) { showChanges(true); } else focusKey("apply"); };
+  const row = (c, i) => {
+    const main = c.open || c.go
+      ? h("button", { type: "button", class: "grow", onclick: () => { showChanges(false); if (c.go) go(c.go); else { if (S.page !== "sections") go("sections"); c.open(); } } }, c.text)
+      : h("span", { class: "grow" }, c.text);
+    return h("div", { class: "change" }, main, c.undo ? h("button", { type: "button", class: "btn small", "data-focus-key": "undo:" + i,
+      "aria-label": (c.undoLabel || T("Вернуть")) + ": " + c.text, onclick: () => { c.undo(); again(); focusKey("undo:" + Math.max(0, i - 1)); } }, c.undoLabel || T("Вернуть")) : null);
+  };
+  // Discarding everything is asked here first, away from the primary button.
+  const foot = askDiscard
+    ? h("div", { class: "changes-foot ask", role: "alert" }, h("span", { class: "grow" }, T("Сбросить ") + plural(list.length, "правку", "правки", "правок") + "?"),
+        h("button", { class: "btn small danger", type: "button", "data-focus-key": "discard-yes", onclick: discard }, T("Сбросить")),
+        h("button", { class: "btn small", type: "button", onclick: () => { askDiscard = false; showChanges(true); focusKey("discard"); } }, T("Отмена")))
+    : h("div", { class: "changes-foot" }, h("span", { class: "grow hint" }, T("«Применить» перезапустит sing-box: соединения прервутся на пару секунд.")),
+        h("button", { class: "btn small ghost danger", type: "button", "data-focus-key": "discard", onclick: () => { askDiscard = true; showChanges(true); focusKey("discard-yes"); } }, T("Сбросить все")));
+  const pop = h("div", { class: "changes-pop" + (btn.closest("#savebar") ? " up" : ""), id: "changes-pop" }, list.map(row), foot);
+  btn.parentNode.append(pop);
+}
+document.addEventListener("click", (e) => { if (changesOpen && e.target.isConnected && !e.target.closest(".changes")) showChanges(false); });
+
+// ------------------------------------------------------------------ labels
+const ACTIONS = { connection: "Через сервер", bypass: "Напрямую", block: "Блокировать" };
+const CONN_TYPES = { link: "Ссылка", wireguard: "WireGuard / AmneziaWG", subscription: "Подписка", json: "JSON sing-box" };
+const listTitle = (id) => (S.lists.find((l) => l.id === id) || { title: id }).title;
+function linkSummary(link) {
+  try {
+    const scheme = link.split("://")[0].toLowerCase();
+    if (scheme === "vmess") return "vmess";
+    const u = new URL(link.replace(/^[a-z0-9]+:\/\//i, "http://"));
+    return scheme + " · " + u.hostname + (u.port ? ":" + u.port : "") + (/[?&]type=(xhttp|splithttp)\b/i.test(link) ? " · xhttp" : "");
+  } catch (_) { return T("ссылка"); }
+}
+function wgSummary(conf) {
+  const ep = (String(conf).match(/^\s*Endpoint\s*=\s*(\S+)/im) || [])[1] || "?";
+  const awg = /^\s*(S[1-4]|H[1-4]|Jc|HeaderProtectionKey)\s*=/im.test(conf);
+  return (awg ? "AmneziaWG" : "WireGuard") + " · " + ep;
+}
+function subKey(s, c) { return s.name + "/" + c.name; }
+function connSummary(s, c) {
+  if (c.type === "link") return linkSummary(c.link || "");
+  if (c.type === "wireguard") return wgSummary(c.conf || "");
+  if (c.type === "json") return "sing-box · " + ((c.outbound || {}).type || "?");
+  const info = (S.status.subscriptions || {})[subKey(s, c)];
+  return T("подписка · ") + (info && info.updated ? (info.nodes + T(" серв. · ") + fmtAgo(info.updated)) : T("ещё не загружена"));
+}
+const MODES = { urltest: "Самый быстрый", fallback: "По приоритету", selector: "Вручную" };
+function routeSummary(s) {
+  if (s.action !== "connection") return T(ACTIONS[s.action]);
+  const names = (s.connections || []).map((c) => c.name);
+  if (!names.length) return T("нет серверов");
+  const mode = s.fallback && s.fallback.enabled ? T(MODES.fallback) : s.urltest && s.urltest.enabled ? T(MODES.urltest) : names.length > 1 ? T(MODES.selector) : "";
+  return (names.length <= 2 ? names.join(", ") : names.slice(0, 2).join(", ") + " +" + (names.length - 2)) + (mode ? " · " + mode.toLowerCase() : "");
+}
+const actionChip = (s) => h("span", { class: "chip " + (s.action === "connection" ? "blue" : s.action === "block" ? "red" : "") }, routeSummary(s));
+const hasConditions = (s) => !!(s.all_traffic || (s.lists || []).length || condLines(s.destinations).length || (s.rule_sets || []).length ||
+  String(s.ports || "").trim() || (s.devices || []).length || (s.all_traffic_devices || []).length);
+const usesDevices = (s) => (s.devices || []).length || (s.all_traffic_devices || []).length;
+function condSummary(s) {
+  const parts = [];
+  if (s.all_traffic) parts.push(T("весь трафик точек входа"));
+  (s.lists || []).forEach((l) => parts.push(listTitle(l)));
+  const d = condLines(s.destinations).length; if (d) parts.push(plural(d, "своя запись", "своих записи", "своих записей"));
+  if ((s.rule_sets || []).length) parts.push(plural(s.rule_sets.length, "набор правил", "набора правил", "наборов правил"));
+  if (String(s.ports || "").trim()) parts.push(T("порты ") + s.ports);
+  if ((s.devices || []).length) parts.push(T("только ") + plural(s.devices.length, "устройство", "устройства", "устройств"));
+  if ((s.all_traffic_devices || []).length) parts.push(T("весь трафик ") + plural(s.all_traffic_devices.length, "устройства", "устройств", "устройств"));
+  return parts.join(" · ") || T("нет условий");
+}
+// Which sections above catch this one's lists, domains and rule sets first. Only a section above without
+// port, device or entry limits catches all of them; one with "all traffic" catches everything.
+function coverage(s, above) {
+  const items = {}, by = {};
+  for (const l of s.lists || []) items["l:" + l] = 1;
+  for (const d of condLines(s.destinations)) items["d:" + d.toLowerCase()] = 1;
+  for (const r of s.rule_sets || []) if (r.url) items["r:" + r.url] = 1;
+  for (const j of above) {
+    if (j.enabled === false || String(j.ports || "").trim() || (j.devices || []).length || (j.entries || []).length) continue;
+    if (j.all_traffic) { for (const k in items) by[k] = by[k] || j.name; if (!s.all_traffic_devices || !s.all_traffic_devices.length) return { by, all: j.name }; continue; }
+    for (const l of j.lists || []) {
+      const meta = S.lists.find((x) => x.id === l);
+      for (const id of [l, ...(meta ? meta.parts : [])]) if (items["l:" + id] && !by["l:" + id]) by["l:" + id] = j.name;
+    }
+    for (const d of condLines(j.destinations)) if (items["d:" + d.toLowerCase()] && !by["d:" + d.toLowerCase()]) by["d:" + d.toLowerCase()] = j.name;
+    for (const r of j.rule_sets || []) if (items["r:" + r.url] && !by["r:" + r.url]) by["r:" + r.url] = j.name;
+  }
+  const keys = Object.keys(items);
+  const full = keys.length && !s.all_traffic && !usesDevices(s) && keys.every((k) => by[k]);
+  return { by, all: full ? by[keys[0]] : null };
+}
+function sparkline(points) {
+  const ns = "http://www.w3.org/2000/svg", W = 160, H = 28;
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "spark"); svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+  if (!points || points.length < 2) return svg;
+  const t0 = points[0][0], t1 = points[points.length - 1][0] || t0 + 1;
+  const vals = points.map((p) => p[2]).filter((v) => v);
+  const max = Math.max(50, ...vals) * 1.15;
+  let d = "", gaps = "", pen = false;
+  for (const [t, , v] of points) {
+    const x = ((t - t0) / Math.max(1, t1 - t0)) * W;
+    if (!v) { gaps += "M" + x.toFixed(1) + " " + (H - 1) + "h2"; pen = false; continue; }
+    const y = H - 2 - (v / max) * (H - 4);
+    d += (pen ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1); pen = true;
+  }
+  const a = document.createElementNS(ns, "path"); a.setAttribute("d", d); svg.append(a);
+  if (gaps) { const g = document.createElementNS(ns, "path"); g.setAttribute("class", "gap"); g.setAttribute("d", gaps); svg.append(g); }
+  const title = document.createElementNS(ns, "title");
+  title.textContent = vals.length ? T("мин ") + Math.min(...vals) + T(" мс, макс ") + Math.max(...vals) + T(" мс за 6 ч") : T("нет данных");
+  svg.append(title);
+  return svg;
+}
+const locale = () => (LANG === "en" ? "en-GB" : "ru-RU");
+const fmtTime = (ts) => new Date(ts * 1000).toLocaleString(locale(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const fmtClock = (ts) => new Date(ts * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
+// One decimal in the reader's own format: «1,5 МБ» in Russian, «1.5 MB» in English.
+const fmtDec = (v) => new Intl.NumberFormat(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v);
+const fmtBytes = (b) => { b = +b || 0; const u = [T("Б"), T("КБ"), T("МБ"), T("ГБ"), T("ТБ")]; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return (i ? fmtDec(b) : Math.round(b)) + "\u00a0" + u[i]; };
+const fmtAgo = (ts) => { if (!ts) return T("никогда"); const s = Math.max(0, Date.now() / 1000 - ts); if (s < 90) return T("только что"); if (s < 5400) return Math.round(s / 60) + T(" мин назад"); if (s < 129600) return Math.round(s / 3600) + T(" ч назад"); return Math.round(s / 86400) + T(" д назад"); };
+const entryName = (inb) => { const id = String(inb || "").replace(/^.*\bin-/, ""); const e = S.cfg.entries.find((x) => x.id === id); return e ? (e.name || e.id) : inb; };
+// sing-box tags back into the panel's words: "fo:ut:Секция" → the section, "Секция/NL" → NL.
+function tagSection(tag) {
+  const t = String(tag || "").replace(/^fo:/, "").replace(/^(ut|fb|s):/, "");
+  const s = S.cfg.sections.slice().sort((a, b) => b.name.length - a.name.length).find((x) => t === x.name || t.startsWith(x.name + "/"));
+  return s ? s.name : null;
+}
+function tagLabel(tag) {
+  if (tag === "direct") return T("Напрямую");
+  if (tag === "block") return T("Блокировать");
+  const sec = tagSection(tag), t = String(tag || "").replace(/^fo:/, "");
+  if (sec && t.startsWith(sec + "/")) return t.slice(sec.length + 1);
+  if (/^ut:/.test(t)) return T(MODES.urltest);
+  if (/^fb:/.test(t)) return T(MODES.fallback);
+  return sec || t;
+}
+const memberLabel = (g, t) => (t === "direct" ? T("Напрямую") : t.startsWith("ut:") ? T(MODES.urltest) : t.slice(g.section.length + 1) || t);
+
+// What the core service is doing and what to do about it: one wording for the header and the overview.
+function serviceInfo() {
+  const st = S.status || {}, u = st.unit || {};
+  switch (st.service) {
+    case "active": return { dot: "ok", label: T("Работает") };
+    case "activating": case "reloading": return { dot: "warn", label: T("Запускается…") };
+    case "deactivating": return { dot: "warn", label: T("Останавливается…") };
+    case "failed": {
+      const why = { "exit-code": T("sing-box завершился с ошибкой") + (u.exit && u.exit !== "0" ? T(" (код ") + u.exit + ")" : ""),
+        signal: T("sing-box остановлен сигналом"), "core-dump": T("sing-box аварийно завершился"), timeout: T("sing-box не запустился вовремя"),
+        "start-limit-hit": T("слишком много перезапусков подряд") }[u.result] || u.result || "";
+      return { dot: "err", label: T("Служба упала"), detail: (why ? why + ". " : "") + T("Причина — в журнале:"), cmd: "journalctl -u unikop -n 50", apply: true };
+    }
+    case "inactive":
+      if (st.stopped_by_user) return { dot: "warn", label: T("Остановлена из панели"), start: true };
+      return st.applied_at
+        ? { dot: "err", label: T("Служба остановлена"), detail: T("«Применить» запустит её снова, или по SSH:"), cmd: "systemctl start unikop", apply: true }
+        : { dot: "err", label: T("Служба ещё не запускалась"), detail: T("Создайте секции и нажмите «Применить».") };
+    default: return { dot: "err", label: T("Состояние службы неизвестно"), detail: T("systemctl не ответил. Проверьте по SSH:"), cmd: "systemctl status unikop" };
+  }
+}
+
+// ------------------------------------------------------------------ chrome
+const PAGES = [
+  ["overview", "Обзор"], ["monitor", "Трафик", () => (S.connlog && !S.connlog.error ? recentErrors().length : 0), "bad"],
+  "-", ["sections", "Секции", () => S.cfg.sections.length], ["entries", "Точки входа", () => S.cfg.entries.length], ["settings", "Настройки"],
+  "-", ["setup", "Подключение"],
+];
+const pageTitle = () => T((PAGES.find((p) => p[0] === S.page) || [, ""])[1]);
+
+function renderNav() {
+  fill($("nav"), ...PAGES.map((p) => p === "-" ? h("hr") :
+    h("button", { "aria-current": S.page === p[0] ? "page" : null, "data-page": p[0], onclick: () => go(p[0]) },
+      icon(NAV_ICON[p[0]]), h("span", { class: "nav-l" }, T(p[1])), p[2] ? navCount(p) : null)));
+  const cur = $("nav").querySelector("[aria-current]");
+  if (cur && document.querySelector(".side").scrollWidth > document.querySelector(".side").clientWidth) cur.scrollIntoView({ block: "nearest", inline: "nearest" });
+  navEdge();
+}
+// A count beside a menu item; «Трафик» counts the errors of the last 15 minutes and hides at zero.
+function navCount(p) {
+  const n = p[2]();
+  return h("span", { class: "count" + (p[3] ? " " + p[3] : ""), hidden: p[3] && !n, title: p[3] ? T("Ошибки за 15 минут") : null }, n || (p[3] ? "" : n));
+}
+// On a phone the menu is a scrolling strip: fade its right edge while more items wait there.
+function navEdge() {
+  const side = document.querySelector(".side");
+  side.classList.toggle("more", side.scrollWidth - side.scrollLeft - side.clientWidth > 4);
+}
+document.querySelector(".side").addEventListener("scroll", navEdge, { passive: true });
+window.addEventListener("resize", navEdge);
+
+// One verb for the one action. The draft's count opens its list; discarding lives in that list.
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform || "");
+const kbd = (keys) => h("kbd", { class: "hide-sm", "aria-hidden": "true" }, keys);
+const applyButton = (cls, label, quiet) => h("button", { class: "btn " + (quiet ? "" : "primary ") + cls, type: "button", onclick: () => saveAndApply(), disabled: S.busy, "data-focus-key": "apply",
+  title: T("Применить: sing-box перезапустится"), "aria-keyshortcuts": "Control+S" },
+  S.busy ? T("Применяю…") : label || T("Применить"), S.busy ? null : kbd(MAC ? "⌘S" : "Ctrl+S"));
+const changesButton = (cls, n) => h("span", { class: "changes " + cls }, h("button", { class: "btn draft-btn", type: "button", "data-focus-key": "changes", "aria-expanded": "false", "aria-controls": "changes-pop",
+  onclick: () => showChanges(!changesOpen) }, h("span", { class: "dot warn", "aria-hidden": "true" }), T("Черновик: ") + plural(n, "изменение", "изменения", "изменений"), h("span", { class: "caret", "aria-hidden": "true" }, "▾")));
+function renderTop() {
+  const si = serviceInfo();
+  const kids = [h("span", { class: "state" }, h("span", { class: "dot " + si.dot, "aria-hidden": "true" }), si.label)];
+  const n = changes().length;
+  if (n) {
+    kids.push(changesButton("on-bar", n), applyButton("on-bar"));
+  } else if (S.status && (S.status.config_changed || !S.status.applied_at) && S.cfg.sections.length) {
+    // Saved on the router but not running: offered, but on a page that only shows traffic it does not
+    // outshine the content.
+    kids.push(applyButton("", S.page === "monitor" ? T("Применить сохранённое") : null, S.page === "monitor"));
+  }
+  fill($("top-actions"), ...kids);
+  // The same actions at the bottom, where the header scrolled away (UniFi frame, phone).
+  const bar = $("savebar");
+  bar.hidden = !n;
+  document.body.classList.toggle("has-savebar", !!n);
+  if (n) fill(bar, changesButton("", n), applyButton(""));
+  // Toasts stand above the bar instead of covering it.
+  document.body.style.setProperty("--savebar-h", n ? bar.offsetHeight + "px" : "0px");
+  if (changesOpen && n) showChanges(true); else { changesOpen = false; askDiscard = false; }
+  // The sticky header's height, for tables whose heading sticks under it.
+  const top = $("title").parentElement;
+  document.body.style.setProperty("--top-h", getComputedStyle(top).position === "sticky" ? top.offsetHeight + "px" : "0px");
+  $("title").textContent = pageTitle();
+  document.title = "unikop · " + pageTitle();
+}
+
+function noticeBanner() {
+  const n = S.notice;
+  if (!n) return null;
+  const close = h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: () => { S.notice = null; render(); } }, icon("close"));
+  const sec = n.section && S.cfg.sections.find((s) => s.name === n.section);
+  const open = (s, step) => () => { if (S.page !== "sections") go("sections"); editSection(s, null, undefined, step); };
+  const btn = (label, onclick, cls) => h("button", { class: "btn small" + (cls ? " " + cls : ""), type: "button", onclick }, label);
+  let body = [];
+  if (n.draft) {
+    body = [h("div", {}, T("Правки из прошлого раза не применены: ") + plural(n.draft.count, "изменение", "изменения", "изменений") + T(". Они хранятся только в этом браузере.")),
+      h("div", { class: "toolbar" }, btn(T("Восстановить"), () => restoreDraft(n.draft.data), "primary"),
+        btn(T("Удалить черновик"), () => { try { localStorage.removeItem(DRAFT_KEY); } catch (_) { /* nothing kept */ } S.notice = null; render(); }))];
+  } else if (n.pending) {
+    body = [h("div", {}, T("На роутере сохранена конфигурация, которая не запущена: правка по SSH или неудачное применение. Работает прежняя.")),
+      h("div", { class: "toolbar" }, btn(T("Применить"), () => { S.notice = null; saveAndApply(); }, "primary"),
+        btn(T("Вернуть работающую, правки — в черновик"), async () => {
+          try { await runningBack(); S.notice = null; } catch (e) { toast(plainError(e.message).text, "err"); }
+          render(); focusKey("changes");
+        }))];
+  } else if (n.preflight) {
+    // These came with this draft: going back to fix them is the first choice.
+    body = [h("ul", { class: "pre" }, n.preflight.map((p) => h("li", {}, h("b", {}, p.section.name), ": ", p.text, " ",
+        p.fix ? btn(p.fix.label, () => { p.fix.run(); S.notice = null; render(); }) : btn(T("Открыть"), open(p.section, p.tab))))),
+      h("div", { class: "toolbar" }, btn(T("Вернуться к правке"), () => { S.notice = null; render(); focusKey("changes"); }, "primary"), btn(T("Применить"), () => saveAndApply(true)))];
+  } else {
+    body = [(n.lines || []).map((l) => h("div", {}, l)),
+      n.warnings && n.warnings.length ? h("ul", {}, n.warnings.map((w) => h("li", {}, n.kind === "err" ? errorText(w) : w))) : null,
+      n.applyErr ? h("div", { class: "hint" }, T("Почему не запустилось — в журнале:"), " ", cmd("journalctl -u unikop -n 50")) : null,
+      sec || n.applyErr ? h("div", { class: "toolbar" },
+        sec ? btn(T("Открыть секцию ") + q(sec.name), open(sec)) : null,
+        n.applyErr ? btn(T("Применить"), () => saveAndApply(true)) : null) : null];
+  }
+  return h("div", { class: "banner " + n.kind, role: n.kind === "err" ? "alert" : "status", tabindex: "-1", "data-focus-key": "notice" },
+    h("div", { class: "grow" }, h("div", { class: "title" }, n.title), body), S.busy ? null : close);
+}
+
+// A re-render replaces the page under the keyboard: the focused control comes back, found by its
+// data-focus-key or, without one, by its place among the page's controls.
+const FOCUSABLE = "button,input,select,textarea,a[href],[tabindex]";
+function render() {
+  const act = document.activeElement;
+  const root = act && act !== document.body && act.closest("#content,#top-actions,#savebar,#nav");
+  let key = null, nth = -1;
+  if (root) { key = act.dataset.focusKey || null; if (!key && root.id === "content") nth = [...root.querySelectorAll(FOCUSABLE)].indexOf(act); }
+  renderNav(); renderTop();
+  if (!VIEWS[S.page]) S.page = "overview";
+  fill($("content"), noticeBanner(), ...[].concat(VIEWS[S.page]()));
+  keepDraft();
+  if (root && !act.isConnected && !topDrawer()) {
+    const el = key ? byFocusKey(key) : nth >= 0 ? $("content").querySelectorAll(FOCUSABLE)[nth] : null;
+    if (el) el.focus({ preventScroll: true });
+  }
+}
+
+let monitorTimer = null;
+function go(page) {
+  const full = String(page || "");
+  page = full.split(/[/?]/)[0];
+  if (page === "monitor") applyMonHash(full);
+  S.page = page; closeDrawer(true);
+  if (monitorTimer) { clearInterval(monitorTimer); monitorTimer = null; }
+  if (page === "monitor" || page === "overview") {
+    if (page === "monitor") {
+      Promise.all([loadRuntime(), loadClients(), loadConnlog()]).then(render);
+      // Connections every 3 s; the per-device numbers change every 10 s on the router, so every third tick.
+      let n = 0;
+      monitorTimer = setInterval(() => {
+        if (document.hidden || S.monPaused) return;
+        n++;
+        // The journal on both views: the summary of failures stands above either.
+        Promise.all([loadRuntime(), n % 3 === 0 ? loadConnlog() : null, n % 3 === 0 && S.monView === "devices" ? loadClients() : null]).then(() => S.page === "monitor" && paintMonitor());
+      }, 3000);
+    } else loadRuntime().then(render);
+  }
+  if (page === "setup") { S.setupStep = null; monitorTimer = setupPoll(); loadRuntime().then(() => S.page === "setup" && render()); }
+  history.replaceState(null, "", page === "monitor" ? monHash() : "#" + page);
+  render();
+}
