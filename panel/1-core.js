@@ -71,9 +71,10 @@ function httpMessage(status) {
   if (status >= 502 && status <= 504) return T("Служба панели не отвечает (HTTP ") + status + T("). Перезапустите её по SSH: systemctl restart unikop-api");
   return T("Ошибка сервера (HTTP ") + status + ")";
 }
-function apiError(status, message) {
+function apiError(status, message, stage) {
   const e = new Error(message || httpMessage(status));
   e.status = status;
+  e.stage = stage || null;  // "apply": the check passed and the core was tried
   return e;
 }
 async function api(path, opts = {}) {
@@ -105,7 +106,7 @@ async function api(path, opts = {}) {
   let data = null;
   try { data = text ? JSON.parse(text) : {}; } catch (_) { data = null; /* an HTML page from nginx */ }
   if (res.status === 401 || (res.status === 403 && !(data && data.error))) throw apiError(401);
-  if (!res.ok) throw apiError(res.status, data && data.error);
+  if (!res.ok) throw apiError(res.status, data && data.error, data && data.stage);
   return data || {};
 }
 
@@ -181,7 +182,7 @@ function plainError(msg) {
       T("Роутер не достучался до сервера: адрес недоступен с роутера или закрыт сетью.")],
     [/CERTIFICATE_VERIFY_FAILED|SSL|certificate/i, T("Сертификат сервера не прошёл проверку.")],
     [/HTTP Error (\d+)/i, (x) => T("Сервер ответил ошибкой HTTP ") + x[1] + "."],
-    [/Job for unikop|systemctl|start-limit|exit-code|Main process exited/i, T("sing-box не запустился с новой конфигурацией.")],
+    [/Job for unikop|systemctl \S+ unikop\.service|start-limit|exit-code|Main process exited/i, T("sing-box не запустился с новой конфигурацией.")],
   ];
   for (const [re, text] of rules) {
     const x = m.match(re);
@@ -210,6 +211,7 @@ async function load() {
   // The list notes come in the language the request asked for: ask again in the saved one.
   if (lang && lang !== LANG) { setLang(lang); st = await api("state"); }
   S.saved = JSON.stringify(st.config);
+  S.revision = st.revision || null;  // sent back with a save: the router refuses it if config.json changed since
   S.applied = st.applied ? JSON.stringify(st.applied) : null;
   S.cfg = clone(st.config);
   tagSections();
@@ -289,7 +291,7 @@ function retag(oldBase) {
 // The router keeps saved edits that do not run (a failed apply, a change over SSH): put the running
 // configuration back in config.json and keep those edits here as the draft, with their change list.
 async function runningBack(draft = S.cfg, base = S.saved) {
-  await api("config", { method: "PUT", body: JSON.parse(S.applied) });
+  await api("config", { method: "PUT", body: { config: JSON.parse(S.applied), base: S.revision } });
   await load();
   S.cfg = draft; retag(base);
 }
@@ -307,30 +309,67 @@ async function saveAndApply(force) {
   S.busy = true; showChanges(false);
   S.notice = { kind: "", title: T("Применяю…"), lines: [T("sing-box перезапускается: открытые соединения прервутся на пару секунд.")] };
   render();
-  let stage = "save", warnings = [];
-  const draft = S.cfg, base = S.saved;
+  const draft = S.cfg, base = S.saved, baseRev = S.revision;
+  let res;
   try {
-    warnings = (await api("config", { method: "PUT", body: S.cfg })).warnings || [];
-    stage = "apply";
-    const res = await api("apply", { method: "POST", body: {} });
-    warnings = warnings.concat(res.warnings || []);
+    // One step on the router: it checks that config.json is still the one this draft was made from,
+    // saves the draft and applies it; a failed apply leaves config.json as it was.
+    res = await api("apply", { method: "POST", body: { config: S.cfg, base: S.revision } });
+  } catch (e) {
+    await applyFailed(e, draft, base, baseRev);
+    S.busy = false; render(); focusKey("notice");
+    return;
+  }
+  // Applied. Reading the new state is a separate thing: its failure is not a failed apply.
+  const at = T("Применено в ") + fmtClock(Date.now() / 1000);
+  try {
     await load(); await loadRuntime();
     const live = S.status.service === "active";
-    S.notice = { kind: !live ? "err" : warnings.length ? "warn" : "ok", title: (live ? T("Применено в ") : T("Сохранено в ")) + fmtClock(Date.now() / 1000), lines: applySummary(res), warnings };
+    const warnings = res.warnings || [];
+    S.notice = { kind: !live ? "err" : warnings.length ? "warn" : "ok", title: live ? at : T("Сохранено в ") + fmtClock(Date.now() / 1000), lines: applySummary(res), warnings };
   } catch (e) {
-    // The core rolled back to the running configuration; config.json still holds the failed one.
-    // Put the running one back there and keep the edits as the draft, so nothing is lost or hidden.
-    let kept = false;
-    if (stage === "apply") {
-      try { await load(); if (pendingOnRouter()) { await runningBack(draft, base); kept = true; } }
-      catch (_) { S.cfg = draft; }
-    }
-    S.notice = { kind: "err", title: stage === "save" ? T("Не сохранено: конфигурация не прошла проверку") : T("Не применено: работает прежняя конфигурация"),
-      lines: kept ? [T("Правки остались в черновике: исправьте и примените снова или сбросьте их.")] : [],
-      warnings: [e.message], section: sectionInMessage(e.message), applyErr: stage === "apply" };
+    S.saved = JSON.stringify(draft); S.revision = res.revision || S.revision;  // what the router now holds
+    S.notice = { kind: "warn", title: at, lines: [T("Конфигурация применена, но состояние роутера не загрузилось: ") + plainError(e.message).text], reload: true, warnings: res.warnings || [] };
   }
   S.busy = false; render();
   focusKey("notice");
+}
+async function applyFailed(e, draft, base, baseRev) {
+  S.cfg = draft;
+  if (e.status === 409) {  // changed elsewhere: load what is there now, keep this draft on top of it
+    try { await load(); S.cfg = draft; retag(base); } catch (_) { S.cfg = draft; }
+    S.notice = { kind: "warn", title: T("Не применено: конфигурацию изменили в другом месте"),
+      lines: [T("После того как вы начали правки, конфигурацию на роутере сохранили из другой вкладки или по SSH. Ваши правки остались в черновике — откройте «Черновик», проверьте список изменений относительно новой конфигурации и примените снова.")] };
+    return;
+  }
+  if (e.status === 0 || e.status >= 500) {  // the answer was lost: ask the router what runs now
+    try {
+      await load();
+      if (S.revision !== baseRev && !S.status.config_changed) {  // config.json moved on and is what runs
+        S.notice = { kind: "warn", title: T("Связь прервалась, но конфигурация применена"), lines: [T("Роутер работает с новой конфигурацией. Проверьте «Трафик», что всё идёт как ожидалось.")] };
+        return;
+      }
+      S.cfg = draft; retag(base);
+    } catch (_) { S.cfg = draft; }
+    S.notice = { kind: "err", title: T("Результат неизвестен: нет ответа от роутера"), lines: [T("Правки остались в черновике. Обновите состояние, прежде чем применять снова.")], reload: true, warnings: [e.message] };
+    return;
+  }
+  // The router said no: the draft did not pass the check, or the core did not run it and the previous
+  // config is running again. config.json is as it was; the edits stay the draft.
+  let kept = false;
+  try {
+    await load();
+    if (pendingOnRouter()) { await runningBack(draft, base); kept = true; }  // an older router left the failed one saved
+    else { S.cfg = draft; retag(base); kept = JSON.stringify(draft) !== S.saved; }
+  } catch (_) { S.cfg = draft; }
+  const checked = e.stage === "apply";  // the core was tried (and the previous config runs again)
+  S.notice = { kind: "err", title: checked ? T("Не применено: работает прежняя конфигурация") : T("Не сохранено: конфигурация не прошла проверку"),
+    lines: kept ? [T("Правки остались в черновике: исправьте и примените снова или сбросьте их.")] : [],
+    warnings: [e.message], section: sectionInMessage(e.message), applyErr: checked };
+}
+async function reloadState() {
+  try { await load(); await loadRuntime(); S.notice = null; } catch (e) { toast(plainError(e.message).text, "err"); }
+  render();
 }
 
 // What «Применено» promises, from what runs: the service, how many servers came, what each group picked.
@@ -681,8 +720,9 @@ function noticeBanner() {
     body = [(n.lines || []).map((l) => h("div", {}, l)),
       n.warnings && n.warnings.length ? h("ul", {}, n.warnings.map((w) => h("li", {}, n.kind === "err" ? errorText(w) : w))) : null,
       n.applyErr ? h("div", { class: "hint" }, T("Почему не запустилось — в журнале:"), " ", cmd("journalctl -u unikop -n 50")) : null,
-      sec || n.applyErr ? h("div", { class: "toolbar" },
+      sec || n.applyErr || n.reload ? h("div", { class: "toolbar" },
         sec ? btn(T("Открыть секцию ") + q(sec.name), open(sec)) : null,
+        n.reload ? btn(T("Обновить состояние"), reloadState, "primary") : null,
         n.applyErr ? btn(T("Применить"), () => saveAndApply(true)) : null) : null];
   }
   return h("div", { class: "banner " + n.kind, role: n.kind === "err" ? "alert" : "status", tabindex: "-1", "data-focus-key": "notice" },

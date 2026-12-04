@@ -4,6 +4,7 @@ Raises UnikopError for anything the user should see; never exits the process.
 """
 import contextlib
 import fcntl
+import hashlib
 import http.client
 import io
 import json
@@ -96,15 +97,28 @@ def read_json(path, default=None):
         raise UnikopError(tr("%s: некорректный JSON — %s") % (path, exc))
 
 
+_lock_depth = threading.local()
+
+
 @contextlib.contextmanager
 def locked():
-    """Serialize CLI, API and timer: they all rewrite the same files and restart the same service."""
-    os.makedirs(P.root, exist_ok=True)
-    with open(P.lock, "a") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
+    """Serialize CLI, API and timer: they all rewrite the same files and restart the same service.
+    Re-entrant within a thread (save_and_apply holds it around apply); other threads and processes wait."""
+    if getattr(_lock_depth, "n", 0):
+        _lock_depth.n += 1
         try:
             yield
         finally:
+            _lock_depth.n -= 1
+        return
+    os.makedirs(P.root, exist_ok=True)
+    with open(P.lock, "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        _lock_depth.n = 1
+        try:
+            yield
+        finally:
+            _lock_depth.n = 0
             fcntl.flock(f, fcntl.LOCK_UN)
 
 
@@ -305,16 +319,41 @@ def _note_failure(key):
         pass  # a full disk: retrying every tick is still better than failing here
 
 
-def refresh_subscriptions(cfg, force=False, only=None, fetch=None):
-    """Returns ({key: [links]}, warnings, changed). A failed fetch keeps the cached copy."""
+def source_fingerprint(conn):
+    """What a subscription's list depends on: its address and how it is asked for. A hash: the URL may
+    carry the user's token."""
+    raw = json.dumps([conn.get("url") or "", conn.get("user_agent") or "", conn.get("hwid") or ""])
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+
+def _source_path(key):
+    return sub_path(key)[:-4] + ".src"
+
+
+def _cached_source(key):
+    try:
+        with open(_source_path(key)) as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
+def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False):
+    """Returns ({key: [links]}, warnings, changed). A failed fetch keeps the cached copy — of the same
+    source only: a subscription whose URL (or User-Agent, HWID) changed is fetched at once, and if
+    that fails the old provider's servers are not passed off as the new one's. strict (an apply):
+    such a failure stops it, before the running config is touched."""
     fetch = fetch or fetch_subscription
-    result, warnings, changed = {}, [], False
+    result, warnings, changed, refused = {}, [], False, []
     for key, conn in section_subscriptions(cfg):
         path = sub_path(key)
+        fp = source_fingerprint(conn)
+        # a cache from before fingerprints counts as this source: no refetch storm on an update
+        moved = os.path.exists(path) and _cached_source(key) not in (None, fp)
         age_h = (time.time() - os.path.getmtime(path)) / 3600 if os.path.exists(path) else None
         due = age_h is None or age_h >= _parse_interval_hours(conn.get("update_interval", "1h"), 1.0)
-        wanted = (force and (only is None or only == key)) or (due and only is None)
-        if wanted and not force and _retry_wait("sub:" + key):
+        wanted = (force and (only is None or only == key)) or ((due or moved) and only is None)
+        if wanted and not force and _retry_wait("sub:%s:%s" % (key, fp)):
             wanted = False  # failed a moment ago: wait before asking the provider again
         if wanted:
             try:
@@ -333,13 +372,25 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None):
                     changed = True
                 else:
                     os.utime(path)
-                _retry_note("sub:" + key, False)
+                if _cached_source(key) != fp:
+                    write_atomic(_source_path(key), fp + "\n")
+                moved = False
+                _retry_note("sub:%s:%s" % (key, fp), False)
             except Exception as exc:  # provider/network errors must not take the tunnel down
-                _note_failure("sub:" + key)
-                warnings.append(tr("подписка %s не обновлена%s: %s") % (
-                    key, tr(" (используется прежний список)") if os.path.exists(path) else "", exc))
-        result[key] = _cached_links(key)
-    return result, warnings, changed
+                _note_failure("sub:%s:%s" % (key, fp))
+                if moved:
+                    refused.append(tr("подписка %s: новый адрес не скачался (%s); серверы прежнего адреса "
+                                      "не используются") % (key, exc))
+                else:
+                    warnings.append(tr("подписка %s не обновлена%s: %s") % (
+                        key, tr(" (используется прежний список)") if os.path.exists(path) else "", exc))
+        elif moved:
+            refused.append(tr("подписка %s: адрес изменился, новый список ещё не скачан; серверы прежнего "
+                              "адреса не используются") % key)
+        result[key] = [] if moved else _cached_links(key)
+    if refused and strict:
+        raise UnikopError("; ".join(refused) + tr(". Ничего не применено: работает прежняя конфигурация."))
+    return result, warnings + refused, changed
 
 
 PREVIEW_NAMES = 200
@@ -498,7 +549,8 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
     files, warnings, changed = {}, [], False
     for key, url, kind, with_ips in wanted_rule_sets(cfg):
         existing = [os.path.join(folder, key + ext) for ext in (".srs", ".json")]
-        current = next((x for x in existing if os.path.exists(x)), None)
+        present = [x for x in existing if os.path.exists(x)]
+        current = max(present, key=os.path.getmtime) if present else None
         age_h = (time.time() - os.path.getmtime(current)) / 3600 if current else None
         wanted = force or age_h is None or age_h >= interval or url.startswith("/")
         if wanted and not force and not url.startswith("/") and _retry_wait("rs:" + key):
@@ -521,9 +573,8 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
                     changed = True
                 else:
                     os.utime(path)
-                for other in existing:
-                    if other != path and os.path.exists(other):
-                        os.unlink(other)
+                # The other format's file stays: the running config may point at it until the rebuild
+                # with the new one succeeds; prune_caches() removes it after that apply.
                 current = path
                 if not url.startswith("/"):
                     _retry_note("rs:" + key, False)
@@ -556,7 +607,7 @@ def run(*args, check=True, timeout=None):
 def build(cfg, force_subs=False, with_items=False):
     from .generator import generate_all
     keys = ensure_keys(cfg)
-    subs, warnings, changed = refresh_subscriptions(cfg, force_subs)
+    subs, warnings, changed = refresh_subscriptions(cfg, force_subs, strict=True)
     rs_files, rs_warnings, rs_changed = refresh_rule_sets(cfg, force_subs)
     warnings += rs_warnings
     changed = changed or rs_changed
@@ -606,14 +657,65 @@ def validate(cfg):
     return cfg, warnings
 
 
-def save_config(cfg):
+class Conflict(UnikopError):
+    """config.json changed since the panel loaded it (another tab, SSH): its draft was made from an
+    older one. The API answers 409."""
+
+
+def config_revision():
+    """A short hash of config.json as it is on disk; None when there is none. The panel sends back the
+    one it loaded, so a save does not silently overwrite someone else's."""
+    try:
+        with open(P.config, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()[:16]
+    except OSError:
+        return None
+
+
+def _check_base(base):
+    if base is not None and config_revision() != base:
+        raise Conflict(tr("конфигурацию на роутере изменили после того, как панель её загрузила (другая вкладка "
+                          "или SSH) — ничего не сохранено"))
+
+
+def save_config(cfg, base=None):
     cfg, warnings = validate(cfg)
     with locked():
+        _check_base(base)
         if os.path.exists(P.config):
             shutil.copy2(P.config, P.config + ".prev")
         write_atomic(P.config, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
         ensure_keys(cfg)
     return warnings
+
+
+def save_and_apply(cfg=None, base=None, force_subs=False, log=print):
+    """The panel's «Применить» as one step under one lock: check that config.json is still the one the
+    draft was made from, save the draft, apply it. If the apply fails, config.json goes back to what it
+    was: the panel keeps the edits as its draft, and nothing half-done is left on the router. cfg None:
+    apply what is saved (after the same check)."""
+    warnings = []
+    if cfg is not None:
+        cfg, warnings = validate(cfg)
+    with locked():
+        _check_base(base)
+        before = None
+        if cfg is not None:
+            if os.path.exists(P.config):
+                with open(P.config, "rb") as f:
+                    before = f.read()
+            write_atomic(P.config, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
+            ensure_keys(cfg)
+        try:
+            res = apply(force_subs=force_subs, log=log)
+        except UnikopError as exc:
+            if before is not None:
+                write_atomic(P.config, before)
+            exc.stage = "apply"
+            raise
+        res["warnings"] = warnings + res["warnings"]
+        res["revision"] = config_revision()
+        return res
 
 
 def configured_language():
@@ -878,11 +980,25 @@ def prune_caches(cfg, now=None):
     a file can come back with an undo, and an unused one stops being refreshed, so it only ages."""
     from .generator import wanted_rule_sets
     cutoff = (now if now is not None else time.time()) - CACHE_GRACE_DAYS * 86400
-    keep_subs = {os.path.basename(sub_path(key)) for key, _ in section_subscriptions(cfg)}
+    keep_subs = {os.path.basename(f(key)) for key, _ in section_subscriptions(cfg) for f in (sub_path, _source_path)}
     keep_rs = {key + ext for key, *_ in wanted_rule_sets(cfg) for ext in (".srs", ".json")}
     removed = []
-    for folder, keep, ext in ((P.subs, keep_subs, (".txt",)), (os.path.join(P.root, "rulesets"), keep_rs,
-                                                               (".srs", ".json"))):
+    # A list that changed format (JSON ↔ SRS) left its old file behind; once the applied config points
+    # at the new one, the old one is of no use, not even to a rollback.
+    try:
+        in_use = {r.get("path") for r in read_json(P.run_config).get("route", {}).get("rule_set", [])}
+    except (UnikopError, OSError, ValueError, AttributeError):
+        in_use = set()
+    rs_folder = os.path.join(P.root, "rulesets")
+    for key, *_ in wanted_rule_sets(cfg):
+        pair = [os.path.join(rs_folder, key + ext) for ext in (".srs", ".json")]
+        used = [x for x in pair if x in in_use and os.path.exists(x)]
+        for x in pair:
+            # only an older file: a newer one is a download waiting for its rebuild
+            if used and x not in used and os.path.exists(x) and os.path.getmtime(x) <= os.path.getmtime(used[0]):
+                os.unlink(x)
+                removed.append(os.path.basename(x))
+    for folder, keep, ext in ((P.subs, keep_subs, (".txt", ".src")), (rs_folder, keep_rs, (".srs", ".json"))):
         if not os.path.isdir(folder):
             continue
         for name in os.listdir(folder):
@@ -901,6 +1017,34 @@ def applied_path():
     return os.path.join(P.run, "applied.json")
 
 
+# Settings that take effect at once, without «Применить»: a change to them is nothing to apply.
+IMMEDIATE_SETTINGS = ("language",)
+
+
+def _comparable(cfg):
+    cfg = json.loads(json.dumps(cfg))
+    for k in IMMEDIATE_SETTINGS:
+        (cfg.get("settings") or {}).pop(k, None)
+    cfg.pop("core", None)  # switched from the panel at once (use_core)
+    return cfg
+
+
+def config_pending(cfg=None):
+    """Whether config.json holds saved changes the running config does not have. Compared by content:
+    the timer rebuilds run/config.json with fresh lists, which makes it newer than a saved change."""
+    if not os.path.exists(P.run_config) or not os.path.exists(P.config):
+        return False
+    applied = applied_config()
+    if applied is None:  # applied by a version before applied.json: the file times are all there is
+        return os.path.getmtime(P.config) > os.path.getmtime(P.run_config)
+    if cfg is None:
+        try:
+            cfg = load_config()
+        except UnikopError:
+            return True
+    return _comparable(cfg) != _comparable(applied)
+
+
 def applied_config():
     """The last successfully applied model config, or None (never applied by this version)."""
     from .model import ModelError, normalize
@@ -912,10 +1056,31 @@ def applied_config():
         return None
 
 
-def apply(force_subs=False, dry_run=False, log=print, cfg=None):
+def applied_revision():
+    """What is applied now, as a short hash of applied.json (None before the first apply): the timer
+    reads it before its downloads and applies only if it is still the same afterwards."""
+    try:
+        with open(applied_path(), "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()[:16]
+    except OSError:
+        return None
+
+
+class Superseded(UnikopError):
+    """The timer's rebuild was overtaken: another apply or a stop from the panel came first."""
+
+
+def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=False):
     """Build, check, restart, verify; roll back on failure. cfg: apply this model config instead of
-    config.json (the timer passes the last applied one)."""
+    config.json (the timer passes the last applied one). if_revision: the timer's applied_revision()
+    from before its downloads — under the lock, a different one now (someone applied in between) or a
+    stop from the panel means its config is stale, and it raises Superseded instead of applying."""
     with locked():
+        if if_revision is not False:
+            if applied_revision() != if_revision:
+                raise Superseded(tr("применена более новая конфигурация — пересборка по таймеру отменена"))
+            if os.path.exists(stopped_path()):
+                raise Superseded(tr("ядро остановлено из панели — пересборка по таймеру отменена"))
         cfg = load_config() if cfg is None else cfg
         sb, warnings, _, items = build(cfg, force_subs, with_items=True)
         os.makedirs(P.run, mode=0o700, exist_ok=True)
@@ -970,22 +1135,38 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None):
                         pass
                 raise UnikopError(tr("%s. Неудачный конфиг сохранён в %s") % (exc, P.run_config + ".failed"))
             # The new config passed `check` but the core would not run it: bring the old one back,
-            # with the sidecar and the firewall guard that go with it.
-            if os.path.exists(P.run_config):
-                shutil.copy2(P.run_config, P.run_config + ".failed")
-            os.replace(P.run_config + ".prev", P.run_config)
+            # with the sidecar and the firewall guard that go with it. The copy of the failed config is
+            # only for reading later: a full disk there must not stop the way back.
+            failed = P.run_config + ".failed"
+            try:
+                shutil.copy2(P.run_config, failed)
+            except OSError as copy_exc:
+                failed = None
+                try:
+                    os.unlink(P.run_config + ".failed")  # a half-written copy
+                except OSError:
+                    pass
+                log(tr("неудачный конфиг не сохранён: %s") % copy_exc)
+            try:
+                os.replace(P.run_config + ".prev", P.run_config)  # a rename: needs no free space
+            except OSError as back_exc:
+                raise UnikopError(tr("%s. Прежний конфиг вернуть не удалось: %s") % (exc, back_exc))
             if sidecar.touched():
                 try:
                     sidecar.rollback()
                 except UnikopError:
                     pass
+            problems = []
             for step in (guard, restart):
                 try:
                     step()
-                except (UnikopError, OSError):
-                    pass
-            raise UnikopError(tr("%s. Прежний конфиг восстановлен, неудачный сохранён в %s")
-                           % (exc, P.run_config + ".failed"))
+                except (UnikopError, OSError) as step_exc:
+                    problems.append(str(step_exc))
+            msg = (tr("%s. Прежний конфиг восстановлен, неудачный сохранён в %s") % (exc, failed) if failed else
+                   tr("%s. Прежний конфиг восстановлен (неудачный не сохранён: нет места на диске?)") % exc)
+            if problems:
+                msg += tr(" Но и прежний конфиг не запустился: %s") % "; ".join(problems)
+            raise UnikopError(msg)
         write_atomic(applied_path(), json.dumps(cfg, ensure_ascii=False))
         if os.path.exists(stopped_path()):
             os.unlink(stopped_path())
@@ -1132,8 +1313,7 @@ def status():
         e.update((tun or {}).get(e["port"]) or {"iface": None, "handshake": None})
     out["since"] = service_since() if state == "active" else None
     out["stopped_by_user"] = state != "active" and os.path.exists(stopped_path())
-    if os.path.exists(P.run_config) and os.path.exists(P.config):
-        out["config_changed"] = os.path.getmtime(P.config) > os.path.getmtime(P.run_config)
+    out["config_changed"] = config_pending(cfg)
     if state != "active":
         out["unit"] = service_detail()
     out["failover"] = failover_state()
@@ -1419,9 +1599,12 @@ def health_tick(now=None, probe=None, log=print, url=None):
 
     When the internet itself is gone (direct fails too, and so does every server) nothing is counted
     or switched: no server failed, and sending everything direct would only delay the way back."""
+    # One URL for every check of this tick: the servers, the URLTest group retest and direct. A direct
+    # check against gstatic while the servers are checked against the admin's URL would read
+    # "gstatic blocked here" as "the internet is down" and never fail a dead server over.
+    url = url or health_url()
     if probe is None:
-        url = url or health_url()
-        probe, direct_ok = (lambda t: _probe(t, url=url)), (lambda: _probe("direct"))
+        probe, direct_ok = (lambda t: _probe(t, url=url)), (lambda: _probe("direct", url=url))
     else:
         direct_ok = lambda: probe("direct")  # noqa: E731
     now = int(now if now is not None else time.time())
@@ -1440,7 +1623,7 @@ def health_tick(now=None, probe=None, log=print, url=None):
         if not alive and proxies.get(target, {}).get("type") == "URLTest":
             try:
                 clash("/group/%s/delay?%s" % (urllib.parse.quote(target, safe=""),
-                                              urllib.parse.urlencode({"url": HEALTH_URL, "timeout": 5000})),
+                                              urllib.parse.urlencode({"url": url, "timeout": 5000})),
                       timeout=15)
             except UnikopError:
                 pass

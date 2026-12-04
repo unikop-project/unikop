@@ -1,6 +1,7 @@
 """What happens when the internet, a proxy, the core or a download fails."""
 import json
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -109,6 +110,100 @@ class RuleSets(Root):
         self.assertIn("используется прежний", warnings[0])
 
 
+class SubscriptionSource(Root):
+    """Review 4: a fresh cache of address A is not the list of address B."""
+    def cfg(self, url):
+        return normalize({"version": 2, "sections": [{"name": "S", "action": "connection", "connections": [
+            {"name": "P", "type": "subscription", "url": url, "update_interval": "12h"}]}]})
+
+    def test_new_address_is_fetched_and_its_failure_stops_an_apply(self):
+        asked = []
+
+        def fetch(conn):
+            asked.append(conn["url"])
+            if "b.example" in conn["url"]:
+                raise OSError("down")
+            return "trojan://pw@a.example:443#A\n"
+        subs, _, _ = core.refresh_subscriptions(self.cfg("https://a.example/s"), fetch=fetch)
+        self.assertEqual(subs["S/P"], ["trojan://pw@a.example:443#A"])
+        subs, _, _ = core.refresh_subscriptions(self.cfg("https://a.example/s"), fetch=fetch)
+        self.assertEqual(asked, ["https://a.example/s"])  # fresh: not asked again
+        subs, warnings, _ = core.refresh_subscriptions(self.cfg("https://b.example/s"), fetch=fetch)
+        self.assertEqual(asked[-1], "https://b.example/s")  # a new address is asked at once
+        self.assertEqual(subs["S/P"], [])                   # and A's servers are not B's
+        self.assertIn("новый адрес", warnings[0])
+        with self.assertRaises(core.UnikopError):
+            core.refresh_subscriptions(self.cfg("https://b.example/s"), fetch=fetch, strict=True)
+        # back to A: its list is still the cached one
+        subs, _, _ = core.refresh_subscriptions(self.cfg("https://a.example/s"), fetch=fetch)
+        self.assertEqual(subs["S/P"], ["trojan://pw@a.example:443#A"])
+
+    def test_new_address_that_works_replaces_the_list(self):
+        lists = {"https://a.example/s": "trojan://pw@a.example:443#A\n", "https://b.example/s": "trojan://pw@b.example:443#B\n"}
+        core.refresh_subscriptions(self.cfg("https://a.example/s"), fetch=lambda c: lists[c["url"]])
+        subs, warnings, changed = core.refresh_subscriptions(self.cfg("https://b.example/s"), fetch=lambda c: lists[c["url"]])
+        self.assertEqual((subs["S/P"], warnings, changed), (["trojan://pw@b.example:443#B"], [], True))
+
+    def test_cache_from_before_fingerprints_is_kept(self):
+        os.makedirs(core.P.subs, exist_ok=True)
+        with open(core.sub_path("S/P"), "w") as f:
+            f.write("trojan://pw@old.example:443#O\n")
+        subs, _, _ = core.refresh_subscriptions(self.cfg("https://a.example/s"), fetch=lambda c: 1 / 0)
+        self.assertEqual(subs["S/P"], ["trojan://pw@old.example:443#O"])
+
+
+class FormatChange(Root):
+    """Review 5: a list that switches JSON ↔ SRS at the same URL keeps its old file until an apply moves on."""
+    URL = "https://x.example/list"
+    CFG = {"version": 2, "settings": {"update_interval": "6h"}, "sections": [{"name": "A", "rule_sets": [{"url": URL}]}]}
+
+    def test_both_ways(self):
+        from unikop.generator import rule_set_key
+        key = rule_set_key(self.URL)
+        folder = os.path.join(core.P.root, "rulesets")
+        bodies = {"json": json.dumps({"version": 3, "rules": [{"domain_suffix": ["a.com"]}]}).encode(), "srs": b"SRS\x03X"}
+        for first, then in (("json", "srs"), ("srs", "json")):
+            shutil.rmtree(folder, ignore_errors=True)
+            files, _, _ = core.refresh_rule_sets(self.CFG, fetch=lambda u: bodies[first])
+            old = files[key]
+            core.write_atomic(core.P.run_config, json.dumps({"route": {"rule_set": [{"tag": key, "path": old}]}}))
+            os.utime(old, (time.time() - 3600, time.time() - 3600))
+            files, _, _ = core.refresh_rule_sets(self.CFG, force=True, fetch=lambda u: bodies[then])
+            new = files[key]
+            self.assertTrue(new.endswith("." + then) and new != old)
+            self.assertTrue(os.path.exists(old))  # the running config still points there
+            core.prune_caches(normalize(self.CFG))
+            self.assertTrue(os.path.exists(old))  # not applied yet: still in use
+            core.write_atomic(core.P.run_config, json.dumps({"route": {"rule_set": [{"tag": key, "path": new}]}}))
+            core.prune_caches(normalize(self.CFG))
+            self.assertFalse(os.path.exists(old))
+            self.assertTrue(os.path.exists(new))
+
+
+class Pending(Root):
+    """Review 6: saved changes are seen by content, whatever the file times."""
+    A = {"version": 2, "settings": {"language": "ru"}, "sections": [{"name": "A", "action": "bypass", "domains": ["a.com"]}]}
+
+    def test_by_content(self):
+        core.write_atomic(core.P.config, json.dumps(self.A))
+        core.write_atomic(core.applied_path(), json.dumps(normalize(self.A)))
+        core.write_atomic(core.P.run_config, "{}")
+        self.assertFalse(core.config_pending())
+        b = json.loads(json.dumps(self.A))
+        b["sections"][0]["domains"] = ["b.com"]
+        core.write_atomic(core.P.config, json.dumps(b))
+        later = time.time() + 60
+        os.utime(core.P.run_config, (later, later))  # the timer rebuilt the running A with fresh lists
+        self.assertTrue(core.config_pending())
+        lang = json.loads(json.dumps(self.A))
+        lang["settings"]["language"] = "en"
+        core.write_atomic(core.P.config, json.dumps(lang))
+        self.assertFalse(core.config_pending())  # applied at once, nothing to apply
+        os.unlink(core.applied_path())  # an install from before applied.json: file times
+        os.utime(core.P.config, (later + 60, later + 60))
+        self.assertTrue(core.config_pending())
+
+
 class Health(Root):
     def setUp(self):
         super().setUp()
@@ -140,6 +235,20 @@ class Health(Root):
 
     def tick(self, t):
         return core.health_tick(now=t, probe=self.probe, log=lambda *_: None)
+
+    def test_one_url_for_every_check(self):
+        """Review 7: the servers, the URLTest retest and the direct check all use latency_test_url."""
+        core.write_atomic(core.applied_path(), json.dumps({"version": 2, "settings": {"latency_test_url": "https://own.example/204"}}))
+        asked = []
+        saved = core._probe
+        core._probe = lambda tag, timeout_ms=5000, url=None: asked.append((tag, url)) or False
+        try:
+            core.health_tick(now=1, log=lambda *_: None)
+        finally:
+            core._probe = saved
+        self.assertIn(("direct", "https://own.example/204"), asked)
+        self.assertEqual({u for _, u in asked}, {"https://own.example/204"})
+        self.assertTrue(self.group_tests and all("own.example" in p for p in self.group_tests))
 
     def test_fail_open_then_back(self):
         self.assertEqual(self.tick(1), [])
@@ -258,6 +367,34 @@ class ApplyRollback(Root):
         res = core.apply(log=lambda *_: None)
         self.assertTrue(res["applied"])
         self.assertTrue(any("AmneziaWG/xhttp не запущены" in w for w in res["warnings"]))
+
+
+class Lock(unittest.TestCase):
+    """save_and_apply holds the lock around apply(): re-entrant in one thread, exclusive across threads."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        core.set_root(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_reentrant_in_a_thread_exclusive_across(self):
+        import threading
+        order = []
+        with core.locked():
+            with core.locked():
+                order.append("inner")
+            def other():
+                with core.locked():
+                    order.append("other")
+            t = threading.Thread(target=other)
+            t.start()
+            t.join(0.3)
+            self.assertTrue(t.is_alive())  # still held after the inner block left
+            order.append("outer")
+        t.join(2)
+        self.assertEqual(order, ["inner", "outer", "other"])
 
 
 if __name__ == "__main__":

@@ -191,8 +191,20 @@ class C6FullDisk(Root):
             self.assertEqual(f.read(), b"old")
 
 
-if __name__ == "__main__":
-    unittest.main()
+
+class SupersededApply(Root):
+    """core.apply(if_revision=…) refuses, under the lock, a config that was overtaken."""
+
+    def test_newer_apply_or_stop(self):
+        core.write_atomic(core.applied_path(), json.dumps({"version": 2, "sections": []}))
+        rev = core.applied_revision()
+        core.write_atomic(core.applied_path(), json.dumps({"version": 2, "sections": [], "x": 1}))
+        with self.assertRaises(core.Superseded):
+            core.apply(cfg={"version": 2}, if_revision=rev)
+        rev = core.applied_revision()
+        core.write_atomic(core.stopped_path(), "1")
+        with self.assertRaises(core.Superseded):
+            core.apply(cfg={"version": 2}, if_revision=rev)
 
 
 class B2MaintRebuild(Root):
@@ -224,7 +236,9 @@ class B2MaintRebuild(Root):
             setattr(m, n, v)
         super().tearDown()
 
-    def fake_apply(self, force_subs=False, dry_run=False, log=print, cfg=None):
+    def fake_apply(self, force_subs=False, dry_run=False, log=print, cfg=None, if_revision=False):
+        if if_revision is not False and core.applied_revision() != if_revision:
+            raise core.Superseded("newer")
         self.applied.append(cfg)
         if self.fail:
             raise core.UnikopError("port never opened")
@@ -254,6 +268,26 @@ class B2MaintRebuild(Root):
         os.utime(core.P.run_config, (old, old))  # config.json saved after the last apply
         self.maint()
         self.assertEqual(self.applied, [])
+
+    def test_newer_apply_during_the_downloads_wins(self):
+        core.write_atomic(core.applied_path(), json.dumps(self.APPLIED))
+        plain = self.fake_rule_sets
+
+        def slow_download(cfg, force=False):  # the admin applies B while the timer downloads A's lists
+            core.write_atomic(core.applied_path(), json.dumps(self.PENDING))
+            return plain(cfg, force)
+        core.refresh_rule_sets = slow_download
+        self.maint()
+        self.assertEqual(self.applied, [])
+        self.assertFalse(os.path.exists(os.path.join(core.P.run, "maint-failed")))  # not a failure to remember
+
+    def test_rule_set_path_change_rebuilds(self):
+        from unikop.generator import wanted_rule_sets
+        core.write_atomic(core.applied_path(), json.dumps(self.APPLIED))
+        key = wanted_rule_sets(self.APPLIED)[0][0]
+        core.write_atomic(core.P.run_config, json.dumps({"route": {"rule_set": [{"tag": key, "path": "/x/%s.json" % key}]}}))
+        self.maint()  # the list now comes as .srs: same tag, another file
+        self.assertEqual(len(self.applied), 1)
 
     def test_failed_rebuild_is_not_retried_every_tick(self):
         core.write_atomic(core.applied_path(), json.dumps(self.APPLIED))
@@ -413,6 +447,49 @@ class C3ApplyPorts(Root):
         core.udp_listening = lambda port: port == 51821
         core.apply(log=lambda *_: None)
         self.assertIn("restart", self.calls)
+
+    def test_rollback_survives_a_full_disk(self):
+        """Review 1: the copy of the failed config cannot be written; the old one still goes back and starts."""
+        import shutil
+        with open(core.P.run_config) as f:
+            before = f.read()
+        self.set_port(51830)
+
+        def restart():
+            self.calls.append("restart")
+            if self.calls.count("restart") == 1:
+                raise core.UnikopError("no start")
+        core.restart = restart
+        real = shutil.copy2
+
+        def copy2(src, dst, **kw):
+            if dst.endswith(".failed"):
+                with open(dst, "w") as f:
+                    f.write("half")
+                raise OSError(28, "No space left on device")
+            return real(src, dst, **kw)
+        shutil.copy2 = copy2
+        try:
+            with self.assertRaises(core.UnikopError) as cm:
+                core.apply(log=lambda *_: None)
+        finally:
+            shutil.copy2 = real
+        with open(core.P.run_config) as f:
+            self.assertEqual(f.read(), before)
+        self.assertEqual(self.calls.count("restart"), 2)  # the old config was started again
+        self.assertFalse(os.path.exists(core.P.run_config + ".failed"))
+        self.assertIn("восстановлен", str(cm.exception))
+
+    def test_rollback_tells_when_the_old_config_does_not_start_either(self):
+        self.set_port(51830)
+
+        def restart():
+            self.calls.append("restart")
+            raise core.UnikopError("still no start")
+        core.restart = restart
+        with self.assertRaises(core.UnikopError) as cm:
+            core.apply(log=lambda *_: None)
+        self.assertIn("still no start", str(cm.exception).split("восстановлен", 1)[1])
 
     def test_rollback_guards_the_restored_ports_and_leaves_sidecar_alone(self):
         self.set_port(51830)
@@ -664,3 +741,7 @@ class Low12Validation(unittest.TestCase):
         out = model.normalize(self.sec(urltest={"enabled": True, "interval": "1m30s", "tolerance": 80.0},
                                        destinations="regex:^ads\\.[a-z]+$"))
         self.assertEqual(out["sections"][0]["urltest"]["tolerance"], 80)
+
+
+if __name__ == "__main__":
+    unittest.main()

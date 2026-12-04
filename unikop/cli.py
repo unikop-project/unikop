@@ -176,7 +176,10 @@ def cmd_maint(args):
         elif os.path.exists(core.P.run):
             return  # stopped from the panel: a rebuild would start it again
     # Rebuild from what is running, not from config.json: that may hold saved changes that failed
-    # to start, and retrying them every 30 s would restart the cores again and again.
+    # to start, and retrying them every 30 s would restart the cores again and again. The downloads
+    # below take a while; whatever is applied (or stopped) from the panel meanwhile wins: apply()
+    # compares this revision under the lock.
+    revision = core.applied_revision()
     cfg = core.applied_config()
     if cfg is None:
         try:
@@ -195,15 +198,16 @@ def cmd_maint(args):
     _, warnings, subs_changed = core.refresh_subscriptions(cfg, False)
     files, rs_warnings, _ = core.refresh_rule_sets(cfg, False)
     warn_all(warnings + rs_warnings)
-    # A new subscription list, or a rule-set that just became available, needs a rebuild. Changed
-    # contents of an already-present rule-set do not: sing-box reloads local rule-set files itself.
+    # A new subscription list, or a rule-set that just became available or changed its file (JSON ↔
+    # SRS: another path and format), needs a rebuild. Changed contents of the same file do not:
+    # sing-box reloads local rule-set files itself.
     applied = set()
     try:
         with open(core.P.run_config) as f:
-            applied = {r["tag"] for r in json.load(f).get("route", {}).get("rule_set", [])}
+            applied = {(r["tag"], r["path"]) for r in json.load(f).get("route", {}).get("rule_set", [])}
     except (OSError, ValueError, KeyError):
         pass
-    if not (subs_changed or set(files) != applied):
+    if not (subs_changed or set(files.items()) != applied):
         return
     # Once a rebuild with these lists failed, wait for something new instead of retrying each tick.
     attempt = hashlib.sha256(json.dumps([cfg, sorted(files), subs_changed and core.subs_digest(cfg)],
@@ -217,7 +221,10 @@ def cmd_maint(args):
         pass
     print(tr("подписки или списки изменились — пересобираю конфиг"))
     try:
-        warn_all(core.apply(cfg=cfg)["warnings"])
+        warn_all(core.apply(cfg=cfg, if_revision=revision)["warnings"])
+    except core.Superseded as exc:
+        print(str(exc))
+        return
     except UnikopError:
         core.write_atomic(failed, attempt)
         raise

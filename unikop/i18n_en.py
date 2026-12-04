@@ -515,4 +515,15 @@ EN = {
     "это не архив unikop: в нём нет install.sh и unikop/cli.py": "this is not a unikop archive: it has no install.sh and unikop/cli.py",
     "это не архив unikop: нужен .tar.gz или .zip": "this is not a unikop archive: a .tar.gz or .zip is needed",
     "это не похоже на токен GitHub: он начинается с github_pat_ или ghp_": "this does not look like a GitHub token: it starts with github_pat_ or ghp_",
+    # apply, rollback and the timer (review fixes)
+    " Но и прежний конфиг не запустился: %s": " But the previous config did not start either: %s",
+    "%s. Прежний конфиг вернуть не удалось: %s": "%s. Could not put the previous config back: %s",
+    "%s. Прежний конфиг восстановлен (неудачный не сохранён: нет места на диске?)": "%s. The previous config is back (the failed one was not saved: is the disk full?)",
+    "неудачный конфиг не сохранён: %s": "the failed config was not saved: %s",
+    "применена более новая конфигурация — пересборка по таймеру отменена": "a newer config was applied — the timer's rebuild is cancelled",
+    "ядро остановлено из панели — пересборка по таймеру отменена": "the core was stopped from the panel — the timer's rebuild is cancelled",
+    "подписка %s: новый адрес не скачался (%s); серверы прежнего адреса не используются": "subscription %s: the new address did not download (%s); the previous address's servers are not used",
+    "подписка %s: адрес изменился, новый список ещё не скачан; серверы прежнего адреса не используются": "subscription %s: the address changed and the new list is not downloaded yet; the previous address's servers are not used",
+    ". Ничего не применено: работает прежняя конфигурация.": ". Nothing was applied: the previous config is running.",
+    "конфигурацию на роутере изменили после того, как панель её загрузила (другая вкладка или SSH) — ничего не сохранено": "the config on the router changed after the panel loaded it (another tab or SSH) \u2014 nothing was saved",
 }

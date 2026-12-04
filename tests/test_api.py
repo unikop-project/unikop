@@ -389,6 +389,68 @@ class Api(unittest.TestCase):
         finally:
             core.guard, core.restart, core.check_ports = orig
 
+    def test_apply_checks_the_base_revision(self):
+        """Review 3: a draft made from an older config.json is refused, nothing is written."""
+        orig = (core.guard, core.restart, core.check_ports)
+        core.guard = lambda: None
+        core.restart = lambda: None
+        core.check_ports = lambda: []
+        try:
+            code, state, _ = self.req("GET", "/api/state")
+            rev, cfg = state["revision"], state["config"]
+            with open(core.P.config, "rb") as f:
+                saved = f.read()
+            draft = json.loads(json.dumps(cfg))
+            draft.setdefault("settings", {})["log_level"] = "debug"
+            code, body, _ = self.req("POST", "/api/apply", {"config": draft, "base": "0" * 16})
+            self.assertEqual(code, 409, body)
+            with open(core.P.config, "rb") as f:
+                self.assertEqual(f.read(), saved)
+            code, body, _ = self.req("PUT", "/api/config", {"config": draft, "base": "0" * 16})
+            self.assertEqual(code, 409, body)
+            # the right base: saved and applied in one step, the new revision comes back
+            code, body, _ = self.req("POST", "/api/apply", {"config": draft, "base": rev})
+            self.assertEqual(code, 200, body)
+            self.assertNotEqual(body["revision"], rev)
+            self.assertEqual(body["revision"], self.req("GET", "/api/state")[1]["revision"])
+            # the old base is now stale: another tab holding it cannot overwrite
+            self.assertEqual(self.req("POST", "/api/apply", {"config": cfg, "base": rev})[0], 409)
+            # PUT with the current base answers the new revision
+            cur = body["revision"]
+            code, body, _ = self.req("PUT", "/api/config", {"config": draft, "base": cur})
+            self.assertEqual(code, 200, body)
+            self.assertIn("revision", body)
+        finally:
+            core.guard, core.restart, core.check_ports = orig
+
+    def test_failed_apply_keeps_the_saved_config(self):
+        """Review 3/8: a draft that does not start leaves config.json as it was, and the answer says the
+        failure was at the apply stage (the panel keeps the edits as a draft)."""
+        orig = (core.guard, core.restart, core.check_ports)
+        core.guard = lambda: None
+        core.restart = lambda: None
+        core.check_ports = lambda: []
+        try:
+            state = self.req("GET", "/api/state")[1]
+            with open(core.P.config, "rb") as f:
+                saved = f.read()
+            draft = json.loads(json.dumps(state["config"]))
+            draft.setdefault("settings", {})["log_level"] = "warn"
+            core.check_ports = lambda: [51821]
+            code, body, _ = self.req("POST", "/api/apply", {"config": draft, "base": state["revision"]})
+            self.assertEqual(code, 400, body)
+            self.assertEqual(body.get("stage"), "apply")
+            with open(core.P.config, "rb") as f:
+                self.assertEqual(f.read(), saved)
+            self.assertEqual(self.req("GET", "/api/state")[1]["revision"], state["revision"])
+            # a draft that fails validation is not at the apply stage
+            bad = dict(draft, entries="nope")
+            code, body, _ = self.req("POST", "/api/apply", {"config": bad, "base": state["revision"]})
+            self.assertEqual(code, 400, body)
+            self.assertNotEqual(body.get("stage"), "apply")
+        finally:
+            core.guard, core.restart, core.check_ports = orig
+
     def test_rejected_body_does_not_leak_into_next_request(self):
         conn = UnixConn(self.sock)
         payload = json.dumps({"x": "GET /api/state HTTP/1.1"}).encode()

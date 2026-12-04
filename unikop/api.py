@@ -157,8 +157,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not handler:
                 return self.fail(404, tr("не найдено"))
             return handler(parts[2:])
+        except core.Conflict as exc:
+            self.fail(409, str(exc))
         except UnikopError as exc:
-            self.fail(400, str(exc))
+            stage = getattr(exc, "stage", None)
+            self.send(400, {"error": str(exc), "stage": stage} if stage else {"error": str(exc)})
         except Exception:
             traceback.print_exc()
             self.fail(500, tr("внутренняя ошибка, смотрите journalctl -u unikop-api"))
@@ -182,7 +185,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         lists = [{"id": k, "title": v[0], "note": tr(v[1]), "parts": sorted(RU_BLOCKED_PARTS.get(k, ()))}
                  for k, v in COMMUNITY_LISTS.items()]
         # applied: what runs now, so the panel can tell saved-but-not-running edits from the running config.
-        self.send(200, {"version": __version__, "config": cfg, "applied": core.applied_config(),
+        self.send(200, {"version": __version__, "config": cfg, "revision": core.config_revision(),
+                        "applied": core.applied_config(),
                         "status": core.status(), "lists": lists,
                         "core": {"current": core.current_core(), "available": cores}})
 
@@ -326,11 +330,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send(200, {"language": lang})
 
     def h_put_config(self, rest):
-        self.send(200, {"warnings": core.save_config(self.body())})
+        """The config itself, or {"config": …, "base": revision}: refused (409) if config.json changed since."""
+        body = self.body()
+        if isinstance(body, dict) and "config" in body and "base" in body:
+            warnings = core.save_config(body["config"], base=body["base"])
+        else:
+            warnings = core.save_config(body)
+        self.send(200, {"warnings": warnings, "revision": core.config_revision()})
 
     def h_post_apply(self, rest):
+        """{"config": draft, "base": revision}: save and apply in one step (409 if config.json changed
+        since the panel loaded it). Without "config": apply what is saved, with the same check if "base"."""
         body = self.body()
-        self.send(200, core.apply(force_subs=bool(body.get("refresh")), log=lambda *_: None))
+        self.send(200, core.save_and_apply(body.get("config"), base=body.get("base"),
+                                           force_subs=bool(body.get("refresh")), log=lambda *_: None))
 
     def h_get_entries(self, rest):
         if len(rest) != 2 or rest[1] != "conf":
