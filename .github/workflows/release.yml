@@ -1,15 +1,21 @@
 name: Release
 
-# Push a tag v<version> (the version in unikop/__init__.py, with an entry in CHANGELOG.md):
-#   git tag -a v0.1.0-beta.1 -m "unikop 0.1.0-beta.1" && git push origin v0.1.0-beta.1
-# A version with -alpha/-beta/-rc is published as a pre-release.
+# Publishes the version in unikop/__init__.py (it needs an entry in CHANGELOG.md). Either:
+#   - Actions → Release → Run workflow (on main): the tag v<version> is created on that commit;
+#   - or push the tag yourself: git tag -a v0.1.0-beta.1 -m "unikop 0.1.0-beta.1" && git push origin v0.1.0-beta.1
+# A version with -alpha/-beta/-rc is published as a pre-release. An existing release is never replaced.
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -24,15 +30,27 @@ jobs:
         run: python -m unittest discover -s tests -t .
       - name: Build release files
         id: build
-        run: python tools/release.py --tag "$GITHUB_REF_NAME" --out dist/release
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="v$(python -c 'import unikop; print(unikop.__version__)')"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          python tools/release.py --tag "$tag" --out dist/release
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.build.outputs.tag }}
           VERSION: ${{ steps.build.outputs.version }}
           PRERELEASE: ${{ steps.build.outputs.prerelease }}
         run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::release $TAG already exists; raise the version in unikop/__init__.py and CHANGELOG.md"
+            exit 1
+          fi
           flag=""
           [ "$PRERELEASE" = true ] && flag="--prerelease"
-          gh release create "$GITHUB_REF_NAME" $flag --verify-tag \
+          gh release create "$TAG" $flag --target "$GITHUB_SHA" \
             --title "unikop $VERSION" --notes-file dist/release/NOTES.md \
             "dist/release/unikop-$VERSION.tar.gz" dist/release/install.sh dist/release/SHA256SUMS

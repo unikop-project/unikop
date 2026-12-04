@@ -27,6 +27,6 @@ node tests/e2e/smoke.js http://127.0.0.1:8800/   # npm i playwright && npx playw
 
 1. Перенести «Не выпущено» в `## [X.Y.Z] — дата` в `CHANGELOG.md`, поднять `__version__`.
 2. `python3 tools/release.py --tag vX.Y.Z` — локальная проверка: соберёт файлы релиза в `dist/release/`.
-3. Влить в `main`, поставить тег: `git tag -a vX.Y.Z -m "unikop X.Y.Z" && git push origin vX.Y.Z`.
+3. Влить в `main` и запустить **Actions → Release → Run workflow** на `main` (тег `vX.Y.Z` создастся сам) — или поставить тег вручную: `git tag -a vX.Y.Z -m "unikop X.Y.Z" && git push origin vX.Y.Z`.
 
 GitHub Actions (`.github/workflows/release.yml`) прогонит тесты и опубликует релиз: архив кода, `install.sh` с вписанными версией и SHA-256 архива, `SHA256SUMS`. Версии с `-alpha/-beta/-rc` публикуются как pre-release.
