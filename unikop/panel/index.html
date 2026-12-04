@@ -674,6 +674,7 @@ ol.marks li:before{content:counter(m);display:inline-grid;place-items:center;fle
 .sch-hi-t{fill:var(--blue);font-size:10px;font-weight:600}
 .sch-mark circle{fill:var(--blue-btn)}
 .sch-mark-t{fill:#fff;font-size:9px;font-weight:700}
+.sch-radio{fill:var(--surface);stroke:var(--border-strong)}.sch-radio.on{stroke:var(--blue);stroke-width:3.5}
 .sch-sw{fill:var(--surface-2);stroke:var(--border-strong)}
 .sch-knob{fill:var(--faint)}
 .sch-btn{fill:var(--surface-2);stroke:var(--border)}
@@ -791,10 +792,8 @@ const EN = /*EN-BEGIN*/{
 ": сюда не попадёт, раньше сработает ": ": won't land here, it is caught first by ",
 ": трафик сейчас идёт мимо unikop. Ниже — то, что было до остановки.": ": traffic is bypassing unikop right now. Below is what happened before it stopped.",
 "; возможно: ": "; possibly: ",
-"Apply Changes. Через несколько секунд клиент станет Connected.": "Apply Changes. In a few seconds the client turns Connected.",
 "BitTorrent всегда напрямую": "BitTorrent always direct",
 "Bootstrap DNS (для имён DNS-серверов)": "Bootstrap DNS (for DNS server names)",
-"Configuration — File, загрузите скачанный .conf.": "Configuration — File, upload the downloaded .conf.",
 "DNS UniFi — как без unikop": "UniFi DNS — as without unikop",
 "DNS не ответил": "DNS did not answer",
 "DNS не ответил, или такого адреса нет. Если так со всеми сайтами — проверьте DNS роутера.": "DNS did not answer, or the address does not exist. If every site fails this way, check the router's DNS.",
@@ -802,6 +801,7 @@ const EN = /*EN-BEGIN*/{
 "DNS устройств": "Devices' DNS",
 "DNS через секцию": "DNS through section",
 "DNS-серверы": "DNS servers",
+"Device Wizard — Device (выбрать устройства) или Network (целую сеть): UniFi сам создаст правило маршрутизации, и шаг 3 можно пропустить. Off — правило создадите в шаге 3. Content Wizard оставьте Off: какие сайты куда идут, решают секции unikop.": "Device Wizard — Device (pick devices) or Network (a whole network): UniFi creates the routing policy itself and step 3 can be skipped. Off — you create the policy in step 3. Leave Content Wizard Off: unikop's sections decide which sites go where.",
 "ID не меняется: к нему привязаны ключи WireGuard.": "The ID can't be changed: WireGuard keys are tied to it.",
 "ID: латиница в нижнем регистре, цифры и «-», до 16 символов": "ID: lowercase Latin letters, digits, and \"-\", up to 16 characters",
 "IP устройств не сохраняются": "device IPs not kept",
@@ -810,7 +810,9 @@ const EN = /*EN-BEGIN*/{
 "JSON-правка: ": "JSON patch: ",
 "Kill Switch — выключите, чтобы при остановке unikop устройства выходили напрямую, а не теряли интернет. Включите, если трафик не должен уходить мимо прокси никогда.": "Kill Switch — turn it off so that devices go out directly instead of losing the internet when unikop stops. Turn it on if traffic must never bypass the proxy.",
 "Outbound sing-box (описание сервера в JSON)": "sing-box outbound (the server described in JSON)",
+"Setup — File, загрузите скачанный .conf.": "Setup — File, upload the downloaded .conf.",
 "Source — устройства или сеть (VLAN), которые пойдут через unikop. Destination — Internet.": "Source — the devices or network (VLAN) that go through unikop. Destination — Internet.",
+"Type — WireGuard, имя любое, например unikop.": "Type — WireGuard, any name, e.g. unikop.",
 "UniFi Network: Policy Engine → новое правило Route": "UniFi Network: Policy Engine → a new Route policy",
 "UniFi Network: новый VPN Client": "UniFi Network: a new VPN Client",
 "UniFi ещё не подключён": "UniFi is not connected yet",
@@ -819,7 +821,6 @@ const EN = /*EN-BEGIN*/{
 "VPN Client в UniFi": "UniFi VPN Client",
 "VPN Client подключён к «": "VPN Client connected to “",
 "VPN Client с адресом 127.0.0.1:": "A VPN Client with the address 127.0.0.1:",
-"VPN Type — WireGuard, имя любое, например unikop.": "VPN Type — WireGuard, any name, e.g. unikop.",
 "^HK-(.*)$ => Гонконг $1\n🇩🇪 => DE": "^HK-(.*)$ => Hong Kong $1\n🇩🇪 => DE",
 "example.com      домен и поддомены\n.ru              вся зона\nfull:api.x.com   только этот домен\nkeyword:google   слово в домене\nregex:^ads\\.\n1.1.1.1\n149.154.160.0/20\n# комментарий": "example.com      domain and subdomains\n.ru              whole zone\nfull:api.x.com   this domain only\nkeyword:google   word in domain\nregex:^ads\\.\n1.1.1.1\n149.154.160.0/20\n# comment",
 "https://…/list.srs, .json или текстовый список": "https://…/list.srs, .json, or a text list",
@@ -1323,6 +1324,7 @@ const EN = /*EN-BEGIN*/{
 "Состояние сервера": "Server state",
 "Состояние службы неизвестно": "Service status unknown",
 "Сохранено в ": "Saved at ",
+"Сохраните. Через несколько секунд клиент станет Connected.": "Save it. In a few seconds the client turns Connected.",
 "Сохранить без проверки": "Save without checking",
 "Сохранить без условий": "Save without conditions",
 "Сохранять IP устройств": "Keep device IPs",
@@ -2625,7 +2627,7 @@ VIEWS.overview = () => {
       h("td", {}, h("div", { class: "cell-main" }, rowIco("vpn", tunnelOf(e.id).state === "up" ? "blue" : ""), h("div", { class: "cell-text" }, h("div", {}, e.name || e.id), h("div", { class: "muted mono small" }, e.id)))),
       h("td", { class: "tunnel" }, tunnelCell(e.id)),
       h("td", { class: "mono hide-sm" }, "127.0.0.1:" + e.port),
-      h("td", { class: "actions" }, h("a", { class: "btn small", href: "api/entries/" + encodeURIComponent(e.id) + "/conf", download: e.id + ".conf", title: T("Скачать .conf"), "aria-label": T("Скачать .conf") + ": " + (e.name || e.id) },
+      h("td", { class: "actions" }, h("a", { class: "btn small", href: "api/entries/" + encodeURIComponent(e.id) + "/conf", download: "unikop-" + e.id + ".conf", title: T("Скачать .conf"), "aria-label": T("Скачать .conf") + ": " + (e.name || e.id) },
         icon("download"), h("span", { class: "hide-sm" }, ".conf")))))));
   out.push(card(T("Точки входа в UniFi"), T("Загрузите .conf в Settings → VPN → VPN Client → WireGuard, затем направьте устройства в него через Policy Engine."), null, entries, { help: helpLink("setup", T("Точки входа в UniFi")) }));
   return out;
@@ -3455,8 +3457,8 @@ const SETUP_BODY = {
         h("p", {}, T("Точка входа — это WireGuard-сервер unikop на самом роутере (127.0.0.1). Её файл .conf UniFi загрузит как обычный VPN-провайдер.")),
         saved.length > 1 ? field(T("Точка входа"), h("select", { onchange: (ev) => { S.setupEntry = ev.target.value; render(); } },
           saved.map((x) => h("option", { value: x.id, selected: x.id === e.id }, entryName("in-" + x.id) + " · " + x.port)))) : null,
-        h("div", { class: "toolbar" }, h("a", { class: "btn primary", href: "api/entries/" + encodeURIComponent(e.id) + "/conf", download: e.id + ".conf",
-          onclick: () => { S.setupDl = true; setTimeout(render, 300); } }, icon("download"), T("Скачать ") + e.id + ".conf")),
+        h("div", { class: "toolbar" }, h("a", { class: "btn primary", href: "api/entries/" + encodeURIComponent(e.id) + "/conf", download: "unikop-" + e.id + ".conf",
+          onclick: () => { S.setupDl = true; setTimeout(render, 300); } }, icon("download"), T("Скачать ") + "unikop-" + e.id + ".conf")),
         h("p", { class: "hint muted" }, T("В файле — закрытый ключ туннеля. Он работает только внутри роутера, но пересылать файл всё равно не нужно. Ключ не меняется при «Применить», так что VPN Client настраивается один раз."))),
       schematic(T("Содержимое файла .conf"), confDrawing(e)));
   },
@@ -3467,9 +3469,10 @@ const SETUP_BODY = {
         h("li", {}, T("Выберите VPN.")),
         h("li", {}, T("Вкладка VPN Client.")),
         h("li", {}, T("Create New.")),
-        h("li", {}, T("VPN Type — WireGuard, имя любое, например unikop.")),
-        h("li", {}, T("Configuration — File, загрузите скачанный .conf.")),
-        h("li", {}, T("Apply Changes. Через несколько секунд клиент станет Connected."))),
+        h("li", {}, T("Type — WireGuard, имя любое, например unikop.")),
+        h("li", {}, T("Setup — File, загрузите скачанный .conf.")),
+        h("li", {}, T("Device Wizard — Device (выбрать устройства) или Network (целую сеть): UniFi сам создаст правило маршрутизации, и шаг 3 можно пропустить. Off — правило создадите в шаге 3. Content Wizard оставьте Off: какие сайты куда идут, решают секции unikop.")),
+        h("li", {}, T("Сохраните. Через несколько секунд клиент станет Connected."))),
       h("div", { id: "setup-live", class: "live", "aria-live": "polite" }, setupLive()),
       h("p", { class: "hint muted" }, T("Названия пунктов зависят от версии UniFi Network; в старых версиях VPN Client находится в Settings → Teleport & VPN."))),
     h("div", { class: "sch-stack" }, schematic(T("UniFi Network: Settings → VPN → VPN Client"), vpnListDrawing()), schematic(T("UniFi Network: новый VPN Client"), vpnFormDrawing()))),
@@ -3544,14 +3547,17 @@ function vpnListDrawing() {
     [0, 1, 2].map((k) => [bar(146, 84 + k * 22, 64), bar(226, 84 + k * 22, 40), bar(288, 84 + k * 22, 52), sv("line", { x1: 138, y1: 95 + k * 22, x2: W - 10, y2: 95 + k * 22, class: "sch-rule" })]));
 }
 function vpnFormDrawing() {
-  const W = 360, H = 190;
+  const W = 360, H = 236;
   const row = (y, label) => txt(20, y + 12, label, "sch-t");
-  return frame(W, H, txt(20, 24, "Create New VPN Client", "sch-h"), sv("line", { x1: 10, y1: 34, x2: W - 10, y2: 34, class: "sch-rule" }),
-    row(44, "VPN Type"), box(130, 42, 70, 18, "sch-box"), txt(165, 55, "OpenVPN", "sch-t", "middle"), hiBox(200, 42, 70, 18, "WireGuard", 5),
-    row(72, "Name"), box(130, 70, 140, 18, "sch-field"), txt(138, 83, "unikop", "sch-v"),
-    row(100, "Configuration"), hiBox(130, 98, 56, 18, "File", null), txt(214, 111, "Manual", "sch-t", "middle"),
-    hiBox(130, 124, 140, 18, "main.conf", 6),
-    hiBox(232, 158, 108, 20, "Apply Changes", 7, 222, 168));
+  const radio = (x, y, label, on) => [sv("circle", { cx: x + 6, cy: y + 9, r: 5, class: on ? "sch-radio on" : "sch-radio" }), txt(x + 16, y + 13, label, on ? "sch-v" : "sch-t")];
+  return frame(W, H, txt(20, 24, "New VPN Client", "sch-h"), sv("line", { x1: 10, y1: 34, x2: W - 10, y2: 34, class: "sch-rule" }),
+    row(42, "Type"), hiBox(120, 40, 82, 18, "WireGuard", 5), radio(226, 40, "OpenVPN"),
+    row(68, "Name"), box(120, 66, 150, 18, "sch-field"), txt(128, 79, "unikop", "sch-v"),
+    row(94, "Setup"), hiBox(120, 92, 54, 18, "File", null), radio(186, 92, "Manual"),
+    hiBox(120, 118, 150, 18, "unikop-main.conf", 6),
+    row(146, "Device Wizard"), radio(120, 144, "Off"), hiBox(166, 144, 60, 18, "Device", null), hiBox(232, 144, 64, 18, "Network", 7, 305, 153),
+    row(172, "Content Wizard"), radio(120, 170, "Off", true),
+    hiBox(240, 204, 100, 20, "Apply Changes", 8, 230, 214));
 }
 function policyDrawing() {
   const W = 360, H = 230;
@@ -3567,7 +3573,7 @@ function policyDrawing() {
 }
 function confDrawing(e) {
   const W = 300, H = 150, l = (y, s, cls) => txt(20, y, s, cls || "sch-code");
-  return frame(W, H, sv("path", { d: "M11 9h10l5 5v17H11zM21 9v5h5", class: "sch-ico" }), txt(34, 25, e.id + ".conf", "sch-h"), sv("line", { x1: 10, y1: 38, x2: W - 10, y2: 38, class: "sch-rule" }),
+  return frame(W, H, sv("path", { d: "M11 9h10l5 5v17H11zM21 9v5h5", class: "sch-ico" }), txt(34, 25, "unikop-" + e.id + ".conf", "sch-h"), sv("line", { x1: 10, y1: 38, x2: W - 10, y2: 38, class: "sch-rule" }),
     l(56, "[Interface]", "sch-code-h"), l(70, "PrivateKey = ••••••••"), l(84, "Address = 10.77.x.2/32"),
     l(104, "[Peer]", "sch-code-h"), l(118, "Endpoint = 127.0.0.1:" + e.port, "sch-code-hi"), l(132, "AllowedIPs = 0.0.0.0/0"));
 }
@@ -3757,7 +3763,7 @@ VIEWS.entries = () => {
         rowLink(e.name || e.id, () => editEntry(e), "entry:" + e.id), e.name && e.name !== e.id ? h("div", { class: "muted small mono" }, e.id) : null))),
       h("td", { class: "tunnel" }, tunnelCell(e.id)),
       h("td", { class: "mono hide-sm" }, "127.0.0.1:" + e.port),
-      h("td", { class: "actions" }, saved(e) ? h("a", { class: "btn small", href: "api/entries/" + encodeURIComponent(e.id) + "/conf", download: e.id + ".conf", title: T("Скачать .conf"), "aria-label": T("Скачать .conf") + ": " + (e.name || e.id), onclick: (ev) => ev.stopPropagation() },
+      h("td", { class: "actions" }, saved(e) ? h("a", { class: "btn small", href: "api/entries/" + encodeURIComponent(e.id) + "/conf", download: "unikop-" + e.id + ".conf", title: T("Скачать .conf"), "aria-label": T("Скачать .conf") + ": " + (e.name || e.id), onclick: (ev) => ev.stopPropagation() },
         icon("download"), h("span", { class: "hide-sm" }, ".conf")) : h("span", { class: "muted" }, T("сохраните, чтобы скачать")))))));
   return [
     h("div", { class: "banner" }, h("div", { class: "grow" }, T("Точка входа — WireGuard VPN Client в UniFi, через который Policy Engine отправляет устройства в секции. Обычно хватает одной: устройства различаются в секциях по IP. Несколько нужно, если удобнее делить по сетям или VLAN.")),

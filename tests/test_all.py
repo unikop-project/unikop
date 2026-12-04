@@ -150,9 +150,17 @@ class ClientConf(unittest.TestCase):
         text = client_conf(cfg, keys, "tv")
         self.assertIn("Endpoint = 127.0.0.1:51822", text)
         self.assertIn("Address = 10.77.2.2/32", text)
+        # UniFi refuses a .conf without «DNS = IP address» in [Interface].
+        self.assertRegex(text, r"\nDNS = \d+\.\d+\.\d+\.\d+\n")
         self.assertIn("PublicKey = " + keys["tv"]["server_public"], text)
         # The UniFi side's key must pair with what sing-box expects as its peer.
         self.assertEqual(wgkeys.public_key(keys["tv"]["client_private"]), keys["tv"]["client_public"])
+
+    def test_client_dns(self):
+        from unikop.generator import client_dns
+        self.assertEqual(client_dns({}), "1.1.1.1")
+        self.assertEqual(client_dns({"bootstrap_dns": ["192.168.1.1", "77.88.8.8"]}), "77.88.8.8")
+        self.assertEqual(client_dns({"dns_servers": ["https://dns.google/dns-query", "9.9.9.9"]}), "9.9.9.9")
 
     def test_entry_errors(self):
         for mutate in (lambda c: c["entries"][1].update(port=51821),

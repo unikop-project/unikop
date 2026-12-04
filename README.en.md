@@ -141,7 +141,7 @@ unikop wg-conf main -o /tmp/main.conf     # .conf for UniFi
 
 Then in UniFi (the same step by step, with drawings of the screens, is in the panel under "Connect UniFi"):
 
-1. **Settings → VPN → VPN Client → Create New → WireGuard**: upload `main.conf`.
+1. **Settings → VPN → VPN Client → Create New → WireGuard**, Setup — File: upload `main.conf`. Device Wizard (Device or Network) creates the routing policy itself, then step 2 is not needed; leave Content Wizard Off.
 2. **Settings → Policy Engine → Policy Table → Create New Policy**: Type — Route, Source — devices or VLANs, Destination — Internet, Interface — this VPN Client. For Kill Switch see [below](#when-the-internet-or-a-proxy-goes-down).
 
 Keys are created once and don't change on `apply`, so the VPN Client in UniFi is set up once.

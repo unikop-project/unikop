@@ -14,6 +14,7 @@ the sidecar namespace. With on_failure "direct" every section target is wrapped 
 """
 import copy
 import hashlib
+import ipaddress
 import re
 from urllib.parse import urlsplit
 
@@ -672,6 +673,21 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
     return config, b.warnings, b.items
 
 
+def client_dns(settings):
+    """The DNS line UniFi insists on. Queries that come through the tunnel are answered by sing-box
+    (hijack-dns) whatever the address, so it only matters while the core is down and UniFi sends
+    them straight out: a public IPv4 from the settings, else 1.1.1.1. Never our 10.77.N.1 — the
+    route rejects 10.77.0.0/16 before DNS is recognised, and it is gone when the core stops."""
+    for x in list(settings.get("bootstrap_dns") or []) + list(settings.get("dns_servers") or []):
+        try:
+            ip = ipaddress.ip_address(str(x).strip())
+        except ValueError:
+            continue
+        if ip.version == 4 and ip.is_global:
+            return str(ip)
+    return "1.1.1.1"
+
+
 def client_conf(cfg, keys, entry_id):
     """WireGuard .conf to upload in UniFi: Settings -> VPN -> VPN Client -> WireGuard."""
     entries = validate_entries(cfg)
@@ -680,9 +696,9 @@ def client_conf(cfg, keys, entry_id):
             continue
         k = keys[entry_id]
         _, remote = entry_addresses(index)
-        return ("[Interface]\nPrivateKey = %s\nAddress = %s\nMTU = %d\n\n"
+        return ("[Interface]\nPrivateKey = %s\nAddress = %s\nDNS = %s\nMTU = %d\n\n"
                 "[Peer]\nPublicKey = %s\nEndpoint = 127.0.0.1:%d\nAllowedIPs = 0.0.0.0/0\n"
                 "PersistentKeepalive = %d\n") % (
-                    k["client_private"], remote, int(e.get("mtu", WG_MTU)),
+                    k["client_private"], remote, client_dns(cfg.get("settings") or {}), int(e.get("mtu", WG_MTU)),
                     k["server_public"], e["port"], WG_KEEPALIVE)
     raise ConfigError(tr("нет точки входа %r") % entry_id)
