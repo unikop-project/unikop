@@ -52,6 +52,7 @@ class History:
         self.open = {}     # connection id -> its last panel item, to log it once it is gone
         self.closed = []   # panel items plus "end", oldest first
         self.errors = []   # {"ts", "level", "text", "source", "host", "port", "outbound"}, oldest first
+        self.cleared_at = None  # when the journal was last cleared from the panel
         self.load()
 
     def load(self):
@@ -204,7 +205,15 @@ class History:
 
     def connlog(self):
         with self.lock:
-            return {"closed": list(self.closed), "errors": list(self.errors)}
+            return {"closed": list(self.closed), "errors": list(self.errors), "cleared_at": self.cleared_at}
+
+    def clear_connlog(self, now=None):
+        """Forget closed connections and errors. Open ones stay: they are still there, and each is
+        logged as closed when it goes. Kept in memory only, like the journal itself."""
+        with self.lock:
+            self.closed, self.errors = [], []
+            self.cleared_at = round(now if now is not None else time.time(), 3)
+            return self.cleared_at
 
     # sing-box writes "[1234567 3.2s] inbound/tun[in-main]: process connection from 192.168.0.5:51234:
     # open outbound connection: dial tcp 142.250.1.1:443: i/o timeout"; the panel wants who and where.

@@ -24,7 +24,7 @@ Object.assign(ICONS, {
   file: "M4 1.5h5l3 3v10H4zM9 1.5v3h3",
   arrowl: "M10 3.5L5.5 8l4.5 4.5", arrowr: "M6 3.5l4.5 4.5L6 12.5",
 });
-const NAV_ICON = { overview: "dash", monitor: "activity", sections: "layers", entries: "vpn", settings: "gear", setup: "plug" };
+const NAV_ICON = { overview: "dash", monitor: "activity", sections: "layers", entries: "vpn", settings: "gear", logs: "file", setup: "plug" };
 // A leading icon in a list row, as UniFi draws its device and network lists.
 const rowIco = (name, tone) => h("span", { class: "row-ico" + (tone ? " " + tone : ""), "aria-hidden": "true" }, icon(name));
 const SECTION_ICON = { block: ["block", "red"], bypass: ["direct", ""], connection: ["globe", "blue"] };

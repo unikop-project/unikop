@@ -694,6 +694,33 @@ ol.marks li:before{content:counter(m);display:inline-grid;place-items:center;fle
 
 @media (min-width:601px) and (max-width:1100px){table.connlog col.c-when{width:112px}table.connlog col.c-who{width:124px}table.connlog col.c-route{width:20%}table.connlog col.c-bytes{width:100px}}
 html:has(body.embed){scrollbar-gutter:stable}
+/* logs page */
+.log-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.log-tools input[type=search]{flex:1;min-width:180px}
+.log-tools .seg button{padding:5px 10px;white-space:nowrap}
+.log-tools select{width:auto;flex:none}
+@media (max-width:600px){.log-tools .seg{max-width:100%;overflow-x:auto}.log-tools select{flex:1}}
+.logs-body{margin-top:12px;border:1px solid var(--border);border-radius:var(--radius);max-height:calc(100vh - 300px);min-height:200px;overflow:auto;background:var(--surface-2)}
+ol.logs{list-style:none;margin:0;padding:4px 0;font-family:var(--mono);font-size:12.5px;line-height:1.45}
+ol.logs li{display:grid;grid-template-columns:auto 104px minmax(0,1fr);gap:10px;padding:3px 12px;border-left:3px solid transparent}
+ol.logs li+li{border-top:1px solid var(--border)}
+ol.logs time{color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums}
+ol.logs .log-src{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ol.logs .log-text{white-space:pre-wrap;overflow-wrap:anywhere}
+ol.logs .log-text .chip{font-family:var(--font);margin-right:6px}
+ol.logs li.log-error{border-left-color:var(--red);background:var(--red-soft)}
+ol.logs li.log-warning{border-left-color:var(--orange)}
+ol.logs li.log-debug{color:var(--muted)}
+@media (max-width:600px){ol.logs li{grid-template-columns:auto minmax(0,1fr)}ol.logs .log-src{grid-column:2}ol.logs .log-text{grid-column:1/-1}.logs-body{max-height:none}}
+.conn-ask{margin:12px 18px 0}
+@media (min-width:601px){.mon-tools{flex-wrap:nowrap}.mon-tools input[type=search]{flex:1;min-width:200px}.mon-tools .btn{flex:none;white-space:nowrap}}
+.conn-ask .checks{margin:10px 0}
+/* version */
+.page-foot{margin:28px 2px 0;font-size:12px;color:var(--faint)}
+.page-foot .link-btn{font-size:12px}
+table.about th{text-align:left;font-weight:normal;color:var(--muted);padding:6px 24px 6px 0;white-space:nowrap;vertical-align:top}
+table.about td{padding:6px 0}
+table.about:focus{outline:none}
 </style>
 </head>
 <body>

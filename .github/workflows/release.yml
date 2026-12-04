@@ -26,6 +26,11 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.9"
+      - name: Started by hand from main only
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::run the release from main (this run is on $GITHUB_REF_NAME)"
+          exit 1
       - name: Tests
         run: python -m unittest discover -s tests -t .
       - name: Build release files
@@ -45,6 +50,13 @@ jobs:
           VERSION: ${{ steps.build.outputs.version }}
           PRERELEASE: ${{ steps.build.outputs.prerelease }}
         run: |
+          # A tag left by hand (or by a failed run) on another commit would ship this commit's files under it.
+          # an annotated tag lists twice: the tag object, and "^{}" with the commit it points at
+          at="$(git ls-remote --tags origin "$TAG" | awk -v t="refs/tags/$TAG" '$2 == t "^{}" {c=$1} $2 == t {o=$1} END {print c ? c : o}')"
+          if [ -n "$at" ] && [ "$at" != "$GITHUB_SHA" ]; then
+            echo "::error::tag $TAG already points at $at, not at $GITHUB_SHA; remove it or release from that commit"
+            exit 1
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "::error::release $TAG already exists; raise the version in unikop/__init__.py and CHANGELOG.md"
             exit 1

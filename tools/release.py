@@ -76,7 +76,7 @@ def sha256(path):
 
 def notes(v, repo, entry):
     base = "https://github.com/%s/releases/download/v%s" % (repo, v)
-    beta = ("\n> Бета-версия: проверена на UDM-SE, но может содержать ошибки. "
+    beta = ("\n> Бета-версия. Проверено на UDM SE (UniFi OS 6.1.7) с UniFi Network 11.1.61; может содержать ошибки. "
             "Сообщайте о них в Issues — шаблон подскажет, что приложить.\n" if is_prerelease(v) else "")
     return """%s
 ## Установка
@@ -100,7 +100,9 @@ cd /tmp && curl -fsSLO %s/unikop-%s.tar.gz && tar -xzf unikop-%s.tar.gz && pytho
 %s""" % (beta, base, v, base, v, v, entry)
 
 
-def build(out, repo, tag=None, ref="HEAD"):
+def build(out, repo, tag=None):
+    """From the checked-out commit: the archive is HEAD, the version, CHANGELOG and installer come from the
+    working tree, so it must be clean of edits to them."""
     v = version()
     if tag is not None and tag != "v" + v:
         raise ReleaseError("tag %s does not match the version in unikop/__init__.py (v%s)" % (tag, v))
@@ -108,7 +110,7 @@ def build(out, repo, tag=None, ref="HEAD"):
     os.makedirs(out, exist_ok=True)
     tarball = os.path.join(out, "unikop-%s.tar.gz" % v)
     subprocess.run(["git", "-C", ROOT, "archive", "--format=tar.gz", "--prefix=unikop/", "-o",
-                    os.path.abspath(tarball), ref], check=True)
+                    os.path.abspath(tarball), "HEAD"], check=True)
     sha = sha256(tarball)
     installer = os.path.join(out, "install.sh")
     with open(installer, "w", encoding="utf-8") as f:
@@ -127,10 +129,9 @@ def main(argv=None):
     ap.add_argument("--tag", help="the pushed tag; must be v<version>")
     ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "adkhomukha/unikop"))
     ap.add_argument("--out", default=os.path.join(ROOT, "dist", "release"))
-    ap.add_argument("--ref", default="HEAD")
     a = ap.parse_args(argv)
     try:
-        r = build(a.out, a.repo, a.tag, a.ref)
+        r = build(a.out, a.repo, a.tag)
     except ReleaseError as e:
         print("release: " + str(e), file=sys.stderr)
         return 1

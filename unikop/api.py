@@ -224,6 +224,37 @@ class Handler(http.server.BaseHTTPRequestHandler):
         hist = getattr(self.server, "history", None)
         self.send(200, hist.connlog() if hist is not None else {"closed": [], "errors": []})
 
+    def h_post_connlog(self, rest):
+        """POST /api/connlog/clear {"close_open": bool}: forget closed connections and errors; with
+        close_open, also cut the open connections (the core drops them, devices reconnect)."""
+        if rest != ["clear"]:
+            return self.fail(404, tr("не найдено"))
+        hist = getattr(self.server, "history", None)
+        closed_open = 0
+        if self.body().get("close_open"):
+            n = len((core.clash("/connections").get("connections") or []))
+            core.clash("/connections", method="DELETE")
+            closed_open = n
+        ts = hist.clear_connlog() if hist is not None else time.time()
+        self.send(200, {"cleared_at": ts, "closed_open": closed_open})
+
+    def h_get_logs(self, rest):
+        """GET /api/logs?source=core&source=maint&level=warning&lines=300: the units' journald entries."""
+        from . import logs
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        try:
+            lines = int((q.get("lines") or ["300"])[0])
+        except ValueError:
+            raise UnikopError(tr("lines: нужно число"))
+        self.send(200, logs.read(q.get("source"), (q.get("level") or ["info"])[0], lines))
+
+    def h_post_logs(self, rest):
+        """POST /api/logs/clear: entries up to now are left out of the Logs page (journald keeps them)."""
+        from . import logs
+        if rest != ["clear"]:
+            return self.fail(404, tr("не найдено"))
+        self.send(200, {"cleared_at": logs.clear()})
+
     def h_get_status(self, rest):
         """Service state, entries and their VPN Client tunnels: what the setup guide polls."""
         self.send(200, core.status())

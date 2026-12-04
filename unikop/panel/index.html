@@ -694,6 +694,33 @@ ol.marks li:before{content:counter(m);display:inline-grid;place-items:center;fle
 
 @media (min-width:601px) and (max-width:1100px){table.connlog col.c-when{width:112px}table.connlog col.c-who{width:124px}table.connlog col.c-route{width:20%}table.connlog col.c-bytes{width:100px}}
 html:has(body.embed){scrollbar-gutter:stable}
+/* logs page */
+.log-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.log-tools input[type=search]{flex:1;min-width:180px}
+.log-tools .seg button{padding:5px 10px;white-space:nowrap}
+.log-tools select{width:auto;flex:none}
+@media (max-width:600px){.log-tools .seg{max-width:100%;overflow-x:auto}.log-tools select{flex:1}}
+.logs-body{margin-top:12px;border:1px solid var(--border);border-radius:var(--radius);max-height:calc(100vh - 300px);min-height:200px;overflow:auto;background:var(--surface-2)}
+ol.logs{list-style:none;margin:0;padding:4px 0;font-family:var(--mono);font-size:12.5px;line-height:1.45}
+ol.logs li{display:grid;grid-template-columns:auto 104px minmax(0,1fr);gap:10px;padding:3px 12px;border-left:3px solid transparent}
+ol.logs li+li{border-top:1px solid var(--border)}
+ol.logs time{color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums}
+ol.logs .log-src{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ol.logs .log-text{white-space:pre-wrap;overflow-wrap:anywhere}
+ol.logs .log-text .chip{font-family:var(--font);margin-right:6px}
+ol.logs li.log-error{border-left-color:var(--red);background:var(--red-soft)}
+ol.logs li.log-warning{border-left-color:var(--orange)}
+ol.logs li.log-debug{color:var(--muted)}
+@media (max-width:600px){ol.logs li{grid-template-columns:auto minmax(0,1fr)}ol.logs .log-src{grid-column:2}ol.logs .log-text{grid-column:1/-1}.logs-body{max-height:none}}
+.conn-ask{margin:12px 18px 0}
+@media (min-width:601px){.mon-tools{flex-wrap:nowrap}.mon-tools input[type=search]{flex:1;min-width:200px}.mon-tools .btn{flex:none;white-space:nowrap}}
+.conn-ask .checks{margin:10px 0}
+/* version */
+.page-foot{margin:28px 2px 0;font-size:12px;color:var(--faint)}
+.page-foot .link-btn{font-size:12px}
+table.about th{text-align:left;font-weight:normal;color:var(--muted);padding:6px 24px 6px 0;white-space:nowrap;vertical-align:top}
+table.about td{padding:6px 0}
+table.about:focus{outline:none}
 </style>
 </head>
 <body>
@@ -726,7 +753,9 @@ const EN = /*EN-BEGIN*/{
 " · возможно, это устройство": " · possibly this device",
 " · задержка проверяется": " · latency being checked",
 " · замер ": " · sampled ",
+" · обновлено ": " · updated ",
 " · отдельный процесс sing-box-forkop": " · separate sing-box-forkop process",
+" · пауза": " · paused",
 " · пиров: ": " · peers: ",
 " · последняя ошибка ": " · last error ",
 " · с ": " · since ",
@@ -769,11 +798,13 @@ const EN = /*EN-BEGIN*/{
 " — добавлять их не нужно.": " — no need to add them.",
 " — её трафик временно идёт напрямую. Вернётся сам, когда сервер ответит.": " — its traffic goes direct for now. It switches back automatically when the server responds.",
 " — первой": " — first",
+" — тогда журнал очищали.": " (the log was cleared then).",
 "). Перезапустите её по SSH: systemctl restart unikop-api": "). Restart it over SSH: systemctl restart unikop-api",
 "+ Группа": "+ Group",
 "+ Набор": "+ Rule set",
 "+ Сервер": "+ Server",
 "+ Список": "+ List",
+", или по SSH:": ", or over SSH:",
 ", но служба unikop не работает": ", but the unikop service is not running",
 ", отдано ": ", sent ",
 ", пик ": ", peak ",
@@ -834,6 +865,8 @@ const EN = /*EN-BEGIN*/{
 "sing-box не запустился с новой конфигурацией.": "sing-box did not start with the new configuration.",
 "sing-box остановлен сигналом": "sing-box was stopped by a signal",
 "sing-box перезапускается: открытые соединения прервутся на пару секунд.": "sing-box is restarting: open connections drop for a couple of seconds.",
+"sing-box пишет в журнал только уровень «": "sing-box only logs level \"",
+"sing-box — маршрутизация трафика, AmneziaWG — отдельный процесс для AmneziaWG и xhttp, обслуживание — проверки раз в 30 секунд, панель — эта страница и её API. Ошибки соединений с разбором по устройствам — на странице «Трафик».": "sing-box routes the traffic, AmneziaWG is the separate process for AmneziaWG and xhttp, maintenance runs the checks every 30 seconds, panel is this page and its API. Connection errors broken down by device are on the \"Traffic\" page.",
 "sing-box, который ведёт трафик секций": "sing-box, which carries the sections' traffic",
 "systemctl не ответил. Проверьте по SSH:": "systemctl did not answer. Check over SSH:",
 "«": "\"",
@@ -843,6 +876,7 @@ const EN = /*EN-BEGIN*/{
 "«шаблон => замена» по строке, регулярные выражения.": "One \"pattern => replacement\" per line, regular expressions.",
 "»": "\"",
 "» (для этого устройства) стоит ниже «": "\" (for this device) is below \"",
+"» и выше. Подробнее — ": "\" and above. For more: ",
 "» не из текущей конфигурации. Она менялась после запуска? Примените её.": "\" is not in the current configuration. Did it change since it started? Apply it.",
 "» не ответил вовремя": "\" did not answer in time",
 "» отказал в соединении": "\" refused the connection",
@@ -876,6 +910,7 @@ const EN = /*EN-BEGIN*/{
 "Вернуть": "Undo",
 "Вернуть работающую, правки — в черновик": "Restore the running one, keep edits as a draft",
 "Вернуться к правке": "Back to editing",
+"Версия": "Version",
 "Весь трафик устройств": "All traffic of devices",
 "Весь трафик этих точек входа (без условий)": "All traffic of these entry points (no conditions)",
 "Вид": "View",
@@ -906,6 +941,7 @@ const EN = /*EN-BEGIN*/{
 "Встроить в интерфейс UniFi": "Embed in UniFi UI",
 "Вступает в силу после «Применить», вместе с секциями.": "Takes effect after \"Apply\", together with sections.",
 "Всё": "All",
+"Всё и отладка": "Everything with debug",
 "Всё остальное": "Everything else",
 "Всё от этих устройств идёт по действию секции, без других условий.": "All traffic from these devices follows the section action, regardless of other conditions.",
 "Всё, что она ловит, раньше забирает секция ": "Everything it matches is taken first by section ",
@@ -956,7 +992,12 @@ const EN = /*EN-BEGIN*/{
 "Ещё ": "More: ",
 "Ещё не проверялся": "Not checked yet",
 "Журнал": "Log",
+"Журнал не загрузился: ": "The log did not load: ",
+"Журнал очищен": "Log cleared",
+"Журнал очищен, разорвано соединений: ": "Log cleared, connections cut: ",
 "Журнал ошибок и закрытых соединений не загрузился": "The log of errors and closed connections did not load",
+"Журнал служб": "Service log",
+"Журнал соединений очищен": "Connection log cleared",
 "Журнал хранит соединения с ": "The journal holds connections since ",
 "За 6 ч": "Last 6 h",
 "За 6 часов": "Last 6 hours",
@@ -970,10 +1011,14 @@ const EN = /*EN-BEGIN*/{
 "Задержка проверена": "Latency checked",
 "Закрыто": "Closed",
 "Закрытые": "Closed",
+"Закрытые соединения и ошибки удалятся, сводка «Что не работает» начнётся заново. Открытые соединения останутся в списке и продолжат работать.": "Closed connections and errors are removed, and \"What is broken\" starts over. Open connections stay in the list and keep working.",
 "Закрытые соединения роутер замечает при замере раз в 10 секунд, поэтому время конца — время замера. Ошибки — из журнала sing-box; устройство у ошибки сервера определяется по соединениям к тому же адресу и может быть неточным. Клавиши: ↑/↓ — по строкам, E — к следующей ошибке, D и C — виды.": "The router notices closed connections when it samples every 10 seconds, so the end time is the sample time. Errors come from the sing-box log; the device for a server error is inferred from connections to the same address and may be inaccurate. Keys: ↑/↓ move between rows, E jumps to the next error, D and C switch views.",
 "Закрыть": "Close",
 "Закрыть без сохранения": "Close without saving",
 "Запас нужен, чтобы не переключаться между почти равными серверами. Во сне проверки не идут. Серые числа — значения по умолчанию.": "The margin keeps it from hopping between nearly equal servers. No checks run while asleep. Grey numbers are the defaults.",
+"Записей нет.": "No entries.",
+"Записи журнала, новые сверху": "Log entries, newest first",
+"Записи, что есть сейчас, перестанут показываться здесь — для всех, кто открывает панель. Системный журнал роутера не меняется: по SSH они видны, как прежде.": "The entries there are now stop showing here, for everyone who opens the panel. The router's system journal is not changed: over SSH they are still there.",
 "Запрос слишком большой (HTTP 413)": "The request is too large (HTTP 413)",
 "Запросы устройств к роутеру (порт 53) уходят в sing-box и дальше на первый DNS-сервер ниже; с «DNS через секцию» — через прокси. На местные имена (DHCP, .lan, .local) по-прежнему отвечает UniFi. Если ядро остановлено, устройства сами вернутся на DNS UniFi.": "Devices' queries to the router (port 53) go to sing-box and on to the first DNS server below; with \"DNS through section\", through the proxy. Local names (DHCP, .lan, .local) are still answered by UniFi. If the core stops, devices go back to UniFi DNS by themselves.",
 "Запускается…": "Starting…",
@@ -1021,6 +1066,7 @@ const EN = /*EN-BEGIN*/{
 "Куда отправлено": "Sent to",
 "Куда отправлять": "Where to send",
 "Латиница, цифры и «-». Потом не меняется: ключи WireGuard привязаны к нему.": "Latin letters, digits, and \"-\". Can't be changed later: WireGuard keys are tied to it.",
+"Логи": "Logs",
 "Локальные адреса": "Local addresses",
 "Локальные адреса (10.x, 192.168.x и т. п.) всегда напрямую": "Local addresses (10.x, 192.168.x, etc.) always direct",
 "МБ": "MB",
@@ -1048,6 +1094,7 @@ const EN = /*EN-BEGIN*/{
 "Напрямую, без секции": "Direct, no section",
 "Настройки": "Settings",
 "Настройки проверки": "Check settings",
+"Настройки → Журнал": "Settings → Log",
 "Настройки: ": "Settings: ",
 "Начало": "Start",
 "Начать с шаблона": "Start from a template",
@@ -1072,18 +1119,24 @@ const EN = /*EN-BEGIN*/{
 "Ни один сервер не прошёл фильтр — проверьте «Фильтр серверов».": "No server passed the filter. Check \"Server filter\".",
 "Ниже": "Down",
 "Ничего не найдено": "Nothing found",
+"Ничего не найдено.": "Nothing found.",
 "Новая секция": "New section",
 "Новая секция ": "New section ",
 "Новая точка входа": "New entry point",
 "Новый сервер": "New server",
+"Новых записей нет с ": "No new entries since ",
 "Нужен https-адрес подписки": "A subscription https URL is required",
+"О программе": "About",
 "Обзор": "Overview",
+"Обновить": "Refresh",
 "Обновить сейчас": "Update now",
 "Обновление списков": "List updates",
+"Обновление — командой установки из нового релиза: ключи, секции и настройки сохраняются. Версия по SSH:": "To update, run the install command of the new release: keys, sections and settings are kept. The version over SSH:",
 "Обновления": "Updates",
 "Обновлять": "Update",
 "Обрывать текущие соединения при переключении": "Close existing connections when switching",
 "Обрывать текущие соединения при смене сервера": "Close existing connections when the server changes",
+"Обслуживание": "Maintenance",
 "Объект outbound sing-box 1.13; тег подставится сам.": "A sing-box 1.13 outbound object; the tag is set automatically.",
 "Объём": "Volume",
 "Обычно его обрывает провайдер или фильтрация по пути к серверу.": "Usually cut by the ISP or by filtering on the way to the server.",
@@ -1117,6 +1170,13 @@ const EN = /*EN-BEGIN*/{
 "Отмена": "Cancel",
 "Официальная сборка. Проверена на UDM-SE.": "Official build. Tested on UDM-SE.",
 "Очередь: ": "Order: ",
+"Очистить": "Clear",
+"Очистить журнал": "Clear log",
+"Очистить журнал соединений?": "Clear the connection log?",
+"Очистить журнал?": "Clear the log?",
+"Очищаю…": "Clearing…",
+"Очищен в ": "Cleared at ",
+"Ошибка": "Error",
 "Ошибка сервера (HTTP ": "Server error (HTTP ",
 "Ошибка соединения": "Connection error",
 "Ошибка шифрования": "Encryption error",
@@ -1125,6 +1185,7 @@ const EN = /*EN-BEGIN*/{
 "Ошибки за 15 минут, собранные по причине: ошибки одного сервера — одна проблема, сбои DNS — одна, остальные — по адресу. Красное — повторяется или задевает несколько сайтов и устройств, жёлтое — разовый сбой.": "Errors from the last 15 minutes, grouped by cause: one server's errors are one problem, DNS failures are one, the rest are grouped by address. Red means it repeats or hits several sites and devices, yellow is a one-off failure.",
 "Ошибки за час": "Errors in the last hour",
 "Ошибок": "Errors",
+"Панель": "Panel",
 "Панель встроена: Settings → VPN → «Unikop».": "The panel is embedded: Settings → VPN → “Unikop”.",
 "Панель не загрузилась": "The panel didn't load",
 "Панель, сообщения об ошибках и карточка в Settings → VPN.": "The panel, error messages and the card in Settings → VPN.",
@@ -1142,6 +1203,7 @@ const EN = /*EN-BEGIN*/{
 "Переключить": "Switch",
 "Переключить ядро": "Switch core",
 "Переместить": "Move",
+"По SSH:": "Over SSH:",
 "По адресу": "By address",
 "По возрастанию, сменить": "Ascending, change",
 "По одному на строку. Домен без приставки включает поддомены.": "One per line. A domain without a prefix includes its subdomains.",
@@ -1159,7 +1221,9 @@ const EN = /*EN-BEGIN*/{
 "Подробности": "Details",
 "Подробности: ": "Details: ",
 "Поиск": "Search",
+"Поиск по тексту": "Search the text",
 "Пока нечего показать. Роутер смотрит активные соединения каждые 10 секунд и складывает их по устройствам — первые точки появятся через минуту.": "Nothing to show yet. The router reads live connections every 10 seconds and sums them per device — the first points appear within a minute.",
+"Показаны последние 500 записей. Остальные — по SSH: ": "The last 500 entries are shown. The rest over SSH: ",
 "Показать": "Show",
 "Показать все": "Show all",
 "Показать ещё ": "Show ",
@@ -1184,6 +1248,8 @@ const EN = /*EN-BEGIN*/{
 "Правило sing-box": "sing-box rule",
 "Правки из прошлого раза не применены: ": "Edits from last time weren't applied: ",
 "Правки остались в черновике: исправьте и примените снова или сбросьте их.": "Your edits stay in the draft: fix them and apply again, or discard them.",
+"Предупреждение": "Warning",
+"Предупреждения и ошибки": "Warnings and errors",
 "Префикс имён": "Name prefix",
 "Применено в ": "Applied at ",
 "Применить": "Apply",
@@ -1195,6 +1261,7 @@ const EN = /*EN-BEGIN*/{
 "Причина": "Reason",
 "Причина — в журнале:": "The log has the reason:",
 "Причина — в исходном сообщении sing-box.": "The cause is in the original sing-box message.",
+"Проверено на": "Tested on",
 "Проверить": "Test",
 "Проверить все": "Check all",
 "Проверить задержку": "Test latency",
@@ -1219,6 +1286,7 @@ const EN = /*EN-BEGIN*/{
 "Разрешить небезопасные серверы: без проверки сертификата или без шифрования": "Allow unsafe servers: no certificate check or no encryption",
 "Раньше этот адрес открывался — скорее всего, сбой DNS, а не сайта. Если так со всеми сайтами — проверьте DNS роутера.": "This address opened before — most likely a DNS failure, not the site. If every site fails this way, check the router's DNS.",
 "Реклама": "Ads",
+"Релизы и изменения": "Releases and changes",
 "Российское": "Russian",
 "Роутер не достучался до сервера: адрес недоступен с роутера или закрыт сетью.": "The router couldn't reach the server: the address isn't reachable from the router or is blocked by the network.",
 "Роутер не знает адрес панели (HTTP 404). Включите её снова по SSH: unikop web enable": "The router doesn't know the panel's address (HTTP 404). Turn it on again over SSH: unikop web enable",
@@ -1277,10 +1345,12 @@ const EN = /*EN-BEGIN*/{
 "Сервисы": "Services",
 "Сертификат сервера не прошёл проверку.": "The server's certificate failed verification.",
 "Сессия UniFi истекла — обновите страницу и войдите снова": "UniFi session expired. Refresh the page and sign in again.",
+"Скачать": "Download",
 "Скачать ": "Download ",
 "Скачать .conf": "Download .conf",
 "Скачивать через секцию": "Download through section",
 "Скачиваю подписку…": "Downloading the subscription…",
+"Сколько пишет sing-box: error — только ошибки, debug — всё подряд (для разбора проблем, журнал быстро растёт).": "How much sing-box writes: error is errors only, debug is everything (for troubleshooting; the log grows fast).",
 "Скопировано": "Copied",
 "Скопировать": "Copy",
 "Скопировать IP": "Copy IP",
@@ -1305,6 +1375,7 @@ const EN = /*EN-BEGIN*/{
 "Служба панели не отвечает (HTTP ": "The panel service isn't responding (HTTP ",
 "Служба перезапущена": "Service restarted",
 "Служба упала": "Service crashed",
+"Смотреть: страница": "To read it: the page",
 "Сначала IPv4": "Prefer IPv4",
 "Сначала IPv6": "Prefer IPv6",
 "Сначала «Готово» (Ctrl+Enter) в этой панели.": "First \"Done\" (Ctrl+Enter) in this panel.",
@@ -1322,6 +1393,7 @@ const EN = /*EN-BEGIN*/{
 "Создайте секции и нажмите «Применить».": "Create sections and click \"Apply\".",
 "Создать секции": "Create sections",
 "Сообщение sing-box": "sing-box message",
+"Сообщить об ошибке": "Report a bug",
 "Сортировать": "Sort",
 "Сортировать по возрастанию": "Sort ascending",
 "Сортировать по убыванию": "Sort descending",
@@ -1348,6 +1420,7 @@ const EN = /*EN-BEGIN*/{
 "ТВ-приставки": "TV boxes",
 "Таблицей": "As a table",
 "Так сервер называется в секции, URLTest и Fallback.": "How the server is named in the section, URLTest and Fallback.",
+"Также разорвать открытые соединения — устройства переподключатся, и новые соединения пойдут по текущим секциям": "Also cut open connections: devices reconnect, and the new connections follow the current sections",
 "Такой ID уже есть": "This ID already exists",
 "Тег sing-box: ": "sing-box tag: ",
 "Тип сервера": "Server type",
@@ -1389,6 +1462,7 @@ const EN = /*EN-BEGIN*/{
 "Укажите имя": "Enter a name",
 "Укажите название секции": "Enter a section name",
 "Укажите целое число больше нуля": "Enter a whole number greater than zero",
+"Уровень": "Level",
 "Уровень журнала": "Log level",
 "Условие работает по IP-адресу: закрепите адрес устройства в UniFi (Fixed IP), иначе он может смениться.": "This condition matches by IP address: set a Fixed IP for the device in UniFi, or the address may change.",
 "Условий нет: секция ничего не поймает": "No conditions: the section catches nothing",
@@ -1420,7 +1494,6 @@ const EN = /*EN-BEGIN*/{
 "Через точку входа идут ": "Going through the entry point: ",
 "Через точку входа пока ничего не идёт. Откройте любой сайт на устройстве из правила — проверяю каждые 3 секунды…": "Nothing goes through the entry point yet. Open any site on a device from the policy — checking every 3 seconds…",
 "Черновик: ": "Draft: ",
-"Читать журнал по SSH:": "Read the log over SSH:",
 "Что не работает": "What's not working",
 "Что показывать на графике": "What the chart shows",
 "Что попадает": "What it catches",
@@ -1438,6 +1511,7 @@ const EN = /*EN-BEGIN*/{
 "адрес из ": "the address is in ",
 "адреса": "addresses",
 "адресов": "addresses",
+"бета": "beta",
 "бит/с": "bit/s",
 "блокировать": "block",
 "весь трафик ": "all traffic of ",
@@ -1455,6 +1529,9 @@ const EN = /*EN-BEGIN*/{
 "за 15 минут: ": "in 15 minutes: ",
 "за 6 ч ↓ ": "last 6 h ↓ ",
 "закрыто": "closed",
+"записей": "entries",
+"записи": "entries",
+"запись": "entry",
 "и куда они ушли": "and where they went",
 "изменена": "changed",
 "изменение": "change",
@@ -2166,7 +2243,7 @@ function serviceInfo() {
 const PAGES = [
   ["overview", "Обзор"], ["monitor", "Трафик", () => (S.connlog && !S.connlog.error ? recentErrors().length : 0), "bad"],
   "-", ["sections", "Секции", () => S.cfg.sections.length], ["entries", "Точки входа", () => S.cfg.entries.length], ["settings", "Настройки"],
-  "-", ["setup", "Подключение"],
+  "-", ["logs", "Логи"], ["setup", "Подключение"],
 ];
 const pageTitle = () => T((PAGES.find((p) => p[0] === S.page) || [, ""])[1]);
 
@@ -2272,7 +2349,7 @@ function render() {
   if (root) { key = act.dataset.focusKey || null; if (!key && root.id === "content") nth = [...root.querySelectorAll(FOCUSABLE)].indexOf(act); }
   renderNav(); renderTop();
   if (!VIEWS[S.page]) S.page = "overview";
-  fill($("content"), noticeBanner(), ...[].concat(VIEWS[S.page]()));
+  fill($("content"), noticeBanner(), ...[].concat(VIEWS[S.page]()), pageFoot());
   keepDraft();
   if (root && !act.isConnected && !topDrawer()) {
     const el = key ? byFocusKey(key) : nth >= 0 ? $("content").querySelectorAll(FOCUSABLE)[nth] : null;
@@ -2300,6 +2377,7 @@ function go(page) {
       }, 3000);
     } else loadRuntime().then(render);
   }
+  if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); loadLogs().then(() => S.page === "logs" && render()); }
   if (page === "setup") { S.setupStep = null; monitorTimer = setupPoll(); loadRuntime().then(() => S.page === "setup" && render()); }
   history.replaceState(null, "", page === "monitor" ? monHash() : "#" + page);
   render();
@@ -3290,7 +3368,7 @@ Object.assign(ICONS, {
   file: "M4 1.5h5l3 3v10H4zM9 1.5v3h3",
   arrowl: "M10 3.5L5.5 8l4.5 4.5", arrowr: "M6 3.5l4.5 4.5L6 12.5",
 });
-const NAV_ICON = { overview: "dash", monitor: "activity", sections: "layers", entries: "vpn", settings: "gear", setup: "plug" };
+const NAV_ICON = { overview: "dash", monitor: "activity", sections: "layers", entries: "vpn", settings: "gear", logs: "file", setup: "plug" };
 // A leading icon in a list row, as UniFi draws its device and network lists.
 const rowIco = (name, tone) => h("span", { class: "row-ico" + (tone ? " " + tone : ""), "aria-hidden": "true" }, icon(name));
 const SECTION_ICON = { block: ["block", "red"], bypass: ["direct", ""], connection: ["globe", "blue"] };
@@ -3603,6 +3681,134 @@ function templateDrawing() {
   };
 }
 
+// ------------------------------------------------------------------ logs: journald of the unikop services
+// Newest first, refreshed every 5 s. «Очистить» hides what is there now (journald itself is UniFi's too
+// and is not touched); the router remembers the moment, so every browser sees the same.
+const LOG_SOURCES = [["", "Все"], ["core", "sing-box"], ["awg", "AmneziaWG"], ["maint", "Обслуживание"], ["api", "Панель"]];
+const LOG_LEVELS = [["error", "Ошибки"], ["warning", "Предупреждения и ошибки"], ["info", "Всё"], ["debug", "Всё и отладка"]];
+const LOG_LEVEL_WORD = { error: "Ошибка", warning: "Предупреждение" };
+if (!S.logs) S.logs = { data: null, source: "", level: "info", q: "", paused: false, ask: false, busy: false };
+
+async function loadLogs() {
+  const L = S.logs;
+  const qs = "level=" + L.level + "&lines=500" + (L.source ? "&source=" + L.source : "");
+  try { L.data = await api("logs?" + qs); } catch (e) { L.data = { error: e.message, entries: [] }; }
+}
+function logsPoll() {
+  return setInterval(() => {
+    if (document.hidden || S.logs.paused || S.logs.ask) return;
+    loadLogs().then(() => S.page === "logs" && paintLogs());
+  }, 5000);
+}
+// Day and time; the date only when it is not today.
+function logTime(ts) {
+  const d = new Date(ts * 1000), today = new Date().toDateString() === d.toDateString();
+  const t = clock(d);
+  return today ? t : d.toLocaleDateString(locale(), { day: "2-digit", month: "2-digit" }) + " " + t;
+}
+const logSourceName = (s) => T((LOG_SOURCES.find((x) => x[0] === s) || [, s])[1]);
+function logLines() {
+  const L = S.logs, d = L.data;
+  if (!d) return [h("div", { class: "loading" }, T("Загрузка…"))];
+  if (d.error) return [h("div", { class: "empty" }, h("div", {}, T("Журнал не загрузился: ") + plainError(d.error).text),
+    h("div", { class: "hint" }, T("По SSH:"), " ", cmd("journalctl -u unikop -u unikop-api -n 100")))];
+  const needle = L.q.trim().toLowerCase();
+  const rows = (d.entries || []).filter((e) => !needle || e.text.toLowerCase().includes(needle)).reverse();
+  if (!rows.length) {
+    const why = needle ? T("Ничего не найдено.") : d.cleared_at ? T("Новых записей нет с ") + logTime(d.cleared_at) + T(" — тогда журнал очищали.") : T("Записей нет.");
+    return [h("div", { class: "empty" }, why)];
+  }
+  return [h("ol", { class: "logs", "aria-label": T("Записи журнала, новые сверху") }, rows.map((e) => h("li", { class: "log-" + e.level },
+    h("time", { datetime: new Date(e.ts * 1000).toISOString() }, logTime(e.ts)),
+    h("span", { class: "log-src" }, logSourceName(e.source)),
+    h("span", { class: "log-text" }, LOG_LEVEL_WORD[e.level] ? h("span", { class: "chip " + (e.level === "error" ? "red" : "warn") }, T(LOG_LEVEL_WORD[e.level])) : null, e.text)))),
+    d.truncated ? h("p", { class: "muted fine" }, T("Показаны последние 500 записей. Остальные — по SSH: "), cmd("journalctl -u unikop")) : null];
+}
+function paintLogs() {
+  const body = $("logs-body");
+  if (!body) return render();
+  const top = body.getBoundingClientRect().top < 0 ? null : 0;
+  fill(body, ...logLines());
+  const n = $("logs-count");
+  if (n) n.textContent = logCount();
+  if (top === 0) body.scrollTop = 0;
+}
+function logCount() {
+  const d = S.logs.data;
+  if (!d || d.error) return "";
+  return plural((d.entries || []).length, "запись", "записи", "записей") + (S.logs.paused ? T(" · пауза") : T(" · обновлено ") + clock(new Date()));
+}
+function downloadLogs() {
+  const d = S.logs.data;
+  if (!d || !d.entries) return;
+  const text = d.entries.map((e) => new Date(e.ts * 1000).toISOString() + " " + e.source + " " + e.level + " " + e.text).join("\n") + "\n";
+  const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: "unikop-" + (S.version || "") + "-logs.txt" });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+async function clearLogs() {
+  const L = S.logs;
+  L.busy = true; render();
+  try {
+    await api("logs/clear", { method: "POST", body: {} });
+    L.ask = false;
+    await loadLogs();
+    toast(T("Журнал очищен"));
+  } catch (e) { toast(plainError(e.message).text, "err"); }
+  L.busy = false; render(); focusKey("logs-clear");
+}
+VIEWS.logs = () => {
+  const L = S.logs;
+  const reload = () => { L.data = null; render(); loadLogs().then(() => S.page === "logs" && render()); };
+  const src = h("div", { class: "seg small", role: "group", "aria-label": T("Служба") }, LOG_SOURCES.map(([k, label]) =>
+    h("button", { type: "button", "aria-pressed": String(L.source === k), "data-focus-key": "log-src:" + k, onclick: () => { L.source = k; reload(); focusKey("log-src:" + k); } }, T(label))));
+  const level = select(L.level, LOG_LEVELS.map(([v, t]) => ({ v, t: T(t) })), { "aria-label": T("Уровень"), "data-focus-key": "log-level", onchange: (e) => { L.level = e.target.value; reload(); focusKey("log-level"); } });
+  const search = h("input", { type: "search", value: L.q, placeholder: T("Поиск по тексту"), "aria-label": T("Поиск по тексту"), "data-focus-key": "log-q",
+    oninput: (e) => { L.q = e.target.value; paintLogs(); } });
+  const tools = h("div", { class: "toolbar wrap" },
+    h("button", { class: "btn", type: "button", "aria-pressed": String(L.paused), "data-focus-key": "log-pause", onclick: () => { L.paused = !L.paused; if (!L.paused) loadLogs().then(paintLogs); render(); } }, L.paused ? T("Продолжить") : T("Пауза")),
+    h("button", { class: "btn", type: "button", onclick: reload }, icon("restart"), T("Обновить")),
+    h("button", { class: "btn", type: "button", disabled: !(L.data && L.data.entries && L.data.entries.length), onclick: downloadLogs }, icon("download"), T("Скачать")),
+    h("button", { class: "btn danger", type: "button", "data-focus-key": "logs-clear", disabled: L.busy, onclick: () => { L.ask = true; render(); focusKey("logs-clear-yes"); } }, T("Очистить")));
+  const ask = L.ask ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Очистить журнал?") },
+    h("p", {}, h("b", {}, T("Очистить журнал?")), " ", T("Записи, что есть сейчас, перестанут показываться здесь — для всех, кто открывает панель. Системный журнал роутера не меняется: по SSH они видны, как прежде.")),
+    h("div", { class: "toolbar" },
+      h("button", { class: "btn danger", type: "button", "data-focus-key": "logs-clear-yes", disabled: L.busy, onclick: clearLogs }, L.busy ? T("Очищаю…") : T("Очистить")),
+      h("button", { class: "btn", type: "button", onclick: () => { L.ask = false; render(); focusKey("logs-clear"); } }, T("Отмена")))) : null;
+  const lvl = (S.cfg.settings || {}).log_level || "warn";
+  const quiet = (L.level === "info" || L.level === "debug") && (lvl === "error" || lvl === "warn" || (L.level === "debug" && lvl !== "debug"))
+    ? h("p", { class: "hint muted" }, T("sing-box пишет в журнал только уровень «") + lvl + T("» и выше. Подробнее — "),
+      h("button", { class: "btn link-btn", type: "button", onclick: () => go("settings") }, T("Настройки → Журнал")), ".") : null;
+  return [
+    card(T("Журнал служб"), h("span", { id: "logs-count" }, logCount()), null, h("div", { class: "card-body" },
+      h("div", { class: "log-tools" }, src, level, search), tools, ask, quiet,
+      h("div", { id: "logs-body", class: "logs-body", "aria-live": "off" }, logLines()))),
+    h("p", { class: "muted fine" }, T("sing-box — маршрутизация трафика, AmneziaWG — отдельный процесс для AmneziaWG и xhttp, обслуживание — проверки раз в 30 секунд, панель — эта страница и её API. Ошибки соединений с разбором по устройствам — на странице «Трафик»."))];
+};
+
+// ------------------------------------------------------------------ version
+const TESTED_ON = "UDM SE · UniFi OS 6.1.7 · Network 11.1.61";
+const REPO_URL = "https://github.com/adkhomukha/unikop";
+const isBeta = () => /-/.test(S.version || "");
+function pageFoot() {
+  if (!S.version) return null;
+  return h("footer", { class: "page-foot" }, "unikop " + S.version + (isBeta() ? " · " + T("бета") : ""), " · ",
+    h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings"); focusKey("about"); } }, T("О программе")));
+}
+function aboutCard() {
+  const core = ((S.core && S.core.available) || []).find((c) => c.name === (S.core && S.core.current));
+  const row = (k, v) => h("tr", {}, h("th", { scope: "row" }, k), h("td", {}, v));
+  return card(T("О программе"), null, null, h("div", { class: "card-body" },
+    h("table", { class: "about", "data-focus-key": "about", tabindex: "-1" }, h("tbody", {},
+      row(T("Версия"), [h("b", {}, "unikop " + (S.version || "?")), isBeta() ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null]),
+      core ? row(T("Ядро"), core.title) : null,
+      row(T("Проверено на"), TESTED_ON))),
+    h("div", { class: "toolbar wrap", style: "margin-top:12px" },
+      h("a", { class: "btn", href: REPO_URL + "/releases", target: "_blank", rel: "noopener" }, T("Релизы и изменения")),
+      h("a", { class: "btn", href: REPO_URL + "/issues/new/choose", target: "_blank", rel: "noopener" }, T("Сообщить об ошибке"))),
+    h("p", { class: "hint muted" }, T("Обновление — командой установки из нового релиза: ключи, секции и настройки сохраняются. Версия по SSH:"), " ", cmd("unikop --version"))));
+}
+
 // ------------------------------------------------------------------ connection editor (inside a section)
 // A name from the subscription's address when none is given: sub.provider.net → provider.
 function nameFromUrl(url) {
@@ -3848,14 +4054,15 @@ VIEWS.settings = () => {
         field(T("Списки и наборы правил"), bSelect(st, "update_interval", [["6h", 6, "ч"], ["12h", 12, "ч"], ["1d", 1, "д"], ["3d", 3, "д"], ["7d", 7, "д"]].map(([v, n, u]) => ({ v, t: T("раз в ") + n + " " + T(u) })), rerender)),
         field(T("Скачивать через секцию"), bSelect(st, "lists_via_section", sectionOpts(T("Напрямую")), rerender))),
       field(T("Адрес проверки задержки"), onBlur(bText(st, "latency_test_url", { type: "url", placeholder: "https://www.gstatic.com/generate_204" })))), { level: 3 }),
-    card(T("Журнал"), "unikop " + (S.version || ""), null, h("div", { class: "card-body" }, field(T("Уровень журнала"), bSelect(st, "log_level", ["error", "warn", "info", "debug"].map((v) => ({ v, t: v })), rerender)),
-      h("div", { class: "hint" }, T("Читать журнал по SSH:"), " ", cmd("journalctl -u unikop -f"))), { level: 3 }),
+    card(T("Журнал"), null, null, h("div", { class: "card-body" }, field(T("Уровень журнала"), bSelect(st, "log_level", ["error", "warn", "info", "debug"].map((v) => ({ v, t: v })), rerender), T("Сколько пишет sing-box: error — только ошибки, debug — всё подряд (для разбора проблем, журнал быстро растёт).")),
+      h("div", { class: "hint" }, T("Смотреть: страница"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("logs") }, T("Логи")), T(", или по SSH:"), " ", cmd("journalctl -u unikop -f"))), { level: 3 }),
     h("h2", { class: "group-h" }, T("Применяется сразу")),
     h("p", { class: "group-p" }, T("Эти настройки не ждут «Применить».")),
     serviceControlCard(),
     languageCard(),
     uiCard(),
     coreCard(),
+    aboutCard(),
   ];
 };
 
@@ -4781,7 +4988,8 @@ function journalCoverage() {
   const log = S.connlog && !S.connlog.error ? S.connlog : null;
   if (!log) return "";
   const first = Math.min(...log.closed.map((c) => c.start || c.end || Infinity), ...log.errors.map((e) => e.first || e.ts));
-  return isFinite(first) ? T("Журнал хранит соединения с ") + fmtStamp(first) + T(": последние 1000 закрытых и 300 ошибок. ") : "";
+  const cleared = log.cleared_at ? T("Очищен в ") + fmtStamp(log.cleared_at) + ". " : "";
+  return cleared + (isFinite(first) ? T("Журнал хранит соединения с ") + fmtStamp(first) + T(": последние 1000 закрытых и 300 ошибок. ") : "");
 }
 
 // ------------------------------------------------------------------ what is broken now
@@ -4932,6 +5140,17 @@ function announceRows() {
   const n = document.querySelectorAll("#monitor-body table.connlog:not(.grouped) tbody tr.clickable:not(.err-diag)").length;
   setTimeout(() => { live.textContent = n ? T("Найдено: ") + n : T("Ничего не найдено"); }, 50);
 }
+async function clearConnlog() {
+  const C = S.connClear;
+  C.busy = true; render();
+  try {
+    const r = await api("connlog/clear", { method: "POST", body: { close_open: !!C.closeOpen } });
+    C.ask = false; C.closeOpen = false;
+    await Promise.all([loadConnlog(), loadRuntime()]);
+    toast(r.closed_open ? T("Журнал очищен, разорвано соединений: ") + r.closed_open : T("Журнал соединений очищен"));
+  } catch (e) { toast(plainError(e.message).text, "err"); }
+  C.busy = false; render(); focusKey("conn-clear");
+}
 VIEWS.monitor = () => {
   loadDeviceNames();
   const hasData = S.monView === "conns" || deviceList().length;
@@ -4958,8 +5177,18 @@ function connectionsView() {
   const filterInput = h("input", { type: "search", value: S.filter, "aria-label": T("Фильтр соединений"), placeholder: T("Сайт, IP, устройство"), "data-focus-key": "conn-filter",
     title: T("Сайт, IP, устройство, секция, сервер или сервис (youtube, telegram…)"),
     oninput: (e) => { S.filter = e.target.value; connLimit = 200; paintMonitor(true); syncMonHash(); } });
-  return [serviceBanner(), card(T("Соединения"), h("span", { id: "monitor-total" }, monitorTotal(S.runtime)), h("div", { class: "mon-tools" }, filterInput),
-    h("div", { id: "monitor-body" }, monitorRows()), { help: helpLink("journal", T("Соединения")) }),
+  const C = S.connClear || (S.connClear = { ask: false, closeOpen: false, busy: false });
+  const clearBtn = h("button", { class: "btn danger", type: "button", "data-focus-key": "conn-clear", disabled: C.busy,
+    onclick: () => { C.ask = true; render(); focusKey("conn-clear-yes"); } }, T("Очистить журнал"));
+  const ask = C.ask ? h("div", { class: "svc-ask conn-ask", role: "group", "aria-label": T("Очистить журнал соединений?") },
+    h("p", {}, h("b", {}, T("Очистить журнал соединений?")), " ", T("Закрытые соединения и ошибки удалятся, сводка «Что не работает» начнётся заново. Открытые соединения останутся в списке и продолжат работать.")),
+    h("label", { class: "checks" }, toggle(C.closeOpen, (v) => { C.closeOpen = v; }, { inLabel: true }),
+      T("Также разорвать открытые соединения — устройства переподключатся, и новые соединения пойдут по текущим секциям")),
+    h("div", { class: "toolbar" },
+      h("button", { class: "btn danger", type: "button", "data-focus-key": "conn-clear-yes", disabled: C.busy, onclick: clearConnlog }, C.busy ? T("Очищаю…") : T("Очистить")),
+      h("button", { class: "btn", type: "button", onclick: () => { C.ask = false; render(); focusKey("conn-clear"); } }, T("Отмена")))) : null;
+  return [serviceBanner(), card(T("Соединения"), h("span", { id: "monitor-total" }, monitorTotal(S.runtime)), h("div", { class: "mon-tools" }, filterInput, clearBtn),
+    [ask, h("div", { id: "monitor-body" }, monitorRows())], { help: helpLink("journal", T("Соединения")) }),
     h("p", { class: "muted fine" }, h("span", { id: "journal-cov" }, journalCoverage()),
       T("Закрытые соединения роутер замечает при замере раз в 10 секунд, поэтому время конца — время замера. Ошибки — из журнала sing-box; устройство у ошибки сервера определяется по соединениям к тому же адресу и может быть неточным. Клавиши: ↑/↓ — по строкам, E — к следующей ошибке, D и C — виды."))];
 }

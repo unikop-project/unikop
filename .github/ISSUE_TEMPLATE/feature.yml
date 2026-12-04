@@ -17,4 +17,4 @@ body:
     id: device
     attributes:
       label: Шлюз / Gateway
-      placeholder: UDM-SE, Network 10.0.160
+      placeholder: UDM SE, Network 11.1.61

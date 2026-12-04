@@ -4,7 +4,7 @@
 const { chromium } = require("playwright");
 
 const URL = process.argv[2] || "http://127.0.0.1:8800/";
-const PAGES = ["#overview", "#monitor", "#sections", "#entries", "#settings", "#setup"];
+const PAGES = ["#overview", "#monitor", "#sections", "#entries", "#settings", "#logs", "#setup"];
 const SIZES = [{ width: 1280, height: 900 }, { width: 390, height: 844 }];
 
 (async () => {
@@ -33,8 +33,10 @@ const SIZES = [{ width: 1280, height: 900 }, { width: 390, height: 844 }];
         if (lang === "en") await page.evaluate(() => { if (window.setLang) { setLang("en"); render(); } });
         const wide = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
         if (wide) problems.push("horizontal scroll (" + where() + ")");
-        const empty = await page.evaluate(() => !document.querySelector("main, #app, body").innerText.trim());
-        if (empty) problems.push("empty page (" + where() + ")");
+        // the page's own content, not the menu around it: blank or still loading is a failure
+        const empty = await page.evaluate(() => { const c = document.getElementById("content");
+          return !c || !c.innerText.trim() || !!c.querySelector(":scope > .loading"); });
+        if (empty) problems.push("empty or still loading (" + where() + ")");
       }
       await ctx.close();
     }

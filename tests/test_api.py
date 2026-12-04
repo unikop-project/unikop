@@ -61,6 +61,11 @@ class FakeClash(http.server.BaseHTTPRequestHandler):
             return self.reply({"nl": 80, "de": 120})
         self.reply({}, 404)
 
+    def do_DELETE(self):
+        FakeClash.calls.append(("DELETE", self.path, self.headers.get("Authorization")))
+        self.send_response(204)
+        self.end_headers()
+
     def do_PUT(self):
         length = int(self.headers.get("Content-Length") or 0)
         FakeClash.calls.append(("PUT", self.path, json.loads(self.rfile.read(length) or b"{}")))
@@ -121,6 +126,57 @@ class Api(unittest.TestCase):
         code, body, _ = self.req("POST", "/api/subscriptions/preview", {"connection": {"url": "ftp://x"}})
         self.assertEqual(code, 400)
         self.assertIn("https", body["error"])
+
+    def test_logs_over_the_api(self):
+        from unikop import logs
+        saved = core.run
+        seen = []
+
+        class R:
+            returncode = 0
+            stdout = json.dumps({"__REALTIME_TIMESTAMP": "1700000000000000", "PRIORITY": "6",
+                                 "_SYSTEMD_UNIT": "unikop.service", "MESSAGE": "ERROR boom"}) + "\n"
+
+        def run(*args, check=True, timeout=None):
+            seen.append(args)
+            return R()
+        core.run = run
+        try:
+            code, body, _ = self.req("GET", "/api/logs?source=core&level=error&lines=10")
+            self.assertEqual(code, 200)
+            self.assertEqual(body["entries"], [{"ts": 1700000000.0, "source": "core", "level": "error", "text": "boom"}])
+            self.assertIn("unikop.service", seen[-1])
+            self.assertNotIn("unikop-api.service", seen[-1])
+            self.assertEqual(self.req("GET", "/api/logs?level=loud")[0], 400)
+            self.assertEqual(self.req("GET", "/api/logs?lines=x")[0], 400)
+            self.assertEqual(self.req("POST", "/api/logs/clear", {}, csrf=False)[0], 403)  # a change: needs the header
+            code, body, _ = self.req("POST", "/api/logs/clear", {})
+            self.assertEqual(code, 200)
+            self.assertEqual(logs.cleared_at(), body["cleared_at"])
+            self.req("GET", "/api/logs")
+            self.assertIn("--since", seen[-1])  # what was there before the clear is left out
+        finally:
+            core.run = saved
+            if os.path.exists(logs.cleared_path()):
+                os.unlink(logs.cleared_path())
+
+    def test_clear_connlog_over_the_api(self):
+        from unikop.history import History
+        hist = History()
+        hist.closed, hist.errors = [{"id": "a"}], [{"text": "x"}]
+        self.server.history = hist
+        try:
+            FakeClash.calls.clear()
+            code, body, _ = self.req("POST", "/api/connlog/clear", {})
+            self.assertEqual((code, hist.closed, hist.errors), (200, [], []))
+            self.assertFalse([c for c in FakeClash.calls if c[0] == "DELETE"])  # open connections untouched
+            code, body, _ = self.req("POST", "/api/connlog/clear", {"close_open": True})
+            self.assertEqual(code, 200)
+            self.assertIn(("DELETE", "/connections"), [c[:2] for c in FakeClash.calls])
+            self.assertEqual(self.req("GET", "/api/connlog")[1]["cleared_at"], hist.cleared_at)
+            self.assertEqual(self.req("POST", "/api/connlog/other", {})[0], 404)
+        finally:
+            self.server.history = None
 
     def test_preview_is_a_mutation(self):
         code, _, _ = self.req("POST", "/api/subscriptions/preview", {"connection": {}}, csrf=False)

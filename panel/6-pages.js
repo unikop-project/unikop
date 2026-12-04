@@ -244,14 +244,15 @@ VIEWS.settings = () => {
         field(T("Списки и наборы правил"), bSelect(st, "update_interval", [["6h", 6, "ч"], ["12h", 12, "ч"], ["1d", 1, "д"], ["3d", 3, "д"], ["7d", 7, "д"]].map(([v, n, u]) => ({ v, t: T("раз в ") + n + " " + T(u) })), rerender)),
         field(T("Скачивать через секцию"), bSelect(st, "lists_via_section", sectionOpts(T("Напрямую")), rerender))),
       field(T("Адрес проверки задержки"), onBlur(bText(st, "latency_test_url", { type: "url", placeholder: "https://www.gstatic.com/generate_204" })))), { level: 3 }),
-    card(T("Журнал"), "unikop " + (S.version || ""), null, h("div", { class: "card-body" }, field(T("Уровень журнала"), bSelect(st, "log_level", ["error", "warn", "info", "debug"].map((v) => ({ v, t: v })), rerender)),
-      h("div", { class: "hint" }, T("Читать журнал по SSH:"), " ", cmd("journalctl -u unikop -f"))), { level: 3 }),
+    card(T("Журнал"), null, null, h("div", { class: "card-body" }, field(T("Уровень журнала"), bSelect(st, "log_level", ["error", "warn", "info", "debug"].map((v) => ({ v, t: v })), rerender), T("Сколько пишет sing-box: error — только ошибки, debug — всё подряд (для разбора проблем, журнал быстро растёт).")),
+      h("div", { class: "hint" }, T("Смотреть: страница"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("logs") }, T("Логи")), T(", или по SSH:"), " ", cmd("journalctl -u unikop -f"))), { level: 3 }),
     h("h2", { class: "group-h" }, T("Применяется сразу")),
     h("p", { class: "group-p" }, T("Эти настройки не ждут «Применить».")),
     serviceControlCard(),
     languageCard(),
     uiCard(),
     coreCard(),
+    aboutCard(),
   ];
 };
 
@@ -1177,7 +1178,8 @@ function journalCoverage() {
   const log = S.connlog && !S.connlog.error ? S.connlog : null;
   if (!log) return "";
   const first = Math.min(...log.closed.map((c) => c.start || c.end || Infinity), ...log.errors.map((e) => e.first || e.ts));
-  return isFinite(first) ? T("Журнал хранит соединения с ") + fmtStamp(first) + T(": последние 1000 закрытых и 300 ошибок. ") : "";
+  const cleared = log.cleared_at ? T("Очищен в ") + fmtStamp(log.cleared_at) + ". " : "";
+  return cleared + (isFinite(first) ? T("Журнал хранит соединения с ") + fmtStamp(first) + T(": последние 1000 закрытых и 300 ошибок. ") : "");
 }
 
 // ------------------------------------------------------------------ what is broken now
@@ -1328,6 +1330,17 @@ function announceRows() {
   const n = document.querySelectorAll("#monitor-body table.connlog:not(.grouped) tbody tr.clickable:not(.err-diag)").length;
   setTimeout(() => { live.textContent = n ? T("Найдено: ") + n : T("Ничего не найдено"); }, 50);
 }
+async function clearConnlog() {
+  const C = S.connClear;
+  C.busy = true; render();
+  try {
+    const r = await api("connlog/clear", { method: "POST", body: { close_open: !!C.closeOpen } });
+    C.ask = false; C.closeOpen = false;
+    await Promise.all([loadConnlog(), loadRuntime()]);
+    toast(r.closed_open ? T("Журнал очищен, разорвано соединений: ") + r.closed_open : T("Журнал соединений очищен"));
+  } catch (e) { toast(plainError(e.message).text, "err"); }
+  C.busy = false; render(); focusKey("conn-clear");
+}
 VIEWS.monitor = () => {
   loadDeviceNames();
   const hasData = S.monView === "conns" || deviceList().length;
@@ -1354,8 +1367,18 @@ function connectionsView() {
   const filterInput = h("input", { type: "search", value: S.filter, "aria-label": T("Фильтр соединений"), placeholder: T("Сайт, IP, устройство"), "data-focus-key": "conn-filter",
     title: T("Сайт, IP, устройство, секция, сервер или сервис (youtube, telegram…)"),
     oninput: (e) => { S.filter = e.target.value; connLimit = 200; paintMonitor(true); syncMonHash(); } });
-  return [serviceBanner(), card(T("Соединения"), h("span", { id: "monitor-total" }, monitorTotal(S.runtime)), h("div", { class: "mon-tools" }, filterInput),
-    h("div", { id: "monitor-body" }, monitorRows()), { help: helpLink("journal", T("Соединения")) }),
+  const C = S.connClear || (S.connClear = { ask: false, closeOpen: false, busy: false });
+  const clearBtn = h("button", { class: "btn danger", type: "button", "data-focus-key": "conn-clear", disabled: C.busy,
+    onclick: () => { C.ask = true; render(); focusKey("conn-clear-yes"); } }, T("Очистить журнал"));
+  const ask = C.ask ? h("div", { class: "svc-ask conn-ask", role: "group", "aria-label": T("Очистить журнал соединений?") },
+    h("p", {}, h("b", {}, T("Очистить журнал соединений?")), " ", T("Закрытые соединения и ошибки удалятся, сводка «Что не работает» начнётся заново. Открытые соединения останутся в списке и продолжат работать.")),
+    h("label", { class: "checks" }, toggle(C.closeOpen, (v) => { C.closeOpen = v; }, { inLabel: true }),
+      T("Также разорвать открытые соединения — устройства переподключатся, и новые соединения пойдут по текущим секциям")),
+    h("div", { class: "toolbar" },
+      h("button", { class: "btn danger", type: "button", "data-focus-key": "conn-clear-yes", disabled: C.busy, onclick: clearConnlog }, C.busy ? T("Очищаю…") : T("Очистить")),
+      h("button", { class: "btn", type: "button", onclick: () => { C.ask = false; render(); focusKey("conn-clear"); } }, T("Отмена")))) : null;
+  return [serviceBanner(), card(T("Соединения"), h("span", { id: "monitor-total" }, monitorTotal(S.runtime)), h("div", { class: "mon-tools" }, filterInput, clearBtn),
+    [ask, h("div", { id: "monitor-body" }, monitorRows())], { help: helpLink("journal", T("Соединения")) }),
     h("p", { class: "muted fine" }, h("span", { id: "journal-cov" }, journalCoverage()),
       T("Закрытые соединения роутер замечает при замере раз в 10 секунд, поэтому время конца — время замера. Ошибки — из журнала sing-box; устройство у ошибки сервера определяется по соединениям к тому же адресу и может быть неточным. Клавиши: ↑/↓ — по строкам, E — к следующей ошибке, D и C — виды."))];
 }

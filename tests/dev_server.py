@@ -20,6 +20,10 @@ from test_api import FakeClash  # noqa: E402
 
 
 class DemoClash(FakeClash):
+    def do_DELETE(self):
+        self.send_response(204)
+        self.end_headers()
+
     def do_GET(self):
         import time as _time
         B = "Заблокированное/"
@@ -118,6 +122,42 @@ def demo_clients(hist, now):
     hist.record_traffic = lambda conns, now=None: None  # keep the demo numbers
 
 
+def demo_journal(run):
+    """journalctl answers with a few lines of each service, as `-o json` would."""
+    import time as _t
+
+    class R:
+        returncode = 0
+
+    lines = [
+        ("unikop.service", 6, "+0300 2026-12-04 10:00:00 INFO sing-box started (1.13.21)"),
+        ("unikop-maint.service", 6, "подписка «Заблокированное/Провайдер»: 2 сервера"),
+        ("unikop.service", 6, "+0300 2026-12-04 10:00:00 WARN [1234 0ms] outbound/vless[Заблокированное/NL]: "
+                              "connection upload closed: broken pipe"),
+        ("unikop.service", 6, "+0300 2026-12-04 10:00:00 ERROR [5678 10.0s] inbound/wireguard[in-main]: process connection "
+                              "from 192.168.0.31:51234: open outbound connection: dial tcp 203.0.113.9:443: i/o timeout"),
+        ("unikop-api.service", 6, "Traceback (most recent call last):"),
+        ("unikop-api.service", 6, "ValueError: demo"),
+        ("unikop-awg.service", 6, "+0300 2026-12-04 10:00:00 INFO started"),
+    ]
+
+    def wrapped(*args, check=True, timeout=None):
+        if not args or args[0] != "journalctl":
+            return run(*args, check=check, timeout=timeout)
+        units = {args[i + 1] for i, a in enumerate(args) if a == "-u"}
+        now = _t.time()
+        out = []
+        for i in range(60):
+            unit, prio, msg = lines[i % len(lines)]
+            if unit in units:
+                out.append(json.dumps({"__REALTIME_TIMESTAMP": str(int((now - (60 - i) * 37) * 1e6)), "PRIORITY": str(prio),
+                                       "_SYSTEMD_UNIT": unit, "MESSAGE": msg}, ensure_ascii=False))
+        r = R()
+        r.stdout = "\n".join(out) + "\n"
+        return r
+    return wrapped
+
+
 def main(port):
     root = tempfile.mkdtemp(prefix="unikop-dev-")
     core.set_root(root)
@@ -134,6 +174,7 @@ def main(port):
     core.guard = lambda: None
     core.restart = lambda: None
     core.check_ports = lambda: []
+    core.run = demo_journal(core.run)
     from unikop.history import History
     hist = History()
     import random

@@ -588,7 +588,7 @@ function serviceInfo() {
 const PAGES = [
   ["overview", "Обзор"], ["monitor", "Трафик", () => (S.connlog && !S.connlog.error ? recentErrors().length : 0), "bad"],
   "-", ["sections", "Секции", () => S.cfg.sections.length], ["entries", "Точки входа", () => S.cfg.entries.length], ["settings", "Настройки"],
-  "-", ["setup", "Подключение"],
+  "-", ["logs", "Логи"], ["setup", "Подключение"],
 ];
 const pageTitle = () => T((PAGES.find((p) => p[0] === S.page) || [, ""])[1]);
 
@@ -694,7 +694,7 @@ function render() {
   if (root) { key = act.dataset.focusKey || null; if (!key && root.id === "content") nth = [...root.querySelectorAll(FOCUSABLE)].indexOf(act); }
   renderNav(); renderTop();
   if (!VIEWS[S.page]) S.page = "overview";
-  fill($("content"), noticeBanner(), ...[].concat(VIEWS[S.page]()));
+  fill($("content"), noticeBanner(), ...[].concat(VIEWS[S.page]()), pageFoot());
   keepDraft();
   if (root && !act.isConnected && !topDrawer()) {
     const el = key ? byFocusKey(key) : nth >= 0 ? $("content").querySelectorAll(FOCUSABLE)[nth] : null;
@@ -722,6 +722,7 @@ function go(page) {
       }, 3000);
     } else loadRuntime().then(render);
   }
+  if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); loadLogs().then(() => S.page === "logs" && render()); }
   if (page === "setup") { S.setupStep = null; monitorTimer = setupPoll(); loadRuntime().then(() => S.page === "setup" && render()); }
   history.replaceState(null, "", page === "monitor" ? monHash() : "#" + page);
   render();

@@ -12,7 +12,7 @@ body:
     attributes:
       label: Версия unikop / unikop version
       description: "`unikop --version`"
-      placeholder: unikop 0.1.0-beta.1
+      placeholder: unikop 0.1.0-beta.2
     validations:
       required: true
   - type: input
@@ -20,7 +20,7 @@ body:
     attributes:
       label: Шлюз и версии UniFi / Gateway and UniFi versions
       description: Модель, UniFi OS, Network (Settings → Control Plane → Updates)
-      placeholder: UDM-SE, UniFi OS 4.4.6, Network 10.0.160
+      placeholder: UDM SE, UniFi OS 6.1.7, Network 11.1.61
     validations:
       required: true
   - type: textarea
@@ -40,7 +40,7 @@ body:
     id: log
     attributes:
       label: Журнал / Log
-      description: "`journalctl -u unikop -u unikop-api -n 100 --no-pager`"
+      description: "Панель → Логи → «Скачать», или `journalctl -u unikop -u unikop-api -n 100 --no-pager`"
       render: text
   - type: checkboxes
     id: checks

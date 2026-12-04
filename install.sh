@@ -11,6 +11,9 @@
 # Installs into /data/unikop (survives reboots), downloads a pinned sing-box,
 # verifies its SHA-256, writes systemd units and runs `unikop init`.
 set -eu
+# Everything runs from main(), called on the last line: piped from curl, the shell has then read the
+# whole script before the first command, so a dropped download cannot run half of it.
+main() {
 
 ROOT="/data/unikop"
 APP="$ROOT/app"
@@ -27,7 +30,9 @@ REL_VERSION=""
 REL_SHA256=""
 
 UNIKOP_REPO="${UNIKOP_REPO:-$REL_REPO}"
-UNIKOP_VERSION="${UNIKOP_VERSION:-$REL_VERSION}"
+# A commit asked for by UNIKOP_REF wins over the release this script came with.
+if [ -z "${UNIKOP_VERSION:-}" ] && [ -z "${UNIKOP_REF:-}" ]; then UNIKOP_VERSION="$REL_VERSION"; fi
+UNIKOP_VERSION="${UNIKOP_VERSION:-}"
 UNIKOP_VERSION="${UNIKOP_VERSION#v}"
 UNIKOP_REF="${UNIKOP_REF:-main}"
 UNIKOP_SHA256="${UNIKOP_SHA256:-}"
@@ -71,7 +76,13 @@ trap 'rm -rf "$TMP"' EXIT INT TERM
 sha256() { sha256sum "$1" | awk '{print $1}'; }
 
 # --- application code -------------------------------------------------------
-SRC_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)"
+# A local copy only when this script is a file in one: piped from curl, $0 is the shell, and whatever
+# folder the shell stands in must not be installed unchecked in place of the release.
+SRC_DIR=""
+case "$(basename -- "$0")" in
+    sh|-sh|bash|-bash|dash|-dash|ash|-ash|zsh|-zsh) ;;
+    *) [ -f "$0" ] && SRC_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)" ;;
+esac
 if [ -n "$SRC_DIR" ] && [ -f "$SRC_DIR/unikop/cli.py" ]; then
     say "$(t "код: из локальной копии" "code: from the local copy") $SRC_DIR"
 else
@@ -180,3 +191,6 @@ if [ ! -d /data/on_boot.d ]; then
     say "$(t "Примечание: после обновления прошивки UniFi OS юниты systemd стираются." "Note: a UniFi OS firmware update wipes the systemd units.")"
     say "$(t "Тогда выполните" "Then run"): $APP/bin/unikop boot  ($(t "или поставьте unifi-common для автоматического восстановления" "or install unifi-common to restore them automatically"))."
 fi
+}
+
+main "$@"
