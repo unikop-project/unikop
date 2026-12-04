@@ -147,10 +147,10 @@ VIEWS.setup = () => {
   const ok = setupChecks();
   if (S.setupStep == null) S.setupStep = Math.max(0, SETUP_STEPS.findIndex(([k]) => !ok[k]));
   const i = S.setupStep, [key] = SETUP_STEPS[i];
-  const steps = h("ol", { class: "steps" }, SETUP_STEPS.map(([k, label], n) => h("li", {},
-    h("button", { type: "button", class: "step" + (ok[k] ? " done" : ""), "aria-current": n === i ? "step" : null, "data-focus-key": "step:" + k,
+  const steps = h("ol", { class: "wz-steps" }, SETUP_STEPS.map(([k, label], n) => h("li", {},
+    h("button", { type: "button", class: "wz-step" + (ok[k] ? " done" : ""), "aria-current": n === i ? "step" : null, "data-focus-key": "step:" + k,
       onclick: () => { S.setupStep = n; render(); focusKey("step:" + k); } },
-      h("span", { class: "step-n", "aria-hidden": "true" }, ok[k] ? icon("check") : n + 1),
+      h("span", { class: "wz-n", "aria-hidden": "true" }, ok[k] ? icon("check") : n + 1),
       h("span", {}, T(label), ok[k] ? h("span", { class: "visually-hidden" }, " — " + T("готово")) : null)))));
   const nav = h("div", { class: "toolbar setup-nav" },
     i > 0 ? h("button", { class: "btn", type: "button", onclick: () => { S.setupStep = i - 1; render(); window.scrollTo(0, 0); } }, icon("arrowl"), T("Назад")) : null,

@@ -669,17 +669,17 @@ td.tunnel .small{margin-top:2px}
 .svc-ctl .hint{margin:4px 0 0;font-size:12px}
 .svc-ask{border:1px solid var(--border-strong);background:var(--warn-soft);border-radius:var(--radius);padding:12px 14px}
 .svc-ask p{margin:0 0 10px;max-width:70ch}
-/* first-run guide */
+/* first-run guide (wz-: the section editor has its own .step) */
 .setup-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px}
 .setup-head p{margin:0;max-width:72ch;color:var(--muted)}
-.steps{list-style:none;margin:0 0 16px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.step{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--muted);text-align:left;cursor:pointer;font:inherit}
-.step:hover{border-color:var(--border-strong);color:var(--text)}
-.step[aria-current=step]{border-color:var(--blue);color:var(--text);font-weight:500;box-shadow:0 0 0 1px var(--blue) inset}
-.step-n{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1px solid var(--border-strong);font-size:12px;flex:none;color:var(--muted)}
-.step[aria-current=step] .step-n{border-color:var(--blue);color:var(--blue)}
-.step.done .step-n{background:var(--green);border-color:var(--green);color:#fff}
-.step.done .step-n .icon{width:12px;height:12px;stroke-width:2.25}
+.wz-steps{list-style:none;margin:0 0 16px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.wz-step{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--muted);text-align:left;cursor:pointer;font:inherit}
+.wz-step:hover{border-color:var(--border-strong);color:var(--text)}
+.wz-step[aria-current=step]{border-color:var(--blue);color:var(--text);font-weight:500;box-shadow:0 0 0 1px var(--blue) inset}
+.wz-n{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1px solid var(--border-strong);font-size:12px;flex:none;color:var(--muted)}
+.wz-step[aria-current=step] .wz-n{border-color:var(--blue);color:var(--blue)}
+.wz-step.done .wz-n{background:var(--green);border-color:var(--green);color:#fff}
+.wz-step.done .wz-n .icon{width:12px;height:12px;stroke-width:2.25}
 .setup-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:24px;align-items:start}
 .setup-cols>div>p:first-child{margin-top:0}
 .setup-cols .hint{font-size:12px;margin:12px 0 0}
@@ -724,8 +724,8 @@ ol.marks li:before{content:counter(m);display:inline-grid;place-items:center;fle
 .sch-dot.sch-red{fill:var(--red-soft);stroke:var(--red)}.sch-dot.sch-blue{fill:var(--blue-soft);stroke:var(--blue)}
 .sch-chip{fill:var(--surface-2);stroke:var(--border)}
 .sch-chip.sch-red{fill:var(--red-soft);stroke:none}.sch-chip.sch-blue{fill:var(--blue-soft);stroke:none}
-@media (max-width:900px){.setup-cols{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:480px){.setup-head{flex-direction:column;gap:8px}.step{padding:6px 10px;font-size:13px}.sch{overflow-x:auto;overscroll-behavior-x:contain}.sch-svg{min-width:440px}.sch figcaption{position:sticky;left:0}}
+@media (max-width:900px){.setup-cols{grid-template-columns:minmax(0,1fr)}.wz-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){.setup-head{flex-direction:column;gap:8px}.wz-step{padding:6px 10px;font-size:13px}.sch{overflow-x:auto;overscroll-behavior-x:contain}.sch-svg{min-width:440px}.sch figcaption{position:sticky;left:0}}
 .sch-svg{max-width:560px}.sch-svg.narrow{max-width:400px}
 @media (max-width:900px){body.embed .app{grid-template-columns:minmax(0,1fr)}body.embed .side{grid-column:1;grid-row:1}body.embed .top{grid-column:1;grid-row:2;padding:6px 0}body.embed .content{grid-row:3}body.embed .nav{gap:0}body.embed .nav button{padding:7px 6px;gap:5px}}
 @media (max-width:600px){.banner{flex-wrap:wrap}.banner>.grow{flex-basis:100%}td.tunnel{white-space:normal}.cell-main{gap:8px}.row-ico{width:26px;height:26px}}
