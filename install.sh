@@ -65,6 +65,11 @@ command -v iptables >/dev/null 2>&1 || die "$(t "нужен" "required:") iptabl
 command -v curl >/dev/null 2>&1 || die "$(t "нужен" "required:") curl"
 command -v systemctl >/dev/null 2>&1 || die "$(t "нужен" "required:") systemd"
 
+# Printed on every install and update (the panel's updates run this script too, without a terminal: no prompt).
+say "$(t "unikop — проект в ранней стадии разработки. Используйте на свой страх и риск: автор не несёт ответственности" "unikop is an early-stage project. Use at your own risk: the author is not responsible")"
+say "$(t "за сбои сети, потерю доступа к шлюзу, данных или настроек и другие возможные проблемы. ПО предоставляется «как есть»." "for network outages, losing access to the gateway, data or settings, or any other problems. The software is provided as is.")"
+say ""
+
 TMP="$(mktemp -d /tmp/unikop-install.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT INT TERM
 

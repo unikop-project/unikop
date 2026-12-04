@@ -35,6 +35,12 @@ class Links(unittest.TestCase):
         self.assertEqual(counts(["hy2://p@h:1", "vless://u@h:1?security=reality", "hy2://p@h:2"]),
                          {"Hysteria2": 2, "VLESS · REALITY · TCP": 1})
 
+    def test_counts_leave_out_what_is_skipped_on_apply(self):
+        """mKCP, QUIC and protocols unikop has no parser for never become servers: not shown as if they were."""
+        self.assertEqual(counts(["vless://u@h:1?type=kcp", "vmess://" + __import__("base64").b64encode(
+            b'{"add":"h","port":"1","id":"u","net":"quic"}').decode(), "socks://h:1", "anytls://p@h:1",
+            "trojan://p@h:1?type=ws"]), {"Trojan · TLS · WS": 1})
+
 
 class Outbounds(unittest.TestCase):
     def test_outbounds_and_endpoints(self):

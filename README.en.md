@@ -12,6 +12,9 @@
 >
 > Report bugs in [Issues](https://github.com/adkhomukha/unikop/issues) and vulnerabilities privately (see [SECURITY.md](SECURITY.md)). What changed: [CHANGELOG.md](CHANGELOG.md) (in Russian).
 
+> [!WARNING]
+> **Use at your own risk.** The project is at an early stage: not every protocol and scenario has been tested on a device. unikop changes the gateway's network settings (iptables, routing, DNS). The author is not responsible for network outages, losing access to the gateway, data or settings, or any other problems. The software is provided "as is", without any warranty (see [LICENSE](LICENSE), GPL-2.0). Before installing, make sure you have SSH access to the gateway and a backup of your UniFi settings.
+
 Routing sections in the spirit of [Forkop](https://github.com/ushan0v/forkop) for UniFi gateways (UDM-SE, UDM-Pro, UCG, UDR), on sing-box. What the project builds on and was inspired by is in [Credits](#credits).
 
 Settings work as in Forkop: a section is a rule with an action, and its servers live inside it.
@@ -31,7 +34,7 @@ device ─▶ Policy Engine (UniFi) ─▶ WireGuard VPN Client "main"
 
 A **section** is a rule with an action:
 
-- **Via server**: traffic goes through the section's servers: links (VLESS + REALITY, VMess, Trojan, Shadowsocks/SS2022, Hysteria2, TUIC, plus xhttp/splithttp), WireGuard and AmneziaWG configs, subscriptions, or a raw sing-box outbound. With several servers, **URLTest** picks the fastest, **Fallback** keeps traffic on the first working group by priority (only selected / all except / the rest / direct), otherwise the server is chosen manually on "Overview".
+- **Via server**: traffic goes through the section's servers: links (VLESS + REALITY, VMess, Trojan, Shadowsocks/SS2022, Hysteria2, TUIC; VLESS over xhttp/splithttp too; the list of formats is in [Connection formats](#connection-formats)), WireGuard and AmneziaWG configs, subscriptions, or a raw sing-box outbound. With several servers, **URLTest** picks the fastest, **Fallback** keeps traffic on the first working group by priority (only selected / all except / the rest / direct), otherwise the server is chosen manually on "Overview".
 - **Direct**: bypasses the proxy.
 - **Block**: connections are dropped.
 
@@ -170,6 +173,40 @@ Then in UniFi (the same step by step, with drawings of the screens, is in the pa
 2. **Settings → Policy Engine → Policy Table → Create New Policy**: Type — Route, Source — devices or VLANs, Destination — Internet, Interface — this VPN Client. For Kill Switch see [below](#when-the-internet-or-a-proxy-goes-down).
 
 Keys are created once and don't change on `apply`, so the VPN Client in UniFi is set up once.
+
+## Connection formats
+
+A connection card and the tiles in "Server choice" show the format: protocol · security · transport · flow, for example "VLESS · REALITY · TCP · Vision".
+
+| Protocol | Security | Transport |
+|---|---|---|
+| VLESS | REALITY, TLS | TCP (and Vision), WS, gRPC, H2, HTTPUpgrade, xhttp |
+| VMess | TLS or none | TCP, WS, gRPC, H2, HTTPUpgrade |
+| Trojan | TLS | TCP, WS, gRPC, H2, HTTPUpgrade |
+| Shadowsocks | AEAD, SS2022 | — |
+| Hysteria2, TUIC | TLS (QUIC) | — |
+| WireGuard, AmneziaWG 1.0 and 2.0 | — | — |
+
+How it was checked. sing-box-extended 1.14.6-extended-2.7.4 ran on one machine as both the server and the client. unikop built the client config itself, from a link or a .conf. An HTTP request went through each of these:
+
+- VLESS: REALITY + TCP + Vision, REALITY + gRPC, REALITY + H2, REALITY + xhttp, TLS + TCP + Vision, TLS + WS, TLS + gRPC, TLS + H2, TLS + HTTPUpgrade, TLS + xhttp;
+- VMess: TLS + TCP, WS, gRPC, H2 and HTTPUpgrade; TCP without TLS;
+- Trojan: TLS + TCP, WS, gRPC, H2 and HTTPUpgrade;
+- Shadowsocks (chacha20-ietf-poly1305) and SS2022;
+- Hysteria2 and TUIC;
+- WireGuard, AmneziaWG 1.0 and AmneziaWG 2.0.
+
+To repeat the check on a Linux computer (not the gateway): `python3 tools/formats-bench.py <path to sing-box-extended>`.
+
+This checks the core itself and how unikop translates links. Compatibility with Xray-core servers (3x-ui, Marzban) was not checked here. On the gateway only VLESS REALITY has been checked. gRPC in this core build is sing-box's lightweight implementation (no `with_grpc` tag), which is meant to be compatible with Xray servers.
+
+Not supported; such servers are skipped with a warning:
+
+- VMess and Trojan over xhttp. The core's link parser reads xhttp for VLESS only and dials such a link as plain VMess/Trojan over TLS, which the server rejects (checked on the test bench);
+- the mKCP and QUIC transports;
+- gRPC with a custom path in Xray's format (`serviceName=/a/b`);
+- TCP with `headerType=http` disguise over TLS;
+- links of other protocols (SOCKS, HTTP, AnyTLS, NaiveProxy and so on). These can be added as a raw sing-box outbound.
 
 ## Checking links and subscriptions
 

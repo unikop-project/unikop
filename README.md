@@ -12,6 +12,9 @@
 >
 > Об ошибках — в [Issues](https://github.com/adkhomukha/unikop/issues), об уязвимостях — приватно (см. [SECURITY.md](SECURITY.md)). Что менялось — [CHANGELOG.md](CHANGELOG.md).
 
+> [!WARNING]
+> **Используйте на свой страх и риск.** Проект в ранней стадии разработки: на устройстве проверены не все протоколы и сценарии. unikop меняет сетевые настройки шлюза (iptables, маршрутизацию, DNS). Автор не несёт ответственности за сбои сети, потерю доступа к шлюзу, данных или настроек и другие возможные проблемы. ПО предоставляется «как есть», без каких-либо гарантий (см. [LICENSE](LICENSE), GPL-2.0). Перед установкой убедитесь, что у вас есть доступ к шлюзу по SSH и резервная копия настроек UniFi.
+
 Секции маршрутизации в духе [Forkop](https://github.com/ushan0v/forkop) для шлюзов UniFi (UDM-SE, UDM-Pro, UCG, UDR) на sing-box. На чём проект основан и чем вдохновлён — в разделе [Благодарности](#благодарности).
 
 Настройки устроены как в Forkop: секция — это правило с действием, и её серверы живут внутри неё.
@@ -31,7 +34,7 @@
 
 **Секция** — правило с действием:
 
-- **Через сервер** — трафик идёт через серверы секции: ссылки (VLESS +REALITY, VMess, Trojan, Shadowsocks/SS2022, Hysteria2, TUIC, а также xhttp/splithttp), конфиги WireGuard и AmneziaWG, подписки или сырой outbound sing-box. Если серверов несколько: **URLTest** выбирает самый быстрый, **Fallback** держит трафик на первой работающей группе по приоритету (только выбранные / все, кроме / остальные / напрямую), иначе сервер выбирается вручную на «Обзоре».
+- **Через сервер** — трафик идёт через серверы секции: ссылки (VLESS +REALITY, VMess, Trojan, Shadowsocks/SS2022, Hysteria2, TUIC; VLESS ещё и через xhttp/splithttp; список форматов — в разделе [Форматы подключений](#форматы-подключений)), конфиги WireGuard и AmneziaWG, подписки или сырой outbound sing-box. Если серверов несколько: **URLTest** выбирает самый быстрый, **Fallback** держит трафик на первой работающей группе по приоритету (только выбранные / все, кроме / остальные / напрямую), иначе сервер выбирается вручную на «Обзоре».
 - **Напрямую** — мимо прокси.
 - **Блокировать** — соединения сбрасываются.
 
@@ -170,6 +173,40 @@ unikop wg-conf main -o /tmp/main.conf     # .conf для UniFi
 2. **Settings → Policy Engine → Policy Table → Create New Policy**: Type — Route, Source — устройства или VLAN, Destination — Internet, Interface — этот VPN Client. Kill Switch — см. [ниже](#если-интернет-или-прокси-отваливаются).
 
 Ключи создаются один раз и при `apply` не меняются, так что VPN Client в UniFi настраивается один раз.
+
+## Форматы подключений
+
+В карточке подключения и на плитках «Выбор серверов» виден формат: протокол · защита · транспорт · flow, например «VLESS · REALITY · TCP · Vision».
+
+| Протокол | Защита | Транспорт |
+|---|---|---|
+| VLESS | REALITY, TLS | TCP (и Vision), WS, gRPC, H2, HTTPUpgrade, xhttp |
+| VMess | TLS или без | TCP, WS, gRPC, H2, HTTPUpgrade |
+| Trojan | TLS | TCP, WS, gRPC, H2, HTTPUpgrade |
+| Shadowsocks | AEAD, SS2022 | — |
+| Hysteria2, TUIC | TLS (QUIC) | — |
+| WireGuard, AmneziaWG 1.0 и 2.0 | — | — |
+
+Как проверено. sing-box-extended 1.14.6-extended-2.7.4 запущен на одной машине и сервером, и клиентом. Клиентский конфиг собирал сам unikop из ссылки или из .conf. Через каждый из этих вариантов прошёл HTTP-запрос:
+
+- VLESS: REALITY + TCP + Vision, REALITY + gRPC, REALITY + H2, REALITY + xhttp, TLS + TCP + Vision, TLS + WS, TLS + gRPC, TLS + H2, TLS + HTTPUpgrade, TLS + xhttp;
+- VMess: TLS + TCP, WS, gRPC, H2 и HTTPUpgrade; TCP без TLS;
+- Trojan: TLS + TCP, WS, gRPC, H2 и HTTPUpgrade;
+- Shadowsocks (chacha20-ietf-poly1305) и SS2022;
+- Hysteria2 и TUIC;
+- WireGuard, AmneziaWG 1.0 и AmneziaWG 2.0.
+
+Повторить проверку можно на Linux-компьютере (не на шлюзе): `python3 tools/formats-bench.py <путь к sing-box-extended>`.
+
+Это проверка самого ядра и того, как unikop переводит ссылки. Совместимость с серверами на Xray-core (3x-ui, Marzban) здесь не проверялась. На шлюзе проверен только VLESS REALITY. gRPC в этой сборке ядра — облегчённая реализация sing-box (без тега `with_grpc`), она рассчитана на совместимость с серверами Xray.
+
+Не поддерживаются, такие серверы пропускаются с предупреждением:
+
+- VMess и Trojan поверх xhttp. Парсер ссылок ядра читает xhttp только у VLESS, а такую ссылку набирает как обычный VMess/Trojan поверх TLS, и сервер её не принимает (проверено на стенде);
+- транспорты mKCP и QUIC;
+- gRPC с собственным путём в формате Xray (`serviceName=/a/b`);
+- TCP с маскировкой `headerType=http` поверх TLS;
+- ссылки других протоколов (SOCKS, HTTP, AnyTLS, NaiveProxy и т. п.). Их можно добавить сырым outbound sing-box.
 
 ## Проверка ссылок и подписок
 

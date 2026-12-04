@@ -611,4 +611,5 @@ EN = {
     "не удалось удалить %s: %s": "could not delete %s: %s",
     "удалено ненужное ядро: %s (скачается снова, если его выбрать)": "removed an unused core: %s (downloaded again if you choose it)",
     "ядро: list | install NAME | use NAME (extended, sing-box, forkop) | ensure": "core: list | install NAME | use NAME (extended, sing-box, forkop) | ensure",
+    "%s поверх xhttp ядро не поддерживает: xhttp работает только с VLESS": "%s over xhttp is not supported by the core: xhttp works with VLESS only",
 }

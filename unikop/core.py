@@ -24,7 +24,7 @@ import urllib.request
 
 from .generator import DNS_TWIN_TAG, NS_CORES, NS_IP, ConfigError, client_conf as _client_conf, generate, validate_entries
 from .links import parse_subscription
-from .formats import counts as format_counts
+from .formats import counts as format_counts, link_format, outbound_format
 from .i18n import tr
 
 SERVICE = "unikop"
@@ -448,7 +448,7 @@ def preview_subscription(conn, cached_key=None, fetch=None):
     except Exception as exc:  # a bad rename or filter regex the model did not catch
         raise UnikopError(str(exc))
     return {"links": len(links), "nodes": len(nodes), "cached": cached,
-            "names": [n for n, _, _ in nodes][:PREVIEW_NAMES], "formats": format_counts(links), "warnings": (errs + warnings)[:20]}
+            "names": [n for n, _, _ in nodes][:PREVIEW_NAMES], "formats": format_counts(formats=[link_format(pl) if kind == "sidecar" else outbound_format(pl) for _, kind, pl in nodes]), "warnings": (errs + warnings)[:20]}
 
 
 def subscription_info(cfg):

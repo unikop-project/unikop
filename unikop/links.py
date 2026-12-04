@@ -629,6 +629,7 @@ def parse_link(link, allow_insecure=False, core=None):
 
 
 FORKOP_TRANSPORTS = ("xhttp", "splithttp")
+XHTTP_NAMES = {"vmess": "VMess", "trojan": "Trojan"}
 
 
 @_guarded
@@ -692,6 +693,11 @@ def check_forkop_link(link, allow_insecure=False):
     fingerprint sing-box-extended refuses the link)."""
     link = link.strip()
     scheme = link.split("://", 1)[0].lower()
+    if scheme != "vless":
+        # The cores' link parser reads xhttp for VLESS only: a VMess or Trojan link with type=xhttp is
+        # dialled as plain VMess/Trojan over TLS (sni and allowInsecure of a vmess link ignored too), and
+        # the xhttp server answers with an HTTP error. Checked on sing-box-extended 1.14.6-extended-2.7.4.
+        raise LinkError(tr("%s поверх xhttp ядро не поддерживает: xhttp работает только с VLESS") % XHTTP_NAMES[scheme])
     if scheme == "vmess":
         v = json.loads(_b64decode(link[len("vmess://"):]))
         q = {"security": "tls" if str(v.get("tls", "")) == "tls" else "none", "sni": str(v.get("sni", "")),

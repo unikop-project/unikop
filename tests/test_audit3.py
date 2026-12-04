@@ -109,6 +109,7 @@ class ForkopLinks(unittest.TestCase):
             "insecure": "vless://%s@x.example:443?type=xhttp&security=tls&sni=a.example&allowInsecure=1" % UUID,
             "no id": "vless://x.example:443?type=xhttp&security=tls&sni=a.example",
             "trojan plain": "trojan://pw@t.example:443?type=xhttp&security=none",
+            "trojan": "trojan://pw@t.example:443?type=xhttp&sni=t.example#T",
         }
         for what, link in bad.items():
             with self.subTest(what), self.assertRaises(LinkError):
@@ -118,18 +119,15 @@ class ForkopLinks(unittest.TestCase):
         link = "vless://%s@x.example:443?type=xhttp&security=none" % UUID
         self.assertEqual(check_forkop_link(link, allow_insecure=True), link)
 
-    def test_trojan_gets_tls(self):
-        out = check_forkop_link("trojan://pw@t.example:443?type=xhttp&sni=t.example#T")
-        self.assertIn("security=tls", out)
-        self.assertTrue(out.endswith("#T"))
-
-    def test_vmess_plain_needs_opt_in(self):
+    def test_only_vless(self):
+        """The core's parser dials VMess and Trojan with type=xhttp as plain VMess/Trojan over TLS (checked
+        against an xhttp server on sing-box-extended): refused with the reason, even with the opt-in."""
         import base64
-        v = base64.b64encode(json.dumps({"add": "v.example", "port": "443", "id": UUID, "scy": "none",
-                                         "net": "xhttp", "tls": ""}).encode()).decode()
-        with self.assertRaises(LinkError):
-            check_forkop_link("vmess://" + v)
-        check_forkop_link("vmess://" + v, allow_insecure=True)
+        v = base64.b64encode(json.dumps({"add": "v.example", "port": "443", "id": UUID, "net": "xhttp",
+                                         "tls": "tls", "sni": "v.example"}).encode()).decode()
+        for link in ("vmess://" + v, "trojan://pw@t.example:443?type=xhttp&security=tls&sni=t.example#T"):
+            with self.subTest(link[:6]), self.assertRaisesRegex(LinkError, "только с VLESS"):
+                check_forkop_link(link, allow_insecure=True)
 
 
 class SingBoxLinks(unittest.TestCase):

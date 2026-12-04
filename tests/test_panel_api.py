@@ -24,6 +24,12 @@ class PreviewSubscription(Root):
         self.assertEqual(seen, ["https://sub.example/x"])
         self.assertEqual((r["links"], r["nodes"], r["cached"]), (3, 2, False))
         self.assertEqual(r["names"], ["P DE Germany", "P 🇳🇱 Amsterdam"])
+        self.assertEqual(r["formats"], {"Trojan · TLS · TCP": 2})  # the servers that stay, not every link
+
+    def test_formats_count_only_servers_that_parse(self):
+        body = LINKS + "vless://u@k.example:443?type=kcp#kcp\nvless://u@x.example:443?security=tls&sni=x.example&type=xhttp#x\n"
+        r = core.preview_subscription({"url": "https://x.example"}, fetch=lambda c: body)
+        self.assertEqual(r["formats"], {"Trojan · TLS · TCP": 3, "VLESS · TLS · xhttp": 1})
 
     def test_refuses_what_the_model_refuses(self):
         for conn in ({"url": "http://plain.example"}, {"url": "https://x.example", "patch": {"type": "vless"}},

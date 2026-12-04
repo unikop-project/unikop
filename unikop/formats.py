@@ -91,10 +91,28 @@ def outbound_format(ob):
         return ""
 
 
-def counts(links):
-    """{format: how many} of a subscription's links, most common first."""
+# What unikop turns into a server (links.PARSERS, xhttp through the core's parser); anything else in a
+# subscription is skipped on apply, so it is not counted as if it were there.
+USABLE_SCHEMES = ("vless", "vmess", "trojan", "ss", "hysteria2", "hy2", "tuic")
+UNUSABLE = ("QUIC", "mKCP")
+
+
+def usable(link, fmt):
+    scheme = str(link or "").split("://", 1)[0].lower()
+    return bool(fmt) and scheme in USABLE_SCHEMES and not any(u in fmt.split(" · ") for u in UNUSABLE)
+
+
+def counts(links=(), formats=None):
+    """{format: how many} servers, most common first: from formats already worked out (a subscription
+    preview, after parsing and filters) or from a subscription's raw links (unusable ones left out)."""
     out = {}
-    for link in links:
-        f = link_format(link) or "?"
+    if formats is None:
+        formats = []
+        for link in links:
+            f = link_format(link)
+            if usable(link, f):
+                formats.append(f)
+    for f in formats:
+        f = f or "?"
         out[f] = out.get(f, 0) + 1
     return dict(sorted(out.items(), key=lambda kv: -kv[1]))
