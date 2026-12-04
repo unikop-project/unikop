@@ -296,7 +296,7 @@ def cmd_ui(args):
     from . import uipatch
     if args.action == "enable":
         m = uipatch.enable()
-        print(tr("встроено: Settings → VPN → «Секции» (%s)") % ", ".join(v["name"] for v in m.values()))
+        print(tr("встроено: Settings → VPN → «Unikop» (%s)") % ", ".join(v["name"] for v in m.values()))
         print(tr("Откройте один раз https://<IP шлюза>%srefresh — браузер сбросит кеш интерфейса UniFi.") % system.PANEL_PATH)
     elif args.action == "disable":
         uipatch.disable()

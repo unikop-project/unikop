@@ -691,6 +691,9 @@ ol.marks li:before{content:counter(m);display:inline-grid;place-items:center;fle
 .sch-svg{max-width:560px}.sch-svg.narrow{max-width:400px}
 @media (max-width:900px){body.embed .app{grid-template-columns:minmax(0,1fr)}body.embed .side{grid-column:1;grid-row:1}body.embed .top{grid-column:1;grid-row:2;padding:6px 0}body.embed .content{grid-row:3}body.embed .nav{gap:0}body.embed .nav button{padding:7px 6px;gap:5px}}
 @media (max-width:600px){.banner{flex-wrap:wrap}.banner>.grow{flex-basis:100%}td.tunnel{white-space:normal}.cell-main{gap:8px}.row-ico{width:26px;height:26px}}
+
+@media (min-width:601px) and (max-width:1100px){table.connlog col.c-when{width:112px}table.connlog col.c-who{width:124px}table.connlog col.c-route{width:20%}table.connlog col.c-bytes{width:100px}}
+html:has(body.embed){scrollbar-gutter:stable}
 </style>
 </head>
 <body>
@@ -931,11 +934,11 @@ const EN = /*EN-BEGIN*/{
 "До четырёх": "Up to four",
 "Добавить": "Add",
 "Добавить запасной сервер": "Add a backup server",
-"Добавить карточку «Секции» в Settings → VPN интерфейса UniFi Network. Файлы UniFi не меняются: nginx отдаёт изменённые копии двух файлов интерфейса.": "Add a \"Sections\" card to Settings → VPN in the UniFi Network UI. UniFi files are not changed: nginx serves modified copies of two UI files.",
+"Добавить карточку «Unikop» в Settings → VPN интерфейса UniFi Network. Файлы UniFi не меняются: nginx отдаёт изменённые копии двух файлов интерфейса.": "Add a “Unikop” card to Settings → VPN in UniFi Network. UniFi's files are not changed: nginx serves patched copies of two interface files.",
 "Добавить секцию": "Add section",
 "Добавить условия": "Add conditions",
 "Добавлены «Реклама» и «Российское». Осталось дать «Заблокированному» сервер.": "Added \"Ads\" and \"Russian\". Now give \"Blocked\" a server.",
-"Добавляет карточку «Секции» в Settings → VPN интерфейса UniFi. Файлы UniFi не меняются: nginx отдаёт изменённые копии. После обновления UniFi встраивание повторяется само.": "Adds a \"Sections\" card to Settings → VPN in the UniFi interface. UniFi's files are not changed: nginx serves modified copies. After a UniFi update, the embedding is redone automatically.",
+"Добавляет карточку «Unikop» в Settings → VPN интерфейса UniFi. Файлы UniFi не меняются: nginx отдаёт изменённые копии. После обновления UniFi встраивание повторяется само.": "Adds a “Unikop” card to Settings → VPN in the UniFi interface. UniFi's files are not changed: nginx serves patched copies. After a UniFi update the embedding is redone by itself.",
 "Добавьте группу или выберите другой способ": "Add a group or choose another way",
 "Добавьте ещё сервер или временно отправьте секцию напрямую.": "Add another server, or send the section direct for now.",
 "Добавьте сервер: ссылку, подписку, WireGuard или JSON sing-box": "Add a server: a link, subscription, WireGuard, or sing-box JSON",
@@ -1122,7 +1125,7 @@ const EN = /*EN-BEGIN*/{
 "Ошибки за 15 минут, собранные по причине: ошибки одного сервера — одна проблема, сбои DNS — одна, остальные — по адресу. Красное — повторяется или задевает несколько сайтов и устройств, жёлтое — разовый сбой.": "Errors from the last 15 minutes, grouped by cause: one server's errors are one problem, DNS failures are one, the rest are grouped by address. Red means it repeats or hits several sites and devices, yellow is a one-off failure.",
 "Ошибки за час": "Errors in the last hour",
 "Ошибок": "Errors",
-"Панель встроена: Settings → VPN → «Секции».": "The panel is embedded: Settings → VPN → \"Sections\".",
+"Панель встроена: Settings → VPN → «Unikop».": "The panel is embedded: Settings → VPN → “Unikop”.",
 "Панель не загрузилась": "The panel didn't load",
 "Панель, сообщения об ошибках и карточка в Settings → VPN.": "The panel, error messages and the card in Settings → VPN.",
 "Пауза": "Pause",
@@ -1719,7 +1722,7 @@ const HELP_TEXT = {
   setup: "Точка входа — WireGuard VPN Client в UniFi. Скачайте её .conf, загрузите в Settings → VPN → VPN Client и в Policy Engine направьте нужные устройства или сети в этот клиент.",
   how: "Каждое соединение проверяется по секциям сверху вниз; первая подходящая решает, куда его отправить. Что не подошло ни в одну — идёт напрямую. Поэтому частные случаи (YouTube) ставят выше общих (RU Blocked).",
   srcip: "Без «Сохранять IP устройств» UniFi подменяет адреса устройств адресом туннеля, и условия по устройствам не срабатывают. Перед включением проверьте роутер командой unikop srcip check.",
-  embed: "Добавляет карточку «Секции» в Settings → VPN интерфейса UniFi. Файлы UniFi не меняются: nginx отдаёт изменённые копии. После обновления UniFi встраивание повторяется само.",
+  embed: "Добавляет карточку «Unikop» в Settings → VPN интерфейса UniFi. Файлы UniFi не меняются: nginx отдаёт изменённые копии. После обновления UniFi встраивание повторяется само.",
   cores: "Ядро — программа sing-box, которая ведёт трафик. Официальная сборка проверена на UniFi; sing-box-forkop нужен только для AmneziaWG и xhttp и запускается для них сам.",
   groups: "Вручную — работает выбранный сервер. Самый быстрый (URLTest) — раз в несколько минут меряет задержку и берёт лучший. По приоритету (Fallback) — группы по порядку: следующая, только если предыдущая не отвечает.",
 };
@@ -3387,7 +3390,7 @@ const setupChecks = () => {
   return {
     conf: !!S.setupDl || anyTunnel(),
     client: anyTunnel(),
-    policy: conns.length > 0,
+    policy: !!(S.setupSeen = S.setupSeen || conns.length > 0),
     sections: S.cfg.sections.length > 0 && !!st.applied_at && !st.config_changed,
     devices: new Set(conns.map((c) => c.source).filter(Boolean)).size, conns: conns.length,
   };
@@ -3879,7 +3882,7 @@ function uiCard() {
   api("ui").then((st) => {
     const on = st.enabled && st.active;
     fill(box,
-      h("p", { style: "margin:0 0 12px" }, on ? T("Панель встроена: Settings → VPN → «Секции».") : T("Добавить карточку «Секции» в Settings → VPN интерфейса UniFi Network. Файлы UniFi не меняются: nginx отдаёт изменённые копии двух файлов интерфейса.")),
+      h("p", { style: "margin:0 0 12px" }, on ? T("Панель встроена: Settings → VPN → «Unikop».") : T("Добавить карточку «Unikop» в Settings → VPN интерфейса UniFi Network. Файлы UniFi не меняются: nginx отдаёт изменённые копии двух файлов интерфейса.")),
       typeof st.error === "string" && st.error && st.enabled ? h("p", { class: "muted", style: "margin:0 0 12px" }, st.error) : null,
       h("div", { class: "toolbar wrap" },
         h("button", { class: "btn", type: "button", onclick: async (e) => {
@@ -4645,7 +4648,7 @@ function detailRow(c) {
     c.rule ? [h("dt", {}, T("Правило sing-box")), h("dd", {}, h("code", { class: "raw" }, c.rule))] : null)) : null;
   const copy = (label, text) => text ? h("button", { class: "btn small", type: "button", onclick: () => copyText(text) }, label) : null;
   const hostIsIp = /^[\d.]+$|:/.test(c.host || "");
-  return h("tr", { class: "detail" }, h("td", { colspan: "7" }, h("dl", { class: "conn-dl" }, dl), debug,
+  return h("tr", { class: "detail" }, h("td", { colspan: compactJournal() ? "6" : "7" }, h("dl", { class: "conn-dl" }, dl), debug,
     h("div", { class: "toolbar" },
       c.source ? h("button", { class: "btn small", type: "button", onclick: () => deviceDrawer(c.source) }, T("Устройство: ") + (deviceName(c.source) || c.source)) : null,
       r.sec ? h("button", { class: "btn small", type: "button", onclick: () => openSectionRoute(r.sec) }, T("Секция: ") + r.sec.name) : null,
@@ -4655,16 +4658,21 @@ function detailRow(c) {
 }
 // An error is two rows: the facts in the columns, the plain-words diagnosis under them across the
 // table, so the number columns keep their grid.
+// Between the phone cards and a wide table the journal drops its duration column (it stays in the
+// row's details): seven fixed columns would leave the address a few pixels.
+const MID_JOURNAL = matchMedia("(min-width:601px) and (max-width:1100px)");
+const compactJournal = () => MID_JOURNAL.matches;
+MID_JOURNAL.addEventListener("change", () => { if (S.page === "monitor") paintMonitor(true); });
 function connRow(c, recent) {
   const toggle = (e) => { if (!e.target.closest("button,a,code,select,summary")) toggleRow(c.key); };
   if (c.state === "error") {
     const dg = errDiagnosis(c), sev = errSeverity(c, recent);
     return [h("tr", { class: "err-row clickable sev-" + sev, onclick: toggle }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
-      h("td", { colspan: "3", class: "num muted rep" }, c.repeat > 1 ? "×" + c.repeat + T(" с ") + fmtStamp(c.first) : "")),
-      h("tr", { class: "err-diag sev-" + sev, onclick: toggle }, h("td", {}), h("td", { colspan: "6" }, h("span", { class: "err-title" }, dg.title), h("span", { class: "muted" }, " — " + dg.cause)))];
+      h("td", { colspan: compactJournal() ? "2" : "3", class: "num muted rep" }, c.repeat > 1 ? "×" + c.repeat + T(" с ") + fmtStamp(c.first) : "")),
+      h("tr", { class: "err-diag sev-" + sev, onclick: toggle }, h("td", {}), h("td", { colspan: compactJournal() ? "5" : "6" }, h("span", { class: "err-title" }, dg.title), h("span", { class: "muted" }, " — " + dg.cause)))];
   }
   return h("tr", { class: (c.state === "closed" ? "closed " : "") + "clickable", onclick: toggle }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
-    h("td", { class: "num muted dur" }, c.dur == null ? "—" : fmtDur(c.dur)),
+    compactJournal() ? null : h("td", { class: "num muted dur" }, c.dur == null ? "—" : fmtDur(c.dur)),
     h("td", { class: "num muted bytes" }, "↓\u00a0" + fmtBytes(c.down)), h("td", { class: "num muted bytes" }, "↑\u00a0" + fmtBytes(c.up)));
 }
 // Grouped: rows are counted as rows everywhere (an error that repeated is one row with ×N).
@@ -4756,10 +4764,11 @@ function monitorRows() {
   if (S.connGroup !== "none") return [failed, chips, bar, rows.length ? h("div", { class: "table-wrap conn-scroll" }, groupRows(rows)) : nothing()];
   const shown = rows.slice(0, connLimit);
   const onSort = (s) => { S.connSort = s; paintMonitor(true); focusKey("sort:" + s.k); };
+  const mid = compactJournal();
   const table = shown.length ? h("table", { class: "connlog", onkeydown: journalKeys },
-    h("colgroup", {}, h("col", { class: "c-when" }), h("col", { class: "c-who" }), h("col", {}), h("col", { class: "c-route" }), h("col", { class: "c-dur" }), h("col", { class: "c-bytes" }), h("col", { class: "c-bytes" })),
+    h("colgroup", {}, h("col", { class: "c-when" }), h("col", { class: "c-who" }), h("col", {}), h("col", { class: "c-route" }), mid ? null : h("col", { class: "c-dur" }), h("col", { class: "c-bytes" }), h("col", { class: "c-bytes" })),
     h("thead", {}, h("tr", {}, sortHead(S.connSort, "start", T("Начало"), "", -1, onSort), sortHead(S.connSort, "dev", T("Устройство"), "", 1, onSort), sortHead(S.connSort, "dest", T("Назначение"), "", 1, onSort),
-      sortHead(S.connSort, "route", T("Секция → сервер"), "", 1, onSort), sortHead(S.connSort, "dur", T("Длительность"), "num", -1, onSort),
+      sortHead(S.connSort, "route", T("Секция → сервер"), "", 1, onSort), mid ? null : sortHead(S.connSort, "dur", T("Длительность"), "num", -1, onSort),
       sortHead(S.connSort, "down", T("Получено"), "num", -1, onSort), sortHead(S.connSort, "up", T("Отдано"), "num", -1, onSort))),
     h("tbody", {}, shown.map((c) => connOpen.has(c.key) ? [connRow(c, recent), detailRow(c)] : connRow(c, recent))))
     : nothing();
@@ -4981,8 +4990,28 @@ function syncTheme() {
     return true;
   } catch (_) { return true; /* not same-origin: keep the OS theme */ }
 }
+// The frame reaches the bottom of UniFi's scrolling content area instead of a guessed height, so
+// nothing is cut off and nothing is left blank under it; the panel scrolls inside.
+function fitFrame() {
+  try {
+    const fe = framed && window.frameElement;
+    if (!fe) return;
+    const win = window.parent;
+    let sc = fe.parentElement;
+    while (sc && !/(auto|scroll)/.test(win.getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+    const top = fe.getBoundingClientRect().top + (sc ? sc.scrollTop : win.scrollY);
+    const bottom = sc ? sc.getBoundingClientRect().bottom - parseFloat(win.getComputedStyle(sc).paddingBottom || 0) : win.innerHeight;
+    let hgt = Math.floor(bottom - top - 2);
+    // What the page still adds under the frame (paddings, margins) would scroll the frame away: take it off.
+    if (sc && sc.scrollHeight > sc.clientHeight + 1) hgt -= sc.scrollHeight - sc.clientHeight;
+    hgt = Math.max(420, hgt);
+    if (Math.abs(fe.getBoundingClientRect().height - hgt) > 1) { fe.style.height = hgt + "px"; fe.style.minHeight = "0"; }
+  } catch (_) { /* not same-origin: keep UniFi's size */ }
+}
+if (framed) try { window.parent.addEventListener("resize", fitFrame); } catch (_) { /* cross-origin */ }
 (function themeLoop(tries) {
   // Poll fast until the parent page is painted, then slowly: UniFi can switch themes live.
+  fitFrame();
   const ok = syncTheme();
   setTimeout(() => themeLoop(tries + 1), ok || tries > 50 ? 2000 : 100);
 })(0);

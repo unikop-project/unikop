@@ -104,8 +104,8 @@ class Switching(unittest.TestCase):
     def test_card_title_in_english(self):
         from tests.test_uipatch import LAYOUT, SETTINGS
         i18n.set_language("en")
-        self.assertIn('{title:"%s"' % EN["Секции"], uipatch.patch_layout(LAYOUT))
-        self.assertIn('title:"%s"' % EN["Секции"], uipatch.patch_settings(SETTINGS))
+        self.assertIn('{title:"Unikop",description:"' + EN["VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard и AmneziaWG для UniFi"] + '"', uipatch.patch_layout(LAYOUT))
+        self.assertIn('"aria-label":"Unikop"', uipatch.patch_settings(SETTINGS))
         self.assertIn(EN["Обновляю интерфейс UniFi…"], uipatch.refresh_html())
 
     def test_settings_language_checked(self):

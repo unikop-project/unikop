@@ -1,4 +1,4 @@
-"""Embed the panel into UniFi Network: Settings -> VPN gets a fourth card, "Секции".
+"""Embed the panel into UniFi Network: Settings -> VPN gets a fourth card, "Unikop".
 
 Nothing of UniFi's is modified. Two Network UI chunks are read, patched copies are written to
 /data/unikop/ui/, and nginx serves those copies at the original URLs through exact-match
@@ -24,6 +24,7 @@ URL_PREFIX = "/app-assets/network/react/js/"
 NGINX_UI_CONF = os.environ.get("UNIKOP_NGINX_UI_CONF", "/data/unifi-core/config/http/shared-runnable-unikop-ui.conf")
 PANEL_URL = "/proxy/network/unikop/"
 ROUTE = "[site]/settings/vpn/sections"
+CARD_TITLE = "Unikop"  # the product's name: the same in every language
 MARK = "/*UNIKOP-UI*/"
 CHUNKS = {
     "settings": re.compile(r"^settings\.[A-Za-z0-9]+\.js$"),
@@ -52,9 +53,9 @@ def patch_settings(text):
     page, layouts, ancestors = client.group(1), client.group(2), client.group(3)
     react = _one(r"\b%s=\(0,([\w$]+)\.lazy\)" % re.escape(page), text, tr("ленивая страница VPN Client")).group(1)
     frame = ('(0,%(r)s.lazy)(()=>Promise.resolve({default:function(){return %(r)s.createElement("iframe",'
-             '{src:"%(url)s?embed=1",title:%(title)s,style:{border:0,width:"100%%",display:"block",'
+             '{src:"%(url)s?embed=1","aria-label":%(title)s,style:{border:0,width:"100%%",display:"block",'
              'height:"calc(100vh - 230px)",minHeight:"560px",background:"transparent"}})}}))'
-             % {"r": react, "url": PANEL_URL, "title": _js(tr("Секции"))})
+             % {"r": react, "url": PANEL_URL, "title": _js(CARD_TITLE)})
     route = (',%s{id:"%s",routerPath:":site/settings/vpn/sections",bracketPath:"%s",page:%s,layouts:[%s],'
              'ancestorConfigs:[%s]}' % (MARK, ROUTE, ROUTE, frame, layouts, ancestors))
     return text[:client.end()] + route + text[client.end():]
@@ -76,8 +77,8 @@ def patch_layout(text):
     end = _one(r'\]\}\),\(0,%s\.jsx\)\([\w$]+,\{height:"100%%",width:"100%%",flex:1,overflowY:"auto"'
                % re.escape(jsx), text, tr("конец списка карточек"))
     new_card = (',%s(0,%s.jsx)(%s.A,{title:%s,description:%s,to:%s.sections})'
-                % (MARK, jsx, card_component, _js(tr("Секции")),
-                   _js(tr("Маршрутизация по правилам: прокси, AmneziaWG, подписки и группы серверов.")), to_map))
+                % (MARK, jsx, card_component, _js(CARD_TITLE),
+                   _js(tr("VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard и AmneziaWG для UniFi")), to_map))
     return text[:end.start()] + new_card + text[end.start():]
 
 
@@ -305,7 +306,7 @@ def refresh_html():
     return ('<!DOCTYPE html><meta charset="utf-8"><title>%s</title>\n'
             '<p style="font:14px system-ui;padding:24px">%s</p>\n'
             '<script>setTimeout(function(){location.replace("/network/default/settings/vpn/sections")},400)</script>\n'
-            % (html.escape(tr("Секции")), html.escape(tr("Обновляю интерфейс UniFi…"))))
+            % (html.escape(CARD_TITLE), html.escape(tr("Обновляю интерфейс UniFi…"))))
 
 
 def _js(text):

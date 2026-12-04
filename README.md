@@ -210,7 +210,7 @@ python3 unikop/tools/diag-awg-netns.py /tmp/my-awg.conf # реальный се�
 | `unikop dns-redirect [--off]` | перенаправить DNS устройств в sing-box (режим «через sing-box»); вызывается службой сама |
 | `unikop srcip status\|check\|enable\|disable` | сохранение IP устройств для условий по устройствам |
 | `unikop core [list\|install\|use NAME]` | ядра sing-box и forkop |
-| `unikop ui enable\|disable\|status` | карточка «Секции» в Settings → VPN |
+| `unikop ui enable\|disable\|status` | карточка «Unikop» в Settings → VPN |
 | `unikop web enable\|disable` | включить или убрать панель из nginx UniFi |
 | `unikop boot` | восстановление юнитов после обновления прошивки |
 | `unikop language [ru\|en]` | язык панели и сообщений |
@@ -278,11 +278,11 @@ python3 unikop/tools/diag-awg-netns.py /tmp/my-awg.conf # реальный се�
 
 ## Встраивание в интерфейс UniFi
 
-`unikop ui enable` (установщик делает это сам) добавляет в Settings → VPN четвёртую карточку «Секции». Внутри неё — панель во фрейме. Файлы UniFi не меняются. Изменённые копии двух чанков интерфейса (`settings.*.js` с маршрутом и `settings-vpn-layout.*.js` с карточкой) лежат в `/data/unikop-ui/`: nginx работает от пользователя `nginx`, а `/data/unikop` с ключами закрыта правами 0700. Перед включением проверяется, что nginx сможет прочитать копии. nginx отдаёт их по исходным адресам через `shared-runnable-unikop-ui.conf`.
+`unikop ui enable` (установщик делает это сам) добавляет в Settings → VPN четвёртую карточку «Unikop» с подписью «VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard и AmneziaWG для UniFi». Внутри неё — панель во фрейме. Файлы UniFi не меняются. Изменённые копии двух чанков интерфейса (`settings.*.js` с маршрутом и `settings-vpn-layout.*.js` с карточкой) лежат в `/data/unikop-ui/`: nginx работает от пользователя `nginx`, а `/data/unikop` с ключами закрыта правами 0700. Перед включением проверяется, что nginx сможет прочитать копии. nginx отдаёт их по исходным адресам через `shared-runnable-unikop-ui.conf`.
 
 - Места вставки ищутся по структуре кода, а не по именам переменных. Если хоть одно не найдено ровно один раз, встраивание не включается.
 - После обновления Network у чанков меняются имена. Таймер это замечает и патчит новые файлы. Если структура изменилась, он убирает встраивание, а панель остаётся доступной по прямой ссылке.
-- UniFi отдаёт чанки с `expires max`, поэтому после включения один раз откройте `https://<IP шлюза>/proxy/network/unikop/refresh`. Эта страница сбрасывает кеш браузера (`Clear-Site-Data`) и открывает «Секции».
+- UniFi отдаёт чанки с `expires max`, поэтому после включения один раз откройте `https://<IP шлюза>/proxy/network/unikop/refresh`. Эта страница сбрасывает кеш браузера (`Clear-Site-Data`) и открывает «Unikop».
 - Проверено на UniFi Network 11.1.61: патч применяется к настоящим чанкам, результат проходит `node --check`.
 - `unikop ui disable` — убрать встраивание.
 

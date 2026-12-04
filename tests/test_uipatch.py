@@ -45,7 +45,7 @@ class Patches(unittest.TestCase):
         out = uipatch.patch_layout(LAYOUT)
         self.assertIn('K=["server","client","siteToSite","sections"]', out)
         self.assertIn('sections:"[site]/settings/vpn/sections"}', out)
-        self.assertIn('(0,J.jsx)(Cc.A,{title:"Секции"', out)
+        self.assertIn('(0,J.jsx)(Cc.A,{title:"Unikop",description:"VLESS, VMess', out)
         self.assertIn("to:P.sections})]}),(0,J.jsx)(Gz,", out)
 
     def test_changed_structure_refused(self):

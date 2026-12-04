@@ -158,8 +158,8 @@ if [ "${UNIKOP_WEB:-1}" = 1 ]; then
         if [ "${UNIKOP_UI:-1}" = 1 ]; then
             if UI_OUT="$("$APP/bin/unikop" ui enable 2>&1)"; then
                 PANEL_NOTE="$PANEL_NOTE
-$(t "Встроено в UniFi: Settings → VPN → «Секции». Один раз откройте https://<IP шлюза>/proxy/network/unikop/refresh
-(если раздел не появился — сбросьте кеш браузера для этого адреса)" "Embedded in UniFi: Settings → VPN → \"Sections\". Open https://<gateway IP>/proxy/network/unikop/refresh once
+$(t "Встроено в UniFi: Settings → VPN → «Unikop». Один раз откройте https://<IP шлюза>/proxy/network/unikop/refresh
+(если раздел не появился — сбросьте кеш браузера для этого адреса)" "Embedded in UniFi: Settings → VPN → \"Unikop\". Open https://<gateway IP>/proxy/network/unikop/refresh once
 (if the card does not show up, clear the browser cache for this address)")"
             else
                 PANEL_NOTE="$PANEL_NOTE

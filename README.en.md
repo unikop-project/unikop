@@ -210,7 +210,7 @@ python3 unikop/tools/diag-awg-netns.py /tmp/my-awg.conf # a real server: externa
 | `unikop dns-redirect [--off]` | redirect devices' DNS to sing-box ("through sing-box" mode); the service calls it itself |
 | `unikop srcip status\|check\|enable\|disable` | keeping device IPs for device conditions |
 | `unikop core [list\|install\|use NAME]` | the sing-box and forkop cores |
-| `unikop ui enable\|disable\|status` | the "Sections" card in Settings → VPN |
+| `unikop ui enable\|disable\|status` | the "Unikop" card in Settings → VPN |
 | `unikop web enable\|disable` | turn the panel on or off in UniFi's nginx |
 | `unikop boot` | restores units after a firmware update |
 | `unikop language [ru\|en]` | language of the panel and messages |
@@ -278,11 +278,11 @@ Turn IPv6 off for the networks routed to unikop: **Settings → Networks → net
 
 ## Embedding into the UniFi interface
 
-`unikop ui enable` (the installer does it) adds a fourth card, "Sections", to Settings → VPN. Inside it is the panel in a frame. UniFi's files are not changed. Patched copies of two interface chunks (`settings.*.js` with the route and `settings-vpn-layout.*.js` with the card) live in `/data/unikop-ui/`: nginx runs as the `nginx` user, and `/data/unikop` with the keys is closed with 0700 permissions. Before turning it on, the panel checks that nginx can read the copies. nginx serves them at the original addresses through `shared-runnable-unikop-ui.conf`.
+`unikop ui enable` (the installer does it) adds a fourth card, "Unikop", to Settings → VPN, captioned "VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard and AmneziaWG for UniFi". Inside it is the panel in a frame. UniFi's files are not changed. Patched copies of two interface chunks (`settings.*.js` with the route and `settings-vpn-layout.*.js` with the card) live in `/data/unikop-ui/`: nginx runs as the `nginx` user, and `/data/unikop` with the keys is closed with 0700 permissions. Before turning it on, the panel checks that nginx can read the copies. nginx serves them at the original addresses through `shared-runnable-unikop-ui.conf`.
 
 - Insertion points are found by the code's structure, not by variable names. If any of them isn't found exactly once, embedding is not turned on.
 - After a Network update the chunks get new names. The timer notices and patches the new files. If the structure changed, it removes the embedding, and the panel stays available at the direct link.
-- UniFi serves the chunks with `expires max`, so after turning it on, open `https://<gateway IP>/proxy/network/unikop/refresh` once. That page clears the browser cache (`Clear-Site-Data`) and opens "Sections".
+- UniFi serves the chunks with `expires max`, so after turning it on, open `https://<gateway IP>/proxy/network/unikop/refresh` once. That page clears the browser cache (`Clear-Site-Data`) and opens "Unikop".
 - Tested on UniFi Network 11.1.61: the patch applies to the real chunks, and the result passes `node --check`.
 - `unikop ui disable` removes the embedding.
 
