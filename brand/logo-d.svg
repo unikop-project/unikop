@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- D: a wall stands on the ground; the U goes down on its left, under it through the earth and comes up
+       on its right; the shovel that dug it lies in the tunnel -->
+  <defs><clipPath id="r"><rect width="64" height="64" rx="14"/></clipPath></defs>
+  <g clip-path="url(#r)">
+    <rect width="64" height="64" fill="#0062E0"/>
+    <rect y="33" width="64" height="31" fill="#003F94"/>
+    <g fill="#FF8A3D">
+      <rect x="25" y="9" width="6" height="6" rx="1.2"/><rect x="33" y="9" width="6" height="6" rx="1.2"/>
+      <rect x="25" y="17" width="2" height="6" rx="1"/><rect x="29" y="17" width="6" height="6" rx="1.2"/><rect x="37" y="17" width="2" height="6" rx="1"/>
+      <rect x="25" y="25" width="6" height="6" rx="1.2"/><rect x="33" y="25" width="6" height="6" rx="1.2"/>
+    </g>
+    <path d="M15 14V39a17 17 0 0 0 34 0V14" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+    <g transform="rotate(-30 32 46)">
+      <path d="M24.5 46h10" stroke="#FFD27A" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M23.5 43v6" stroke="#FFD27A" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M34 42.2h3.6a3.8 3.8 0 0 1 0 7.6H34z" fill="#FFD27A"/>
+    </g>
+  </g>
+</svg>
