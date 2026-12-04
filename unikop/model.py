@@ -339,8 +339,8 @@ def normalize(cfg):
     _expect(cfg["entries"], list, "entries")
     for e in cfg["entries"]:
         _expect(e, dict, tr("точка входа"))
-    if cfg.get("core", "sing-box") not in ("sing-box", "forkop"):
-        raise ModelError(tr("ядро %r: допустимо sing-box или forkop") % cfg["core"])
+    if cfg.get("core", "sing-box") not in ("sing-box", "forkop", "extended"):
+        raise ModelError(tr("ядро %r: допустимо sing-box, extended или forkop") % cfg["core"])
     sections = cfg.get("sections") or []
     _expect(sections, list, "sections")
     names = set()

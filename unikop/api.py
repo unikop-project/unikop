@@ -327,7 +327,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             kind, ep, summary = parse_conf(str(self.body().get("conf", "")))
         except WgConfError as exc:
             raise UnikopError(str(exc))
-        self.send(200, {"type": kind, "summary": summary, "needs_forkop": needs_forkop_core(ep),
+        # needs_forkop: runs as a separate process (the selected core cannot run it itself)
+        self.send(200, {"type": kind, "summary": summary, "needs_forkop": needs_forkop_core(ep) and not core.native_core(),
                         "peers": len(ep["peers"])})
 
     def h_post_validate(self, rest):
@@ -425,7 +426,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not server or not port:
                 raise UnikopError(tr("%s: не указан адрес или порт сервера") % scheme)
             return self.send(200, {"name": name, "type": scheme + "/xhttp", "server": server, "server_port": port,
-                                   "sidecar": True})
+                                   "sidecar": not core.native_core()})
         try:
             name, ob = parse_link(str(body.get("link", "")), bool(body.get("allow_insecure")))
         except LinkError as exc:

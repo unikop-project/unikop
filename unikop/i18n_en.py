@@ -40,7 +40,7 @@ EN = {
     "закрыть порты WireGuard от сети (iptables)": "close WireGuard ports to the network (iptables)",
     "сохранение IP устройств для условий «Только для устройств»": "preserve device IPs for \"Only for devices\" conditions",
     "включить/выключить панель в интерфейсе UniFi": "enable/disable the panel in the UniFi interface",
-    "ядро: list | install NAME | use NAME (sing-box, forkop)": "core: list | install NAME | use NAME (sing-box, forkop)",
+    "ядро: list | install NAME | use NAME (sing-box, extended, forkop)": "core: list | install NAME | use NAME (sing-box, extended, forkop)",
     "переключить даже на ядро, не работающее на UniFi (для тестов)": "switch even to a core that does not work on UniFi (for testing)",
     "встроить панель в Settings → VPN интерфейса UniFi": "embed the panel into Settings → VPN in the UniFi interface",
     "(служба) пространство имён AmneziaWG: up | down": "(service) AmneziaWG namespace: up | down",
@@ -201,7 +201,7 @@ EN = {
     "%s: не похоже на домен или адрес: %r": "%s: does not look like a domain or address: %r",
     "Статичные DNS записи": "Static DNS records",
     "Основной": "Main",
-    "ядро %r: допустимо sing-box или forkop": "core %r: allowed values are sing-box or forkop",
+    "ядро %r: допустимо sing-box, extended или forkop": "core %r: allowed values are sing-box, extended or forkop",
     "секция %r: connections": "section %r: connections",
     "URLTest секции %r": "URLTest of section %r",
     "Fallback секции %r": "Fallback of section %r",
@@ -554,4 +554,10 @@ EN = {
     "российские сервисы, открытые только из России, — для тех, кто за границей": "Russian services open only from Russia — for those abroad",
     "списки Forkop: RU Blocked по РКН и геоблокам, сервисы, хостинги": "Forkop's lists: RU Blocked by RKN and geo blocks, services, hosting",
     "списки podkop: Russia inside/outside, Украина, категории, сервисы с подсетями": "podkop's lists: Russia inside/outside, Ukraine, categories, services with subnets",
+    # sing-box-extended in the namespace
+    " Ядро sing-box-extended работает в отдельном сетевом пространстве; если порт так и не открылся, вернитесь на sing-box: `unikop core use sing-box`.":
+        " The sing-box-extended core runs in a network namespace of its own; if the port still has not opened, switch back to sing-box: `unikop core use sing-box`.",
+    "не удалось включить route_localnet на %s": "could not enable route_localnet on %s",
+    "ядро sing-box-extended само ведёт AmneziaWG и xhttp — отдельный процесс не нужен":
+        "the sing-box-extended core runs AmneziaWG and xhttp itself — no separate process is needed",
 }

@@ -11,6 +11,16 @@ own and never pauses. Verified cause on a UDM-SE (UniFi OS 6.0.19): "missing def
 
 The root side needs: FORWARD accept for the veth, MASQUERADE for the namespace address. UniFi
 rewrites its iptables on provisioning, so the maintenance timer re-asserts both chains.
+
+The same namespace also carries the main core itself when that is sing-box-extended (1.14, with
+AmneziaWG and xhttp built in): then there is no sidecar, and the gateway reaches the core through NAT
+(see main_firewall):
+
+    UniFi VPN Client -> udp 127.0.0.1:<entry> --DNAT--> 169.254.77.2:<entry>  (SNAT 169.254.77.1,
+                                                         route_localnet on the veth)
+    devices' DNS :53 --DNAT--> 169.254.77.2:5399;  the core's own "local" DNS -> 169.254.77.1:53
+                                                    --DNAT--> the gateway's resolver on 127.0.0.1
+    Clash API and the lists proxy: 169.254.77.2, from the gateway only (FORWARD drops the LAN)
 """
 import os
 
@@ -23,6 +33,9 @@ VETH_ROOT, VETH_NS = "unikop-awg0", "unikop-awg1"
 ROOT_IP, NS_IP, PREFIX = "169.254.77.1", "169.254.77.2", 30
 BASE_PORT = 52080
 FWD_CHAIN, NAT_CHAIN = "UNIKOP_AWG_FWD", "UNIKOP_AWG_NAT"
+# The main core in the namespace (sing-box-extended): the gateway's way in, and the core's way to its resolver
+OUT_CHAIN, RESOLVER_CHAIN = "UNIKOP_NS_OUT", "UNIKOP_NS_DNS"
+RESOLV_CONF = os.environ.get("UNIKOP_RESOLV_CONF", "/etc/resolv.conf")
 SERVICE = core.SERVICE + "-awg"
 DNS = os.environ.get("UNIKOP_AWG_DNS", "1.1.1.1")
 
@@ -111,8 +124,39 @@ def _subnet_taken():
     return None
 
 
-def ns_up():
-    """Idempotent: namespace, veth, addresses, default route, resolv.conf, firewall."""
+def root_resolvers(path=None):
+    """The gateway's resolvers as the namespace sees them: ([nameserver lines], loopback target or None).
+    A resolver on 127.0.0.x (UniFi's dnsmasq: DHCP hostnames, local zones) is not reachable from the
+    namespace, so it becomes 169.254.77.1, which main_firewall forwards to it."""
+    servers, target = [], None
+    try:
+        with open(path or RESOLV_CONF) as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) < 2 or parts[0] != "nameserver":
+                    continue
+                addr = parts[1]
+                if addr.startswith("127."):
+                    if target is None:
+                        target = addr
+                        servers.append(ROOT_IP)
+                elif ":" not in addr and addr not in servers:  # the namespace has no IPv6
+                    servers.append(addr)
+    except OSError:
+        pass
+    return (servers or [DNS]), target
+
+
+def ns_resolv_text(main):
+    servers = root_resolvers()[0] if main else [DNS]
+    return "".join("nameserver %s\n" % a for a in servers)
+
+
+def ns_up(main=None):
+    """Idempotent: namespace, veth, addresses, default route, resolv.conf, firewall.
+    main: the main core runs in the namespace (sing-box-extended); None: as the selected core says."""
+    if main is None:
+        main = core.ns_core()
     taken = _subnet_taken()
     if taken:
         raise UnikopError(tr("подсеть 169.254.77.0/30 уже занята интерфейсом %s — пространство AmneziaWG не поднято") % taken)
@@ -132,18 +176,22 @@ def ns_up():
     ns_exec("ip", "link", "set", "lo", "up")
     ns_exec("ip", "link", "set", VETH_NS, "up")
     ns_exec("ip", "route", "replace", "default", "via", ROOT_IP, "dev", VETH_NS)
+    # The gateway's own traffic to 127.0.0.1:<entry> is NATed onto the veth when the main core runs in
+    # the namespace: the kernel routes a loopback source or destination there only with route_localnet.
+    # The sidecar needs none of that, so it is off again after a switch back.
+    set_route_localnet(main)
     resolv = "/etc/netns/%s/resolv.conf" % NS
     try:
-        core.write_atomic(resolv, "nameserver %s\n" % DNS, 0o644)
+        core.write_atomic(resolv, ns_resolv_text(main), 0o644)
     except OSError:
-        pass  # the core uses its own DNS server anyway
+        pass  # the sidecar uses its own DNS server anyway; the main core then has 1.1.1.1 only
     firewall()
 
 
 # Our own chains in shared parents. Their rules never overlap, so their order among themselves does
 # not matter: each only has to come before UniFi's rules. Without this, srcip and the sidecar would
 # keep moving each other out of first place and logging a "restore" every time.
-OUR_CHAINS = ("UNIKOP_GUARD", "UNIKOP_SRC", FWD_CHAIN, NAT_CHAIN)
+OUR_CHAINS = ("UNIKOP_GUARD", "UNIKOP_SRC", "UNIKOP_DNS", FWD_CHAIN, NAT_CHAIN, OUT_CHAIN, RESOLVER_CHAIN)
 
 
 def _ensure_first_jump(table, parent, chain):
@@ -157,6 +205,9 @@ def firewall():
     run("iptables", "-w", "-A", FWD_CHAIN, "-i", VETH_ROOT, "-s", "%s/32" % NS_IP, "-j", "ACCEPT")
     run("iptables", "-w", "-A", FWD_CHAIN, "-o", VETH_ROOT, "-m", "conntrack", "--ctstate",
         "RELATED,ESTABLISHED", "-j", "ACCEPT")
+    # Our own DNAT into the namespace (devices' DNS to the main core there): nothing else is let in.
+    run("iptables", "-w", "-A", FWD_CHAIN, "-o", VETH_ROOT, "-d", "%s/32" % NS_IP, "-m", "conntrack", "--ctstate",
+        "DNAT", "-j", "ACCEPT")
     # The namespace's SOCKS inbounds have no auth. The main core reaches them from the gateway itself
     # (OUTPUT, not FORWARD); nothing routed from the LAN may open a connection to them.
     run("iptables", "-w", "-A", FWD_CHAIN, "-o", VETH_ROOT, "-j", "DROP")
@@ -165,6 +216,9 @@ def firewall():
     run("iptables", "-w", "-t", "nat", "-F", NAT_CHAIN)
     run("iptables", "-w", "-t", "nat", "-A", NAT_CHAIN, "-s", "%s/32" % NS_IP, "!", "-o", VETH_ROOT,
         "-j", "MASQUERADE")
+    # The gateway's 127.0.0.1 -> namespace (main_firewall's DNAT): the namespace answers to the veth.
+    run("iptables", "-w", "-t", "nat", "-A", NAT_CHAIN, "-s", "127.0.0.0/8", "-o", VETH_ROOT,
+        "-j", "SNAT", "--to-source", ROOT_IP)
     _ensure_first_jump("nat", "POSTROUTING", NAT_CHAIN)
 
 
@@ -185,7 +239,62 @@ def firewall_present():
     return first("filter", "FORWARD", FWD_CHAIN) and first("nat", "POSTROUTING", NAT_CHAIN)
 
 
+def set_route_localnet(on):
+    try:
+        with open("/proc/sys/net/ipv4/conf/%s/route_localnet" % VETH_ROOT, "w") as f:
+            f.write("1" if on else "0")
+    except OSError:
+        if on:
+            raise UnikopError(tr("не удалось включить route_localnet на %s") % VETH_ROOT)
+
+
+def _main_rules(ports, dns):
+    """nat rules of the main core in the namespace: {(parent, chain): [rule args]}."""
+    out = [["-d", "127.0.0.1/32", "-p", "udp", "-m", "udp", "--dport", str(p), "-j", "DNAT",
+            "--to-destination", "%s:%d" % (NS_IP, p)] for p in ports]
+    pre = []
+    if dns:
+        for proto in ("udp", "tcp"):
+            # in `iptables -S` order (-s -d -i -p), so an unchanged chain compares equal and stays as it is
+            pre.append(["-s", "%s/32" % NS_IP, "-d", "%s/32" % ROOT_IP, "-i", VETH_ROOT, "-p", proto, "-m", proto,
+                        "--dport", "53", "-j", "DNAT", "--to-destination", "%s:53" % dns])
+    return {("OUTPUT", OUT_CHAIN): out, ("PREROUTING", RESOLVER_CHAIN): pre}
+
+
+def main_firewall(ports, on=True):
+    """The gateway's way into the main core in the namespace: its WireGuard entries at 127.0.0.1:<port>
+    (UniFi's VPN Client dials them there) and the core's way to the gateway's resolver. Run by
+    core.guard (start, apply, the timer every 30 s); off removes every trace. Returns True if it
+    changed anything."""
+    changed = False
+    resolver = root_resolvers()[1] if on else None
+    with core.iptables_lock():
+        for (parent, chain), want in _main_rules(ports if on else [], resolver).items():
+            listed = run("iptables", "-w", "-t", "nat", "-S", chain, check=False)
+            have = [l.strip() for l in (listed.stdout or "").splitlines() if l.startswith("-A %s " % chain)]
+            if not on:
+                if listed.returncode == 0:
+                    while run("iptables", "-w", "-t", "nat", "-D", parent, "-j", chain, check=False).returncode == 0:
+                        pass
+                    run("iptables", "-w", "-t", "nat", "-F", chain, check=False)
+                    run("iptables", "-w", "-t", "nat", "-X", chain, check=False)
+                    changed = True
+                continue
+            if listed.returncode != 0:
+                run("iptables", "-w", "-t", "nat", "-N", chain)
+            if have != ["-A %s %s" % (chain, " ".join(r)) for r in want]:
+                run("iptables", "-w", "-t", "nat", "-F", chain)
+                for r in want:
+                    run("iptables", "-w", "-t", "nat", "-A", chain, *r)
+                changed = True
+            changed = core.ensure_first_jump("iptables", "nat", parent, chain, OUR_CHAINS, runner=run) or changed
+    if on and _link_exists(VETH_ROOT):
+        set_route_localnet(True)
+    return changed
+
+
 def ns_down():
+    main_firewall([], on=False)
     for table, parent, chain in (("filter", "FORWARD", FWD_CHAIN), ("nat", "POSTROUTING", NAT_CHAIN)):
         while run("iptables", "-w", "-t", table, "-D", parent, "-j", chain, check=False).returncode == 0:
             pass
@@ -264,9 +373,11 @@ def apply(tunnels, log_level="warn", log=print):
                 shutil.copy2(config_path(), prev_path())
             _touched = True
             run("systemctl", "disable", "--now", SERVICE, check=False)
-        if _exists_ns() or firewall_present():
+        if (_exists_ns() or firewall_present()) and not core.ns_core():
             ns_down()  # no forwarding or NAT left behind for a namespace nobody uses
         return warnings
+    if core.ns_core():
+        raise UnikopError(tr("ядро sing-box-extended само ведёт AmneziaWG и xhttp — отдельный процесс не нужен"))
     try:
         if not os.access(core.core_path("forkop"), os.X_OK):
             core.install_core("forkop", log=log)
@@ -317,8 +428,10 @@ def rollback():
 
 
 def maint():
-    """UniFi provisioning can drop our chains; restore them while the sidecar runs."""
-    if run("systemctl", "is-active", SERVICE, check=False).stdout.strip() != "active":
+    """UniFi provisioning can drop our chains; restore them while the sidecar, or the main core in the
+    namespace, runs."""
+    unit = core.SERVICE if core.ns_core() else SERVICE
+    if run("systemctl", "is-active", unit, check=False).stdout.strip() != "active":
         return None
     if not firewall_present():
         firewall()

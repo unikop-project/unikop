@@ -22,7 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .generator import ConfigError, client_conf as _client_conf, generate, validate_entries
+from .generator import NS_CORES, NS_IP, ConfigError, client_conf as _client_conf, generate, validate_entries
 from .links import parse_subscription
 from .i18n import tr
 
@@ -30,7 +30,7 @@ SERVICE = "unikop"
 GUARD_CHAIN = "UNIKOP_GUARD"
 DNS_CHAIN = "UNIKOP_DNS"  # nat: devices' port 53 to the gateway -> sing-box (dns_mode "singbox")
 SUB_MAX_BYTES = 5 * 1024 * 1024
-CLASH = os.environ.get("UNIKOP_CLASH", "http://127.0.0.1:9090")
+CLASH = os.environ.get("UNIKOP_CLASH")  # set: this address, whatever the core (tests, the dev server)
 
 DEFAULT_CONFIG = {
     "version": 2,
@@ -234,7 +234,7 @@ def _proxy_opener():
     if not cfg["settings"].get("lists_via_section") or service_state() != "active":
         return None
     from .generator import LISTS_PROXY_PORT
-    proxy = "http://127.0.0.1:%d" % LISTS_PROXY_PORT
+    proxy = "http://%s:%d" % (core_host(), LISTS_PROXY_PORT)
     return urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}),
                                        _HttpsOnlyRedirects)
 
@@ -920,6 +920,7 @@ def guard():
 
 def _guard():
     ports = entry_ports()
+    ns = ns_core()
     for tool in ("iptables", "ip6tables"):
         if not shutil.which(tool):
             if tool == "iptables":
@@ -928,6 +929,9 @@ def _guard():
         want = []
         if tool == "iptables":  # replies from the AmneziaWG namespace to the main core
             want.append(["-i", "unikop-awg0", "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"])
+            if ns:  # the core in the namespace asks the gateway's resolver (sidecar.main_firewall's DNAT)
+                want.append(["-s", "%s/32" % NS_IP, "-i", "unikop-awg0", "-m", "conntrack", "--ctstate", "DNAT",
+                             "-j", "ACCEPT"])  # in `iptables -S` order: compared with what is there
         for port in ports:
             want.append(["!", "-i", "lo", "-p", "udp", "-m", "udp", "--dport", str(port), "-j", "DROP"])
         dns = run_dns_port() if tool == "iptables" else None
@@ -948,6 +952,10 @@ def _guard():
                 run(tool, "-w", "-D", GUARD_CHAIN, str(len(want) + 1))
         # UniFi re-provisions INPUT; keep our jump first.
         ensure_first_jump(tool, "filter", "INPUT", GUARD_CHAIN)
+    # The core in the namespace: UniFi's VPN Client still dials 127.0.0.1:<entry>, NAT takes it there.
+    # Any other core: none of that may stay (127.0.0.1:<entry> is the core itself again).
+    from . import sidecar
+    sidecar.main_firewall(ports, on=ns)
 
 
 def run_dns_port():
@@ -959,9 +967,11 @@ def run_dns_port():
         return None
 
 
-def _dns_rules(port):
-    return [["-i", "br+", "-p", proto, "-m", proto, "--dport", "53", "-m", "addrtype", "--dst-type", "LOCAL",
-             "-j", "REDIRECT", "--to-ports", str(port)] for proto in ("udp", "tcp")]
+def _dns_rules(port, ns=False):
+    # The core in the namespace (sing-box-extended) is reached by DNAT, not on a local port.
+    to = ["-j", "DNAT", "--to-destination", "%s:%d" % (NS_IP, port)] if ns else ["-j", "REDIRECT", "--to-ports", str(port)]
+    return [["-i", "br+", "-p", proto, "-m", proto, "--dport", "53", "-m", "addrtype", "--dst-type", "LOCAL"] + to
+            for proto in ("udp", "tcp")]
 
 
 def dns_redirect(wait=0, assume_up=False, off=False):
@@ -972,7 +982,7 @@ def dns_redirect(wait=0, assume_up=False, off=False):
     port = run_dns_port()
     want = bool(port) and not off and (assume_up or service_state() == "active")
     deadline = time.time() + wait
-    while want and not udp_listening(port):
+    while want and not udp_listening(port, core_udp_files()):
         if time.time() >= deadline:
             want = False
             break
@@ -990,7 +1000,7 @@ def dns_redirect(wait=0, assume_up=False, off=False):
                     run(tool, "-w", "-t", "nat", "-F", DNS_CHAIN, check=False)
                     run(tool, "-w", "-t", "nat", "-X", DNS_CHAIN, check=False)
                 continue
-            rules = _dns_rules(port)
+            rules = _dns_rules(port, ns_core())
             if listed.returncode != 0:
                 run(tool, "-w", "-t", "nat", "-N", DNS_CHAIN)
             if have != ["-A %s %s" % (DNS_CHAIN, " ".join(r)) for r in rules]:
@@ -1204,7 +1214,10 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
             if missing:
                 hint = (tr(" Ядро sing-box-forkop основано на 1.14, а 1.14 замечали не открывающим порт WireGuard"
                         " на ядре UniFi — вернитесь на sing-box: `unikop core use sing-box`.")
-                        if cfg.get("core") == "forkop" else "")
+                        if cfg.get("core") == "forkop" else
+                        tr(" Ядро sing-box-extended работает в отдельном сетевом пространстве; если порт так и не "
+                           "открылся, вернитесь на sing-box: `unikop core use sing-box`.")
+                        if cfg.get("core") == "extended" else "")
                 raise UnikopError(tr("sing-box запущен, но порт(ы) %s не открыты — UniFi VPN Client не подключится.%s")
                                % (", ".join(map(str, missing)), hint))
         except (UnikopError, OSError) as exc:
@@ -1289,7 +1302,7 @@ def client_conf(entry_id):
 
 def clash(path, method="GET", body=None, timeout=5):
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(CLASH + path, data=data, method=method,
+    req = urllib.request.Request(clash_url() + path, data=data, method=method,
                                  headers={"Authorization": "Bearer " + clash_secret(),
                                           "Content-Type": "application/json"})
     try:
@@ -1479,6 +1492,9 @@ def service_detail():
 
 # Pinned builds. "sing-box" is upstream; "forkop" is sing-box-forkop (AmneziaWG), shipped by its
 # author only as OpenWrt packages: the base variant's binary is static Go and runs on UniFi OS.
+# "extended" is sing-box-extended (github.com/shtorm-7/sing-box-extended): upstream 1.14 with
+# AmneziaWG and xhttp built in, a static Go binary. Being 1.14 it runs in our network namespace
+# (NS_CORES): there it has a default route of its own and never pauses (see sidecar.py).
 CORES = {
     "sing-box": {
         "title": "sing-box 1.13.21",
@@ -1495,7 +1511,16 @@ CORES = {
         "sha256": "3c55fe443a435dca3d2a6dab2f59bb9f5f5387c651f8c530098b19087b7bff03",
         "format": "ipk",
     },
+    "extended": {
+        "title": "sing-box-extended 1.14.6 (2.7.4)",
+        "file": "sing-box-extended",
+        "url": "https://github.com/shtorm-7/sing-box-extended/releases/download/v1.14.6-extended-2.7.4/"
+               "sing-box-1.14.6-extended-2.7.4-linux-arm64.tar.gz",
+        "sha256": "ceda488f6c668554b44ad0beeef22425d88436e9dba0bea634fc995153fdcbae",
+        "format": "tgz",
+    },
 }
+# NS_CORES (generator.py) run in the namespace and are reached through NAT (sidecar.main_firewall).
 CORE_MAX_BYTES = 120 * 1024 * 1024
 
 
@@ -1509,6 +1534,34 @@ def current_core():
     except OSError:
         return None
     return next((n for n, c in CORES.items() if c["file"] == target), None)
+
+
+def native_core():
+    """Does the selected core run AmneziaWG and xhttp itself (no sidecar)?"""
+    return current_core() in ("forkop", "extended")
+
+
+def ns_core(name=None):
+    """Does the main core (the selected one, or `name`) run in the namespace?"""
+    return (name or current_core()) in NS_CORES
+
+
+def core_host():
+    """Where the gateway reaches the main core's local services (Clash API, the lists proxy)."""
+    return NS_IP if ns_core() else "127.0.0.1"
+
+
+def clash_url():
+    return CLASH or "http://%s:9090" % core_host()
+
+
+def core_udp_files():
+    """The UDP socket tables the main core's ports show up in: in the namespace, its own (read through
+    the process), else the gateway's."""
+    if not ns_core():
+        return ("/proc/net/udp", "/proc/net/udp6")
+    pid = unit_state()[1]
+    return ("/proc/%s/net/udp" % pid, "/proc/%s/net/udp6" % pid) if pid not in ("", "0") else ()
 
 
 def extract_binary(blob, fmt):
@@ -1588,6 +1641,7 @@ def use_core(name, log=print, force=False):
         raise UnikopError(tr(FORKOP_MAIN_BLOCKED))
     if not os.access(core_path(name), os.X_OK):
         install_core(name, log=log)
+    from . import system
     previous = current_core()
     cfg = load_config()
     old_core = cfg.get("core", "sing-box")
@@ -1595,6 +1649,7 @@ def use_core(name, log=print, force=False):
     save_config(cfg)
     select_core_link(name)
     try:
+        system.install_core_unit()  # the core in the namespace is started differently
         return apply(log=log)
     except UnikopError:
         if previous:
@@ -1602,6 +1657,7 @@ def use_core(name, log=print, force=False):
         cfg["core"] = old_core
         save_config(cfg)
         try:
+            system.install_core_unit()
             apply(log=log)
         except UnikopError:
             pass
@@ -1629,7 +1685,8 @@ def check_ports(timeout=5.0):
     deadline = time.time() + timeout
     missing = entry_ports()
     while missing and time.time() < deadline:
-        missing = [p for p in missing if not udp_listening(p)]
+        files = core_udp_files()
+        missing = [p for p in missing if not udp_listening(p, files)]
         if missing:
             time.sleep(0.5)
     return missing

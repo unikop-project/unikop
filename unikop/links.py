@@ -579,7 +579,9 @@ def _with_query(link, key, value):
 def check_forkop_link(link, allow_insecure=False):
     """An xhttp link goes to sing-box-forkop's own parser as it is, so it passes the same checks a
     link for sing-box does first (insecure TLS, REALITY key and id, no encryption, refused hardening
-    options). Returns the link to hand on: Trojan without security= gets security=tls."""
+    options). Returns the link to hand on: Trojan without security= gets security=tls, and TLS or
+    REALITY without fp= gets fp=chrome — what parse_link does too (REALITY needs uTLS: without a
+    fingerprint sing-box-extended refuses the link)."""
     link = link.strip()
     scheme = link.split("://", 1)[0].lower()
     if scheme == "vmess":
@@ -609,8 +611,11 @@ def check_forkop_link(link, allow_insecure=False):
     if scheme == "trojan" and not q.get("security"):
         q["security"] = "tls"
         link = _with_query(link, "security", "tls")
-    if _apply_security({}, q, host, insecure, scheme) == "none":
+    security = _apply_security({}, q, host, insecure, scheme)
+    if security == "none":
         _check_plain(allow_insecure, scheme, "security=none")
+    elif not _first(q, "fp", "fingerprint"):
+        link = _with_query(link, "fp", "chrome")
     return link
 
 

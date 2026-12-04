@@ -74,7 +74,10 @@ class ForkopLinks(unittest.TestCase):
     X = "vless://%s@x.example:443?type=xhttp&security=reality&sni=www.example.com&pbk=%s#X" % (UUID, PBK)
 
     def test_good_link_passes_unchanged(self):
-        self.assertEqual(check_forkop_link(self.X), self.X)
+        with_fp = self.X.replace("#X", "&fp=firefox#X")
+        self.assertEqual(check_forkop_link(with_fp), with_fp)
+        # no fingerprint: Chrome, as for every other link (REALITY needs uTLS in sing-box-extended)
+        self.assertEqual(check_forkop_link(self.X), self.X.replace("#X", "&fp=chrome#X"))
 
     def test_refused(self):
         bad = {

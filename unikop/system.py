@@ -98,6 +98,53 @@ AccuracySec=5s
 WantedBy=timers.target
 """
 
+# The same core in our network namespace (sing-box-extended, see sidecar.py): `ip netns exec` needs
+# CAP_SYS_ADMIN (setns, a /sys mount), so the sandbox above shrinks to what does not get in its way.
+NS_UNIT = """[Unit]
+Description=unikop (sing-box sections behind UniFi WireGuard VPN Client, in netns {ns})
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=/data
+# Keep retrying forever: a core that failed while the network was down must come back by itself.
+StartLimitIntervalSec=0
+
+[Service]
+# The namespace first: the guard's NAT into it needs the veth.
+ExecStartPre=+{app} awg-netns up
+ExecStartPre=+{app} guard
+ExecStart={ip} netns exec {ns} {singbox} run -c {run_config} -D {run}
+# dns_mode "singbox": devices' DNS goes to the core only while it runs (and back to UniFi's after)
+ExecStartPost=+{app} dns-redirect --up --wait 15
+ExecStopPost=+{app} dns-redirect --off
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65535
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectKernelModules=yes
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def core_unit_text():
+    """The core's unit for the selected core: in the namespace or not."""
+    from . import sidecar
+    P = core.P
+    fmt = {"app": P.app_bin, "singbox": P.singbox, "run_config": P.run_config, "run": P.run}
+    if core.ns_core():
+        ip = "/usr/sbin/ip" if os.path.exists("/usr/sbin/ip") else "/sbin/ip"
+        return NS_UNIT.format(ns=sidecar.NS, ip=ip, **fmt)
+    return UNIT.format(**fmt)
+
+
+def install_core_unit():
+    """Rewrite the core's unit after a switch of cores; systemd reads it at the next restart."""
+    write_atomic(os.path.join(SYSTEMD_DIR, core.SERVICE + ".service"), core_unit_text(), 0o644)
+    run("systemctl", "daemon-reload")
+
+
 ON_BOOT = """#!/bin/sh
 # unifi-common udm-boot hook: restore unikop units after a firmware update wiped /etc.
 [ -x {app} ] && {app} boot
@@ -112,7 +159,7 @@ def install_units():
     P = core.P
     fmt = {"app": P.app_bin, "singbox": P.singbox, "run_config": P.run_config, "run": P.run}
     files = {
-        core.SERVICE + ".service": UNIT.format(**fmt),
+        core.SERVICE + ".service": core_unit_text(),
         core.SERVICE + "-api.service": API_UNIT.format(**fmt),
         core.SERVICE + "-maint.service": MAINT_UNIT.format(**fmt),
         core.SERVICE + "-maint.timer": MAINT_TIMER,

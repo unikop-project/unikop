@@ -197,11 +197,29 @@ The script asks for a link (one or several) or a subscription URL without echoin
 | Core | Version | Used for |
 |---|---|---|
 | `sing-box` | 1.13.21, official build | the default; this version is tested on UniFi gateways |
-| `forkop` | sing-box-forkop 1.14.4-r1, base | needed for AmneziaWG |
+| `extended` | [sing-box-extended](https://github.com/shtorm-7/sing-box-extended) 1.14.6-extended-2.7.4 | one core with AmneziaWG and xhttp built in; runs in its own network namespace; not yet tested on a device |
+| `forkop` | sing-box-forkop 1.14.4-r1, base | needed for AmneziaWG with the `sing-box` core |
 
 The author ships sing-box-forkop only as OpenWrt packages. `unikop` extracts the static binary from the arm64 package, and the package's SHA-256 is pinned in the code.
 
-Tested on UDM-SE (UniFi OS 6.0.19). sing-box-forkop 1.14 can't be the main core. On Linux sing-box 1.14 looks for the default route only in the `main` table (sing-tun, `monitor_linux_default.go`), while UniFi keeps it in the WAN tables. The core logs `missing default interface` and puts WireGuard to sleep, both inbound and outbound. That is why switching to forkop is blocked.
+Tested on UDM-SE (UniFi OS 6.0.19). sing-box-forkop 1.14 can't be the main core. On Linux sing-box 1.14 looks for the default route only in the `main` table (sing-tun, `monitor_linux_default.go`), while UniFi keeps it in the WAN tables. The core logs `missing default interface` and puts WireGuard to sleep, both inbound and outbound. That is why switching to forkop is blocked. sing-box-extended's `disable_pauses` option does not cure it: it only stops wireguard-go's timers from pausing, while the endpoint itself still calls `device.Down()` when the network pauses.
+
+### sing-box-extended: one core in its own network namespace
+
+`unikop core use extended` (or Settings → "Core") puts sing-box-extended 1.14 in place of the "sing-box 1.13 + sing-box-forkop" pair. It runs AmneziaWG itself (2.0 too: S3/S4, H1–H4 ranges, I1–I5, HeaderProtectionKey) as a WireGuard endpoint with an `amnezia` object, and xhttp links with its own `parser`. There is no separate `unikop-awg` process.
+
+So that 1.14 does not put the network to sleep, the whole core runs in the `unikop-awg` namespace, where it has a default route of its own. From the outside the gateway sees it like this:
+
+```
+UniFi VPN Client -> udp 127.0.0.1:<entry port> --DNAT--> 169.254.77.2:<port>   (SNAT 169.254.77.1, route_localnet on the veth)
+devices: DNS :53 --DNAT--> 169.254.77.2:5399                                   ("DNS through sing-box" mode)
+core: "local" DNS -> 169.254.77.1:53 --DNAT--> the gateway's resolver on 127.0.0.1 (DHCP names, local zones)
+Clash API and the lists proxy: 169.254.77.2:9090 / :9091, from the gateway only (FORWARD keeps the LAN out)
+```
+
+The client config in UniFi stays the same: the VPN Client still dials `127.0.0.1:<port>`. The `UNIKOP_NS_OUT` (nat OUTPUT) and `UNIKOP_NS_DNS` (nat PREROUTING) chains are set up and kept by `unikop guard` — when the service starts and every 30 seconds; they are removed when you switch back to `sing-box`. The service starts through `ip netns exec`, so its systemd sandbox is narrower than `sing-box`'s (setns needs CAP_SYS_ADMIN). The binary is static, ~96 MB on disk (1.13 is about 40). The namespace has no IPv6: servers reachable only over IPv6 do not work through it.
+
+The setup was built and checked in a Linux container with real netns and iptables: the WireGuard entry through DNAT, a section through AmneziaWG 2.0, devices' DNS and local names, the Clash API. It has not run on UniFi yet. If the core does not open the entry port, `use` switches back to the previous core by itself.
 
 ### AmneziaWG and xhttp: a separate process in its own network namespace
 
@@ -234,7 +252,7 @@ python3 unikop/tools/diag-awg-netns.py /tmp/my-awg.conf # a real server: externa
 | `unikop guard [--remove]` | iptables: WireGuard ports reachable only from loopback |
 | `unikop dns-redirect [--off]` | redirect devices' DNS to sing-box ("through sing-box" mode); the service calls it itself |
 | `unikop srcip status\|check\|enable\|disable` | keeping device IPs for device conditions |
-| `unikop core [list\|install\|use NAME]` | the sing-box and forkop cores |
+| `unikop core [list\|install\|use NAME]` | the sing-box, extended and forkop cores |
 | `unikop ui enable\|disable\|status` | the "Unikop" card in Settings → VPN |
 | `unikop web enable\|disable` | turn the panel on or off in UniFi's nginx |
 | `unikop boot` | restores units after a firmware update |

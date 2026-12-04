@@ -197,11 +197,29 @@ python3 unikop/tools/diag-sub.py
 | Ядро | Версия | Для чего |
 |---|---|---|
 | `sing-box` | 1.13.21, официальная сборка | по умолчанию; эта версия проверена на шлюзах UniFi |
-| `forkop` | sing-box-forkop 1.14.4-r1, base | нужно для AmneziaWG |
+| `extended` | [sing-box-extended](https://github.com/shtorm-7/sing-box-extended) 1.14.6-extended-2.7.4 | одно ядро со встроенными AmneziaWG и xhttp; работает в своём сетевом пространстве; на устройстве ещё не проверено |
+| `forkop` | sing-box-forkop 1.14.4-r1, base | нужно для AmneziaWG при ядре `sing-box` |
 
 Сборка sing-box-forkop от автора выходит только пакетами OpenWrt. Из arm64-пакета `unikop` извлекает статический бинарник, а SHA-256 пакета закреплён в коде.
 
-Проверено на UDM-SE (UniFi OS 6.0.19). sing-box-forkop 1.14 нельзя сделать основным ядром. На Linux sing-box 1.14 ищет маршрут по умолчанию только в таблице `main` (sing-tun, `monitor_linux_default.go`), а UniFi держит его в таблицах WAN. Ядро пишет `missing default interface` и усыпляет WireGuard — и вход, и выход. Поэтому переключение на forkop заблокировано.
+Проверено на UDM-SE (UniFi OS 6.0.19). sing-box-forkop 1.14 нельзя сделать основным ядром. На Linux sing-box 1.14 ищет маршрут по умолчанию только в таблице `main` (sing-tun, `monitor_linux_default.go`), а UniFi держит его в таблицах WAN. Ядро пишет `missing default interface` и усыпляет WireGuard — и вход, и выход. Поэтому переключение на forkop заблокировано. Опция `disable_pauses` из sing-box-extended этого не лечит: она убирает паузу только у таймеров wireguard-go, а сам эндпоинт при паузе сети всё равно делает `device.Down()`.
+
+### sing-box-extended: одно ядро в своём сетевом пространстве
+
+`unikop core use extended` (или Настройки → «Ядро») ставит sing-box-extended 1.14 вместо пары «sing-box 1.13 + sing-box-forkop». AmneziaWG (в том числе 2.0: S3/S4, диапазоны H1–H4, I1–I5, HeaderProtectionKey) он ведёт сам, как WireGuard-эндпоинт с объектом `amnezia`, а ссылки xhttp — своим `parser`. Отдельного процесса `unikop-awg` нет.
+
+Чтобы 1.14 не усыплял сеть, всё ядро запускается в пространстве `unikop-awg` — там у него свой маршрут по умолчанию. Снаружи шлюз видит его так:
+
+```
+UniFi VPN Client -> udp 127.0.0.1:<порт входа> --DNAT--> 169.254.77.2:<порт>   (SNAT 169.254.77.1, route_localnet на veth)
+устройства: DNS :53 --DNAT--> 169.254.77.2:5399                               (режим «DNS через sing-box»)
+ядро: DNS «local» -> 169.254.77.1:53 --DNAT--> резолвер шлюза на 127.0.0.1    (DHCP-имена, локальные зоны)
+Clash API и прокси списков: 169.254.77.2:9090 / :9091, только с самого шлюза (FORWARD закрывает их от LAN)
+```
+
+Конфиг клиента в UniFi не меняется: VPN Client по-прежнему ходит на `127.0.0.1:<порт>`. Цепочки `UNIKOP_NS_OUT` (nat OUTPUT) и `UNIKOP_NS_DNS` (nat PREROUTING) ставит и поддерживает `unikop guard` — при запуске службы и раз в 30 секунд; при возврате на `sing-box` они снимаются. Служба запускается через `ip netns exec`, поэтому песочница systemd у неё уже, чем у `sing-box` (нужен CAP_SYS_ADMIN для setns). Бинарник статический, ~96 МБ на диске (у 1.13 около 40). Пространство без IPv6: серверы, доступные только по IPv6, через него не работают.
+
+Схема собрана и проверена в Linux-контейнере с настоящими netns и iptables: вход WireGuard через DNAT, секция через AmneziaWG 2.0, DNS устройств и локальные имена, Clash API. На UniFi ещё не запускалась. Если ядро не откроет порт входа, `use` вернёт прежнее ядро само.
 
 ### AmneziaWG и xhttp: отдельный процесс в своём сетевом пространстве
 
@@ -234,7 +252,7 @@ python3 unikop/tools/diag-awg-netns.py /tmp/my-awg.conf # реальный се�
 | `unikop guard [--remove]` | iptables: порты WireGuard доступны только с loopback |
 | `unikop dns-redirect [--off]` | перенаправить DNS устройств в sing-box (режим «через sing-box»); вызывается службой сама |
 | `unikop srcip status\|check\|enable\|disable` | сохранение IP устройств для условий по устройствам |
-| `unikop core [list\|install\|use NAME]` | ядра sing-box и forkop |
+| `unikop core [list\|install\|use NAME]` | ядра sing-box, extended и forkop |
 | `unikop ui enable\|disable\|status` | карточка «Unikop» в Settings → VPN |
 | `unikop web enable\|disable` | включить или убрать панель из nginx UniFi |
 | `unikop boot` | восстановление юнитов после обновления прошивки |

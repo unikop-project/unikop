@@ -101,7 +101,7 @@ VIEWS.logs = () => {
     card(T("Журнал служб"), h("span", { id: "logs-count" }, logCount()), null, h("div", { class: "card-body" },
       h("div", { class: "log-tools" }, src, level, search), tools, ask, quiet,
       h("div", { id: "logs-body", class: "logs-body", "aria-live": "off" }, logLines()))),
-    h("p", { class: "muted fine" }, T("sing-box — маршрутизация трафика, AmneziaWG — отдельный процесс для AmneziaWG и xhttp, обслуживание — проверки раз в 30 секунд, панель — эта страница и её API. Ошибки соединений с разбором по устройствам — на странице «Трафик»."))];
+    h("p", { class: "muted fine" }, T("sing-box — маршрутизация трафика, AmneziaWG — отдельный процесс для AmneziaWG и xhttp (с ядром sing-box 1.13), обслуживание — проверки раз в 30 секунд, панель — эта страница и её API. Ошибки соединений с разбором по устройствам — на странице «Трафик»."))];
 };
 
 // ------------------------------------------------------------------ version

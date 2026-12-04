@@ -819,7 +819,6 @@ const EN = /*EN-BEGIN*/{
 " · сейчас ↓ ": " · now ↓ ",
 " · часть — возможно, это устройство": " · some may be from this device",
 " · через sing-box-forkop": " · via sing-box-forkop",
-" Будет скачано (~12 МБ).": " Will be downloaded (~12 MB).",
 " в ": " at ",
 " включён IPv6, а туннель unikop несёт только IPv4: IPv6-трафик пойдёт мимо секций. Выключите IPv6 в сетях из правила.": " have IPv6 on, but the unikop tunnel carries IPv4 only: IPv6 traffic will bypass the sections. Turn IPv6 off in the networks of the policy.",
 " включён IPv6. Туннель unikop только IPv4, поэтому IPv6-трафик устройств идёт мимо секций и блокировок: YouTube, Google и сайты за Cloudflare часто открываются по IPv6 напрямую. Выключите IPv6 для сетей, которые направлены в unikop (Settings → Networks → сеть → IPv6 → Off).": " have IPv6 on. The unikop tunnel is IPv4 only, so devices' IPv6 traffic goes past sections and blocks: YouTube, Google and Cloudflare-fronted sites often open over IPv6 directly. Turn IPv6 off for the networks routed to unikop (Settings → Networks → network → IPv6 → Off).",
@@ -922,6 +921,7 @@ const EN = /*EN-BEGIN*/{
 "^HK-(.*)$ => Гонконг $1\n🇩🇪 => DE": "^HK-(.*)$ => Hong Kong $1\n🇩🇪 => DE",
 "example.com      домен и поддомены\n.ru              вся зона\nfull:api.x.com   только этот домен\nkeyword:google   слово в домене\nregex:^ads\\.\n1.1.1.1\n149.154.160.0/20\n# комментарий": "example.com      domain and subdomains\n.ru              whole zone\nfull:api.x.com   this domain only\nkeyword:google   word in domain\nregex:^ads\\.\n1.1.1.1\n149.154.160.0/20\n# comment",
 "https://…/list.srs, .json или текстовый список": "https://…/list.srs, .json, or a text list",
+"sing-box 1.14 со встроенными AmneziaWG и xhttp — один процесс вместо двух. Работает в своём сетевом пространстве, UniFi VPN Client попадает в него через NAT. На устройстве ещё не проверено: если не запустится, панель вернёт прежнее ядро.": "sing-box 1.14 with AmneziaWG and xhttp built in — one process instead of two. Runs in its own network namespace; UniFi VPN Client reaches it through NAT. Not yet tested on a device: if it does not start, the panel switches back to the previous core.",
 "sing-box аварийно завершился": "sing-box crashed",
 "sing-box завершился с ошибкой": "sing-box exited with an error",
 "sing-box не запустился вовремя": "sing-box did not start in time",
@@ -929,7 +929,7 @@ const EN = /*EN-BEGIN*/{
 "sing-box остановлен сигналом": "sing-box was stopped by a signal",
 "sing-box перезапускается: открытые соединения прервутся на пару секунд.": "sing-box is restarting: open connections drop for a couple of seconds.",
 "sing-box пишет в журнал только уровень «": "sing-box only logs level \"",
-"sing-box — маршрутизация трафика, AmneziaWG — отдельный процесс для AmneziaWG и xhttp, обслуживание — проверки раз в 30 секунд, панель — эта страница и её API. Ошибки соединений с разбором по устройствам — на странице «Трафик».": "sing-box routes the traffic, AmneziaWG is the separate process for AmneziaWG and xhttp, maintenance runs the checks every 30 seconds, panel is this page and its API. Connection errors broken down by device are on the \"Traffic\" page.",
+"sing-box — маршрутизация трафика, AmneziaWG — отдельный процесс для AmneziaWG и xhttp (с ядром sing-box 1.13), обслуживание — проверки раз в 30 секунд, панель — эта страница и её API. Ошибки соединений с разбором по устройствам — на странице «Трафик».": "sing-box routes the traffic, AmneziaWG is the separate process for AmneziaWG and xhttp (with the sing-box 1.13 core), maintenance runs checks every 30 seconds, panel is this page and its API. Connection errors broken down by device are on the Traffic page.",
 "sing-box, который ведёт трафик секций": "sing-box, which carries the sections' traffic",
 "systemctl не ответил. Проверьте по SSH:": "systemctl did not answer. Check over SSH:",
 "«": "\"",
@@ -963,6 +963,7 @@ const EN = /*EN-BEGIN*/{
 "Бета (dev)": "Beta (dev)",
 "Блокировать": "Block",
 "Блокировать трафик секции (ничего не уходит мимо прокси)": "Block section traffic (nothing bypasses the proxy)",
+"Будет скачано (~%s МБ).": "Will be downloaded (~%s MB).",
 "В имени не может быть «/»": "The name can't contain \"/\"",
 "В названии не может быть «/» и «:»": "The name can't contain \"/\" or \":\"",
 "В объекте нет поля type": "The object has no type field",
@@ -1261,7 +1262,7 @@ const EN = /*EN-BEGIN*/{
 "Открыть секцию «": "Open section \"",
 "Открыть снова": "Open again",
 "Отмена": "Cancel",
-"Официальная сборка. Проверена на UDM-SE.": "Official build. Tested on UDM-SE.",
+"Официальная сборка 1.13. Проверена на UDM-SE. AmneziaWG и xhttp идут через отдельный процесс sing-box-forkop.": "Official 1.13 build. Tested on a UDM-SE. AmneziaWG and xhttp go through a separate sing-box-forkop process.",
 "Очередь: ": "Order: ",
 "Очистить": "Clear",
 "Очистить журнал": "Clear log",
@@ -1637,7 +1638,7 @@ const EN = /*EN-BEGIN*/{
 "Ядро": "Core",
 "Ядро переключено": "Core switched",
 "Ядро продолжит работать, панель перезапустится на несколько секунд, страница обновится сама. Если установка не удастся, вернётся текущая версия.": "The core keeps running; the panel restarts for a few seconds and the page reloads by itself. If the install fails, the current version comes back.",
-"Ядро — программа sing-box, которая ведёт трафик. Официальная сборка проверена на UniFi; sing-box-forkop нужен только для AmneziaWG и xhttp и запускается для них сам.": "The core is the sing-box program that carries traffic. The official build is tested on UniFi; sing-box-forkop is only needed for AmneziaWG and xhttp and starts for them by itself.",
+"Ядро — программа sing-box, которая ведёт трафик. Официальная сборка 1.13 проверена на UniFi; для AmneziaWG и xhttp рядом с ней сам запускается sing-box-forkop. sing-box-extended 1.14 умеет всё это сам, одним процессом, и работает в отдельном сетевом пространстве шлюза.": "The core is the sing-box program that carries the traffic. The official 1.13 build is tested on UniFi; for AmneziaWG and xhttp a sing-box-forkop process starts next to it by itself. sing-box-extended 1.14 does all of that itself, in one process, and runs in a network namespace of its own on the gateway.",
 "Язык": "Language",
 "Язык интерфейса": "Interface language",
 "адрес": "address",
@@ -1954,7 +1955,7 @@ const HELP_TEXT = {
   how: "Каждое соединение проверяется по секциям сверху вниз; первая подходящая решает, куда его отправить. Что не подошло ни в одну — идёт напрямую. Поэтому частные случаи (YouTube) ставят выше общих (RU Blocked).",
   srcip: "Без «Сохранять IP устройств» UniFi подменяет адреса устройств адресом туннеля, и условия по устройствам не срабатывают. Перед включением проверьте роутер командой unikop srcip check.",
   embed: "Добавляет карточку «Unikop» в Settings → VPN интерфейса UniFi. Файлы UniFi не меняются: nginx отдаёт изменённые копии. После обновления UniFi встраивание повторяется само.",
-  cores: "Ядро — программа sing-box, которая ведёт трафик. Официальная сборка проверена на UniFi; sing-box-forkop нужен только для AmneziaWG и xhttp и запускается для них сам.",
+  cores: "Ядро — программа sing-box, которая ведёт трафик. Официальная сборка 1.13 проверена на UniFi; для AmneziaWG и xhttp рядом с ней сам запускается sing-box-forkop. sing-box-extended 1.14 умеет всё это сам, одним процессом, и работает в отдельном сетевом пространстве шлюза.",
   groups: "Вручную — работает выбранный сервер. Самый быстрый (URLTest) — раз в несколько минут меряет задержку и берёт лучший. По приоритету (Fallback) — группы по порядку: следующая, только если предыдущая не отвечает.",
 };
 let helpOpen = null;
@@ -4114,7 +4115,7 @@ VIEWS.logs = () => {
     card(T("Журнал служб"), h("span", { id: "logs-count" }, logCount()), null, h("div", { class: "card-body" },
       h("div", { class: "log-tools" }, src, level, search), tools, ask, quiet,
       h("div", { id: "logs-body", class: "logs-body", "aria-live": "off" }, logLines()))),
-    h("p", { class: "muted fine" }, T("sing-box — маршрутизация трафика, AmneziaWG — отдельный процесс для AmneziaWG и xhttp, обслуживание — проверки раз в 30 секунд, панель — эта страница и её API. Ошибки соединений с разбором по устройствам — на странице «Трафик»."))];
+    h("p", { class: "muted fine" }, T("sing-box — маршрутизация трафика, AmneziaWG — отдельный процесс для AmneziaWG и xhttp (с ядром sing-box 1.13), обслуживание — проверки раз в 30 секунд, панель — эта страница и её API. Ошибки соединений с разбором по устройствам — на странице «Трафик»."))];
 };
 
 // ------------------------------------------------------------------ version
@@ -4674,7 +4675,12 @@ function uiCard() {
 
 function coreCard() {
   const cur = S.core.current || "sing-box";
-  const notes = { "sing-box": T("Официальная сборка. Проверена на UDM-SE."), forkop: T("Основным ядром на UniFi не работает (sing-box 1.14 не видит маршрут по умолчанию). Для AmneziaWG и xhttp запускается автоматически, отдельным процессом в своём сетевом пространстве.") };
+  const notes = {
+    "sing-box": T("Официальная сборка 1.13. Проверена на UDM-SE. AmneziaWG и xhttp идут через отдельный процесс sing-box-forkop."),
+    extended: T("sing-box 1.14 со встроенными AmneziaWG и xhttp — один процесс вместо двух. Работает в своём сетевом пространстве, UniFi VPN Client попадает в него через NAT. На устройстве ещё не проверено: если не запустится, панель вернёт прежнее ядро."),
+    forkop: T("Основным ядром на UniFi не работает (sing-box 1.14 не видит маршрут по умолчанию). Для AmneziaWG и xhttp запускается автоматически, отдельным процессом в своём сетевом пространстве."),
+  };
+  const sizes = { extended: 35 };
   const blocked = { forkop: true };
   let chosen = cur;
   const list = h("div", {}, S.core.available.map((c) => {
@@ -4682,7 +4688,7 @@ function coreCard() {
     const status = c.name === cur ? (c.installed ? h("span", { class: "chip blue", style: "margin-left:8px" }, T("сейчас")) : h("span", { class: "chip warn", style: "margin-left:8px" }, T("не установлено"))) : null;
     const row = h("label", { class: "radio-card" + (c.name === cur ? " on" : "") }, radio,
       h("div", {}, h("div", {}, c.title, status),
-        h("div", { class: "muted", style: "font-size:13px;margin-top:2px" }, notes[c.name] || "", c.installed || c.name === cur ? "" : T(" Будет скачано (~12 МБ)."))));
+        h("div", { class: "muted", style: "font-size:13px;margin-top:2px" }, notes[c.name] || "", c.installed || c.name === cur ? "" : " " + T("Будет скачано (~%s МБ).").replace("%s", sizes[c.name] || 12))));
     radio.addEventListener("change", () => { chosen = c.name; list.querySelectorAll(".radio-card").forEach((r) => r.classList.toggle("on", r.contains(radio))); btn.disabled = chosen === cur; });
     return row;
   }));

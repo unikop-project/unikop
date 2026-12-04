@@ -115,6 +115,7 @@ class WgConf(unittest.TestCase):
 
 class GeneratorTunnels(unittest.TestCase):
     X = "vless://00000000-0000-4000-8000-000000000000@x.example:443?security=reality&type=xhttp&sni=www.example.com&pbk=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8#XH"
+    X_FP = X.replace("#XH", "&fp=chrome#XH")  # as handed to the core: no fingerprint means Chrome
 
     def cfg(self, core_name="sing-box"):
         return {"version": 2, "core": core_name, "entries": [{"id": "main", "port": 51821}], "sections": [
@@ -154,7 +155,7 @@ class GeneratorTunnels(unittest.TestCase):
         self.assertEqual(ports, {"x/xh": 52080, "x/awg": 52081, "x/XH": 52082})
         self.assertEqual(next(o for o in sb["outbounds"] if o["tag"] == "x/T")["type"], "trojan")
         side = sidecar_config(items)
-        self.assertEqual(side["outbounds"][1], {"type": "parser", "tag": "link-0", "link": self.X})
+        self.assertEqual(side["outbounds"][1], {"type": "parser", "tag": "link-0", "link": self.X_FP})
         self.assertEqual(side["endpoints"][0]["tag"], "awg-1")
         self.assertEqual([r["outbound"] for r in side["route"]["rules"][2:]], ["link-0", "awg-1", "link-2"])
         self.assertEqual([i["listen_port"] for i in side["inbounds"]], [52080, 52081, 52082])
@@ -182,7 +183,7 @@ class GeneratorTunnels(unittest.TestCase):
         self.assertNotIn("listen_port", eps["x/awg"])
         self.assertEqual(eps["in-main"]["listen_port"], 51821)
         obs = {o["tag"]: o for o in sb["outbounds"]}
-        self.assertEqual(obs["x/xh"], {"type": "parser", "tag": "x/xh", "link": self.X})
+        self.assertEqual(obs["x/xh"], {"type": "parser", "tag": "x/xh", "link": self.X_FP})
         self.assertEqual(obs["ut:x"]["outbounds"], ["x/home", "x/awg", "x/nl", "x/xh"])
 
     def test_plain_wireguard_on_upstream(self):
@@ -316,6 +317,11 @@ class FakeIptables:
                 self.chains.setdefault(key, []).append(" ".join(a[2:]))
             elif op == "-I":
                 self.chains.setdefault(key, []).insert(int(a[2]) - 1, " ".join(a[3:]))
+            elif op == "-D" and len(a) == 3 and a[2].isdigit():  # by rule number
+                if int(a[2]) <= len(self.chains.get(key, [])):
+                    del self.chains[key][int(a[2]) - 1]
+                else:
+                    rc = 1
             elif op == "-D":
                 rule = " ".join(a[2:])
                 if rule in self.chains.get(key, []):

@@ -34,7 +34,11 @@ DNS_PORT = 5399  # dns_mode "singbox": devices' port 53 to the gateway is redire
 LOCAL_DNS = {"domain_suffix": ["lan", "local", "localdomain", "home.arpa", "internal", "in-addr.arpa", "ip6.arpa"],
              "domain_regex": ["^[^.]+$"]}
 FAILOVER_PREFIX = "fo:"
-CORES = ("sing-box", "forkop")
+CORES = ("sing-box", "forkop", "extended")
+# Cores that run in our network namespace (sing-box-extended, see sidecar.py): their local services
+# listen on the namespace's address, which only the gateway reaches.
+NS_CORES = ("extended",)
+NS_IP = "169.254.77.2"
 # Addresses a routed connection must never be dialled to from the gateway itself: its loopback (0.0.0.0
 # dials it too), our entry and sidecar subnets. sing-box rewrites a connection to an endpoint's own
 # address to 127.0.0.1, so without this a peer could reach the gateway's local-only services.
@@ -210,10 +214,12 @@ def subscription_nodes(conn, links, warnings):
 # ---------------------------------------------------------------- members of a section
 
 class Built:
-    def __init__(self, native=False):
+    def __init__(self, native=False, core="sing-box"):
         self.outbounds, self.endpoints, self.items, self.warnings = [], [], [], []
         self.tags = {"direct"}
-        self.native = native  # main core is sing-box-forkop: AWG and xhttp run in it directly
+        # The main core runs AWG and xhttp itself (sing-box-forkop, sing-box-extended): no sidecar.
+        self.native = native or core in ("forkop", "extended")
+        self.core = core
         self.wg_keys = {}     # private key -> (tag, endpoint without tag, where)
 
     def shared_wireguard(self, tag, ep, where):
@@ -241,6 +247,8 @@ class Built:
             if kind == "awg":
                 ep = dict(payload)
                 ep["tag"] = tag
+                if self.core == "extended":  # AmneziaWG is a WireGuard endpoint with "amnezia" there
+                    ep["type"] = "wireguard"
                 self.endpoints.append(ep)
                 self.tags.add(tag)
             else:
@@ -511,7 +519,9 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
     entries = validate_entries(cfg)
     entry_ids = [e["id"] for e in entries]
     subscription_links = subscription_links or {}
-    b = Built(native=cfg.get("core") == "forkop")
+    core = cfg.get("core") or "sing-box"
+    b = Built(core=core)
+    host = NS_IP if core in NS_CORES else "127.0.0.1"  # where the gateway reaches the core's own services
 
     sections = [s for s in cfg["sections"] if s.get("enabled", True)]
     targets = {}
@@ -558,7 +568,8 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
     inbounds = []
     if dns_in:
         # IPv4 only, like the tunnel: "::" would stop the core on a kernel without IPv6
-        inbounds.append({"type": "direct", "tag": "dns-in", "listen": "0.0.0.0", "listen_port": DNS_PORT})
+        inbounds.append({"type": "direct", "tag": "dns-in", "listen": "0.0.0.0" if host == "127.0.0.1" else host,
+                         "listen_port": DNS_PORT})
         rules.append({"inbound": ["dns-in"], "action": "hijack-dns"})
         if not [x for x in settings.get("dns_servers") or [] if str(x).strip()]:
             b.warnings.append(tr("DNS через sing-box без своих DNS-серверов: запросы всё равно уходят резолверу "
@@ -570,7 +581,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         rules.append({"source_ip_cidr": excluded, "action": "route", "outbound": "direct"})
     via = settings.get("lists_via_section")
     if via:
-        inbounds.append({"type": "mixed", "tag": "lists-in", "listen": "127.0.0.1", "listen_port": LISTS_PROXY_PORT})
+        inbounds.append({"type": "mixed", "tag": "lists-in", "listen": host, "listen_port": LISTS_PROXY_PORT})
         target = targets.get(via) or "direct"
         rules.append({"inbound": ["lists-in"], "action": "route", "outbound": failover_tag(settings, target)})
     if settings.get("private_direct", True):
@@ -671,7 +682,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         "route": {"rules": rules, "final": "direct", "default_domain_resolver": resolver},
         "experimental": {
             "cache_file": {"enabled": True, "path": cache_path},
-            "clash_api": {"external_controller": "127.0.0.1:9090", "secret": clash_secret},
+            "clash_api": {"external_controller": "%s:9090" % host, "secret": clash_secret},
         },
     }
     if inbounds:

@@ -269,7 +269,7 @@ class History:
     def read_logs(self):
         """Follows the core's log stream (one JSON object per line) until it ends."""
         import urllib.request
-        req = urllib.request.Request(core.CLASH + "/logs?level=warning", headers={"Authorization": "Bearer " + core.clash_secret()})
+        req = urllib.request.Request(core.clash_url() + "/logs?level=warning", headers={"Authorization": "Bearer " + core.clash_secret()})
         with urllib.request.urlopen(req, timeout=300) as resp:
             for line in resp:
                 try:

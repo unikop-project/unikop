@@ -343,7 +343,12 @@ function uiCard() {
 
 function coreCard() {
   const cur = S.core.current || "sing-box";
-  const notes = { "sing-box": T("Официальная сборка. Проверена на UDM-SE."), forkop: T("Основным ядром на UniFi не работает (sing-box 1.14 не видит маршрут по умолчанию). Для AmneziaWG и xhttp запускается автоматически, отдельным процессом в своём сетевом пространстве.") };
+  const notes = {
+    "sing-box": T("Официальная сборка 1.13. Проверена на UDM-SE. AmneziaWG и xhttp идут через отдельный процесс sing-box-forkop."),
+    extended: T("sing-box 1.14 со встроенными AmneziaWG и xhttp — один процесс вместо двух. Работает в своём сетевом пространстве, UniFi VPN Client попадает в него через NAT. На устройстве ещё не проверено: если не запустится, панель вернёт прежнее ядро."),
+    forkop: T("Основным ядром на UniFi не работает (sing-box 1.14 не видит маршрут по умолчанию). Для AmneziaWG и xhttp запускается автоматически, отдельным процессом в своём сетевом пространстве."),
+  };
+  const sizes = { extended: 35 };
   const blocked = { forkop: true };
   let chosen = cur;
   const list = h("div", {}, S.core.available.map((c) => {
@@ -351,7 +356,7 @@ function coreCard() {
     const status = c.name === cur ? (c.installed ? h("span", { class: "chip blue", style: "margin-left:8px" }, T("сейчас")) : h("span", { class: "chip warn", style: "margin-left:8px" }, T("не установлено"))) : null;
     const row = h("label", { class: "radio-card" + (c.name === cur ? " on" : "") }, radio,
       h("div", {}, h("div", {}, c.title, status),
-        h("div", { class: "muted", style: "font-size:13px;margin-top:2px" }, notes[c.name] || "", c.installed || c.name === cur ? "" : T(" Будет скачано (~12 МБ)."))));
+        h("div", { class: "muted", style: "font-size:13px;margin-top:2px" }, notes[c.name] || "", c.installed || c.name === cur ? "" : " " + T("Будет скачано (~%s МБ).").replace("%s", sizes[c.name] || 12))));
     radio.addEventListener("change", () => { chosen = c.name; list.querySelectorAll(".radio-card").forEach((r) => r.classList.toggle("on", r.contains(radio))); btn.disabled = chosen === cur; });
     return row;
   }));
