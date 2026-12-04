@@ -20,7 +20,7 @@
                      "include": [], "include_regex": "", "exclude": [], "exclude_regex": "",
                      "urltest": false}]},
         "destinations": "example.com\\n.ru\\nfull:api.x.com\\nkeyword:google\\nregex:…\\n1.1.1.1\\n10.0.0.0/8",
-        "lists": ["ru_blocked_all"],           # forkop-lists
+        "lists": ["ru_blocked_all"],           # catalog.py: forkop, itdog:…, rf:…
         "rule_sets": [{"url": "https://…", "with_ips": false}],
         "ports": "443, 50000-65535",
         "devices": ["192.168.0.20"],           # «Только для устройств»
@@ -70,32 +70,11 @@ DEFAULT_SETTINGS = {
     "language": "ru",             # panel and messages: ru or en
 }
 
-# github.com/ushan0v/forkop-lists — the same lists Forkop offers as «Встроенные списки».
-LISTS_URL = "https://github.com/ushan0v/forkop-lists/releases/latest/download"
-COMMUNITY_LISTS = {
-    "ru_blocked_all": ("RU Blocked (All)", "всё из RKN и Geo, около 75 тысяч доменов"),
-    "ru_blocked_rkn": ("RU Blocked (RKN)", "то, что блокирует или замедляет РКН"),
-    "ru_blocked_geo": ("RU Blocked (Geo)", "сервисы, которые сами закрыли доступ из России"),
-    "ru_only": ("RU Only", "российские сервисы, которые не работают через VPN"),
-    "ua_blocked": ("UA Blocked", "сайты, заблокированные в Украине"),
-    "ai": ("AI", "ChatGPT, Claude, Gemini, Grok, Perplexity, Copilot, Cursor и другие"),
-    "chatgpt": ("ChatGPT", ""), "claude": ("Claude", ""), "gemini": ("Gemini", "Gemini, AI Studio, NotebookLM"),
-    "cloudflare": ("Cloudflare", "все адреса Cloudflare и сайты за ним, российские тоже"),
-    "digitalocean": ("DigitalOcean", ""), "hetzner": ("Hetzner", ""), "ovh": ("OVH", ""),
-    "discord": ("Discord", "вместе с голосовыми серверами"), "facebook": ("Facebook", "Facebook и Messenger"),
-    "instagram": ("Instagram", "Instagram и Threads"), "whatsapp": ("WhatsApp", "с подсетями звонков Meta"),
-    "telegram": ("Telegram", ""), "x": ("X (Twitter)", ""), "youtube": ("YouTube", ""), "tiktok": ("TikTok", ""),
-    "twitch": ("Twitch", ""), "spotify": ("Spotify", ""), "github": ("GitHub", ""), "google_play": ("Google Play", ""),
-    "roblox": ("Roblox", ""), "supercell": ("Supercell", "Brawl Stars, Clash of Clans и другие"),
-    "ads": ("Ads", "реклама и трекеры HaGeZi Pro, для секции Block"),
-}
-# Already inside RU Blocked: Forkop refuses them next to it in one section.
-RU_BLOCKED_PARTS = {
-    "ru_blocked_rkn": {"youtube", "discord", "facebook", "instagram", "x", "telegram", "whatsapp", "roblox"},
-    "ru_blocked_geo": {"chatgpt", "claude", "gemini", "spotify", "supercell", "tiktok"},
-}
-RU_BLOCKED_PARTS["ru_blocked_all"] = RU_BLOCKED_PARTS["ru_blocked_rkn"] | RU_BLOCKED_PARTS["ru_blocked_geo"] | {
-    "ru_blocked_rkn", "ru_blocked_geo"}
+# Built-in lists (catalog.py): forkop-lists, itdoginfo (podkop), runetfreedom. id -> (title, note).
+from .catalog import LISTS as _CATALOG  # noqa: E402
+COMMUNITY_LISTS = {k: (v["title"], v["note"]) for k, v in _CATALOG.items()}
+# A list -> the lists it already holds: refused next to it in one section, as Forkop does.
+LIST_PARTS = {k: v["parts"] for k, v in _CATALOG.items() if v["parts"]}
 
 
 class ModelError(ValueError):
@@ -118,10 +97,6 @@ def local_path_ok(path):
         return False
     root = private_root()
     return path != root and not path.startswith(root + "/")
-
-
-def list_url(name):
-    return "%s/%s.srs" % (LISTS_URL, name.replace("_", "-"))
 
 
 # ---------------------------------------------------------------- field parsers (Forkop syntax)
@@ -432,12 +407,13 @@ def normalize(cfg):
         for l in lists:
             if l not in COMMUNITY_LISTS:
                 raise ModelError(tr("секция %r: неизвестный встроенный список %r") % (name, l))
-        for big, parts in RU_BLOCKED_PARTS.items():
+        for big, parts in LIST_PARTS.items():
             if big in lists:
                 clash = sorted(parts & set(lists))
                 if clash:
+                    from .catalog import title
                     raise ModelError(tr("секция %r: %s уже входят в %s — выберите их в отдельной секции выше")
-                                     % (name, ", ".join(COMMUNITY_LISTS[c][0] for c in clash), COMMUNITY_LISTS[big][0]))
+                                     % (name, ", ".join(title(c) for c in clash), title(big)))
         for rs in s.setdefault("rule_sets", []):
             if not isinstance(rs, dict):
                 raise ModelError(tr("секция %r: набор правил должен быть объектом") % name)

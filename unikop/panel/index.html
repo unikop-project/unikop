@@ -274,6 +274,11 @@ body.drawer-open .toasts{bottom:84px}
 .lists label.on{border-color:var(--blue);background:var(--blue-soft)}
 .lists label.off{cursor:default;background:var(--surface-2);color:var(--muted)}
 .lists label.off input{opacity:.4}
+.lists-tabs{margin:0 0 6px;flex-wrap:wrap}
+.lists-tabs .lists-n{display:inline-block;min-width:16px;margin-left:6px;padding:0 4px;border-radius:8px;background:var(--blue);color:#fff;font-size:11px;line-height:16px;text-align:center}
+.lists-src{margin:0 0 10px;font-size:12px}
+.lists .lists-ip{margin-left:6px;font-size:10px;padding:0 5px;vertical-align:1px}
+.lists small.lists-from{color:var(--faint)}
 .lists small{display:block;color:var(--faint);font-size:12px;line-height:1.3}
 .lists small.warn{color:var(--text)}
 .lists input{margin-top:3px}
@@ -745,6 +750,17 @@ ol.logs li.log-debug{color:var(--muted)}
 .upd-token{border-top:1px solid var(--border);margin-top:14px;padding-top:10px}
 .upd-channel{border-bottom:1px solid var(--border);margin:-4px 0 12px;padding-bottom:4px}
 .upd-channel .upd-row{margin:0 0 6px}
+.url-preset{display:flex;gap:8px;flex-wrap:wrap}
+.url-preset select{flex:0 1 auto;min-width:0;max-width:100%}
+.url-preset input{flex:1;min-width:200px}
+.lists-status{margin:-2px 0 16px}
+.lists-status .upd-row{margin:0 0 4px}
+.ls-table{width:100%;font-size:13px}
+.ls-table td{vertical-align:top;padding:6px 8px}
+.ls-table td small{display:block}
+.ls-table .ls-name{max-width:420px}
+.ls-table .ls-url{color:var(--faint);font-family:var(--mono);font-size:11px;overflow-wrap:anywhere}
+.ls-table tr.bad td:first-child{box-shadow:inset 3px 0 0 var(--red)}
 .upd-commit{margin:4px 0 10px;font-family:var(--mono);font-size:13px;color:var(--muted)}
 .upd-new,.upd-staged{border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px}
 .upd-new{border-color:var(--blue);background:var(--blue-soft)}
@@ -821,6 +837,7 @@ const EN = /*EN-BEGIN*/{
 " мс за 6 ч": " ms over 6 h",
 " мс, макс ": " ms, max ",
 " не добавлена: ей нужен сервер.": " was not added: it needs a server.",
+" не скачано": " not downloaded",
 " от ": " from ",
 " перед применением": " before applying",
 " по ": " to ",
@@ -828,6 +845,7 @@ const EN = /*EN-BEGIN*/{
 " прервалась. Посмотрите журнал ниже или повторите.": " stopped halfway. See the log below or try again.",
 " приватный: чтобы роутер видел релизы, нужен токен GitHub только на чтение. На GitHub: ": " is private: for the router to see its releases it needs a read-only GitHub token. On GitHub: ",
 " с ": " from ",
+" с ошибкой": " with errors",
 " серв. · ": " servers · ",
 " теперь «Напрямую».": " now \"Direct\".",
 " удалена.": " deleted.",
@@ -848,6 +866,7 @@ const EN = /*EN-BEGIN*/{
 "+ Набор": "+ Rule set",
 "+ Сервер": "+ Server",
 "+ Список": "+ List",
+"+ подсети": "+ subnets",
 ", или по SSH:": ", or over SSH:",
 ", но служба unikop не работает": ", but the unikop service is not running",
 ", отдано ": ", sent ",
@@ -967,6 +986,7 @@ const EN = /*EN-BEGIN*/{
 "Вкладка VPN Client.": "The VPN Client tab.",
 "Включить «Сохранять IP устройств»": "Turn on \"Keep device IPs\"",
 "Включить найденные": "Enable found",
+"Вместе с подсетями: ловит и приложения, которые ходят по IP": "With subnets: also catches apps that connect by IP",
 "Внутри группы — самый быстрый": "Fastest within the group",
 "Возвращаю unikop ": "Going back to unikop ",
 "Возвращена версия ": "Back on version ",
@@ -987,6 +1007,7 @@ const EN = /*EN-BEGIN*/{
 "Встанет перед ": "Goes above ",
 "Встраивание убрано": "Embedding removed",
 "Встроенные списки": "Built-in lists",
+"Встроенных списков и наборов правил в секциях пока нет.": "No built-in lists or rule sets in the sections yet.",
 "Встроено. Откройте ссылку «Сбросить кеш», чтобы увидеть карточку.": "Embedded. Open the \"Clear cache\" link to see the card.",
 "Встроить в интерфейс UniFi": "Embed in UniFi UI",
 "Вступает в силу после «Применить», вместе с секциями.": "Takes effect after \"Apply\", together with sections.",
@@ -1010,6 +1031,7 @@ const EN = /*EN-BEGIN*/{
 "Гбит/с": "Gbit/s",
 "Готово": "Done",
 "Готово к установке: ": "Ready to install: ",
+"Готовые списки трёх проектов; роутер скачивает их сам и обновляет по расписанию из «Настройки → Обновления». Чтобы YouTube или Telegram шли иначе, чем остальной большой список, вынесите их в отдельную секцию выше.": "Ready-made lists from three projects; the router downloads them itself and updates them on the schedule in Settings → Updates. To route YouTube or Telegram differently from the rest of a big list, put them in a separate section above.",
 "Группа": "Group",
 "Группа с таким именем уже есть": "A group with this name already exists",
 "Группировать": "Group",
@@ -1032,6 +1054,7 @@ const EN = /*EN-BEGIN*/{
 "Домены секций узнаются из самих соединений: по имени сайта в начале TLS- и HTTP-соединения (SNI, Host). DNS решает другое: кто видит, какие сайты открывают устройства, и какой адрес сайта получит прокси.": "Section domains are taken from the connections themselves: the site name at the start of a TLS or HTTP connection (SNI, Host). DNS decides something else: who sees which sites the devices open, and which address of a site the proxy gets.",
 "Дополнительно": "Advanced",
 "Доступна unikop ": "unikop available: ",
+"Другие": "Other",
 "Другое": "Other",
 "Дублировать": "Duplicate",
 "Единица": "Unit",
@@ -1058,6 +1081,7 @@ const EN = /*EN-BEGIN*/{
 "Загружаю…": "Loading…",
 "Загружено: ": "Loaded: ",
 "Загрузите .conf в Settings → VPN → VPN Client → WireGuard, затем направьте устройства в него через Policy Engine.": "Upload the .conf in Settings → VPN → VPN Client → WireGuard, then route devices to it with Policy Engine.",
+"Загрузка списков…": "Loading lists…",
 "Загрузка…": "Loading…",
 "Задержка": "Latency",
 "Задержка проверена": "Latency checked",
@@ -1078,9 +1102,9 @@ const EN = /*EN-BEGIN*/{
 "Запускаю…": "Starting…",
 "Запустить": "Start",
 "Затронуты": "Affected",
+"Здесь списки работающей конфигурации; добавленные в секции начнут скачиваться после «Применить». Если файл не скачался, работает прежний.": "These are the lists of the running config; ones added to sections start downloading after Apply. If a file fails to download, the previous one keeps working.",
 "Идентификатор устройства. Нужен, только если провайдер привязывает подписку к устройству.": "A device ID. Needed only if the provider ties the subscription to a device.",
 "Идёт": "Running for",
-"Из forkop-lists, обновляются сами. Чтобы YouTube или Telegram шли иначе, чем остальной RU Blocked, вынесите их в отдельную секцию выше.": "From forkop-lists, updated automatically. To route YouTube or Telegram differently from the rest of RU Blocked, move them to a separate section above.",
 "Из адреса, если пусто": "From the URL if empty",
 "Из файла — архив релиза (.tar.gz) или тестовая сборка (.zip). Ключи, секции и настройки при обновлении сохраняются.": "From a file: a release archive (.tar.gz) or a test build (.zip). Keys, sections and settings are kept by an update.",
 "Изменена секция ": "Changed section ",
@@ -1099,6 +1123,7 @@ const EN = /*EN-BEGIN*/{
 "Использовать IP-адреса и подсети из набора": "Use IP addresses and subnets from the rule set",
 "Используется первый (в sing-box 1.13 нет параллельного опроса).": "The first one is used (sing-box 1.13 has no parallel queries).",
 "Используется первый (в sing-box 1.13 нет параллельного опроса). Пусто — резолвер самого роутера: надёжнее, не зависит от внешнего DNS.": "The first one is used (sing-box 1.13 has no parallel queries). Empty means the router's own resolver: more reliable and independent of external DNS.",
+"Источник списков": "List source",
 "Их трафик всегда идёт напрямую, мимо всех секций.": "Their traffic always goes direct, bypassing all sections.",
 "Их трафик всегда идёт напрямую, мимо всех секций. Работает только с «Сохранять IP устройств».": "Their traffic always goes direct, bypassing all sections. Works only with \"Keep device IPs\".",
 "КБ": "KB",
@@ -1106,6 +1131,7 @@ const EN = /*EN-BEGIN*/{
 "Каждое соединение проверяется по секциям сверху вниз; первая подходящая решает, куда его отправить. Что не подошло ни в одну — идёт напрямую. Поэтому частные случаи (YouTube) ставят выше общих (RU Blocked).": "Each connection is checked against the sections from top to bottom; the first match decides where it goes. Whatever matches none goes direct. So specific cases (YouTube) go above general ones (RU Blocked).",
 "Как в AmneziaVPN или WireGuard. DNS из файла не используется.": "Same as in AmneziaVPN or WireGuard. DNS from the file is not used.",
 "Как в hosts: IP и имена через пробел.": "Same as hosts: IP and names separated by spaces.",
+"Как в настройках": "As in settings",
 "Как выбирать сервер": "How to choose the server",
 "Как идёт трафик": "How traffic flows",
 "Как подключить": "How to connect",
@@ -1181,6 +1207,7 @@ const EN = /*EN-BEGIN*/{
 "Ниже": "Down",
 "Ничего не найдено": "Nothing found",
 "Ничего не найдено.": "Nothing found.",
+"Ничего не нашлось.": "Nothing found.",
 "Новая сборка ": "New build ",
 "Новая секция": "New section",
 "Новая секция ": "New section ",
@@ -1197,6 +1224,8 @@ const EN = /*EN-BEGIN*/{
 "Обновление списков": "List updates",
 "Обновления": "Updates",
 "Обновлять": "Update",
+"Обновляю…": "Updating…",
+"Обновлён": "Updated",
 "Обрывать текущие соединения при переключении": "Close existing connections when switching",
 "Обрывать текущие соединения при смене сервера": "Close existing connections when the server changes",
 "Обслуживание": "Maintenance",
@@ -1273,6 +1302,7 @@ const EN = /*EN-BEGIN*/{
 "По SSH:": "Over SSH:",
 "По адресу": "By address",
 "По возрастанию, сменить": "Ascending, change",
+"По нему проверяются серверы и интернет напрямую. Секция может задать свой в «Самый быстрый».": "Servers and the direct internet are checked against it. A section can set its own under \"Fastest\".",
 "По одному на строку. Домен без приставки включает поддомены.": "One per line. A domain without a prefix includes its subdomains.",
 "По приоритету": "By priority",
 "По секциям": "By section",
@@ -1284,10 +1314,12 @@ const EN = /*EN-BEGIN*/{
 "Подключён": "Connected",
 "Подписка": "Subscription",
 "Подписка обновлена — нажмите «Применить»": "Subscription updated. Click \"Apply\".",
+"Подробнее": "Details",
 "Подробнее в README": "More in the README",
 "Подробности": "Details",
 "Подробности: ": "Details: ",
 "Поиск": "Search",
+"Поиск по всем источникам.": "Searching every source.",
 "Поиск по тексту": "Search the text",
 "Пока нечего показать. Роутер смотрит активные соединения каждые 10 секунд и складывает их по устройствам — первые точки появятся через минуту.": "Nothing to show yet. The router reads live connections every 10 seconds and sums them per device — the first points appear within a minute.",
 "Показаны последние 500 записей. Остальные — по SSH: ": "The last 500 entries are shown. The rest over SSH: ",
@@ -1353,12 +1385,14 @@ const EN = /*EN-BEGIN*/{
 "Работает": "Running",
 "Работает первый сервер; другой выбирается вручную, пока служба работает.": "The first server works; another one is picked by hand while the service runs.",
 "Работает прежняя версия. Что написал установщик:": "The previous version is running. What the installer said:",
+"Размер": "Size",
 "Разовый сбой": "One-off failure",
 "Разрешить небезопасное: без проверки сертификата или без шифрования": "Allow unsafe: no certificate check or no encryption",
 "Разрешить небезопасные серверы: без проверки сертификата или без шифрования": "Allow unsafe servers: no certificate check or no encryption",
 "Раньше этот адрес открывался — скорее всего, сбой DNS, а не сайта. Если так со всеми сайтами — проверьте DNS роутера.": "This address opened before — most likely a DNS failure, not the site. If every site fails this way, check the router's DNS.",
 "Результат неизвестен: нет ответа от роутера": "Result unknown: no answer from the router",
 "Реклама": "Ads",
+"Реклама и трекеры": "Ads and trackers",
 "Релиз на GitHub": "Release on GitHub",
 "Релизы (main)": "Releases (main)",
 "Релизы и изменения": "Releases and changes",
@@ -1387,6 +1421,8 @@ const EN = /*EN-BEGIN*/{
 "Свернуть": "Collapse",
 "Свои домены и IP": "Own domains and IPs",
 "Свои списки: sing-box .srs или .json, или текст — по домену или подсети на строку.": "Your own lists: sing-box .srs or .json, or text with one domain or subnet per line.",
+"Свой адрес проверки": "Custom check address",
+"Свой адрес…": "Custom address…",
 "Связь прервалась, но конфигурация применена": "The connection dropped, but the config is applied",
 "Сейчас": "Current",
 "Сейчас не ответил за 5 с": "No answer within 5 s just now",
@@ -1488,6 +1524,9 @@ const EN = /*EN-BEGIN*/{
 "Сохранять IP устройств — нужно для условий «Только для устройств» и «Весь трафик устройств»": "Keep device IPs: required for the \"Only for devices\" and \"All traffic of devices\" conditions",
 "Сохранённые правки не запущены": "Saved edits are not running",
 "Списки и наборы правил": "Lists and rule sets",
+"Списки обновлены": "Lists updated",
+"Списки обновлены, конфигурация пересобрана": "Lists updated, config rebuilt",
+"Список": "List",
 "Справка": "Help",
 "Срабатывает первая подходящая секция: частные случаи ставьте выше общих.": "The first matching section wins: put specific cases above general ones.",
 "Ссылка": "Link",
@@ -1655,6 +1694,7 @@ const EN = /*EN-BEGIN*/{
 "не отвечает": "not answering",
 "не подошло ни в одну секцию": "matched no section",
 "не позже ": "no later than ",
+"не скачан": "not downloaded",
 "не установлено": "not installed",
 "неизвестно": "unknown",
 "нет данных": "no data",
@@ -1677,6 +1717,7 @@ const EN = /*EN-BEGIN*/{
 "по адресу и времени": "by address and time",
 "по умолчанию: раз в 3 мин, запас 50 мс": "default: every 3 min, 50 ms margin",
 "подписка · ": "subscription · ",
+"подсети": "subnets",
 "получено ": "received ",
 "порт ": "port ",
 "порты ": "ports ",
@@ -1697,6 +1738,8 @@ const EN = /*EN-BEGIN*/{
 "работает ": "running for ",
 "раз": "times",
 "раз в ": "Every ",
+"раз в день": "once a day",
+"раз в час": "once an hour",
 "раза": "times",
 "рукопожатие ": "handshake ",
 "с": "s",
@@ -1728,9 +1771,13 @@ const EN = /*EN-BEGIN*/{
 "соединения": "connections",
 "сохраните, чтобы скачать": "save to download",
 "списка": "lists",
+"списка не обновились": "lists not updated",
 "списков": "lists",
+"списков не обновились": "lists not updated",
 "список": "list",
+"список не обновился": "list not updated",
 "ссылка": "link",
+"старейший обновлён ": "oldest updated ",
 "только ": "only ",
 "только из ": "only from ",
 "только с ": "only from ",
@@ -1744,6 +1791,9 @@ const EN = /*EN-BEGIN*/{
 "устройства: ": "devices: ",
 "устройство": "device",
 "устройство не определено": "device unknown",
+"файл": "file",
+"файла": "files",
+"файлов": "files",
 "ч": "h",
 "через сервер": "via server",
 "этот": "this one",
@@ -1972,6 +2022,7 @@ async function load() {
   S.version = st.version;
   S.build = st.build || null;  // a dev build: {channel, commit, date}
   S.lists = st.lists || [];
+  S.listSources = st.list_sources || {};
   S.core = st.core || { current: null, available: [] };
 }
 
@@ -2247,7 +2298,13 @@ document.addEventListener("click", (e) => { if (changesOpen && e.target.isConnec
 // ------------------------------------------------------------------ labels
 const ACTIONS = { connection: "Через сервер", bypass: "Напрямую", block: "Блокировать" };
 const CONN_TYPES = { link: "Ссылка", wireguard: "WireGuard / AmneziaWG", subscription: "Подписка", json: "JSON sing-box" };
-const listTitle = (id) => (S.lists.find((l) => l.id === id) || { title: id }).title;
+// «Russia inside · itdoginfo (podkop)»: the same name exists in more than one source
+const listTitle = (id) => {
+  const l = S.lists.find((x) => x.id === id);
+  if (!l) return id;
+  const src = l.source && l.source !== "forkop" && (S.listSources || {})[l.source];
+  return src ? l.title + " · " + src.title : l.title;
+};
 function linkSummary(link) {
   try {
     const scheme = link.split("://")[0].toLowerCase();
@@ -2521,7 +2578,7 @@ function go(page) {
       }, 3000);
     } else loadRuntime().then(render);
   }
-  if (page === "settings") loadUpdate().then(() => S.page === "settings" && render());
+  if (page === "settings") { loadUpdate().then(() => S.page === "settings" && render()); loadLists(); }
   if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); loadLogs().then(() => S.page === "logs" && render()); }
   if (page === "setup") { S.setupStep = null; monitorTimer = setupPoll(); loadRuntime().then(() => S.page === "setup" && render()); }
   history.replaceState(null, "", page === "monitor" ? monHash() : "#" + page);
@@ -2807,6 +2864,29 @@ const bArea = (o, k, attrs = {}) => h("textarea", Object.assign({ spellcheck: "f
 const bList = (o, k, attrs = {}) => h("textarea", Object.assign({ spellcheck: "false", oninput: (e) => { o[k] = textLines(e.target.value); } }, attrs), (o[k] || []).join("\n"));
 const bSelect = (o, k, options, after) => select(o[k], options, { onchange: (e) => { o[k] = e.target.value; if (after) after(); } });
 const bCheck = (o, k, label, after) => h("label", { class: "checks", style: "margin-bottom:12px" }, toggle(!!o[k], (v) => { o[k] = v; if (after) after(); }, { inLabel: true }), label);
+// Addresses the latency check may ask: the same choice podkop offers. Each answers 204 or a tiny page.
+const TEST_URLS = [["https://www.gstatic.com/generate_204", "Google"], ["https://cp.cloudflare.com/generate_204", "Cloudflare"],
+  ["https://captive.apple.com", "Apple"], ["https://connectivity-check.ubuntu.com", "Ubuntu"]];
+// A preset or a custom address. inherit: the text of the empty value («как в настройках»), or null when
+// a value is required.
+function testUrlField(o, k, { inherit = null, focusKey: fk = null, after = null } = {}) {
+  const known = (v) => TEST_URLS.some(([u]) => u === v);
+  let custom = !!o[k] && !known(o[k]);
+  const box = h("div", { class: "url-preset" });
+  const draw = () => {
+    const opts = (inherit ? [{ v: "", t: inherit }] : []).concat(TEST_URLS.map(([u, n]) => ({ v: u, t: n + " — " + u.replace(/^https:\/\//, "") })),
+      [{ v: "*", t: T("Свой адрес…") }]);
+    const pick = select(custom ? "*" : (o[k] || (inherit ? "" : TEST_URLS[0][0])), opts, { "data-focus-key": fk, "aria-label": T("Адрес проверки"),
+      onchange: (e) => {
+        if (e.target.value === "*") { custom = true; draw(); const i = box.querySelector("input"); if (i) i.focus(); return; }
+        custom = false; o[k] = e.target.value; draw(); if (after) after();
+      } });
+    fill(box, pick, custom ? h("input", { type: "url", value: known(o[k]) ? "" : (o[k] || ""), placeholder: "https://…", "aria-label": T("Свой адрес проверки"),
+      oninput: (e) => { o[k] = e.target.value.trim(); }, onblur: () => { if (after) after(); } }) : null);
+  };
+  draw();
+  return box;
+}
 // A whole number in a range; the object keeps a number, an empty field keeps nothing (the default).
 function bNumber(o, k, { min, max, placeholder, field: key } = {}) {
   return h("input", { type: "number", inputmode: "numeric", min, max, step: 1, value: o[k] ?? "", placeholder, "data-field": key,
@@ -3441,7 +3521,7 @@ function routeStep(w, st, paint) {
           field(T("Менять сервер, если быстрее на"), h("div", { class: "unit", "data-single": "1" }, bNumber(ut, "tolerance", { min: 0, max: 10000, placeholder: "50", field: "ut-tol" }), h("span", {}, T("мс")))),
           field(T("Без трафика засыпать через"), durationInput(ut, "idle_timeout", "30m", "ut-idle"))),
         h("div", { class: "hint", style: "margin:-8px 0 14px" }, T("Запас нужен, чтобы не переключаться между почти равными серверами. Во сне проверки не идут. Серые числа — значения по умолчанию.")),
-        field(T("Адрес проверки"), bText(ut, "url", { placeholder: ST().latency_test_url || "https://www.gstatic.com/generate_204" })),
+        field(T("Адрес проверки"), testUrlField(ut, "url", { inherit: T("Как в настройках") + " — " + String(ST().latency_test_url || TEST_URLS[0][0]).replace(/^https:\/\//, "") })),
         filterBox(ut, "filter", T("Какие серверы участвуют"), names),
         bCheck(ut, "interrupt", T("Обрывать текущие соединения при смене сервера"))));
     return det;
@@ -3475,53 +3555,59 @@ function routeStep(w, st, paint) {
   return out;
 }
 
-const LIST_GROUPS = [
-  ["Сборные списки", ["ru_blocked_all", "ru_blocked_rkn", "ru_blocked_geo", "ru_only", "ua_blocked", "ai", "ads"]],
-  ["Хостинги и CDN", ["cloudflare", "digitalocean", "hetzner", "ovh"]],
-];
+// Groups in the order the catalogue gives them (catalog.GROUPS); a source's own order within each.
+const LIST_GROUP_ORDER = ["Сборные списки", "Сервисы", "Хостинги и CDN", "Реклама и трекеры"];
 // Lists a chosen one already holds: offering them again is noise.
 function coveredBy(ids) {
   const by = {};
-  for (const l of S.lists) if (ids.includes(l.id)) for (const p of l.parts) if (!ids.includes(p)) by[p] = l.title;
+  for (const l of S.lists) if (ids.includes(l.id)) for (const p of l.parts) if (!ids.includes(p)) by[p] = listTitle(l.id);
   return by;
 }
-// The list catalogue in a drawer above: search, grouped, covered ones last and greyed.
+// The list catalogue in a drawer above: a tab per source, search across all of them, grouped,
+// covered ones last and greyed.
 function listsPicker(w, st, paint) {
   const sel = new Set(w.lists);
-  let q = "";
+  const sources = Object.keys(S.listSources || {});
+  const first = S.lists.find((l) => sel.has(l.id));
+  let q = "", src = (first && first.source) || sources[0] || "forkop";
   const grid = h("div", { class: "lists" });
+  const about = h("p", { class: "muted lists-src" });
+  const tabs = h("div", { class: "seg small lists-tabs", role: "group", "aria-label": T("Источник списков") });
   const search = h("input", { type: "search", class: "lists-search", placeholder: T("Найти список: YouTube, AI, Telegram…"), "aria-label": T("Найти список") });
   const draw = () => {
     const by = coveredBy([...sel]);
+    fill(tabs, sources.map((k) => {
+      const n = S.lists.filter((l) => l.source === k && sel.has(l.id)).length;
+      return h("button", { type: "button", "aria-pressed": String(!q && src === k), "data-focus-key": "lsrc:" + k,
+        onclick: () => { src = k; q = ""; search.value = ""; draw(); focusKey("lsrc:" + k); } }, S.listSources[k].title, n ? h("b", { class: "lists-n" }, String(n)) : null);
+    }));
+    const info = S.listSources[src] || {};
+    fill(about, q ? T("Поиск по всем источникам.") : [info.note, info.note ? ". " : "", info.url ? h("a", { href: info.url, target: "_blank", rel: "noopener" }, info.url.replace(/^https:\/\/github\.com\//, "github.com/")) : null]);
+    const pool = S.lists.filter((l) => q ? (l.title + " " + (l.note || "") + " " + l.id).toLowerCase().includes(q) : l.source === src);
     const placed = new Set(), groups = [];
     const take = (title, ls) => { ls = ls.filter((l) => !placed.has(l.id)); ls.forEach((l) => placed.add(l.id)); if (ls.length) groups.push([title, ls]); };
-    take(T("Выбранные"), S.lists.filter((l) => w.lists.includes(l.id)));
-    for (const [title, ids] of LIST_GROUPS) take(T(title), S.lists.filter((l) => ids.includes(l.id) && !by[l.id]));
-    take(T("Сервисы"), S.lists.filter((l) => !by[l.id]));
-    take(T("Уже входят в выбранные"), S.lists.filter((l) => by[l.id]));
+    take(T("Выбранные"), (q ? pool : S.lists).filter((l) => sel.has(l.id)));
+    for (const g of LIST_GROUP_ORDER) take(T(g), pool.filter((l) => l.group === g && !by[l.id]));
+    take(T("Другие"), pool.filter((l) => !by[l.id]));
+    take(T("Уже входят в выбранные"), pool.filter((l) => by[l.id]));
+    const srcName = (l) => l.source !== src || q ? (S.listSources[l.source] || {}).title : null;
     const item = (l) => {
       const off = !sel.has(l.id) && by[l.id];
-      return h("label", { class: sel.has(l.id) ? "on" : off ? "off" : "", "data-q": (l.title + " " + (l.note || "")).toLowerCase() },
+      return h("label", { class: sel.has(l.id) ? "on" : off ? "off" : "" },
         h("input", { type: "checkbox", checked: sel.has(l.id), disabled: !!off, "data-focus-key": "list:" + l.id,
           onchange: (e) => { if (e.target.checked) sel.add(l.id); else sel.delete(l.id); draw(); focusKey("list:" + l.id); } }),
-        h("span", {}, l.title, l.note ? h("small", {}, l.note) : null, off ? h("small", {}, T("уже в ") + by[l.id]) : null));
+        h("span", {}, l.title, l.ips ? h("span", { class: "chip lists-ip", title: T("Вместе с подсетями: ловит и приложения, которые ходят по IP") }, T("+ подсети")) : null,
+          l.note ? h("small", {}, l.note) : null, srcName(l) ? h("small", { class: "lists-from" }, srcName(l)) : null,
+          off ? h("small", {}, T("уже в ") + by[l.id]) : null));
     };
-    fill(grid, groups.map(([title, ls]) => [h("div", { class: "lists-h" }, title), ls.map(item)]));
-    filter();
+    fill(grid, groups.length ? groups.map(([title, ls]) => [h("div", { class: "lists-h" }, title), ls.map(item)])
+      : h("p", { class: "muted" }, T("Ничего не нашлось.")));
   };
-  const filter = () => {
-    let head = null, seen = 0;
-    for (const el of grid.children) {
-      if (el.classList.contains("lists-h")) { if (head) head.hidden = !seen; head = el; seen = 0; continue; }
-      el.hidden = !!q && !el.dataset.q.includes(q);
-      if (!el.hidden) seen++;
-    }
-    if (head) head.hidden = !seen;
-  };
-  search.addEventListener("input", () => { q = search.value.trim().toLowerCase(); filter(); });
+  search.addEventListener("input", () => { q = search.value.trim().toLowerCase(); draw(); });
   draw();
   const initial = [...sel].sort().join(",");
-  drawer(T("Встроенные списки"), [h("p", { class: "muted", style: "margin-top:0" }, T("Из forkop-lists, обновляются сами. Чтобы YouTube или Telegram шли иначе, чем остальной RU Blocked, вынесите их в отдельную секцию выше.")), search, grid], {
+  drawer(T("Встроенные списки"), [h("p", { class: "muted", style: "margin-top:0" }, T("Готовые списки трёх проектов; роутер скачивает их сам и обновляет по расписанию из «Настройки → Обновления». Чтобы YouTube или Telegram шли иначе, чем остальной большой список, вынесите их в отдельную секцию выше.")),
+    tabs, about, search, grid], {
     level: 2, wide: true, saveLabel: T("Выбрать"),
     isDirty: () => [...sel].sort().join(",") !== initial,
     onSave: () => {
@@ -4486,9 +4572,13 @@ VIEWS.settings = () => {
       devicesField(st, "excluded_devices", T("Исключённые устройства"), st.preserve_source_ip ? T("Их трафик всегда идёт напрямую, мимо всех секций.") : T("Их трафик всегда идёт напрямую, мимо всех секций. Работает только с «Сохранять IP устройств»."))), { level: 3, help: helpLink("srcip", T("Трафик")) }),
     card(T("Обновления"), null, null, h("div", { class: "card-body" },
       h("div", { class: "row" },
-        field(T("Списки и наборы правил"), bSelect(st, "update_interval", [["6h", 6, "ч"], ["12h", 12, "ч"], ["1d", 1, "д"], ["3d", 3, "д"], ["7d", 7, "д"]].map(([v, n, u]) => ({ v, t: T("раз в ") + n + " " + T(u) })), rerender)),
+        field(T("Списки и наборы правил"), bSelect(st, "update_interval", [["1h", 1, "ч"], ["3h", 3, "ч"], ["6h", 6, "ч"], ["12h", 12, "ч"], ["1d", 1, "д"], ["3d", 3, "д"], ["7d", 7, "д"]]
+          .concat(["1h", "3h", "6h", "12h", "1d", "3d", "7d"].includes(st.update_interval) ? [] : [[st.update_interval, st.update_interval, ""]])
+          .map(([v, n, u]) => ({ v, t: u ? (n === 1 && u === "ч" ? T("раз в час") : n === 1 && u === "д" ? T("раз в день") : T("раз в ") + n + " " + T(u)) : v })), rerender)),
         field(T("Скачивать через секцию"), bSelect(st, "lists_via_section", sectionOpts(T("Напрямую")), rerender))),
-      field(T("Адрес проверки задержки"), onBlur(bText(st, "latency_test_url", { type: "url", placeholder: "https://www.gstatic.com/generate_204" })))), { level: 3 }),
+      listsStatus(),
+      field(T("Адрес проверки задержки"), testUrlField(st, "latency_test_url", { focusKey: "latency-url", after: rerender }),
+        T("По нему проверяются серверы и интернет напрямую. Секция может задать свой в «Самый быстрый»."))), { level: 3 }),
     card(T("Журнал"), null, null, h("div", { class: "card-body" }, field(T("Уровень журнала"), bSelect(st, "log_level", ["error", "warn", "info", "debug"].map((v) => ({ v, t: v })), rerender), T("Сколько пишет sing-box: error — только ошибки, debug — всё подряд (для разбора проблем, журнал быстро растёт).")),
       h("div", { class: "hint" }, T("Смотреть: страница"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("logs") }, T("Логи")), T(", или по SSH:"), " ", cmd("journalctl -u unikop -f"))), { level: 3 }),
     h("h2", { class: "group-h" }, T("Применяется сразу")),
@@ -4502,6 +4592,49 @@ VIEWS.settings = () => {
   ];
 };
 
+// Downloaded lists of the running config: when each was updated, the last error, «update now».
+S.lst = { data: null, busy: false, open: false };
+async function loadLists() {
+  try { S.lst.data = await api("lists"); } catch (_) { S.lst.data = null; }
+  if (S.page === "settings") render();
+}
+function listsStatus() {
+  const L = S.lst, d = L.data;
+  if (!d) return h("div", { class: "lists-status muted" }, T("Загрузка списков…"));
+  const items = d.items || [];
+  if (!items.length) return h("div", { class: "lists-status muted" }, T("Встроенных списков и наборов правил в секциях пока нет."));
+  const bad = items.filter((i) => i.error), none = items.filter((i) => !i.file);
+  const oldest = Math.min(...items.filter((i) => i.file).map((i) => i.file.updated_at));
+  const now = async () => {
+    L.busy = true; render();
+    try {
+      const r = await api("lists/update", { method: "POST", body: {} });
+      L.data = r.status;
+      const failed = (r.status.items || []).filter((i) => i.error).length;
+      toast(failed ? plural(failed, "список не обновился", "списка не обновились", "списков не обновились") : r.rebuilt ? T("Списки обновлены, конфигурация пересобрана") : T("Списки обновлены"), failed ? "warn" : "ok");
+    } catch (e) { toast(plainError(e.message).text, "err"); }
+    L.busy = false; render(); focusKey("lists-now");
+  };
+  const name = (i) => i.title || i.url.replace(/^https:\/\//, "");
+  const row = (i) => h("tr", { class: i.error ? "bad" : "" },
+    h("td", { class: "ls-name" }, h("span", {}, name(i)), i.key.endsWith("-ip") ? h("small", { class: "muted" }, " · " + T("подсети")) : null,
+      h("small", { class: "ls-url" }, i.url)),
+    h("td", {}, i.file ? [fmtBytes(i.file.size), h("span", { class: "muted" }, " · " + i.file.format.toUpperCase())] : h("span", { class: "muted" }, "—")),
+    h("td", {}, i.file ? fmtAgo(i.file.updated_at) : T("не скачан"), i.error ? h("small", { class: "field-error" }, i.error) : null));
+  return h("div", { class: "lists-status" },
+    h("div", { class: "upd-row" },
+      h("span", {}, bad.length || none.length ? h("span", { class: "dot warn", "aria-hidden": "true" }) : h("span", { class: "dot ok", "aria-hidden": "true" }), " ",
+        plural(items.length, "файл", "файла", "файлов"), " · ",
+        none.length ? none.length + T(" не скачано") : T("старейший обновлён ") + fmtAgo(oldest),
+        bad.length ? " · " + bad.length + T(" с ошибкой") : ""),
+      h("button", { class: "btn small", type: "button", "data-focus-key": "lists-now", disabled: L.busy, onclick: now }, icon("restart"), L.busy ? T("Обновляю…") : T("Обновить сейчас")),
+      h("button", { class: "btn small link-btn", type: "button", "aria-expanded": String(L.open), onclick: () => { L.open = !L.open; render(); } }, L.open ? T("Скрыть") : T("Подробнее"))),
+    L.open ? h("div", { class: "table-wrap" }, h("table", { class: "ls-table" },
+      h("thead", {}, h("tr", {}, h("th", {}, T("Список")), h("th", {}, T("Размер")), h("th", {}, T("Обновлён")))),
+      h("tbody", {}, items.map(row)))) : null,
+    h("p", { class: "hint" }, T("Здесь списки работающей конфигурации; добавленные в секции начнут скачиваться после «Применить». Если файл не скачался, работает прежний.")));
+}
+
 function languageCard() {
   // Saved on its own: nothing is rebuilt or restarted, and unsaved edits elsewhere stay as they are.
   const pick = select(LANG, Object.entries(LANGS).map(([v, t]) => ({ v, t })), { onchange: async (e) => {
@@ -4512,7 +4645,7 @@ function languageCard() {
       setLang(lang);
       const saved = JSON.parse(S.saved); saved.settings.language = lang; S.saved = JSON.stringify(saved);
       S.cfg.settings.language = lang;
-      S.lists = (await api("state")).lists || S.lists;  // list notes in the new language
+      { const st2 = await api("state"); S.lists = st2.lists || S.lists; S.listSources = st2.list_sources || S.listSources; }  // list notes in the new language
     } catch (er) { toast(plainError(er.message).text, "err"); }
     render();
   } });

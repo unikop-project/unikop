@@ -278,6 +278,29 @@ const bArea = (o, k, attrs = {}) => h("textarea", Object.assign({ spellcheck: "f
 const bList = (o, k, attrs = {}) => h("textarea", Object.assign({ spellcheck: "false", oninput: (e) => { o[k] = textLines(e.target.value); } }, attrs), (o[k] || []).join("\n"));
 const bSelect = (o, k, options, after) => select(o[k], options, { onchange: (e) => { o[k] = e.target.value; if (after) after(); } });
 const bCheck = (o, k, label, after) => h("label", { class: "checks", style: "margin-bottom:12px" }, toggle(!!o[k], (v) => { o[k] = v; if (after) after(); }, { inLabel: true }), label);
+// Addresses the latency check may ask: the same choice podkop offers. Each answers 204 or a tiny page.
+const TEST_URLS = [["https://www.gstatic.com/generate_204", "Google"], ["https://cp.cloudflare.com/generate_204", "Cloudflare"],
+  ["https://captive.apple.com", "Apple"], ["https://connectivity-check.ubuntu.com", "Ubuntu"]];
+// A preset or a custom address. inherit: the text of the empty value («как в настройках»), or null when
+// a value is required.
+function testUrlField(o, k, { inherit = null, focusKey: fk = null, after = null } = {}) {
+  const known = (v) => TEST_URLS.some(([u]) => u === v);
+  let custom = !!o[k] && !known(o[k]);
+  const box = h("div", { class: "url-preset" });
+  const draw = () => {
+    const opts = (inherit ? [{ v: "", t: inherit }] : []).concat(TEST_URLS.map(([u, n]) => ({ v: u, t: n + " — " + u.replace(/^https:\/\//, "") })),
+      [{ v: "*", t: T("Свой адрес…") }]);
+    const pick = select(custom ? "*" : (o[k] || (inherit ? "" : TEST_URLS[0][0])), opts, { "data-focus-key": fk, "aria-label": T("Адрес проверки"),
+      onchange: (e) => {
+        if (e.target.value === "*") { custom = true; draw(); const i = box.querySelector("input"); if (i) i.focus(); return; }
+        custom = false; o[k] = e.target.value; draw(); if (after) after();
+      } });
+    fill(box, pick, custom ? h("input", { type: "url", value: known(o[k]) ? "" : (o[k] || ""), placeholder: "https://…", "aria-label": T("Свой адрес проверки"),
+      oninput: (e) => { o[k] = e.target.value.trim(); }, onblur: () => { if (after) after(); } }) : null);
+  };
+  draw();
+  return box;
+}
 // A whole number in a range; the object keeps a number, an empty field keeps nothing (the default).
 function bNumber(o, k, { min, max, placeholder, field: key } = {}) {
   return h("input", { type: "number", inputmode: "numeric", min, max, step: 1, value: o[k] ?? "", placeholder, "data-field": key,

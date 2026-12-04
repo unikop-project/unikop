@@ -180,15 +180,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             cfg = normalize(dict(core.DEFAULT_CONFIG))
         cores = [{"name": n, "title": c["title"], "installed": os.access(core.core_path(n), os.X_OK)}
                  for n, c in core.CORES.items()]
-        from .model import COMMUNITY_LISTS
-        from .model import RU_BLOCKED_PARTS
-        lists = [{"id": k, "title": v[0], "note": tr(v[1]), "parts": sorted(RU_BLOCKED_PARTS.get(k, ()))}
-                 for k, v in COMMUNITY_LISTS.items()]
+        from . import catalog
+        # the catalogue, translated: title and note in the panel's language, group as a key the panel translates
+        lists = [{"id": k, "source": v["source"], "group": v["group"], "title": tr(v["title"]), "note": tr(v["note"]) if v["note"] else "",
+                  "parts": sorted(v["parts"]), "ips": any(suffix or "/geoip" in url for suffix, url, _ in v["files"])}
+                 for k, v in catalog.LISTS.items()]
+        sources = {k: dict(v, note=tr(v["note"])) for k, v in catalog.SOURCES.items()}
         # applied: what runs now, so the panel can tell saved-but-not-running edits from the running config.
         from .update import build_info
         self.send(200, {"version": __version__, "build": build_info(), "config": cfg, "revision": core.config_revision(),
                         "applied": core.applied_config(),
-                        "status": core.status(), "lists": lists,
+                        "status": core.status(), "lists": lists, "list_sources": sources,
                         "core": {"current": core.current_core(), "available": cores}})
 
     def h_get_ui(self, rest):
@@ -295,6 +297,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
         else:
             return self.fail(404, tr("не найдено"))
         self.send(200, update.status())
+
+    def h_get_lists(self, rest):
+        """The downloaded lists and rule sets of the running config: file, last attempt, next update."""
+        self.send(200, core.lists_status())
+
+    def h_post_lists(self, rest):
+        """update: download them all now; rebuild if one appeared or changed its file."""
+        if rest != ["update"]:
+            return self.fail(404, tr("не найдено"))
+        self.send(200, core.update_lists(log=lambda *_: None))
 
     def h_get_status(self, rest):
         """Service state, entries and their VPN Client tunnels: what the setup guide polls."""

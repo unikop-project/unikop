@@ -32,6 +32,9 @@ def backend_messages():
                 found.add(node.args[0].value)
     # module-level texts translated where they are used
     found.update(note for _, note in model.COMMUNITY_LISTS.values() if note)
+    from unikop import catalog
+    found.update(t for t, _ in model.COMMUNITY_LISTS.values() if re.search("[а-яё]", t, re.I))
+    found.update(s["note"] for s in catalog.SOURCES.values())
     found.add(core.FORKOP_MAIN_BLOCKED)
     found.update(history.REASONS)
     return found

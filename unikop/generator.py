@@ -19,7 +19,7 @@ import re
 from urllib.parse import urlsplit
 
 from .links import LinkError, check_forkop_link, link_summary, needs_forkop, parse_link
-from .model import (COMMUNITY_LISTS, ModelError, name_filter, normalize, parse_destinations, parse_devices,
+from .model import (ModelError, name_filter, normalize, parse_destinations, parse_devices,
                     parse_hosts, parse_ports, parse_rename)
 from .wgconf import WgConfError, needs_forkop_core, parse_conf
 from .i18n import tr
@@ -91,7 +91,8 @@ def short_hash(text):
 
 
 def list_key(name):
-    return "list-" + name
+    from .catalog import key
+    return key(name)
 
 
 def rule_set_key(url, with_ips=False):
@@ -389,11 +390,11 @@ def wanted_rule_sets(cfg):
         if not s.get("enabled", True):
             continue
         for name in s.get("lists") or []:
-            key = list_key(name)
-            if key not in seen:
-                from .model import list_url
-                seen.add(key)
-                out.append((key, list_url(name), "list", True))
+            from .catalog import files
+            for key, url, with_ips in files(name):
+                if key not in seen:
+                    seen.add(key)
+                    out.append((key, url, "list", with_ips))
         for rs in s.get("rule_sets") or []:
             key = rule_set_key(rs["url"], bool(rs.get("with_ips")))
             if key not in seen:
@@ -587,13 +588,20 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         inbound = [inbound_tag(e) for e in s.get("entries") or []]
         dest = parse_destinations(s.get("destinations", ""))
         sets, missing = [], []
+        from .catalog import files as list_files, title as list_title
+        missing_labels = []
         for name in s.get("lists") or []:
-            (sets if list_key(name) in present else missing).append(list_key(name))
+            for k, _, _ in list_files(name):
+                (sets if k in present else missing).append(k)
+                if k not in present and list_title(name) not in missing_labels:
+                    missing_labels.append(list_title(name))
         for rs in s.get("rule_sets") or []:
             k = rule_set_key(rs["url"], bool(rs.get("with_ips")))
             (sets if k in present else missing).append(k)
+            if k not in present:
+                missing_labels.append(tr("набор правил"))
         if missing:
-            labels = [COMMUNITY_LISTS[m[5:]][0] if m.startswith("list-") else tr("набор правил") for m in missing]
+            labels = missing_labels
             b.warnings.append(tr("%s: %s ещё не скачан(ы), секция работает без них") % (where, ", ".join(labels)))
         ports, ranges = parse_ports(s.get("ports", ""))
         devices = parse_devices(s.get("devices"))

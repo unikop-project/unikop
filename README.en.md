@@ -38,7 +38,12 @@ A **section** is a rule with an action:
 **Section conditions**:
 
 - **Domains and IP addresses** in Forkop syntax: `example.com` (with subdomains), `.ru`, `full:`, `keyword:`, `regex:`, IPs, subnets, `#` for comments.
-- **Built-in lists** from [forkop-lists](https://github.com/ushan0v/forkop-lists): RU Blocked, RU Only, AI, YouTube, Telegram, Ads and others. As in Forkop, parts of RU Blocked can't be chosen in the same section as RU Blocked.
+- **Built-in lists** from three projects, as tabs in one picker:
+  - [forkop-lists](https://github.com/ushan0v/forkop-lists): RU Blocked (All / RKN / Geo), RU Only, AI, YouTube, Telegram, Ads and others;
+  - [itdoginfo/allow-domains](https://github.com/itdoginfo/allow-domains) — the ones podkop uses: Russia inside, Russia outside, Ukraine, Geo Block, Block, News, services; Discord, Meta, Twitter, Telegram, Cloudflare, Hetzner, OVH, DigitalOcean, CloudFront, Roblox and Google Meet come with IPv4 subnets, as in podkop;
+  - [runetfreedom](https://github.com/runetfreedom/russia-v2ray-rules-dat): RU Blocked (the RKN registry and re:filter, domains and subnets), RU Inside Only, Russian sites and subnets, AI services, ads, Windows telemetry.
+
+  The router downloads the lists itself and updates them on a schedule (Settings → "Updates": from hourly to weekly, optionally through a section). The same card shows when each file was updated and what failed, with "Update now". A file that fails to download keeps the previous one. As in Forkop and podkop, a list already inside a chosen one (YouTube in RU Blocked or in Russia inside) can't be chosen in the same section.
 - **Rule sets**: `.srs`, `.json` or a text list, with a "use IPs" flag.
 - **Ports**.
 - **Only for devices** and **All traffic of devices**, by IP. This needs the "Keep device IPs" setting (see below).

@@ -38,7 +38,12 @@
 **Условия секции**:
 
 - **Домены и IP-адреса** в синтаксисе Forkop: `example.com` (с поддоменами), `.ru`, `full:`, `keyword:`, `regex:`, IP, подсети, `#` для комментариев.
-- **Встроенные списки** из [forkop-lists](https://github.com/ushan0v/forkop-lists): RU Blocked, RU Only, AI, YouTube, Telegram, Ads и другие. Как в Forkop, части RU Blocked нельзя выбрать в той же секции, что и RU Blocked.
+- **Встроенные списки** трёх проектов, вкладками в одном окне выбора:
+  - [forkop-lists](https://github.com/ushan0v/forkop-lists): RU Blocked (All / RKN / Geo), RU Only, AI, YouTube, Telegram, Ads и другие;
+  - [itdoginfo/allow-domains](https://github.com/itdoginfo/allow-domains) — те же, что в podkop: Russia inside, Russia outside, Ukraine, Geo Block, Block, News, сервисы; Discord, Meta, Twitter, Telegram, Cloudflare, Hetzner, OVH, DigitalOcean, CloudFront, Roblox и Google Meet — вместе с подсетями IPv4, как в podkop;
+  - [runetfreedom](https://github.com/runetfreedom/russia-v2ray-rules-dat): RU Blocked (реестр РКН и re:filter, домены и подсети), RU Inside Only, российские сайты и подсети, AI-сервисы, реклама, телеметрия Windows.
+
+  Списки скачивает сам роутер и обновляет по расписанию (Настройки → «Обновления»: от раза в час до раза в неделю, при желании через секцию). Там же видно, когда обновлён каждый файл и что не скачалось, и есть «Обновить сейчас». Если файл не скачался, работает прежний. Как в Forkop и podkop, список, который уже входит в выбранный (YouTube в RU Blocked или в Russia inside), в той же секции не выбирается.
 - **Наборы правил**: `.srs`, `.json` или текстовый список, с флагом «учитывать IP».
 - **Порты**.
 - **Только для устройств** и **Весь трафик устройств** — по IP. Это требует настройки «Сохранять IP устройств» (см. ниже).

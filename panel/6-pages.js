@@ -241,9 +241,13 @@ VIEWS.settings = () => {
       devicesField(st, "excluded_devices", T("Исключённые устройства"), st.preserve_source_ip ? T("Их трафик всегда идёт напрямую, мимо всех секций.") : T("Их трафик всегда идёт напрямую, мимо всех секций. Работает только с «Сохранять IP устройств»."))), { level: 3, help: helpLink("srcip", T("Трафик")) }),
     card(T("Обновления"), null, null, h("div", { class: "card-body" },
       h("div", { class: "row" },
-        field(T("Списки и наборы правил"), bSelect(st, "update_interval", [["6h", 6, "ч"], ["12h", 12, "ч"], ["1d", 1, "д"], ["3d", 3, "д"], ["7d", 7, "д"]].map(([v, n, u]) => ({ v, t: T("раз в ") + n + " " + T(u) })), rerender)),
+        field(T("Списки и наборы правил"), bSelect(st, "update_interval", [["1h", 1, "ч"], ["3h", 3, "ч"], ["6h", 6, "ч"], ["12h", 12, "ч"], ["1d", 1, "д"], ["3d", 3, "д"], ["7d", 7, "д"]]
+          .concat(["1h", "3h", "6h", "12h", "1d", "3d", "7d"].includes(st.update_interval) ? [] : [[st.update_interval, st.update_interval, ""]])
+          .map(([v, n, u]) => ({ v, t: u ? (n === 1 && u === "ч" ? T("раз в час") : n === 1 && u === "д" ? T("раз в день") : T("раз в ") + n + " " + T(u)) : v })), rerender)),
         field(T("Скачивать через секцию"), bSelect(st, "lists_via_section", sectionOpts(T("Напрямую")), rerender))),
-      field(T("Адрес проверки задержки"), onBlur(bText(st, "latency_test_url", { type: "url", placeholder: "https://www.gstatic.com/generate_204" })))), { level: 3 }),
+      listsStatus(),
+      field(T("Адрес проверки задержки"), testUrlField(st, "latency_test_url", { focusKey: "latency-url", after: rerender }),
+        T("По нему проверяются серверы и интернет напрямую. Секция может задать свой в «Самый быстрый»."))), { level: 3 }),
     card(T("Журнал"), null, null, h("div", { class: "card-body" }, field(T("Уровень журнала"), bSelect(st, "log_level", ["error", "warn", "info", "debug"].map((v) => ({ v, t: v })), rerender), T("Сколько пишет sing-box: error — только ошибки, debug — всё подряд (для разбора проблем, журнал быстро растёт).")),
       h("div", { class: "hint" }, T("Смотреть: страница"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("logs") }, T("Логи")), T(", или по SSH:"), " ", cmd("journalctl -u unikop -f"))), { level: 3 }),
     h("h2", { class: "group-h" }, T("Применяется сразу")),
@@ -257,6 +261,49 @@ VIEWS.settings = () => {
   ];
 };
 
+// Downloaded lists of the running config: when each was updated, the last error, «update now».
+S.lst = { data: null, busy: false, open: false };
+async function loadLists() {
+  try { S.lst.data = await api("lists"); } catch (_) { S.lst.data = null; }
+  if (S.page === "settings") render();
+}
+function listsStatus() {
+  const L = S.lst, d = L.data;
+  if (!d) return h("div", { class: "lists-status muted" }, T("Загрузка списков…"));
+  const items = d.items || [];
+  if (!items.length) return h("div", { class: "lists-status muted" }, T("Встроенных списков и наборов правил в секциях пока нет."));
+  const bad = items.filter((i) => i.error), none = items.filter((i) => !i.file);
+  const oldest = Math.min(...items.filter((i) => i.file).map((i) => i.file.updated_at));
+  const now = async () => {
+    L.busy = true; render();
+    try {
+      const r = await api("lists/update", { method: "POST", body: {} });
+      L.data = r.status;
+      const failed = (r.status.items || []).filter((i) => i.error).length;
+      toast(failed ? plural(failed, "список не обновился", "списка не обновились", "списков не обновились") : r.rebuilt ? T("Списки обновлены, конфигурация пересобрана") : T("Списки обновлены"), failed ? "warn" : "ok");
+    } catch (e) { toast(plainError(e.message).text, "err"); }
+    L.busy = false; render(); focusKey("lists-now");
+  };
+  const name = (i) => i.title || i.url.replace(/^https:\/\//, "");
+  const row = (i) => h("tr", { class: i.error ? "bad" : "" },
+    h("td", { class: "ls-name" }, h("span", {}, name(i)), i.key.endsWith("-ip") ? h("small", { class: "muted" }, " · " + T("подсети")) : null,
+      h("small", { class: "ls-url" }, i.url)),
+    h("td", {}, i.file ? [fmtBytes(i.file.size), h("span", { class: "muted" }, " · " + i.file.format.toUpperCase())] : h("span", { class: "muted" }, "—")),
+    h("td", {}, i.file ? fmtAgo(i.file.updated_at) : T("не скачан"), i.error ? h("small", { class: "field-error" }, i.error) : null));
+  return h("div", { class: "lists-status" },
+    h("div", { class: "upd-row" },
+      h("span", {}, bad.length || none.length ? h("span", { class: "dot warn", "aria-hidden": "true" }) : h("span", { class: "dot ok", "aria-hidden": "true" }), " ",
+        plural(items.length, "файл", "файла", "файлов"), " · ",
+        none.length ? none.length + T(" не скачано") : T("старейший обновлён ") + fmtAgo(oldest),
+        bad.length ? " · " + bad.length + T(" с ошибкой") : ""),
+      h("button", { class: "btn small", type: "button", "data-focus-key": "lists-now", disabled: L.busy, onclick: now }, icon("restart"), L.busy ? T("Обновляю…") : T("Обновить сейчас")),
+      h("button", { class: "btn small link-btn", type: "button", "aria-expanded": String(L.open), onclick: () => { L.open = !L.open; render(); } }, L.open ? T("Скрыть") : T("Подробнее"))),
+    L.open ? h("div", { class: "table-wrap" }, h("table", { class: "ls-table" },
+      h("thead", {}, h("tr", {}, h("th", {}, T("Список")), h("th", {}, T("Размер")), h("th", {}, T("Обновлён")))),
+      h("tbody", {}, items.map(row)))) : null,
+    h("p", { class: "hint" }, T("Здесь списки работающей конфигурации; добавленные в секции начнут скачиваться после «Применить». Если файл не скачался, работает прежний.")));
+}
+
 function languageCard() {
   // Saved on its own: nothing is rebuilt or restarted, and unsaved edits elsewhere stay as they are.
   const pick = select(LANG, Object.entries(LANGS).map(([v, t]) => ({ v, t })), { onchange: async (e) => {
@@ -267,7 +314,7 @@ function languageCard() {
       setLang(lang);
       const saved = JSON.parse(S.saved); saved.settings.language = lang; S.saved = JSON.stringify(saved);
       S.cfg.settings.language = lang;
-      S.lists = (await api("state")).lists || S.lists;  // list notes in the new language
+      { const st2 = await api("state"); S.lists = st2.lists || S.lists; S.listSources = st2.list_sources || S.listSources; }  // list notes in the new language
     } catch (er) { toast(plainError(er.message).text, "err"); }
     render();
   } });

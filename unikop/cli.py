@@ -201,13 +201,7 @@ def cmd_maint(args):
     # A new subscription list, or a rule-set that just became available or changed its file (JSON ↔
     # SRS: another path and format), needs a rebuild. Changed contents of the same file do not:
     # sing-box reloads local rule-set files itself.
-    applied = set()
-    try:
-        with open(core.P.run_config) as f:
-            applied = {(r["tag"], r["path"]) for r in json.load(f).get("route", {}).get("rule_set", [])}
-    except (OSError, ValueError, KeyError):
-        pass
-    if not (subs_changed or set(files.items()) != applied):
+    if not (subs_changed or core.rule_sets_moved(files)):
         return
     # Once a rebuild with these lists failed, wait for something new instead of retrying each tick.
     attempt = hashlib.sha256(json.dumps([cfg, sorted(files), subs_changed and core.subs_digest(cfg)],

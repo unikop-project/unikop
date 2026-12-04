@@ -219,6 +219,7 @@ async function load() {
   S.version = st.version;
   S.build = st.build || null;  // a dev build: {channel, commit, date}
   S.lists = st.lists || [];
+  S.listSources = st.list_sources || {};
   S.core = st.core || { current: null, available: [] };
 }
 
@@ -494,7 +495,13 @@ document.addEventListener("click", (e) => { if (changesOpen && e.target.isConnec
 // ------------------------------------------------------------------ labels
 const ACTIONS = { connection: "Через сервер", bypass: "Напрямую", block: "Блокировать" };
 const CONN_TYPES = { link: "Ссылка", wireguard: "WireGuard / AmneziaWG", subscription: "Подписка", json: "JSON sing-box" };
-const listTitle = (id) => (S.lists.find((l) => l.id === id) || { title: id }).title;
+// «Russia inside · itdoginfo (podkop)»: the same name exists in more than one source
+const listTitle = (id) => {
+  const l = S.lists.find((x) => x.id === id);
+  if (!l) return id;
+  const src = l.source && l.source !== "forkop" && (S.listSources || {})[l.source];
+  return src ? l.title + " · " + src.title : l.title;
+};
 function linkSummary(link) {
   try {
     const scheme = link.split("://")[0].toLowerCase();
@@ -768,7 +775,7 @@ function go(page) {
       }, 3000);
     } else loadRuntime().then(render);
   }
-  if (page === "settings") loadUpdate().then(() => S.page === "settings" && render());
+  if (page === "settings") { loadUpdate().then(() => S.page === "settings" && render()); loadLists(); }
   if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); loadLogs().then(() => S.page === "logs" && render()); }
   if (page === "setup") { S.setupStep = null; monitorTimer = setupPoll(); loadRuntime().then(() => S.page === "setup" && render()); }
   history.replaceState(null, "", page === "monitor" ? monHash() : "#" + page);

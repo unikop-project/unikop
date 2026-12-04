@@ -514,7 +514,7 @@ function routeStep(w, st, paint) {
           field(T("Менять сервер, если быстрее на"), h("div", { class: "unit", "data-single": "1" }, bNumber(ut, "tolerance", { min: 0, max: 10000, placeholder: "50", field: "ut-tol" }), h("span", {}, T("мс")))),
           field(T("Без трафика засыпать через"), durationInput(ut, "idle_timeout", "30m", "ut-idle"))),
         h("div", { class: "hint", style: "margin:-8px 0 14px" }, T("Запас нужен, чтобы не переключаться между почти равными серверами. Во сне проверки не идут. Серые числа — значения по умолчанию.")),
-        field(T("Адрес проверки"), bText(ut, "url", { placeholder: ST().latency_test_url || "https://www.gstatic.com/generate_204" })),
+        field(T("Адрес проверки"), testUrlField(ut, "url", { inherit: T("Как в настройках") + " — " + String(ST().latency_test_url || TEST_URLS[0][0]).replace(/^https:\/\//, "") })),
         filterBox(ut, "filter", T("Какие серверы участвуют"), names),
         bCheck(ut, "interrupt", T("Обрывать текущие соединения при смене сервера"))));
     return det;
@@ -548,53 +548,59 @@ function routeStep(w, st, paint) {
   return out;
 }
 
-const LIST_GROUPS = [
-  ["Сборные списки", ["ru_blocked_all", "ru_blocked_rkn", "ru_blocked_geo", "ru_only", "ua_blocked", "ai", "ads"]],
-  ["Хостинги и CDN", ["cloudflare", "digitalocean", "hetzner", "ovh"]],
-];
+// Groups in the order the catalogue gives them (catalog.GROUPS); a source's own order within each.
+const LIST_GROUP_ORDER = ["Сборные списки", "Сервисы", "Хостинги и CDN", "Реклама и трекеры"];
 // Lists a chosen one already holds: offering them again is noise.
 function coveredBy(ids) {
   const by = {};
-  for (const l of S.lists) if (ids.includes(l.id)) for (const p of l.parts) if (!ids.includes(p)) by[p] = l.title;
+  for (const l of S.lists) if (ids.includes(l.id)) for (const p of l.parts) if (!ids.includes(p)) by[p] = listTitle(l.id);
   return by;
 }
-// The list catalogue in a drawer above: search, grouped, covered ones last and greyed.
+// The list catalogue in a drawer above: a tab per source, search across all of them, grouped,
+// covered ones last and greyed.
 function listsPicker(w, st, paint) {
   const sel = new Set(w.lists);
-  let q = "";
+  const sources = Object.keys(S.listSources || {});
+  const first = S.lists.find((l) => sel.has(l.id));
+  let q = "", src = (first && first.source) || sources[0] || "forkop";
   const grid = h("div", { class: "lists" });
+  const about = h("p", { class: "muted lists-src" });
+  const tabs = h("div", { class: "seg small lists-tabs", role: "group", "aria-label": T("Источник списков") });
   const search = h("input", { type: "search", class: "lists-search", placeholder: T("Найти список: YouTube, AI, Telegram…"), "aria-label": T("Найти список") });
   const draw = () => {
     const by = coveredBy([...sel]);
+    fill(tabs, sources.map((k) => {
+      const n = S.lists.filter((l) => l.source === k && sel.has(l.id)).length;
+      return h("button", { type: "button", "aria-pressed": String(!q && src === k), "data-focus-key": "lsrc:" + k,
+        onclick: () => { src = k; q = ""; search.value = ""; draw(); focusKey("lsrc:" + k); } }, S.listSources[k].title, n ? h("b", { class: "lists-n" }, String(n)) : null);
+    }));
+    const info = S.listSources[src] || {};
+    fill(about, q ? T("Поиск по всем источникам.") : [info.note, info.note ? ". " : "", info.url ? h("a", { href: info.url, target: "_blank", rel: "noopener" }, info.url.replace(/^https:\/\/github\.com\//, "github.com/")) : null]);
+    const pool = S.lists.filter((l) => q ? (l.title + " " + (l.note || "") + " " + l.id).toLowerCase().includes(q) : l.source === src);
     const placed = new Set(), groups = [];
     const take = (title, ls) => { ls = ls.filter((l) => !placed.has(l.id)); ls.forEach((l) => placed.add(l.id)); if (ls.length) groups.push([title, ls]); };
-    take(T("Выбранные"), S.lists.filter((l) => w.lists.includes(l.id)));
-    for (const [title, ids] of LIST_GROUPS) take(T(title), S.lists.filter((l) => ids.includes(l.id) && !by[l.id]));
-    take(T("Сервисы"), S.lists.filter((l) => !by[l.id]));
-    take(T("Уже входят в выбранные"), S.lists.filter((l) => by[l.id]));
+    take(T("Выбранные"), (q ? pool : S.lists).filter((l) => sel.has(l.id)));
+    for (const g of LIST_GROUP_ORDER) take(T(g), pool.filter((l) => l.group === g && !by[l.id]));
+    take(T("Другие"), pool.filter((l) => !by[l.id]));
+    take(T("Уже входят в выбранные"), pool.filter((l) => by[l.id]));
+    const srcName = (l) => l.source !== src || q ? (S.listSources[l.source] || {}).title : null;
     const item = (l) => {
       const off = !sel.has(l.id) && by[l.id];
-      return h("label", { class: sel.has(l.id) ? "on" : off ? "off" : "", "data-q": (l.title + " " + (l.note || "")).toLowerCase() },
+      return h("label", { class: sel.has(l.id) ? "on" : off ? "off" : "" },
         h("input", { type: "checkbox", checked: sel.has(l.id), disabled: !!off, "data-focus-key": "list:" + l.id,
           onchange: (e) => { if (e.target.checked) sel.add(l.id); else sel.delete(l.id); draw(); focusKey("list:" + l.id); } }),
-        h("span", {}, l.title, l.note ? h("small", {}, l.note) : null, off ? h("small", {}, T("уже в ") + by[l.id]) : null));
+        h("span", {}, l.title, l.ips ? h("span", { class: "chip lists-ip", title: T("Вместе с подсетями: ловит и приложения, которые ходят по IP") }, T("+ подсети")) : null,
+          l.note ? h("small", {}, l.note) : null, srcName(l) ? h("small", { class: "lists-from" }, srcName(l)) : null,
+          off ? h("small", {}, T("уже в ") + by[l.id]) : null));
     };
-    fill(grid, groups.map(([title, ls]) => [h("div", { class: "lists-h" }, title), ls.map(item)]));
-    filter();
+    fill(grid, groups.length ? groups.map(([title, ls]) => [h("div", { class: "lists-h" }, title), ls.map(item)])
+      : h("p", { class: "muted" }, T("Ничего не нашлось.")));
   };
-  const filter = () => {
-    let head = null, seen = 0;
-    for (const el of grid.children) {
-      if (el.classList.contains("lists-h")) { if (head) head.hidden = !seen; head = el; seen = 0; continue; }
-      el.hidden = !!q && !el.dataset.q.includes(q);
-      if (!el.hidden) seen++;
-    }
-    if (head) head.hidden = !seen;
-  };
-  search.addEventListener("input", () => { q = search.value.trim().toLowerCase(); filter(); });
+  search.addEventListener("input", () => { q = search.value.trim().toLowerCase(); draw(); });
   draw();
   const initial = [...sel].sort().join(",");
-  drawer(T("Встроенные списки"), [h("p", { class: "muted", style: "margin-top:0" }, T("Из forkop-lists, обновляются сами. Чтобы YouTube или Telegram шли иначе, чем остальной RU Blocked, вынесите их в отдельную секцию выше.")), search, grid], {
+  drawer(T("Встроенные списки"), [h("p", { class: "muted", style: "margin-top:0" }, T("Готовые списки трёх проектов; роутер скачивает их сам и обновляет по расписанию из «Настройки → Обновления». Чтобы YouTube или Telegram шли иначе, чем остальной большой список, вынесите их в отдельную секцию выше.")),
+    tabs, about, search, grid], {
     level: 2, wide: true, saveLabel: T("Выбрать"),
     isDirty: () => [...sel].sort().join(",") !== initial,
     onSave: () => {

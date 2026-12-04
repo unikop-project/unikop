@@ -547,6 +547,7 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
     interval = _parse_interval_hours(cfg.get("settings", {}).get("update_interval", "1d"))
     folder = os.path.join(P.root, "rulesets")
     files, warnings, changed = {}, [], False
+    log = {}  # key -> the outcome of this run's attempt, for the panel's list of downloads
     for key, url, kind, with_ips in wanted_rule_sets(cfg):
         existing = [os.path.join(folder, key + ext) for ext in (".srs", ".json")]
         present = [x for x in existing if os.path.exists(x)]
@@ -576,17 +577,101 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
                 # The other format's file stays: the running config may point at it until the rebuild
                 # with the new one succeeds; prune_caches() removes it after that apply.
                 current = path
+                log[key] = {"at": time.time(), "error": None}
                 if not url.startswith("/"):
                     _retry_note("rs:" + key, False)
             except Exception as exc:
                 if not url.startswith("/"):
                     _note_failure("rs:" + key)
+                log[key] = {"at": time.time(), "error": str(exc)[:300]}
                 label = url.rsplit("/", 1)[-1] if kind == "list" else url
                 warnings.append(tr("список %s не обновлён%s: %s") % (
                     label, tr(" (используется прежний)") if current else "", exc))
         if current:
             files[key] = current
+    if log:
+        try:
+            state = read_json(_rs_log_path(), {}) if os.path.exists(_rs_log_path()) else {}
+            state.update(log)
+            os.makedirs(P.run, mode=0o700, exist_ok=True)
+            write_atomic(_rs_log_path(), json.dumps(state))
+        except (OSError, UnikopError, ValueError):
+            pass  # only the panel's view of it
     return files, warnings, changed
+
+
+def _rs_log_path():
+    return os.path.join(P.run, "rulesets.json")
+
+
+def rule_sets_moved(files):
+    """Whether downloaded lists need a rebuild: one became available, went away or changed its file
+    (JSON ↔ SRS: another path and format). New contents of the same file do not: sing-box reloads
+    local rule-set files itself."""
+    applied = set()
+    try:
+        with open(P.run_config) as f:
+            applied = {(r["tag"], r["path"]) for r in json.load(f).get("route", {}).get("rule_set", [])}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return set(files.items()) != applied
+
+
+def lists_status(cfg=None, now=None):
+    """Every list and rule set of the running config (or the saved one, before the first apply), with
+    its file and the last attempt: what the panel's «Списки и наборы правил» shows."""
+    from .catalog import of_key, title
+    from .generator import wanted_rule_sets
+    now = now if now is not None else time.time()
+    if cfg is None:
+        cfg = applied_config()
+        if cfg is None:
+            cfg = load_config()
+    interval_h = _parse_interval_hours(cfg.get("settings", {}).get("update_interval", "1d"))
+    state = {}
+    if os.path.exists(_rs_log_path()):
+        try:
+            state = read_json(_rs_log_path(), {})
+        except UnikopError:
+            state = {}
+    folder = os.path.join(P.root, "rulesets")
+    items = []
+    for key, url, kind, with_ips in wanted_rule_sets(cfg):
+        present = [x for x in (os.path.join(folder, key + ext) for ext in (".srs", ".json")) if os.path.exists(x)]
+        cur = max(present, key=os.path.getmtime) if present else None
+        lid = of_key(key) if kind == "list" else None
+        last = state.get(key) if isinstance(state.get(key), dict) else {}
+        item = {"key": key, "url": url, "list": lid, "title": title(lid) if lid else None, "with_ips": with_ips,
+                "file": None, "error": last.get("error"), "tried_at": last.get("at"), "next_at": None}
+        if cur:
+            st = os.stat(cur)
+            item["file"] = {"format": "srs" if cur.endswith(".srs") else "json", "size": st.st_size, "updated_at": st.st_mtime}
+        if not url.startswith("/"):
+            wait = _retry_wait("rs:" + key, now)
+            item["next_at"] = now + wait if wait else (st.st_mtime + interval_h * 3600 if cur else now)
+        items.append(item)
+    st_ = cfg.get("settings", {})
+    return {"items": items, "update_interval": st_.get("update_interval", "1d"), "via": st_.get("lists_via_section") or ""}
+
+
+def update_lists(log=print):
+    """«Обновить сейчас»: download every list of the running config again, and rebuild if a file
+    appeared or moved. Like the timer, it does not take what is saved but not applied."""
+    revision = applied_revision()
+    cfg = applied_config()
+    if cfg is None:
+        cfg = load_config()
+        files, warnings, _ = refresh_rule_sets(cfg, force=True)
+        return {"rebuilt": False, "warnings": warnings, "status": lists_status(cfg)}
+    files, warnings, _ = refresh_rule_sets(cfg, force=True)
+    rebuilt = False
+    if rule_sets_moved(files) and service_state() == "active" and not os.path.exists(stopped_path()):
+        try:
+            warnings += apply(cfg=cfg, if_revision=revision, log=log)["warnings"]
+            rebuilt = True
+        except Superseded as exc:
+            warnings.append(str(exc))
+    return {"rebuilt": rebuilt, "warnings": warnings, "status": lists_status()}
 
 
 # ---------------------------------------------------------------- system
