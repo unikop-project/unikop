@@ -558,6 +558,7 @@ EN = {
     " Ядро sing-box-extended работает в отдельном сетевом пространстве; если порт так и не открылся, вернитесь на sing-box: `unikop core use sing-box`.":
         " The sing-box-extended core runs in a network namespace of its own; if the port still has not opened, switch back to sing-box: `unikop core use sing-box`.",
     "не удалось включить route_localnet на %s": "could not enable route_localnet on %s",
+    "\nЖурнал %s:\n%s": "\nLog of %s:\n%s",
     "ядро sing-box-extended само ведёт AmneziaWG и xhttp — отдельный процесс не нужен":
         "the sing-box-extended core runs AmneziaWG and xhttp itself — no separate process is needed",
 }

@@ -407,13 +407,23 @@ def apply(tunnels, log_level="warn", log=print):
         ns_up()
         run("systemctl", "enable", SERVICE, check=False)
         run("systemctl", "restart", SERVICE)
-    except UnikopError:
+    except UnikopError as exc:
         # Half-started: stop it rather than leave it (or let Restart= bring it back) on a port layout
         # nobody expects. The main core's new SOCKS outbounds then fail their checks and fall back;
         # if the main core is rolled back too, rollback() brings the previous sidecar back.
         run("systemctl", "stop", SERVICE, check=False)
-        raise
+        raise UnikopError("%s%s" % (exc, journal_tail()))
     return warnings
+
+
+def journal_tail(lines=8):
+    """The unit's last lines, so the panel says why it did not start rather than "see journalctl"."""
+    try:
+        p = run("journalctl", "-u", SERVICE, "-n", str(lines), "--no-pager", "-o", "cat", check=False)
+    except UnikopError:
+        return ""
+    text = (p.stdout or "").strip()
+    return tr("\nЖурнал %s:\n%s") % (SERVICE, text) if p.returncode == 0 and text else ""
 
 
 def rollback():
