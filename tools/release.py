@@ -2,6 +2,7 @@
 """Build the files of a GitHub release from the current commit.
 
     python3 tools/release.py [--tag v0.1.0-beta.1] [--repo owner/name] [--out dist]
+    python3 tools/release.py --dev [--out dist]     a test build from dev: unikop-<version>-dev.<commit>.zip
 
 Writes into --out:
     unikop-<version>.tar.gz   the code (git archive, folder unikop/), what install.sh installs
@@ -124,14 +125,34 @@ def build(out, repo, tag=None):
     return {"version": v, "prerelease": is_prerelease(v), "tarball": tarball, "sha256": sha}
 
 
+def dev_zip(out):
+    """A zip of HEAD to try on a gateway before a release; the commit in its name tells builds apart."""
+    v = version()
+    sha = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], check=True, stdout=subprocess.PIPE,
+                         universal_newlines=True).stdout.strip()
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, "unikop-%s-dev.%s.zip" % (v, sha))
+    subprocess.run(["git", "-C", ROOT, "archive", "--format=zip", "--prefix=unikop/", "-o", os.path.abspath(path), "HEAD"],
+                   check=True)
+    digest = sha256(path)
+    with open(path + ".sha256", "w") as f:
+        f.write("%s  %s\n" % (digest, os.path.basename(path)))
+    return path, digest
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--tag", help="the pushed tag; must be v<version>")
     ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "adkhomukha/unikop"))
-    ap.add_argument("--out", default=os.path.join(ROOT, "dist", "release"))
+    ap.add_argument("--out", help="default: dist/release, or dist with --dev")
+    ap.add_argument("--dev", action="store_true", help="only a test zip of HEAD, named with its commit")
     a = ap.parse_args(argv)
+    if a.dev:
+        path, digest = dev_zip(a.out or os.path.join(ROOT, "dist"))
+        print("%s (sha256 %s)" % (path, digest))
+        return 0
     try:
-        r = build(a.out, a.repo, a.tag)
+        r = build(a.out or os.path.join(ROOT, "dist", "release"), a.repo, a.tag)
     except ReleaseError as e:
         print("release: " + str(e), file=sys.stderr)
         return 1

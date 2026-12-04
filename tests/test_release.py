@@ -1,5 +1,6 @@
 """Versions and release files: the version, the CHANGELOG entry and the installer a release carries."""
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -74,6 +75,18 @@ class Build(unittest.TestCase):
             self.assertIn("unikop/install.sh", listing)
             self.assertIn("unikop/unikop/cli.py", listing)
             self.assertFalse([n for n in listing if n.startswith("unikop/.github")])
+
+    def test_dev_zip(self):
+        import zipfile
+        with tempfile.TemporaryDirectory() as out:
+            path, digest = release.dev_zip(out)
+            self.assertRegex(os.path.basename(path), r"^unikop-%s-dev\.[0-9a-f]{7,}\.zip$" % re.escape(__version__))
+            with zipfile.ZipFile(path) as z:
+                names = z.namelist()
+            self.assertIn("unikop/install.sh", names)
+            self.assertFalse([n for n in names if n.startswith("unikop/.github")])
+            with open(path + ".sha256") as f:
+                self.assertTrue(f.read().startswith(digest + "  "))
 
     def test_wrong_tag(self):
         with tempfile.TemporaryDirectory() as out:

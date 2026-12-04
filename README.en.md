@@ -306,7 +306,7 @@ python3 tests/dev_server.py 8800   # the panel with demo data: http://127.0.0.1:
 python3 panel/build.py             # build unikop/panel/index.html from panel/
 ```
 
-GitHub Actions checks every push: tests on Python 3.9, 3.11 and 3.13, pyflakes, installer and panel syntax, and every panel page in a browser. A release is published from a tag `v<version>`. More in [CONTRIBUTING.md](CONTRIBUTING.md).
+Branches: `dev` is development and test builds (`python3 tools/release.py --dev` makes a zip for the gateway), `main` is stable, and releases come only from it. GitHub Actions checks every push: tests on Python 3.9, 3.11 and 3.13, pyflakes, installer and panel syntax, and every panel page in a browser. A release is published from a tag `v<version>`. More in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

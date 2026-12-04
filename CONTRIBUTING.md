@@ -21,12 +21,24 @@ node tests/e2e/smoke.js http://127.0.0.1:8800/   # npm i playwright && npx playw
 - Запись в `CHANGELOG.md` → «Не выпущено».
 - Изменения встраивания в UniFi (`unikop/uipatch.py`) проверяйте на реальной версии Network и укажите её в PR.
 
+## Ветки
+
+- **`dev`** — разработка. Сюда приходят все изменения; CI проверяет каждый push. Тестовая сборка для шлюза: `python3 tools/release.py --dev` → `dist/unikop-<версия>-dev.<коммит>.zip`.
+- **`main`** — стабильная ветка, ветка по умолчанию. В неё попадает только проверенное из `dev` (PR `dev → main` или fast-forward), и только из неё выпускаются релизы.
+
+Ставить dev-сборку на шлюз:
+
+```sh
+scp unikop-*-dev.*.zip root@<IP шлюза>:/tmp/
+ssh root@<IP шлюза> 'cd /tmp && rm -rf unikop && python3 -m zipfile -e unikop-*-dev.*.zip . && sh unikop/install.sh'
+```
+
 ## Версии и релизы
 
 Версия — `unikop/__init__.py` (SemVer, бета — `0.1.0-beta.N`). Релиз:
 
 1. Перенести «Не выпущено» в `## [X.Y.Z] — дата` в `CHANGELOG.md`, поднять `__version__`.
 2. `python3 tools/release.py --tag vX.Y.Z` — локальная проверка: соберёт файлы релиза в `dist/release/`.
-3. Влить в `main` и запустить **Actions → Release → Run workflow** на `main` (тег `vX.Y.Z` создастся сам) — или поставить тег вручную: `git tag -a vX.Y.Z -m "unikop X.Y.Z" && git push origin vX.Y.Z`.
+3. Влить `dev` в `main` и запустить **Actions → Release → Run workflow** на `main` (тег `vX.Y.Z` создастся сам) — или поставить тег вручную: `git tag -a vX.Y.Z -m "unikop X.Y.Z" && git push origin vX.Y.Z`.
 
 GitHub Actions (`.github/workflows/release.yml`) прогонит тесты и опубликует релиз: архив кода, `install.sh` с вписанными версией и SHA-256 архива, `SHA256SUMS`. Версии с `-alpha/-beta/-rc` публикуются как pre-release.

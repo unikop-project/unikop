@@ -306,7 +306,7 @@ python3 tests/dev_server.py 8800   # панель с демо-данными: ht
 python3 panel/build.py             # собрать unikop/panel/index.html из panel/
 ```
 
-Каждый push проверяет GitHub Actions: тесты на Python 3.9, 3.11 и 3.13, pyflakes, синтаксис установщика и панели и прогон всех страниц панели в браузере. Релиз публикуется по тегу `v<версия>`. Подробнее — [CONTRIBUTING.md](CONTRIBUTING.md).
+Ветки: `dev` — разработка и тестовые сборки (`python3 tools/release.py --dev` собирает zip для шлюза), `main` — стабильная, релизы выпускаются только из неё. Каждый push проверяет GitHub Actions: тесты на Python 3.9, 3.11 и 3.13, pyflakes, синтаксис установщика и панели и прогон всех страниц панели в браузере. Релиз публикуется по тегу `v<версия>`. Подробнее — [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Лицензия
 
