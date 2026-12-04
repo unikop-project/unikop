@@ -1,7 +1,7 @@
-"""Config model v2, shaped after Forkop: a section is a rule with an action, and owns its connections.
+"""Config model v3, shaped after Forkop: a section is a rule with an action, and owns its connections.
 
     {
-      "version": 2,
+      "version": 3,
       "entries":  [{"id": "main", "name": "Основной", "port": 51821}],
       "settings": {...},                       # DNS, traffic, updates, service (see DEFAULT_SETTINGS)
       "sections": [{
@@ -38,7 +38,7 @@ import os
 import re
 from .i18n import tr
 
-VERSION = 2
+VERSION = 3  # 3: DNS through sing-box (DoH) and FakeIP by default; older configs keep UniFi DNS
 ACTIONS = ("connection", "bypass", "block")
 CONNECTION_TYPES = ("link", "wireguard", "subscription", "json")
 FILTER_MODES = ("all", "except", "only")
@@ -50,10 +50,12 @@ DNS_MODES = ("unifi", "singbox")
 TEST_URL = "https://www.gstatic.com/generate_204"
 
 DEFAULT_SETTINGS = {
-    "dns_mode": "unifi",
-    "dns_devices": [],            # dns_mode "singbox" only for these devices or subnets; empty: the whole LAN
-    "fakeip": False,              # dns_mode "singbox": the sections' domains get 198.18.x.x, dialled by name
-    "dns_servers": [],            # empty: the gateway's own resolver
+    "dns_mode": "singbox",
+    # The redirect into sing-box only for these devices or subnets (empty: the whole LAN), and FakeIP
+    # only ever for them: a device routed past unikop could not reach a 198.18.x.x address.
+    "dns_devices": [],
+    "fakeip": True,               # the sections' domains get 198.18.x.x, dialled by name (needs dns_devices)
+    "dns_servers": ["https://1.1.1.1/dns-query"],  # empty: the gateway's own resolver
     "bootstrap_dns": [],          # empty: the gateway's own resolver
     "dns_strategy": "prefer_ipv4",
     "dns_detour_section": "",
@@ -71,6 +73,8 @@ DEFAULT_SETTINGS = {
     "log_level": "warn",
     "language": "ru",             # panel and messages: ru or en
 }
+
+V2_DNS = {"dns_mode": "unifi", "dns_servers": [], "fakeip": False}
 
 # Built-in lists (catalog.py): forkop-lists, itdoginfo (podkop), runetfreedom. id -> (title, note).
 from .catalog import LISTS as _CATALOG  # noqa: E402
@@ -332,6 +336,9 @@ def normalize(cfg):
     if version < 2:
         cfg = migrate_v1(cfg)
     cfg = copy.deepcopy(cfg)
+    if version < 3 and isinstance(cfg.get("settings", {}), dict):
+        # what v2 meant by a missing key: an update must not move a working network to another DNS
+        cfg["settings"] = dict(V2_DNS, **(cfg.get("settings") or {}))
     cfg["version"] = VERSION
     _expect(cfg.get("settings") or {}, dict, "settings")
     settings = dict(DEFAULT_SETTINGS)
@@ -531,7 +538,7 @@ def _v1_resolve(cfg, target, seen=None):
 
 def migrate_v1(cfg):
     out = {"version": VERSION, "entries": cfg.get("entries") or [{"id": "main", "name": tr("Основной"), "port": 51821}],
-           "settings": dict(DEFAULT_SETTINGS), "sections": []}
+           "settings": dict(DEFAULT_SETTINGS, **V2_DNS), "sections": []}
     if cfg.get("core"):
         out["core"] = cfg["core"]
     st = out["settings"]

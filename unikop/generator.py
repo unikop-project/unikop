@@ -462,7 +462,10 @@ def dns_server(spec, tag, resolver, detour=None):
 
 
 def fakeip_active(settings):
-    return bool(settings.get("fakeip")) and settings.get("dns_mode") == "singbox"
+    """FakeIP answers only the devices of «Только для устройств»: a 198.18.x.x address is reachable only
+    through unikop, and only the user knows which devices UniFi's Policy Engine sends here."""
+    return bool(settings.get("fakeip")) and settings.get("dns_mode") == "singbox" and \
+        bool(parse_devices(settings.get("dns_devices")))
 
 
 def build_dns(settings, section_targets, fakeip_rules=()):
@@ -683,8 +686,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
                 names = {k: v for k, v in dest.items() if k in DNS_FIELDS}
                 twins = [k + DNS_TWIN_TAG for k in sets if k + DNS_TWIN_TAG in files]
                 for cond in ([names] if names else []) + ([{"rule_set": twins}] if twins else []):
-                    if devices:
-                        cond["source_ip_cidr"] = devices
+                    cond["source_ip_cidr"] = devices or parse_devices(settings.get("dns_devices"))
                     fakeip_rules.append(cond)
         elif missing:
             b.warnings.append(tr("%s: пропущена — кроме не скачанных списков условий нет") % where)
@@ -701,12 +703,10 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             rules.append(action(s, rule))
 
     dns, resolver = build_dns(settings, {n: failover_tag(settings, t) for n, t in targets.items() if t}, fakeip_rules)
-    if settings.get("fakeip") and settings.get("dns_mode") != "singbox":
-        b.warnings.append(tr("FakeIP не работает: он отвечает на DNS-запросы устройств, а они идут в UniFi. "
-                             "Включите «DNS устройств: через sing-box»."))
-    elif fakeip and not parse_devices(settings.get("dns_devices")):
-        b.warnings.append(tr("FakeIP для всех устройств сети: у тех, чей трафик идёт мимо unikop, сайты из "
-                             "списков секций не откроются. Укажите устройства или подсети в «Только для устройств» DNS."))
+    if settings.get("fakeip") and settings.get("dns_mode") == "singbox" and not fakeip and \
+            any(s["action"] == "connection" for s in sections):
+        b.warnings.append(tr("FakeIP ждёт устройств: укажите в Настройках → DNS «Только для устройств» те "
+                             "устройства или сети, что Policy Engine направляет в unikop."))
 
     endpoints = []
     for index, e in enumerate(entries):

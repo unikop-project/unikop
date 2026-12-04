@@ -341,7 +341,7 @@ class Api(unittest.TestCase):
         st = self.req("GET", "/api/state")[1]
         all_ = next(l for l in st["lists"] if l["id"] == "ru_blocked_all")
         self.assertIn("youtube", all_["parts"])
-        self.assertEqual(st["config"]["version"], 2)
+        self.assertEqual(st["config"]["version"], 3)
 
     def test_parse_link(self):
         code, body, _ = self.req("POST", "/api/parse-link", {"link": "hy2://pw@hy.example:8443#Хельсинки"})

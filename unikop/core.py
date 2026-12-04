@@ -33,7 +33,7 @@ SUB_MAX_BYTES = 5 * 1024 * 1024
 CLASH = os.environ.get("UNIKOP_CLASH")  # set: this address, whatever the core (tests, the dev server)
 
 DEFAULT_CONFIG = {
-    "version": 2,
+    "version": 3,
     "entries": [{"id": "main", "name": "Основной", "port": 51821}],
     "settings": {},
     "sections": [],

@@ -422,7 +422,7 @@ class C3ApplyPorts(Root):
         sidecar.touched = lambda: False
         sidecar.rollback = lambda: self.calls.append("sidecar-rollback")
         core.restart = lambda: self.calls.append("restart")
-        core.udp_listening = lambda port: False
+        core.udp_listening = lambda port, *_: False
         core.apply(log=lambda *_: None)  # running on 51821
         self.calls.clear()
 
@@ -438,13 +438,13 @@ class C3ApplyPorts(Root):
 
     def test_busy_port_refused_while_running(self):
         self.set_port(51820)
-        core.udp_listening = lambda port: port in (51820, 51821)  # UniFi's VPN Server, and us
+        core.udp_listening = lambda port, *_: port in (51820, 51821)  # UniFi's VPN Server, and us
         with self.assertRaises(core.UnikopError):
             core.apply(log=lambda *_: None)
         self.assertEqual(self.calls, [])  # nothing touched: no guard, no sidecar, no restart
 
     def test_own_port_is_not_busy(self):
-        core.udp_listening = lambda port: port == 51821
+        core.udp_listening = lambda port, *_: port == 51821
         core.apply(log=lambda *_: None)
         self.assertIn("restart", self.calls)
 

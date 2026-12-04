@@ -41,7 +41,7 @@ def _free_ports(real):
 
 _SAVED = {(core, "run"): core.run, (system, "run"): system.run, (core, "udp_listening"): core.udp_listening,
           (core, "CLASH"): core.CLASH, (sidecar, "set_route_localnet"): sidecar.set_route_localnet,
-          (sidecar, "private_mounts"): sidecar.private_mounts}
+          (sidecar, "private_mounts"): sidecar.private_mounts, (core, "dns_redirect"): core.dns_redirect}
 if not getattr(core.run, "sandboxed", False):
     core.run = _sandboxed(core.run)
     system.run = core.run
@@ -49,6 +49,8 @@ if not getattr(core.run, "sandboxed", False):
     core.CLASH = "http://127.0.0.1:9"  # discard port: nothing answers
     sidecar.set_route_localnet = lambda on: None  # a sysctl of the live veth
     sidecar.private_mounts = lambda: False  # a CI container's own mount namespace is not the panel API's
+    # DNS through sing-box is the default: apply would wait for a core that never listens here
+    core.dns_redirect = (lambda real: lambda wait=0, assume_up=False, off=False: real(0, assume_up, off))(core.dns_redirect)
 
 
 def restore():

@@ -38,7 +38,8 @@ class Generator(unittest.TestCase):
         servers = {s["tag"]: s for s in sb["dns"]["servers"]}
         self.assertEqual(servers["fakeip"], {"type": "fakeip", "tag": "fakeip", "inet4_range": FAKEIP_RANGE})
         fake = [r for r in sb["dns"]["rules"] if r.get("server") == "fakeip"]
-        self.assertEqual(fake[0], {"domain_suffix": ["youtube.com"], "domain_keyword": ["goog"], "inbound": ["dns-in"],
+        self.assertEqual(fake[0], {"domain_suffix": ["youtube.com"], "domain_keyword": ["goog"],
+                                   "source_ip_cidr": ["192.168.77.0/24"], "inbound": ["dns-in"],
                                    "query_type": ["A", "AAAA"], "action": "route", "server": "fakeip"})
         self.assertEqual(fake[1]["rule_set"], ["list-ru_blocked_all-dns"])  # the copy, not the list itself
         # local names are answered first, by UniFi
@@ -64,14 +65,18 @@ class Generator(unittest.TestCase):
         self.assertNotIn("fakeip", [s["tag"] for s in sb["dns"]["servers"]])
         self.assertNotIn("store_fakeip", sb["experimental"]["cache_file"])
         self.assertNotIn("list-ru_blocked_all-dns", [r["tag"] for r in sb["route"].get("rule_set", [])])
-        self.assertTrue(any("FakeIP" in w for w in warnings))
+        self.assertEqual(warnings, [])  # dormant: its checkbox shows only with DNS through sing-box
         sb, warnings = build(cfg({"fakeip": False}))
         self.assertNotIn("fakeip", [s["tag"] for s in sb["dns"]["servers"]])
         self.assertEqual(warnings, [])
 
-    def test_whole_network_warns(self):
-        _, warnings = build(cfg({"dns_devices": []}))
+    def test_waits_for_devices(self):
+        # a 198.18.x.x address is a dead end for a device routed past unikop: never for the whole LAN
+        sb, warnings = build(cfg({"dns_devices": []}))
+        self.assertNotIn("fakeip", [s["tag"] for s in sb["dns"]["servers"]])
         self.assertTrue(any("FakeIP" in w for w in warnings))
+        sb, warnings = build(cfg({"dns_devices": ["# just a comment"]}))
+        self.assertNotIn("fakeip", [s["tag"] for s in sb["dns"]["servers"]])
 
     def test_list_without_domains_is_left_out(self):
         files = {"list-ru_blocked_all": "/x/list-ru_blocked_all.srs"}  # no copy: the list named no domain
@@ -80,8 +85,19 @@ class Generator(unittest.TestCase):
         self.assertEqual(len(fake), 1)
         self.assertNotIn("rule_set", fake[0])
 
+    def test_defaults(self):
+        st = normalize({"version": 3})["settings"]
+        self.assertEqual((st["dns_mode"], st["fakeip"], st["dns_servers"], st["dns_devices"]),
+                         ("singbox", True, ["https://1.1.1.1/dns-query"], []))
+        self.assertEqual(normalize(json.loads(json.dumps(core.DEFAULT_CONFIG)))["settings"]["dns_mode"], "singbox")
+        # an older config keeps what a missing key meant then: UniFi's DNS, no FakeIP
+        for old in ({"version": 2}, {"version": 2, "settings": {"dns_servers": ["8.8.8.8"]}}, {}):
+            st = normalize(old)["settings"]
+            self.assertEqual((st["dns_mode"], st["fakeip"]), ("unifi", False), old)
+        self.assertEqual(normalize({"version": 2, "settings": {"dns_mode": "singbox"}})["settings"]["dns_servers"], [])
+        self.assertEqual(normalize({"version": 2})["version"], 3)
+
     def test_model(self):
-        self.assertEqual(normalize({"version": 2})["settings"]["fakeip"], False)
         with self.assertRaises(ModelError):
             normalize(cfg({"dns_devices": ["not an address"]}))
 

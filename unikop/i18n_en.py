@@ -567,14 +567,10 @@ EN = {
     "\nЖурнал %s:\n%s": "\nLog of %s:\n%s",
     "ядро sing-box-extended само ведёт AmneziaWG и xhttp — отдельный процесс не нужен":
         "the sing-box-extended core runs AmneziaWG and xhttp itself — no separate process is needed",
-    "FakeIP не работает: он отвечает на DNS-запросы устройств, а они идут в UniFi. "
-    "Включите «DNS устройств: через sing-box».":
-        "FakeIP does nothing: it answers devices' DNS queries, and those go to UniFi. "
-        "Set «Devices' DNS» to «Through sing-box».",
-    "FakeIP для всех устройств сети: у тех, чей трафик идёт мимо unikop, сайты из "
-    "списков секций не откроются. Укажите устройства или подсети в «Только для устройств» DNS.":
-        "FakeIP for every device on the network: on those whose traffic bypasses unikop, the sites in "
-        "the sections' lists will not open. List the devices or subnets in DNS «Only for devices».",
+    "FakeIP ждёт устройств: укажите в Настройках → DNS «Только для устройств» те "
+    "устройства или сети, что Policy Engine направляет в unikop.":
+        "FakeIP is waiting for devices: in Settings → DNS «Only for devices», list the devices or "
+        "networks Policy Engine sends to unikop.",
     "список %s: FakeIP без него — не удалось выделить домены: %s":
         "list %s: FakeIP goes without it — could not pick out its domains: %s",
     "DNS, «Только для устройств»": "DNS, «Only for devices»",
