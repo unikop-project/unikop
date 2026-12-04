@@ -44,6 +44,7 @@ class History:
     def __init__(self, path=None):
         self.path = path
         self.lock = threading.Lock()
+        self.save_lock = threading.Lock()  # taken before self.lock, never inside it
         self.series = {}   # group -> [[ts, now, delay_ms_or_null], ...]
         self.events = []   # [{"ts", "group", "from", "to", "reason"}]
         self.last_now = {}
@@ -77,12 +78,15 @@ class History:
             self.series, self.events, self.last_now, self.clients = {}, [], {}, {}
 
     def save(self):
+        """Snapshot and write in one step for every caller: a background save that took its snapshot
+        before «Забыть» must not land on disk after it and bring the device back."""
         if not self.path:
             return
-        with self.lock:
-            data = json.dumps({"series": self.series, "events": self.events, "clients": self.clients,
-                               "idle_minutes": self.idle_minutes}, ensure_ascii=False)
-        core.write_atomic(self.path, data, 0o600)
+        with self.save_lock:
+            with self.lock:
+                data = json.dumps({"series": self.series, "events": self.events, "clients": self.clients,
+                                   "idle_minutes": self.idle_minutes}, ensure_ascii=False)
+            core.write_atomic(self.path, data, 0o600)
 
     def record(self, proxies, now=None):
         """proxies: the Clash API /proxies mapping."""
@@ -191,12 +195,17 @@ class History:
         last = cl["series"][-1][0] + INTERVAL if cl and cl["series"] else 0
         return ip not in self.live and last < now - ACTIVE_SECONDS
 
-    def forget_clients(self, ip=None, now=None):
-        """Drop devices from the list: one (by IP) or every inactive one. A device that is still
-        active comes back with its next traffic; its earlier points are gone. Returns the IPs dropped."""
+    def forget_clients(self, ip=None, ips=None, now=None):
+        """Drop devices from the list: one by IP (whatever its state: the admin asked for that one), or
+        those of ips that are still inactive now — the list the panel showed and the admin confirmed,
+        never more. A device that comes back gets a new list entry without its old points.
+        Returns the IPs dropped, once the file without them is written."""
         now = int(now if now is not None else time.time())
         with self.lock:
-            gone = [k for k in self.clients if (k == ip if ip else self._idle(k, now))]
+            if ip:
+                gone = [ip] if ip in self.clients else []
+            else:
+                gone = [k for k in dict.fromkeys(ips or []) if k in self.clients and self._idle(k, now)]
             for k in gone:
                 del self.clients[k]
                 self.bucket.pop(k, None)
@@ -210,7 +219,8 @@ class History:
             self.idle_minutes = minutes
         self.save()
 
-    def clients_snapshot(self, since=None):
+    def clients_snapshot(self, since=None, now=None):
+        now = int(now if now is not None else time.time())
         with self.lock:
             out = {}
             for ip, cl in self.clients.items():
@@ -222,8 +232,10 @@ class History:
                     for k, n in p[3].items():
                         targets[k] = targets.get(k, 0) + n
                 hosts = sorted(([k, v[0]] for k, v in cl["hosts"].items() if since is None or v[1] >= since), key=lambda x: -x[1])[:20]
-                out[ip] = {"series": pts, "targets": targets, "hosts": hosts}
-            return {"interval": INTERVAL, "clients": out, "live": dict(self.live), "live_at": self.last_read,
+                out[ip] = {"series": pts, "targets": targets, "hosts": hosts, "active": not self._idle(ip, now)}
+            # "active" is the router's own verdict, by its clock: the panel shows it and «Забыть
+            # неактивные» sends back exactly the devices it showed as inactive.
+            return {"interval": INTERVAL, "clients": out, "live": dict(self.live), "live_at": self.last_read, "now": now,
                     "idle_minutes": self.idle_minutes, "idle_choices": list(IDLE_CHOICES), "active_seconds": ACTIVE_SECONDS}
 
     def tick_traffic(self):

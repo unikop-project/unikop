@@ -231,17 +231,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send(200, hist.clients_snapshot(since=int(time.time() - hours * 3600)))
 
     def h_post_clients(self, rest):
-        """POST /api/clients/forget {"ip": "..."} or {"inactive": true}: drop devices from the list.
-        POST /api/clients/idle {"minutes": 30|60|180|360}: how long an idle device stays listed."""
+        """POST /api/clients/forget {"ip": "..."} (that device) or {"ips": [...]} (those of them that are
+        still inactive: the list the admin confirmed). POST /api/clients/idle {"minutes": 30|60|180|360}:
+        how long an idle device stays listed."""
         hist = getattr(self.server, "history", None)
         body = self.body()
         if rest == ["forget"]:
-            ip = body.get("ip")
+            ip, ips = body.get("ip"), body.get("ips")
             if ip is not None and not isinstance(ip, str):
                 raise UnikopError(tr("ip: нужна строка"))
-            if not ip and not body.get("inactive"):
-                raise UnikopError(tr("укажите ip или inactive"))
-            return self.send(200, {"forgotten": hist.forget_clients(ip=ip or None) if hist is not None else []})
+            if ips is not None and not (isinstance(ips, list) and all(isinstance(x, str) for x in ips)):
+                raise UnikopError(tr("ips: нужен список строк"))
+            if not ip and not ips:
+                raise UnikopError(tr("укажите ip или ips"))
+            return self.send(200, {"forgotten": hist.forget_clients(ip=ip or None, ips=ips) if hist is not None else []})
         if rest == ["idle"]:
             from .history import IDLE_CHOICES
             minutes = body.get("minutes")

@@ -307,11 +307,19 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--surface-2);border
 .groups-rt .grp-head{font-size:12.5px;color:var(--muted);padding-top:8px;padding-bottom:8px;border-bottom:1px solid var(--border)}
 .groups-rt .grp + .grp{border-top:1px solid var(--border)}
 .groups-rt .grp-pick select{width:100%;max-width:320px}
-.groups-rt .grp-act{justify-content:flex-end;flex-wrap:nowrap}
+.groups-rt .grp-act{justify-content:flex-end;flex-wrap:wrap}
+.groups-rt .grp-row>*{min-width:0}
 .groups-rt .grp-grid{padding:0 16px 14px}
-@media (max-width:760px){.groups-rt .grp-head{display:none}.groups-rt .grp-row{grid-template-columns:1fr auto;grid-template-areas:"name delay" "pick pick" "act act"}
+/* The layout follows the card's own width (the menu takes part of the window): the 6-hour chart goes
+   first, then the row folds under its name. The window rule is for browsers without container queries. */
+.groups-rt{container-type:inline-size}
+@container (max-width:960px){.groups-rt .grp-row{grid-template-columns:minmax(130px,1.2fr) minmax(130px,1.4fr) 100px auto}.groups-rt .grp-row>.hide-sm{display:none}}
+@container (max-width:700px){.groups-rt .grp-head{display:none}.groups-rt .grp-row{grid-template-columns:1fr auto;grid-template-areas:"name delay" "pick pick" "act act"}
 .groups-rt .grp-name{grid-area:name}.groups-rt .grp-delay{grid-area:delay}.groups-rt .grp-pick{grid-area:pick}.groups-rt .grp-act{grid-area:act;justify-content:flex-start}.groups-rt .grp-row>.hide-sm{display:none}
 .groups-rt .grp-pick select{max-width:none}.srv-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+@supports not (container-type:inline-size){@media (max-width:760px){.groups-rt .grp-head{display:none}.groups-rt .grp-row{grid-template-columns:1fr auto;grid-template-areas:"name delay" "pick pick" "act act"}
+.groups-rt .grp-name{grid-area:name}.groups-rt .grp-delay{grid-area:delay}.groups-rt .grp-pick{grid-area:pick}.groups-rt .grp-act{grid-area:act;justify-content:flex-start}.groups-rt .grp-row>.hide-sm{display:none}
+.groups-rt .grp-pick select{max-width:none}.srv-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}}
 .srv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
 .srv-tile{display:flex;align-items:stretch;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);min-width:0}
 .srv-tile.now{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
@@ -868,6 +876,7 @@ const EN = /*EN-BEGIN*/{
 " · с их начала ↓ ": " · since they opened ↓ ",
 " · сейчас ": " · now ",
 " · сейчас ↓ ": " · now ↓ ",
+" · снова активны и оставлены: ": " · active again and kept: ",
 " · часть — возможно, это устройство": " · some may be from this device",
 " · через sing-box-forkop": " · via sing-box-forkop",
 " в ": " at ",
@@ -915,6 +924,7 @@ const EN = /*EN-BEGIN*/{
 " — первой": " — first",
 " — тогда журнал очищали.": " (the log was cleared then).",
 " → Permissions: Contents — Read-only. Токен хранится на роутере, в панель не возвращается.": " → Permissions: Contents — Read-only. The token stays on the router and is never sent back to the panel.",
+"), поэтому адреса добавятся в черновик. Проверьте его и примените всё вместе.": "), so the addresses are added to the draft. Review it and apply everything together.",
 "). Перезапустите её по SSH: systemctl restart unikop-api": "). Restart it over SSH: systemctl restart unikop-api",
 "+ Группа": "+ Group",
 "+ Набор": "+ Rule set",
@@ -1038,6 +1048,7 @@ const EN = /*EN-BEGIN*/{
 "В сетях ": "The networks ",
 "В старых версиях UniFi Network это Settings → Routing → Policy-Based Routes (или Traffic Routes).": "In older UniFi Network versions this is Settings → Routing → Policy-Based Routes (or Traffic Routes).",
 "В файле — закрытый ключ туннеля. Он работает только внутри роутера, но пересылать файл всё равно не нужно. Ключ не меняется при «Применить», так что VPN Client настраивается один раз.": "The file holds the tunnel's private key. It only works inside the router, but there is still no need to pass the file around. Apply does not change the key, so the VPN Client is set up once.",
+"В черновике уже есть другие изменения (": "The draft already has other changes (",
 "Ваш сервер": "Your server",
 "Вернуть": "Undo",
 "Вернуть unikop ": "Go back to unikop ",
@@ -1291,6 +1302,7 @@ const EN = /*EN-BEGIN*/{
 "Ничего не найдено": "Nothing found",
 "Ничего не найдено.": "Nothing found.",
 "Ничего не нашлось.": "Nothing found.",
+"Ничего не убрано": "Nothing removed",
 "Новая сборка ": "New build ",
 "Новая секция": "New section",
 "Новая секция ": "New section ",
@@ -2171,7 +2183,8 @@ function hashText(t) {  // cyrb53: a fingerprint of the saved configuration, not
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
-// Every string inside the sections' servers, in order; `fn` may replace it (the return value).
+// Every string inside the sections' servers, and the URLs of their own rule sets (a private one can
+// carry a token), in order; `fn` may replace it (the return value).
 function mapConnStrings(cfg, fn) {
   const walk = (v, key) => {
     if (typeof v === "string") return CONN_PLAIN.has(key) ? v : fn(v);
@@ -2179,7 +2192,8 @@ function mapConnStrings(cfg, fn) {
     if (v && typeof v === "object") { const o = {}; Object.keys(v).forEach((k) => { o[k] = walk(v[k], k); }); return o; }
     return v;
   };
-  return Object.assign({}, cfg, { sections: (cfg.sections || []).map((sec) => Object.assign({}, sec, { connections: (sec.connections || []).map((c) => walk(c, "")) })) });
+  const rsUrls = (sec) => (Array.isArray(sec.rule_sets) ? { rule_sets: sec.rule_sets.map((rs) => (rs && typeof rs.url === "string" ? Object.assign({}, rs, { url: fn(rs.url) }) : rs)) } : {});
+  return Object.assign({}, cfg, { sections: (cfg.sections || []).map((sec) => Object.assign({}, sec, { connections: (sec.connections || []).map((c) => walk(c, "")) }, rsUrls(sec))) });
 }
 function baseStrings() {
   const list = [];
@@ -5109,7 +5123,10 @@ function routeViaDrawer(hosts) {
   const line = (x, mode) => (isV4(x) && mode === "net" ? x.replace(/\.\d+$/, ".0/24") : x);
   const uniq = [...new Set(hosts.filter(Boolean))];
   const pick = uniq.map((x) => ({ host: x, on: true, mode: "one" }));
-  const w = { section: (secs.find((s) => s.name === S.lastVia) || secs[0] || {}).name || "", apply: true };
+  // «Сразу применить» sends the whole draft: offered only when the draft holds nothing else, so no
+  // unfinished edit reaches the router with these addresses. Otherwise they join the draft.
+  const others = dirty() ? changes().length : 0;
+  const w = { section: (secs.find((s) => s.name === S.lastVia) || secs[0] || {}).name || "", apply: !others };
   const has = (sec, text) => condLines(sec.destinations).some((d) => d.split(/\s/)[0].toLowerCase() === text.toLowerCase());
   const body = h("div", {});
   const paint = () => {
@@ -5126,7 +5143,8 @@ function routeViaDrawer(hosts) {
           dup ? h("span", { class: "muted small" }, T("уже в секции")) : null);
       })),
       secs.length ? field(T("В секцию"), select(w.section, secs.map((s) => ({ v: s.name, t: s.name + " → " + routeSummary(s) })), { onchange: (e) => { w.section = e.target.value; paint(); } })) : null,
-      secs.length ? h("label", { class: "checks" }, toggle(w.apply, (v) => { w.apply = v; }, { inLabel: true }), T("Сразу применить (sing-box перезапустится, соединения прервутся на пару секунд)")) : null);
+      !secs.length ? null : others ? h("p", { class: "hint" }, T("В черновике уже есть другие изменения (") + others + T("), поэтому адреса добавятся в черновик. Проверьте его и примените всё вместе."))
+        : h("label", { class: "checks" }, toggle(w.apply, (v) => { w.apply = v; }, { inLabel: true }), T("Сразу применить (sing-box перезапустится, соединения прервутся на пару секунд)")));
   };
   paint();
   drawer(T("Через сервер"), body, {
@@ -5140,7 +5158,7 @@ function routeViaDrawer(hosts) {
       sec.destinations = (cur ? cur + "\n" : "") + add.join("\n");
       S.lastVia = sec.name;
       setTimeout(() => {
-        if (w.apply) saveAndApply(true);
+        if (w.apply && !others) saveAndApply();  // the usual pre-checks: overlaps warn as with «Применить»
         else toast(plural(add.length, "адрес добавлен", "адреса добавлены", "адресов добавлено") + T(" в «") + sec.name + T("» — в черновике. Нажмите «Применить»."), "ok");
       }, 0);
       return true;
@@ -5552,13 +5570,11 @@ function deviceList() {
     for (const [k, v] of Object.entries(c.targets || {})) { const cat = targetCat(k); cats[cat] = (cats[cat] || 0) + v; }
     const lv = serviceUp() && live[ip] ? live[ip] : { up: 0, down: 0, count: 0 };
     const lastAt = c.series.length ? c.series[c.series.length - 1][0] + 60 : 0;
-    return { ip, name: deviceName(ip), series: c.series, cats, hosts: c.hosts || [], up, down, live: lv, lastAt, active: lv.count > 0 || lastAt >= activeSince() };
+    // Active: an open connection now, or traffic within the last minutes. The router decides, by its
+    // clock: «Забыть неактивные» sends back exactly the devices shown here as inactive.
+    const active = cl[ip] ? cl[ip].active !== false : true;
+    return { ip, name: deviceName(ip), series: c.series, cats, hosts: c.hosts || [], up, down, live: lv, lastAt, active };
   });
-}
-// Active: an open connection now, or traffic within the last minutes (the server says how many).
-function activeSince() {
-  const c = S.clients || {};
-  return (c.live_at || Date.now() / 1000) - (c.active_seconds || 600);
 }
 const IDLE_LABELS = { 30: "30 мин", 60: "1 час", 180: "3 часа", 360: "6 часов" };
 function devShowSeg(devs) {
@@ -5573,28 +5589,32 @@ function devShowSeg(devs) {
 // Under the list: how long an idle device stays, and a way to drop the idle ones now.
 function devicesFoot(devs) {
   const c = S.clients || {}, F = S.devForget;
-  const idle = devs.filter((d) => !d.active && (c.clients || {})[d.ip]).length;
+  const idleIps = devs.filter((d) => !d.active && (c.clients || {})[d.ip]).map((d) => d.ip), idle = idleIps.length;
   const choices = (c.idle_choices || [30, 60, 180, 360]).map((m) => ({ v: String(m), t: T(IDLE_LABELS[m] || m + " мин") }));
   const keep = h("label", { class: "inline-field" }, T("Убирать неактивные через"), select(String(c.idle_minutes || 360), choices, {
     "data-focus-key": "dev-idle", disabled: F.busy ? "" : null, onchange: (e) => setIdleMinutes(+e.target.value) }));
-  const ask = F.ask && idle;
+  // The confirm names a fixed list: what was shown is what goes, never more (the router also keeps
+  // any of them that came back meanwhile).
+  const ask = F.ask && F.ips && F.ips.length;
   return h("div", { class: "card-body devices-foot", id: "devices-foot" }, keep, h("div", { class: "grow" }),
     ask ? h("div", { class: "toolbar", role: "group", "aria-label": T("Подтверждение") },
-      h("span", {}, T("Убрать из списка: ") + plural(idle, "устройство", "устройства", "устройств") + T(" вместе с историей трафика?")),
-      h("button", { class: "btn small danger", type: "button", "data-focus-key": "dev-forget-yes", disabled: F.busy ? "" : null, onclick: () => forgetDevices({ inactive: true }) }, T("Забыть")),
-      h("button", { class: "btn small", type: "button", "data-focus-key": "dev-forget-no", onclick: () => { F.ask = false; refill("devices-foot", devicesFoot(deviceList())); focusKey("dev-forget"); } }, T("Отмена")))
+      h("span", {}, T("Убрать из списка: ") + plural(F.ips.length, "устройство", "устройства", "устройств") + T(" вместе с историей трафика?")),
+      h("button", { class: "btn small danger", type: "button", "data-focus-key": "dev-forget-yes", disabled: F.busy ? "" : null, onclick: () => forgetDevices({ ips: F.ips }) }, T("Забыть")),
+      h("button", { class: "btn small", type: "button", "data-focus-key": "dev-forget-no", onclick: () => { F.ask = false; F.ips = null; refill("devices-foot", devicesFoot(deviceList())); focusKey("dev-forget"); } }, T("Отмена")))
     : h("button", { class: "btn small", type: "button", "data-focus-key": "dev-forget", disabled: idle ? null : "",
         title: idle ? null : T("Неактивных устройств нет"),
-        onclick: () => { F.ask = true; refill("devices-foot", devicesFoot(deviceList())); focusKey("dev-forget-no"); } }, T("Забыть неактивные") + (idle ? " · " + idle : "")));
+        onclick: () => { F.ask = true; F.ips = idleIps; refill("devices-foot", devicesFoot(deviceList())); focusKey("dev-forget-no"); } }, T("Забыть неактивные") + (idle ? " · " + idle : "")));
 }
 async function forgetDevices(body) {
   const F = S.devForget;
   F.busy = true; refill("devices-foot", devicesFoot(deviceList()));
   try {
     const r = await api("clients/forget", { method: "POST", body });
-    F.ask = false;
+    F.ask = false; F.ips = null;
     await loadClients();
-    toast(body.ip ? T("Устройство убрано из списка") : r.forgotten.length ? T("Убрано из списка: ") + plural(r.forgotten.length, "устройство", "устройства", "устройств") : T("Неактивных устройств нет"));
+    const kept = body.ips ? body.ips.length - r.forgotten.length : 0;
+    toast(body.ip ? T("Устройство убрано из списка") : (r.forgotten.length ? T("Убрано из списка: ") + plural(r.forgotten.length, "устройство", "устройства", "устройств") : T("Ничего не убрано"))
+      + (kept ? T(" · снова активны и оставлены: ") + kept : ""));
   } catch (e) { toast(plainError(e.message).text, "err"); }
   F.busy = false;
   if (S.page === "monitor") { render(); focusKey(body.ip ? "dev-forget" : "dev-idle"); }

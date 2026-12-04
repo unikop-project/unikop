@@ -262,7 +262,9 @@ class Api(unittest.TestCase):
         try:
             self.assertEqual(self.req("POST", "/api/clients/forget", {})[0], 400)
             self.assertEqual(self.req("POST", "/api/clients/forget", {"ip": 5})[0], 400)
-            code, body, _ = self.req("POST", "/api/clients/forget", {"inactive": True})
+            self.assertEqual(self.req("POST", "/api/clients/forget", {"inactive": True})[0], 400)
+            self.assertEqual(self.req("POST", "/api/clients/forget", {"ips": "10.0.0.1"})[0], 400)
+            code, body, _ = self.req("POST", "/api/clients/forget", {"ips": ["10.0.0.1"]})
             self.assertEqual((code, body), (200, {"forgotten": []}))
             self.assertEqual(self.req("POST", "/api/clients/idle", {"minutes": 7})[0], 400)
             self.assertEqual(self.req("POST", "/api/clients/idle", {"minutes": True})[0], 400)

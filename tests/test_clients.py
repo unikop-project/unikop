@@ -75,14 +75,28 @@ class ForgetDevices(unittest.TestCase):
     def test_forget_inactive_keeps_the_active(self):
         h = self.two_devices()
         h.record_traffic([conn("a", "10.0.0.5", 0, 100)], now=900)  # .5 has an open connection still
-        self.assertEqual(h.forget_clients(now=900), ["10.0.0.7"])
+        self.assertEqual(h.forget_clients(ips=["10.0.0.5", "10.0.0.7"], now=900), ["10.0.0.7"])
         self.assertEqual(sorted(h.clients), ["10.0.0.5"])
 
     def test_recent_traffic_is_active_without_an_open_connection(self):
         h = self.two_devices()
         h.record_traffic([], now=120)
-        self.assertEqual(h.forget_clients(now=300), [])
-        self.assertEqual(sorted(h.forget_clients(now=1300)), ["10.0.0.5", "10.0.0.7"])
+        both = ["10.0.0.5", "10.0.0.7"]
+        self.assertEqual(h.forget_clients(ips=both, now=300), [])
+        self.assertEqual([ip for ip, c in h.clients_snapshot(now=300)["clients"].items() if not c["active"]], [])
+        self.assertEqual(sorted(h.forget_clients(ips=both, now=1300)), both)
+
+    def test_forget_never_takes_more_than_confirmed(self):
+        """0.2.2 audit 7: the core went silent 20 min ago; the panel showed one device as inactive."""
+        h = self.two_devices()
+        h.record_traffic([], now=120)
+        snap = h.clients_snapshot(now=1300)
+        idle = [ip for ip, c in snap["clients"].items() if not c["active"]]
+        self.assertEqual(sorted(idle), ["10.0.0.5", "10.0.0.7"])  # the router's own verdict, by its clock
+        self.assertEqual(h.forget_clients(ips=["10.0.0.7"], now=1300), ["10.0.0.7"])
+        self.assertIn("10.0.0.5", h.clients)
+        h.record_traffic([conn("a", "10.0.0.5", 0, 900)], now=1310)  # active again before the confirm
+        self.assertEqual(h.forget_clients(ips=["10.0.0.5"], now=1320), [])
 
     def test_forget_one(self):
         h = self.two_devices()
@@ -109,6 +123,37 @@ class ForgetDevices(unittest.TestCase):
             p = os.path.join(d, "h.json")
             History(p).set_idle_minutes(60)
             self.assertEqual(History(p).idle_minutes, 60)
+
+
+class SaveOrder(unittest.TestCase):
+    def test_a_stale_background_save_cannot_bring_a_forgotten_device_back(self):
+        """0.2.2 audit 3: snapshot and write are one step for every caller."""
+        import threading
+        from unittest import mock
+        from unikop import core
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "h.json")
+            h = History(p)
+            h.record_traffic([conn("a", "10.0.0.7", 0, 0)], now=0)
+            h.record_traffic([conn("a", "10.0.0.7", 0, 100)], now=10)
+            h.record_traffic([], now=60)
+            real, entered, release = core.write_atomic, threading.Event(), threading.Event()
+
+            def slow(path, data, mode=0o600):
+                if not entered.is_set():  # the background save: snapshot taken, write held back
+                    entered.set()
+                    release.wait(5)
+                real(path, data, mode)
+            with mock.patch.object(core, "write_atomic", slow):
+                t = threading.Thread(target=h.save)
+                t.start()
+                entered.wait(5)
+                f = threading.Thread(target=h.forget_clients, kwargs={"ip": "10.0.0.7"})
+                f.start()
+                release.set()
+                t.join(5)
+                f.join(5)
+            self.assertNotIn("10.0.0.7", History(p).clients)
 
 
 class ConnLog(unittest.TestCase):

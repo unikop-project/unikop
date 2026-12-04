@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/adkhomukha/unikop/actions/workflows/ci.yml/badge.svg)](https://github.com/adkhomukha/unikop/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/adkhomukha/unikop?include_prereleases&label=version)](https://github.com/adkhomukha/unikop/releases) [![License](https://img.shields.io/badge/license-GPL--2.0-blue)](LICENSE)
 
-> The current version is `0.2.1`. The installed one is shown at the bottom of every panel page and in Settings → "About".
+> The current version is `0.2.2`. The installed one is shown at the bottom of every panel page and in Settings → "About".
 >
 > **Tested on:** UDM SE (UniFi OS 6.1.7) · UniFi Network 11.1.61.
 >
@@ -85,8 +85,8 @@ unikop srcip enable     # if the result is "sing-box sees device addresses"
 The check runs on the gateway, installs nothing and changes no system files:
 
 ```sh
-cd /tmp && curl -fsSLO https://github.com/adkhomukha/unikop/releases/download/v0.2.1/unikop-0.2.1.tar.gz
-tar -xzf unikop-0.2.1.tar.gz && python3 unikop/tools/preflight.py
+cd /tmp && curl -fsSLO https://github.com/adkhomukha/unikop/releases/download/v0.2.2/unikop-0.2.2.tar.gz
+tar -xzf unikop-0.2.2.tar.gz && python3 unikop/tools/preflight.py
 ```
 
 What it does:
@@ -103,7 +103,7 @@ It ends with a summary. On errors the script exits with code 1. The temporary fo
 On the gateway over SSH, as root, run the installer from a [release](https://github.com/adkhomukha/unikop/releases):
 
 ```sh
-curl -fsSL https://github.com/adkhomukha/unikop/releases/download/v0.2.1/install.sh | UNIKOP_LANG=en sh
+curl -fsSL https://github.com/adkhomukha/unikop/releases/download/v0.2.2/install.sh | UNIKOP_LANG=en sh
 ```
 
 A release's `install.sh` knows its version and the archive's SHA-256: it downloads that release's `unikop-<version>.tar.gz` and checks the hash. Everything goes into `/data/unikop`. sing-box is pinned to 1.13.21 and verified by SHA-256 as well.
@@ -112,8 +112,8 @@ A release's `install.sh` knows its version and the archive's SHA-256: it downloa
 
 **Updating from the panel**: Settings → "Updates":
 
-- **Update channel**: "Releases (main)" — published releases, checked with SHA-256 (the default); "Beta (dev)" — the newest commit of the `dev` branch, i.e. everything done but not yet released. A dev build shows as `0.2.1 · dev 1a2b3c4` and is offered while the router has a different commit. To go back to releases, switch the channel back: the panel offers "Switch to release …".
-- **Check for updates**: the router asks GitHub for releases itself (and once a day from the maintenance timer); a new version shows in the card and at the bottom of every page ("available: 0.2.1") with "What's new" from the CHANGELOG. Betas are offered only while a beta is installed.
+- **Update channel**: "Releases (main)" — published releases, checked with SHA-256 (the default); "Beta (dev)" — the newest commit of the `dev` branch, i.e. everything done but not yet released. A dev build shows as `0.2.2 · dev 1a2b3c4` and is offered while the router has a different commit. To go back to releases, switch the channel back: the panel offers "Switch to release …".
+- **Check for updates**: the router asks GitHub for releases itself (and once a day from the maintenance timer); a new version shows in the card and at the bottom of every page ("available: 0.2.2") with "What's new" from the CHANGELOG. Betas are offered only while a beta is installed.
 - **Update to …**: the router downloads the release archive, checks its SHA-256 against the release's `SHA256SUMS` and runs the same `install.sh` as a unit of its own (`unikop-update`), since the installer restarts the panel API. The panel shows the progress and reloads itself on the new version.
 - **Install from a file…**: a release archive (`.tar.gz`) or a test build (`.zip`) straight from the browser, no scp. The panel shows the version in the file before installing.
 - **Going back**: the previous version stays in `/data/unikop/app.prev`. If an install fails after the new code was put in place, the previous one comes back by itself. "Go back" in the card switches to the previous version and back.
@@ -267,7 +267,7 @@ The `unikop-maint` timer checks the outbounds every 30 seconds and switches them
 |---|---|
 | A section's server doesn't respond | Fallback moves to the next working group at once, and to the "Direct" step after two failed checks in a row. If nothing responds, after two failed checks in a row (every 30 s) the section's traffic goes direct, and back after three good ones. Checks use the "Latency test URL" from the settings. The panel shows a warning. "Block" in the settings drops such traffic instead. |
 | The whole internet is gone | If neither the servers nor the direct path respond, nothing switches: sections stay on their servers and work as soon as the internet is back. |
-| Reboot without internet | The core starts: rule sets are kept as local files (the official sing-box 1.13 doesn't start if a remote rule set was never downloaded). A rule set that wasn't downloaded is skipped; the section works on its other conditions. |
+| Reboot without internet | The core starts: rule sets are kept as local files (the official sing-box 1.13 doesn't start if a remote rule set was never downloaded). A rule set that wasn't downloaded is skipped; the section works on its other conditions. A list downloaded once stays as it was when an update fails. The exception is sections that must not let traffic past: "Block" and "Through a server" with "On failure: block". If their list was never downloaded while the core already runs, the apply is cancelled and the previous configuration stays. On the first start such a section does not work yet, and the panel says so plainly. |
 | A rule set or subscription didn't download | The previous copy stays. |
 | A new config didn't start | The previous one comes back; the failed one is kept in `run/config.json.failed`. With no previous one (first start), the core is stopped rather than restarted forever. |
 | Applying after a switch to direct | Sections get their servers back at once: the "direct" choice in sing-box's cache is reset. |
@@ -293,7 +293,7 @@ In "through sing-box" mode set an encrypted DNS: `https://1.1.1.1/dns-query` or 
 
 If DNS through sing-box stops answering (the DNS server of the settings is unreachable or throttled by the ISP), after three failed checks in a row (every 30 s) devices go back to UniFi DNS for the time being. "Overview" shows a warning. Once DNS answers two checks again, the redirect comes back by itself. If no one but the chosen DNS server may see the names, set "If DNS through sing-box stops answering" → "Do not switch" (`dns_fallback: none`): during an outage sites simply do not open for the devices. Stopping the unikop service sends devices back to UniFi DNS either way.
 
-"DNS through section" and "Download lists through section" accept only an enabled "Through a server" section. If it is off or has no servers, with "On failure: block" DNS queries are refused (SERVFAIL) and lists are not downloaded until the section works again; with "On failure: direct" both go direct. The panel shows a warning either way. While the core is stopped, lists "through a section" are not downloaded at all: the previous files stay in use.
+"DNS through section" and "Download lists through section" accept only an enabled "Through a server" section. If it is off or has no servers, with "On failure: block" DNS queries are refused (SERVFAIL) and lists are not downloaded until the section works again; with "On failure: direct" both go direct. The panel shows a warning either way. While the core is stopped, lists "through a section" are not downloaded at all: the previous files stay in use. "DNS through section" with no DNS server in the settings is refused too with "block"; with "direct" queries go to the router's DNS, with a warning.
 
 Names the core dials itself (FakeIP and domains that went direct) are also resolved by the DNS server of the settings in "through sing-box" mode, not by the router's resolver. Only local names and reverse lookups of private networks go to UniFi.
 

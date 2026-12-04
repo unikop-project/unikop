@@ -250,7 +250,27 @@ class Generate(unittest.TestCase):
         self.assertNotIn("rule_set", blocked)
         self.assertNotIn("rule_set", sb["route"])
         self.assertTrue(any("ещё не скачан" in w for w in warnings))
-        self.assertTrue(any("Реклама" in w and "пропущена" in w for w in warnings))
+        self.assertTrue(any("Реклама" in w and "пока не действует" in w for w in warnings))
+
+    def test_missing_list_of_a_block_section_refuses_while_the_core_runs(self):
+        with self.assertRaises(ConfigError) as cm:
+            generate_all(self.cfg, self.keys, self.subs, "s", rule_set_files={}, strict_lists=True)
+        self.assertIn("Реклама", str(cm.exception))
+        self.assertIn("прежняя конфигурация", str(cm.exception))
+        # downloaded once: a failed update keeps that file, and the section stays
+        sb, _, _ = generate_all(self.cfg, self.keys, self.subs, "s", rule_set_files=self.files, strict_lists=True)
+        self.assertTrue(any(r.get("action") == "reject" for r in sb["route"]["rules"][2:]))
+
+    def test_missing_list_of_a_server_section_is_strict_only_with_on_failure_block(self):
+        cfg = example()
+        cfg["sections"] = [x for x in cfg["sections"] if x["name"] != "Реклама"]
+        cfg.setdefault("settings", {})["on_failure"] = "direct"
+        files = {k: v for k, v in self.files.items() if k != "list-ru_blocked_all"}
+        _, warnings, _ = generate_all(cfg, keys_for(cfg), self.subs, "s", rule_set_files=files, strict_lists=True)
+        self.assertTrue(any("работает без них" in w for w in warnings))
+        cfg["settings"]["on_failure"] = "block"
+        with self.assertRaises(ConfigError):
+            generate_all(cfg, keys_for(cfg), self.subs, "s", rule_set_files=files, strict_lists=True)
 
     def test_missing_list_with_ports_matches_nothing(self):
         """Block + list + port 443, list not downloaded yet: not every HTTPS connection blocked."""
@@ -259,7 +279,7 @@ class Generate(unittest.TestCase):
         ads["ports"] = "443"
         sb, warnings, _ = self.gen(cfg, files={})
         self.assertFalse(any(r.get("action") == "reject" for r in sb["route"]["rules"][2:]))
-        self.assertTrue(any("Реклама" in w and "пропущена" in w for w in warnings))
+        self.assertTrue(any("Реклама" in w and "пока не действует" in w for w in warnings))
 
     def test_dns_hosts_and_detour(self):
         cfg = example()

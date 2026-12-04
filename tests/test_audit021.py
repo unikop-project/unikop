@@ -53,6 +53,24 @@ class DisabledOrEmptySection(unittest.TestCase):
         self.assertEqual(lists_rule(sb)["outbound"], "direct")
         self.assertTrue(any("напрямую (при сбое: напрямую)" in w for w in warnings))
 
+    def test_no_dns_server_never_leaves_the_gateway_resolver_silently(self):
+        """0.2.2 audit 5: the matrix «DNS server empty/set» × «section usable/not» with a strict policy."""
+        for servers in ([], ["https://1.1.1.1/dns-query"]):
+            for section in ({}, {"enabled": False}):
+                c = detour_cfg("block", **section)
+                c["settings"]["dns_servers"] = servers
+                sb, warnings = build(c)
+                usable = servers and not section
+                if usable:
+                    self.assertEqual(sb["dns"]["final"], "dns-main")
+                else:
+                    self.assertEqual(sb["dns"]["rules"][-1], {"action": "predefined", "rcode": "SERVFAIL"}, (servers, section))
+                    self.assertTrue(any("DNS через секцию" in w for w in warnings))
+        c = detour_cfg("direct")
+        c["settings"]["dns_servers"] = []
+        sb, warnings = build(c)
+        self.assertTrue(any("не задан DNS-сервер" in w and "мимо секции" in w for w in warnings))
+
     def test_only_a_server_section_may_carry_them(self):
         for key in ("dns_detour_section", "lists_via_section"):
             c = cfg({key: "A"}, action="bypass", connections=[])

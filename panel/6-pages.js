@@ -448,7 +448,10 @@ function routeViaDrawer(hosts) {
   const line = (x, mode) => (isV4(x) && mode === "net" ? x.replace(/\.\d+$/, ".0/24") : x);
   const uniq = [...new Set(hosts.filter(Boolean))];
   const pick = uniq.map((x) => ({ host: x, on: true, mode: "one" }));
-  const w = { section: (secs.find((s) => s.name === S.lastVia) || secs[0] || {}).name || "", apply: true };
+  // «Сразу применить» sends the whole draft: offered only when the draft holds nothing else, so no
+  // unfinished edit reaches the router with these addresses. Otherwise they join the draft.
+  const others = dirty() ? changes().length : 0;
+  const w = { section: (secs.find((s) => s.name === S.lastVia) || secs[0] || {}).name || "", apply: !others };
   const has = (sec, text) => condLines(sec.destinations).some((d) => d.split(/\s/)[0].toLowerCase() === text.toLowerCase());
   const body = h("div", {});
   const paint = () => {
@@ -465,7 +468,8 @@ function routeViaDrawer(hosts) {
           dup ? h("span", { class: "muted small" }, T("уже в секции")) : null);
       })),
       secs.length ? field(T("В секцию"), select(w.section, secs.map((s) => ({ v: s.name, t: s.name + " → " + routeSummary(s) })), { onchange: (e) => { w.section = e.target.value; paint(); } })) : null,
-      secs.length ? h("label", { class: "checks" }, toggle(w.apply, (v) => { w.apply = v; }, { inLabel: true }), T("Сразу применить (sing-box перезапустится, соединения прервутся на пару секунд)")) : null);
+      !secs.length ? null : others ? h("p", { class: "hint" }, T("В черновике уже есть другие изменения (") + others + T("), поэтому адреса добавятся в черновик. Проверьте его и примените всё вместе."))
+        : h("label", { class: "checks" }, toggle(w.apply, (v) => { w.apply = v; }, { inLabel: true }), T("Сразу применить (sing-box перезапустится, соединения прервутся на пару секунд)")));
   };
   paint();
   drawer(T("Через сервер"), body, {
@@ -479,7 +483,7 @@ function routeViaDrawer(hosts) {
       sec.destinations = (cur ? cur + "\n" : "") + add.join("\n");
       S.lastVia = sec.name;
       setTimeout(() => {
-        if (w.apply) saveAndApply(true);
+        if (w.apply && !others) saveAndApply();  // the usual pre-checks: overlaps warn as with «Применить»
         else toast(plural(add.length, "адрес добавлен", "адреса добавлены", "адресов добавлено") + T(" в «") + sec.name + T("» — в черновике. Нажмите «Применить»."), "ok");
       }, 0);
       return true;
@@ -891,13 +895,11 @@ function deviceList() {
     for (const [k, v] of Object.entries(c.targets || {})) { const cat = targetCat(k); cats[cat] = (cats[cat] || 0) + v; }
     const lv = serviceUp() && live[ip] ? live[ip] : { up: 0, down: 0, count: 0 };
     const lastAt = c.series.length ? c.series[c.series.length - 1][0] + 60 : 0;
-    return { ip, name: deviceName(ip), series: c.series, cats, hosts: c.hosts || [], up, down, live: lv, lastAt, active: lv.count > 0 || lastAt >= activeSince() };
+    // Active: an open connection now, or traffic within the last minutes. The router decides, by its
+    // clock: «Забыть неактивные» sends back exactly the devices shown here as inactive.
+    const active = cl[ip] ? cl[ip].active !== false : true;
+    return { ip, name: deviceName(ip), series: c.series, cats, hosts: c.hosts || [], up, down, live: lv, lastAt, active };
   });
-}
-// Active: an open connection now, or traffic within the last minutes (the server says how many).
-function activeSince() {
-  const c = S.clients || {};
-  return (c.live_at || Date.now() / 1000) - (c.active_seconds || 600);
 }
 const IDLE_LABELS = { 30: "30 мин", 60: "1 час", 180: "3 часа", 360: "6 часов" };
 function devShowSeg(devs) {
@@ -912,28 +914,32 @@ function devShowSeg(devs) {
 // Under the list: how long an idle device stays, and a way to drop the idle ones now.
 function devicesFoot(devs) {
   const c = S.clients || {}, F = S.devForget;
-  const idle = devs.filter((d) => !d.active && (c.clients || {})[d.ip]).length;
+  const idleIps = devs.filter((d) => !d.active && (c.clients || {})[d.ip]).map((d) => d.ip), idle = idleIps.length;
   const choices = (c.idle_choices || [30, 60, 180, 360]).map((m) => ({ v: String(m), t: T(IDLE_LABELS[m] || m + " мин") }));
   const keep = h("label", { class: "inline-field" }, T("Убирать неактивные через"), select(String(c.idle_minutes || 360), choices, {
     "data-focus-key": "dev-idle", disabled: F.busy ? "" : null, onchange: (e) => setIdleMinutes(+e.target.value) }));
-  const ask = F.ask && idle;
+  // The confirm names a fixed list: what was shown is what goes, never more (the router also keeps
+  // any of them that came back meanwhile).
+  const ask = F.ask && F.ips && F.ips.length;
   return h("div", { class: "card-body devices-foot", id: "devices-foot" }, keep, h("div", { class: "grow" }),
     ask ? h("div", { class: "toolbar", role: "group", "aria-label": T("Подтверждение") },
-      h("span", {}, T("Убрать из списка: ") + plural(idle, "устройство", "устройства", "устройств") + T(" вместе с историей трафика?")),
-      h("button", { class: "btn small danger", type: "button", "data-focus-key": "dev-forget-yes", disabled: F.busy ? "" : null, onclick: () => forgetDevices({ inactive: true }) }, T("Забыть")),
-      h("button", { class: "btn small", type: "button", "data-focus-key": "dev-forget-no", onclick: () => { F.ask = false; refill("devices-foot", devicesFoot(deviceList())); focusKey("dev-forget"); } }, T("Отмена")))
+      h("span", {}, T("Убрать из списка: ") + plural(F.ips.length, "устройство", "устройства", "устройств") + T(" вместе с историей трафика?")),
+      h("button", { class: "btn small danger", type: "button", "data-focus-key": "dev-forget-yes", disabled: F.busy ? "" : null, onclick: () => forgetDevices({ ips: F.ips }) }, T("Забыть")),
+      h("button", { class: "btn small", type: "button", "data-focus-key": "dev-forget-no", onclick: () => { F.ask = false; F.ips = null; refill("devices-foot", devicesFoot(deviceList())); focusKey("dev-forget"); } }, T("Отмена")))
     : h("button", { class: "btn small", type: "button", "data-focus-key": "dev-forget", disabled: idle ? null : "",
         title: idle ? null : T("Неактивных устройств нет"),
-        onclick: () => { F.ask = true; refill("devices-foot", devicesFoot(deviceList())); focusKey("dev-forget-no"); } }, T("Забыть неактивные") + (idle ? " · " + idle : "")));
+        onclick: () => { F.ask = true; F.ips = idleIps; refill("devices-foot", devicesFoot(deviceList())); focusKey("dev-forget-no"); } }, T("Забыть неактивные") + (idle ? " · " + idle : "")));
 }
 async function forgetDevices(body) {
   const F = S.devForget;
   F.busy = true; refill("devices-foot", devicesFoot(deviceList()));
   try {
     const r = await api("clients/forget", { method: "POST", body });
-    F.ask = false;
+    F.ask = false; F.ips = null;
     await loadClients();
-    toast(body.ip ? T("Устройство убрано из списка") : r.forgotten.length ? T("Убрано из списка: ") + plural(r.forgotten.length, "устройство", "устройства", "устройств") : T("Неактивных устройств нет"));
+    const kept = body.ips ? body.ips.length - r.forgotten.length : 0;
+    toast(body.ip ? T("Устройство убрано из списка") : (r.forgotten.length ? T("Убрано из списка: ") + plural(r.forgotten.length, "устройство", "устройства", "устройств") : T("Ничего не убрано"))
+      + (kept ? T(" · снова активны и оставлены: ") + kept : ""));
   } catch (e) { toast(plainError(e.message).text, "err"); }
   F.busy = false;
   if (S.page === "monitor") { render(); focusKey(body.ip ? "dev-forget" : "dev-idle"); }

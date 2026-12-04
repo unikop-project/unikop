@@ -772,8 +772,10 @@ def build(cfg, force_subs=False, with_items=False):
     warnings += rs_warnings
     changed = changed or rs_changed
     try:
+        # A running core keeps its config rather than lose a block for want of a list; before the
+        # first start there is nothing to keep, and the warning says what does not work yet.
         sb, gen_warnings, items = generate_all(cfg, keys, subs, clash_secret(), os.path.join(P.run, "cache.db"),
-                                               None, rs_files)
+                                               None, rs_files, strict_lists=service_state() == "active")
     except ConfigError as exc:
         raise UnikopError(str(exc))
     if with_items:

@@ -307,11 +307,19 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--surface-2);border
 .groups-rt .grp-head{font-size:12.5px;color:var(--muted);padding-top:8px;padding-bottom:8px;border-bottom:1px solid var(--border)}
 .groups-rt .grp + .grp{border-top:1px solid var(--border)}
 .groups-rt .grp-pick select{width:100%;max-width:320px}
-.groups-rt .grp-act{justify-content:flex-end;flex-wrap:nowrap}
+.groups-rt .grp-act{justify-content:flex-end;flex-wrap:wrap}
+.groups-rt .grp-row>*{min-width:0}
 .groups-rt .grp-grid{padding:0 16px 14px}
-@media (max-width:760px){.groups-rt .grp-head{display:none}.groups-rt .grp-row{grid-template-columns:1fr auto;grid-template-areas:"name delay" "pick pick" "act act"}
+/* The layout follows the card's own width (the menu takes part of the window): the 6-hour chart goes
+   first, then the row folds under its name. The window rule is for browsers without container queries. */
+.groups-rt{container-type:inline-size}
+@container (max-width:960px){.groups-rt .grp-row{grid-template-columns:minmax(130px,1.2fr) minmax(130px,1.4fr) 100px auto}.groups-rt .grp-row>.hide-sm{display:none}}
+@container (max-width:700px){.groups-rt .grp-head{display:none}.groups-rt .grp-row{grid-template-columns:1fr auto;grid-template-areas:"name delay" "pick pick" "act act"}
 .groups-rt .grp-name{grid-area:name}.groups-rt .grp-delay{grid-area:delay}.groups-rt .grp-pick{grid-area:pick}.groups-rt .grp-act{grid-area:act;justify-content:flex-start}.groups-rt .grp-row>.hide-sm{display:none}
 .groups-rt .grp-pick select{max-width:none}.srv-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+@supports not (container-type:inline-size){@media (max-width:760px){.groups-rt .grp-head{display:none}.groups-rt .grp-row{grid-template-columns:1fr auto;grid-template-areas:"name delay" "pick pick" "act act"}
+.groups-rt .grp-name{grid-area:name}.groups-rt .grp-delay{grid-area:delay}.groups-rt .grp-pick{grid-area:pick}.groups-rt .grp-act{grid-area:act;justify-content:flex-start}.groups-rt .grp-row>.hide-sm{display:none}
+.groups-rt .grp-pick select{max-width:none}.srv-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}}
 .srv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
 .srv-tile{display:flex;align-items:stretch;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);min-width:0}
 .srv-tile.now{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}

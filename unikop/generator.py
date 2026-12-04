@@ -487,6 +487,15 @@ def build_dns(settings, section_targets, fakeip_rules=(), warnings=None):
     main = [x for x in settings.get("dns_servers") or [] if str(x).strip()]
     via = settings.get("dns_detour_section") or ""
     refuse = False
+    if via and not main:
+        # A DNS section with no DNS server to send through it: the gateway's resolver would get the names.
+        if settings.get("on_failure", "direct") == "block":
+            refuse = True
+            warnings.append(tr("DNS через секцию %r: не задан DNS-сервер — DNS-запросы отклоняются (при сбое: "
+                               "блокировать). Укажите DNS-сервер в настройках DNS.") % via)
+        else:
+            warnings.append(tr("DNS через секцию %r: не задан DNS-сервер — запросы идут на DNS роутера, мимо "
+                               "секции. Укажите DNS-сервер в настройках DNS.") % via)
     if main:
         detour = section_targets.get(via)
         if via and not detour:
@@ -570,11 +579,14 @@ def generate(cfg, keys, subscription_links=None, clash_secret="", cache_path="ca
 
 
 def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path="cache.db", log_level=None,
-                 rule_set_files=None):
+                 rule_set_files=None, strict_lists=False):
     """generate() plus the sidecar items: [(tag, "awg" | "link", endpoint | link)] in port order.
 
     rule_set_files: {key: path} of downloaded rule-sets (see wanted_rule_sets); None = all present
-    (validation only: paths are placeholders)."""
+    (validation only: paths are placeholders).
+    strict_lists: a section that must not leak (it blocks, or it goes through a server with
+    on_failure "block") but whose list was never downloaded refuses the whole config, so the running
+    one stays. Without it (nothing runs yet) the section is left out with a warning that says so."""
     try:
         cfg = normalize(cfg)
     except ModelError as exc:
@@ -695,9 +707,17 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             (sets if k in present else missing).append(k)
             if k not in present:
                 missing_labels.append(tr("набор правил"))
-        if missing:
-            labels = missing_labels
-            b.warnings.append(tr("%s: %s ещё не скачан(ы), секция работает без них") % (where, ", ".join(labels)))
+        strict = s["action"] == "block" or (s["action"] == "connection" and settings.get("on_failure", "direct") == "block")
+        if missing and strict and strict_lists:
+            raise ConfigError(tr("%s: %s не скачан(ы), а без них секция не действует (%s) — применение отменено, "
+                                 "работает прежняя конфигурация. Проверьте загрузку списков или уберите их из секции.")
+                              % (where, ", ".join(missing_labels),
+                                 tr("блокировка") if s["action"] == "block" else tr("при сбое: блокировать")))
+        if missing and strict:
+            b.warnings.append(tr("%s: %s ещё не скачан(ы) — секция пока не действует, этот трафик идёт по секциям ниже "
+                                 "(в итоге напрямую). Она заработает после загрузки списков.") % (where, ", ".join(missing_labels)))
+        elif missing:
+            b.warnings.append(tr("%s: %s ещё не скачан(ы), секция работает без них") % (where, ", ".join(missing_labels)))
         ports, ranges = parse_ports(s.get("ports", ""))
         devices = parse_devices(s.get("devices"))
         narrow = {}  # what narrows the section: ports, «Только для устройств», UniFi entries
@@ -735,7 +755,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
                 for cond in ([names] if names else []) + ([{"rule_set": twins}] if twins else []):
                     cond["source_ip_cidr"] = devices or parse_devices(settings.get("dns_devices"))
                     fakeip_rules.append(cond)
-        elif missing:
+        elif missing and not strict:
             b.warnings.append(tr("%s: пропущена — кроме не скачанных списков условий нет") % where)
         whole = parse_devices(s.get("all_traffic_devices"))
         if whole:

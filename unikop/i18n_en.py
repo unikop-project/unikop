@@ -599,5 +599,12 @@ EN = {
     "ядро не запущено, а списки скачиваются только через секцию — загрузка подождёт": "the core is not running, and lists are downloaded only through a section — the download will wait",
     "ip: нужна строка": "ip: a string is required",
     "minutes: одно из ": "minutes: one of ",
-    "укажите ip или inactive": "give ip or inactive",
+    "укажите ip или ips": "give ip or ips",
+    "ips: нужен список строк": "ips: a list of strings is required",
+    "DNS через секцию %r: не задан DNS-сервер — DNS-запросы отклоняются (при сбое: блокировать). Укажите DNS-сервер в настройках DNS.": "DNS through section %r: no DNS server is set — DNS queries are refused (on failure: block). Set a DNS server in the DNS settings.",
+    "DNS через секцию %r: не задан DNS-сервер — запросы идут на DNS роутера, мимо секции. Укажите DNS-сервер в настройках DNS.": "DNS through section %r: no DNS server is set — queries go to the router's DNS, bypassing the section. Set a DNS server in the DNS settings.",
+    "%s: %s не скачан(ы), а без них секция не действует (%s) — применение отменено, работает прежняя конфигурация. Проверьте загрузку списков или уберите их из секции.": "%s: %s not downloaded, and without them the section does nothing (%s) — apply cancelled, the previous configuration keeps running. Check the list downloads or remove them from the section.",
+    "блокировка": "block",
+    "при сбое: блокировать": "on failure: block",
+    "%s: %s ещё не скачан(ы) — секция пока не действует, этот трафик идёт по секциям ниже (в итоге напрямую). Она заработает после загрузки списков.": "%s: %s not downloaded yet — the section does not work yet, this traffic goes to the sections below (in the end, direct). It starts working once the lists are downloaded.",
 }

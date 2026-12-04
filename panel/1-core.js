@@ -240,7 +240,8 @@ function hashText(t) {  // cyrb53: a fingerprint of the saved configuration, not
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
-// Every string inside the sections' servers, in order; `fn` may replace it (the return value).
+// Every string inside the sections' servers, and the URLs of their own rule sets (a private one can
+// carry a token), in order; `fn` may replace it (the return value).
 function mapConnStrings(cfg, fn) {
   const walk = (v, key) => {
     if (typeof v === "string") return CONN_PLAIN.has(key) ? v : fn(v);
@@ -248,7 +249,8 @@ function mapConnStrings(cfg, fn) {
     if (v && typeof v === "object") { const o = {}; Object.keys(v).forEach((k) => { o[k] = walk(v[k], k); }); return o; }
     return v;
   };
-  return Object.assign({}, cfg, { sections: (cfg.sections || []).map((sec) => Object.assign({}, sec, { connections: (sec.connections || []).map((c) => walk(c, "")) })) });
+  const rsUrls = (sec) => (Array.isArray(sec.rule_sets) ? { rule_sets: sec.rule_sets.map((rs) => (rs && typeof rs.url === "string" ? Object.assign({}, rs, { url: fn(rs.url) }) : rs)) } : {});
+  return Object.assign({}, cfg, { sections: (cfg.sections || []).map((sec) => Object.assign({}, sec, { connections: (sec.connections || []).map((c) => walk(c, "")) }, rsUrls(sec))) });
 }
 function baseStrings() {
   const list = [];
