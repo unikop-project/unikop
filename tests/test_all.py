@@ -11,7 +11,7 @@ REPO = os.path.dirname(HERE)
 sys.path.insert(0, REPO)
 
 from unikop import wgkeys  # noqa: E402
-from unikop.generator import ConfigError, client_conf, generate  # noqa: E402
+from unikop.generator import ConfigError, client_conf, generate, subscription_nodes  # noqa: E402
 from unikop.links import LinkError, parse_link, parse_subscription  # noqa: E402
 
 
@@ -110,6 +110,17 @@ class Links(unittest.TestCase):
         raw = {"v": "2", "add": "vm.example", "port": "443", "id": "u", "net": "grpc", "path": "/a/b", "tls": "tls"}
         with self.assertRaises(LinkError):
             parse_link("vmess://" + base64.b64encode(json.dumps(raw).encode()).decode())
+
+    def test_skipped_servers_one_line_per_reason(self):
+        links = ["trojan://pw@h.example:443?type=grpc&serviceName=%%2F%d%%2Fabc#G%d" % (i, i) for i in range(3)]
+        links += ["vless://u@h.example:443?security=tls&type=kcp#K", "trojan://pw@ok.example:443#OK"]
+        warnings = []
+        nodes = subscription_nodes({"name": "sub"}, links, warnings)
+        self.assertEqual([n for n, _, _ in nodes], ["OK"])
+        self.assertEqual(len(warnings), 2)
+        self.assertTrue(warnings[0].startswith("sub: пропущено серверов: 3 — trojan: gRPC с собственным путём (формат Xray)"))
+        self.assertNotIn("serviceName=", warnings[0])  # the reason, not one server's path
+        self.assertTrue(warnings[1].startswith("sub: пропущен сервер — vless: транспорт 'kcp'"))
 
     def test_ss_sip002_and_plugin(self):
         ui = base64.urlsafe_b64encode(b"chacha20-ietf-poly1305:secret").decode().rstrip("=")

@@ -183,6 +183,11 @@ def subscription_nodes(conn, links, warnings):
     keep = name_filter(conn.get("filter"))
     allow = bool(conn.get("allow_insecure"))
     out = []
+    skipped = {}  # reason -> [servers, the first one's own message]: one line per reason, not per server
+
+    def skip(exc, kind=None):
+        row = skipped.setdefault(kind or str(exc), [0, str(exc)])
+        row[0] += 1
     for link in links:
         try:
             forkop = needs_forkop(link)
@@ -192,7 +197,7 @@ def subscription_nodes(conn, links, warnings):
             else:
                 name, payload = parse_link(link, allow)
         except LinkError as exc:
-            warnings.append(tr("%s: пропущен сервер — %s") % (conn["name"], exc))
+            skip(exc, exc.kind)
             continue
         name = name or tr("сервер")
         for rx, repl in rules:
@@ -205,9 +210,12 @@ def subscription_nodes(conn, links, warnings):
             try:
                 check_outbound(payload, conn["name"])
             except ConfigError as exc:
-                warnings.append(tr("%s: пропущен сервер — %s") % (conn["name"], exc))
+                skip(exc)
                 continue
         out.append((name, "sidecar" if forkop else "outbound", payload))
+    for reason, (n, first) in skipped.items():
+        warnings.append(tr("%s: пропущен сервер — %s") % (conn["name"], first) if n == 1 else
+                        tr("%s: пропущено серверов: %d — %s") % (conn["name"], n, reason))
     return out
 
 

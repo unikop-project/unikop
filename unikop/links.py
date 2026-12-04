@@ -13,7 +13,11 @@ from .i18n import tr
 
 
 class LinkError(ValueError):
-    pass
+    """kind: the reason without what differs from link to link (a path, a name), so a subscription
+    with many such servers says it once."""
+    def __init__(self, message, kind=None):
+        super().__init__(message)
+        self.kind = kind
 
 
 SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]{0,19}://")
@@ -192,7 +196,9 @@ def _transport(q, scheme):
             # Xray reads a leading "/" as a custom path (/a/b is the path itself, no /Tun); sing-box
             # always sends /<name>/Tun with the slashes escaped, so the server would never answer.
             raise LinkError(tr("%s: gRPC с собственным путём (serviceName=%s, формат Xray) не поддерживается "
-                               "sing-box — сервер ждёт другой путь") % (scheme, name[:40]))
+                               "sing-box — сервер ждёт другой путь") % (scheme, name[:40]),
+                            kind=tr("%s: gRPC с собственным путём (формат Xray) не поддерживается sing-box — "
+                                    "сервер ждёт другой путь") % scheme)
         return {"type": "grpc", "service_name": name}
     if net in ("h2", "http"):
         t = {"type": "http"}

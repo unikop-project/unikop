@@ -48,6 +48,9 @@ class DemoClash(FakeClash):
                 {"id": "live3", "metadata": {"host": "ya.ru", "destinationIP": "77.88.55.242", "destinationPort": "443", "network": "tcp",
                               "type": "wireguard/in-main", "sourceIP": "192.168.0.20"},
                  "rule": "rule_set=list-ru_only => route(direct)", "chains": ["direct"], "upload": 300, "download": 5600, "start": st(95)}]})
+        if self.path.startswith("/group/") and "/delay" in self.path:
+            # A group probe: the silent server is left out of the answer, as sing-box does.
+            return self.reply({B + "DE": 131, B + "P 🇩🇪 Германия": 204})
         if self.path.startswith("/proxies/") and "/delay" in self.path:
             # The demo story: NL stopped answering, the others are fine.
             if "NL" in self.path:

@@ -329,6 +329,7 @@ async function saveAndApply(force) {
     const live = S.status.service === "active";
     const warnings = res.warnings || [];
     S.notice = { kind: !live ? "err" : warnings.length ? "warn" : "ok", title: live ? at : T("Сохранено в ") + fmtClock(Date.now() / 1000), lines: applySummary(res), warnings };
+    if (live) probeServers(S.notice);
   } catch (e) {
     S.saved = JSON.stringify(draft); S.revision = res.revision || S.revision;  // what the router now holds
     S.notice = { kind: "warn", title: at, lines: [T("Конфигурация применена, но состояние роутера не загрузилось: ") + plainError(e.message).text], reload: true, warnings: res.warnings || [] };
@@ -383,11 +384,70 @@ function applySummary(res) {
   const lines = [[T("служба работает"), plural(on, "секция включена", "секции включены", "секций включено"),
     plural(res.entries || S.cfg.entries.length, "точка входа", "точки входа", "точек входа"),
     nodes ? plural(nodes, "сервер из подписок", "сервера из подписок", "серверов из подписок") : null].filter(Boolean).join(" · ")];
-  for (const g of ((S.runtime && S.runtime.groups) || []).slice(0, 4)) {
-    const now = g.members.find((m) => m.tag === g.now) || {};
-    lines.push(g.section + " → " + memberLabel(g, g.now || "") + (now.delay ? " · " + now.delay + T(" мс") : T(" · задержка проверяется")));
+  return lines;  // each section's servers follow as the probe list (probeServers)
+}
+
+// After an apply every section's servers are probed at once, so the banner says which of them work:
+// answering first, fastest on top, then the silent ones. One row per section, servers deduplicated
+// across its groups (a selector over an auto-select holds the same servers twice).
+function probeTargets() {
+  const groups = (S.runtime && S.runtime.groups) || [];
+  const isGroup = new Set(groups.map((g) => g.tag)), by = new Map();
+  for (const g of groups) {
+    if (!by.has(g.section)) by.set(g.section, { section: g.section, groups: [], tags: [] });
+    const row = by.get(g.section);
+    row.groups.push(g);
+    for (const m of g.members) if (!isGroup.has(m.tag) && m.tag !== "direct" && !row.tags.includes(m.tag)) row.tags.push(m.tag);
   }
-  return lines;
+  return [...by.values()].filter((r) => r.tags.length);
+}
+function leafNow(section) {
+  const groups = (S.runtime && S.runtime.groups) || [];
+  const top = groups.find((g) => g.tag === "s:" + section) || groups.find((g) => g.section === section);
+  let t = top && top.now;
+  for (let i = 0; i < 4 && t; i++) {
+    const sub = groups.find((g) => g.tag === t);
+    if (!sub) break;
+    t = sub.now;
+  }
+  return t;
+}
+async function probeServers(n) {
+  const rows = probeTargets();
+  if (!rows.length) return;
+  rows.forEach((r) => { r.delays = null; });
+  n.probe = rows;
+  if (S.notice === n) render();
+  await Promise.all(rows.map(async (r) => {
+    const d = {};
+    for (const g of r.groups) {
+      try { Object.assign(d, await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} })); }
+      catch (e) { r.error = plainError(e.message).text; }
+    }
+    r.delays = d;
+    if (S.notice === n) render();
+  }));
+  try { await loadRuntime(); } catch (_) { /* the delays are already in hand */ }
+  if (S.notice === n) render();
+}
+function probeView(n) {
+  const LIMIT = 15;
+  return h("div", { class: "probe" }, n.probe.map((r) => {
+    if (!r.delays) return h("div", { class: "probe-head" }, r.section, h("span", { class: "muted" }, T(" · проверяю серверы…")));
+    const now = leafNow(r.section);
+    const list = r.tags.map((t) => ({ t, d: r.delays[t] || 0 })).sort((a, b) => (!a.d - !b.d) || a.d - b.d);
+    const ok = list.filter((x) => x.d).length, shown = list.slice(0, LIMIT);
+    return h("div", { class: "probe-group" },
+      h("div", { class: "probe-head" }, r.section,
+        h("span", { class: "muted" }, " · " + (ok === 1 ? T("отвечает ") : T("отвечают ")) + ok + T(" из ") + list.length)),
+      h("ul", {}, shown.map((x) => h("li", { class: x.d ? "" : "dead" },
+        h("span", { class: "dot " + (x.d ? "ok" : "err"), "aria-hidden": "true" }),
+        h("span", { class: "name" }, memberLabel({ section: r.section }, x.t)),
+        x.t === now ? h("span", { class: "now" }, T("сейчас")) : null,
+        h("span", { class: "ms" }, x.d ? x.d + T(" мс") : T("не отвечает"))))),
+      list.length > LIMIT ? h("div", { class: "muted small" }, T("и ещё ") + (list.length - LIMIT)) : null,
+      r.error ? h("div", { class: "muted small" }, r.error) : null);
+  }));
 }
 
 // Throws the draft away (asked first in the change list), with a way back while the toast is up.
@@ -726,7 +786,8 @@ function noticeBanner() {
       h("div", { class: "toolbar" }, btn(T("Вернуться к правке"), () => { S.notice = null; render(); focusKey("changes"); }, "primary"), btn(T("Применить"), () => saveAndApply(true)))];
   } else {
     body = [(n.lines || []).map((l) => h("div", {}, l)),
-      n.warnings && n.warnings.length ? h("ul", {}, n.warnings.map((w) => h("li", {}, n.kind === "err" ? errorText(w) : w))) : null,
+      n.probe ? probeView(n) : null,
+      n.warnings && n.warnings.length ? h("ul", { class: n.probe ? "probe-warn" : null }, n.warnings.map((w) => h("li", {}, n.kind === "err" ? errorText(w) : w))) : null,
       n.applyErr ? h("div", { class: "hint" }, T("Почему не запустилось — в журнале:"), " ", cmd("journalctl -u unikop -n 50")) : null,
       sec || n.applyErr || n.reload ? h("div", { class: "toolbar" },
         sec ? btn(T("Открыть секцию ") + q(sec.name), open(sec)) : null,

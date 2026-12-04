@@ -141,6 +141,9 @@ EN = {
     "%s: %s ещё не скачан(ы), секция работает без них": "%s: %s not downloaded yet, the section works without them",
     "нет ключей для точки входа %r — выполните `unikop init`": "no keys for entry point %r — run `unikop init`",
     "%s: пропущен сервер — %s": "%s: server skipped — %s",
+    "%s: пропущено серверов: %d — %s": "%s: %d servers skipped — %s",
+    "%s: gRPC с собственным путём (формат Xray) не поддерживается sing-box — сервер ждёт другой путь":
+        "%s: gRPC with a custom path (Xray format) is not supported by sing-box — the server expects another path",
     "%s: подписка ещё не загружена или пуста": "%s: subscription not loaded yet or empty",
     "%s: неизвестная точка входа %r": "%s: unknown entry point %r",
     "%s: пропущена — кроме не скачанных списков условий нет": "%s: skipped — no conditions besides lists that are not downloaded",
