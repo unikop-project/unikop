@@ -223,6 +223,11 @@ VIEWS.settings = () => {
           ? h("span", null, T("Запросы устройств к роутеру (порт 53) уходят в sing-box и дальше на первый DNS-сервер ниже; с «DNS через секцию» — через прокси. На местные имена (DHCP, .lan, .local) по-прежнему отвечает UniFi. Если ядро остановлено, устройства сами вернутся на DNS UniFi."),
             (st.dns_servers || []).some((x) => String(x).trim()) ? null : [" ", h("span", { class: "warn-text" }, T("Укажите DNS-сервер ниже (лучше https:// или tls://): без него запросы всё равно уйдут резолверу роутера, а через него провайдеру."))])
           : T("Устройства спрашивают DNS у UniFi, а он — у провайдера: провайдер видит имена всех сайтов, и прокси получает адрес, который выдал провайдер. Ниже — DNS для запросов, которые устройства сами шлют на внешние серверы (8.8.8.8 и т. п.).")),
+      st.dns_mode === "singbox" ? devicesField(st, "dns_devices", T("Только для устройств"), T("Пусто — для всей сети. Остальные устройства по-прежнему спрашивают DNS у UniFi.")) : null,
+      st.dns_mode === "singbox" ? [
+        bCheck(st, "fakeip", T("FakeIP для доменов секций"), rerender),
+        h("div", { class: "hint muted", style: "font-size:12px;margin:-6px 0 14px 40px" }, T("Устройства получают для сайтов из списков адрес 198.18.x.x, а sing-box подключается к серверу по имени сайта — не по адресу, который выдал чужой DNS. Включайте только для устройств, весь трафик которых идёт через unikop: у остальных эти сайты не откроются."),
+          st.fakeip && !(st.dns_devices || []).some((x) => String(x).split("#")[0].trim()) ? [" ", h("span", { class: "warn-text" }, T("Сейчас — для всей сети: укажите устройства выше."))] : null)] : null,
       field(T("DNS-серверы"), onBlur(bList(st, "dns_servers", { style: "min-height:76px", placeholder: "https://1.1.1.1/dns-query\ntls://dns.google\n8.8.8.8" })), st.dns_mode === "singbox" ? T("Используется первый (в sing-box 1.13 нет параллельного опроса).") : T("Используется первый (в sing-box 1.13 нет параллельного опроса). Пусто — резолвер самого роутера: надёжнее, не зависит от внешнего DNS.")),
       field(T("Bootstrap DNS (для имён DNS-серверов)"), onBlur(bList(st, "bootstrap_dns", { style: "min-height:40px", placeholder: T("напр. 77.88.8.8") })), T("Только IP. Через него роутер узнаёт адрес DNS-сервера, заданного именем, например dns.google.")),
       h("div", { class: "row" },
@@ -514,6 +519,7 @@ function errDiagnosis(e) {
   const R = [
     [/no such host|server misbehaving|lookup .*(no answer|timeout)/i, "dns", T("DNS не ответил"), dnsCause],
     [/process DNS packet|exchange[46]?:/i, "dns", T("DNS-сервер не ответил"), T("Ядро не получило ответ от DNS-сервера. Если так со многими адресами — проверьте настройку DNS и связь роутера.")],
+    [/missing fakeip record/i, "dns", T("Устаревший адрес FakeIP"), T("Устройство подключается к адресу 198.18.x.x, которого ядро не выдавало или не помнит. Сбросьте кэш DNS на устройстве (Windows: ipconfig /flushdns) или переподключите его к сети.")],
     [/canceled/i, "site", T("Устройство не дождалось соединения"), T("Приложение само отменило попытку — обычно вслед за медленным или заблокированным адресом рядом в журнале.")],
     [/tls|handshake|certificate|x509|reality/i, "server", T("Ошибка шифрования") + via, T("Обычно это неверные настройки сервера (SNI, ключ, Reality) или подмена трафика по пути.")],
     [/authenticat|unauthori[sz]ed|invalid user|bad password|uuid/i, "server", T("Сервер не принял ключ") + via, T("Неверный пароль или UUID, либо подписка истекла.")],

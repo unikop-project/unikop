@@ -464,7 +464,7 @@ function discard() {
 
 // ------------------------------------------------------------------ what changed since the last save
 const SETTING_LABELS = {
-  dns_mode: "DNS устройств", dns_servers: "DNS-серверы", bootstrap_dns: "Bootstrap DNS", dns_strategy: "Стратегия DNS", dns_detour_section: "DNS через секцию",
+  dns_mode: "DNS устройств", dns_devices: "DNS только для устройств", fakeip: "FakeIP", dns_servers: "DNS-серверы", bootstrap_dns: "Bootstrap DNS", dns_strategy: "Стратегия DNS", dns_detour_section: "DNS через секцию",
   static_hosts: "Статические записи", on_failure: "Если сервер не отвечает", disable_quic: "QUIC", bittorrent_direct: "BitTorrent",
   private_direct: "Локальные адреса", preserve_source_ip: "Сохранять IP устройств", excluded_devices: "Исключённые устройства",
   update_interval: "Обновление списков", lists_via_section: "Скачивать через секцию", latency_test_url: "Адрес проверки задержки", log_level: "Уровень журнала",

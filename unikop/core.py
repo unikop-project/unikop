@@ -22,7 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .generator import NS_CORES, NS_IP, ConfigError, client_conf as _client_conf, generate, validate_entries
+from .generator import DNS_TWIN_TAG, NS_CORES, NS_IP, ConfigError, client_conf as _client_conf, generate, validate_entries
 from .links import parse_subscription
 from .i18n import tr
 
@@ -460,6 +460,7 @@ def _cached_links(key):
 # ---------------------------------------------------------------- rule-sets
 
 RULESET_MAX_BYTES = 20 * 1024 * 1024
+DNS_TWIN_EXT = ".dns.json"  # the domain-only copy of a list, for FakeIP (see dns_twin)
 
 
 def _parse_interval_hours(value, default=24.0):
@@ -488,6 +489,52 @@ def _without_ips(rules):
         if any(rest.get(k) for k in DOMAIN_FIELDS):
             out.append(rest)
     return out
+
+
+def fakeip_on(settings):
+    """FakeIP needs the devices' DNS in sing-box: only there can a name get a fake address."""
+    return bool(settings.get("fakeip")) and settings.get("dns_mode") == "singbox"
+
+
+def _domain_rules(rules):
+    """Only what names a domain. sing-box 1.14 refuses a DNS rule whose rule-set has an address-only
+    rule (a legacy address filter), and ports or networks never match a DNS query."""
+    out = []
+    for rule in rules or []:
+        if not isinstance(rule, dict) or rule.get("type") == "logical" or rule.get("invert"):
+            continue
+        kept = {k: rule[k] for k in DOMAIN_FIELDS if rule.get(k)}
+        if kept:
+            out.append(kept)
+    return out
+
+
+def dns_twin(key, path):
+    """A domain-only copy of a downloaded list for the FakeIP DNS rule: (path, None), (None, None)
+    when the list names no domain, or (None, error). Remade only when the list is newer."""
+    twin = os.path.join(os.path.dirname(path), key + DNS_TWIN_EXT)
+    if os.path.exists(twin) and os.path.getmtime(twin) >= os.path.getmtime(path):
+        return (twin if os.path.getsize(twin) else None), None
+    try:
+        if path.endswith(".srs"):
+            if not os.access(P.singbox, os.X_OK):
+                return None, tr("sing-box не найден")
+            tmp = twin + ".tmp"
+            p = run(P.singbox, "rule-set", "decompile", path, "-o", tmp, check=False, timeout=120)
+            if p.returncode != 0:
+                return None, (p.stdout or "").strip()[:200] or "decompile"
+            with open(tmp) as f:
+                doc = json.load(f)
+            os.unlink(tmp)
+        else:
+            with open(path) as f:
+                doc = json.load(f)
+        rules = _domain_rules(doc.get("rules"))
+        # an empty file marks "no domains here" without decompiling it again
+        write_atomic(twin, json.dumps({"version": 3, "rules": rules}) if rules else "", 0o644)
+        return (twin if rules else None), None
+    except (OSError, ValueError, AttributeError, UnikopError) as exc:
+        return None, str(exc)[:200]
 
 
 def convert_rule_set(data, with_ips, local=False):
@@ -589,6 +636,13 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
                     label, tr(" (используется прежний)") if current else "", exc))
         if current:
             files[key] = current
+            if fakeip_on(cfg.get("settings") or {}):
+                twin, err = dns_twin(key, current)
+                if twin:
+                    files[key + DNS_TWIN_TAG] = twin
+                elif err:
+                    warnings.append(tr("список %s: FakeIP без него — не удалось выделить домены: %s") % (
+                        url.rsplit("/", 1)[-1] if kind == "list" else url, err))
     if log:
         try:
             state = read_json(_rs_log_path(), {}) if os.path.exists(_rs_log_path()) else {}
@@ -968,11 +1022,25 @@ def run_dns_port():
         return None
 
 
-def _dns_rules(port, ns=False):
+def _dns_rules(port, ns=False, sources=()):
     # The core in the namespace (sing-box-extended) is reached by DNAT, not on a local port.
+    # sources: «Только для устройств» of the DNS settings; the rest of the LAN keeps UniFi's resolver.
     to = ["-j", "DNAT", "--to-destination", "%s:%d" % (NS_IP, port)] if ns else ["-j", "REDIRECT", "--to-ports", str(port)]
-    return [["-i", "br+", "-p", proto, "-m", proto, "--dport", "53", "-m", "addrtype", "--dst-type", "LOCAL"] + to
-            for proto in ("udp", "tcp")]
+    # in the order `iptables -S` prints them back (-s before -i), or every check would rewrite the chain
+    return [(["-s", src] if src else []) + ["-i", "br+"] +
+            ["-p", proto, "-m", proto, "--dport", "53", "-m", "addrtype", "--dst-type", "LOCAL"] + to
+            for src in (list(sources) or [None]) for proto in ("udp", "tcp")]
+
+
+def dns_sources():
+    """«Только для устройств» of the applied DNS settings, as iptables writes them back (a host gets /32)."""
+    from .model import parse_devices
+    try:
+        cfg = applied_config() or load_config()
+        nets = parse_devices((cfg.get("settings") or {}).get("dns_devices"))
+    except (UnikopError, ValueError, OSError, AttributeError):
+        return []
+    return [n for n in nets if ":" not in n]  # IPv4 only, like the redirect
 
 
 def dns_redirect(wait=0, assume_up=False, off=False):
@@ -1001,7 +1069,7 @@ def dns_redirect(wait=0, assume_up=False, off=False):
                     run(tool, "-w", "-t", "nat", "-F", DNS_CHAIN, check=False)
                     run(tool, "-w", "-t", "nat", "-X", DNS_CHAIN, check=False)
                 continue
-            rules = _dns_rules(port, ns_core())
+            rules = _dns_rules(port, ns_core(), dns_sources())
             if listed.returncode != 0:
                 run(tool, "-w", "-t", "nat", "-N", DNS_CHAIN)
             if have != ["-A %s %s" % (DNS_CHAIN, " ".join(r)) for r in rules]:
@@ -1077,7 +1145,7 @@ def prune_caches(cfg, now=None):
     from .generator import wanted_rule_sets
     cutoff = (now if now is not None else time.time()) - CACHE_GRACE_DAYS * 86400
     keep_subs = {os.path.basename(f(key)) for key, _ in section_subscriptions(cfg) for f in (sub_path, _source_path)}
-    keep_rs = {key + ext for key, *_ in wanted_rule_sets(cfg) for ext in (".srs", ".json")}
+    keep_rs = {key + ext for key, *_ in wanted_rule_sets(cfg) for ext in (".srs", ".json", DNS_TWIN_EXT)}
     removed = []
     # A list that changed format (JSON ↔ SRS) left its old file behind; once the applied config points
     # at the new one, the old one is of no use, not even to a rollback.

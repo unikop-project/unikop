@@ -51,6 +51,8 @@ TEST_URL = "https://www.gstatic.com/generate_204"
 
 DEFAULT_SETTINGS = {
     "dns_mode": "unifi",
+    "dns_devices": [],            # dns_mode "singbox" only for these devices or subnets; empty: the whole LAN
+    "fakeip": False,              # dns_mode "singbox": the sections' domains get 198.18.x.x, dialled by name
     "dns_servers": [],            # empty: the gateway's own resolver
     "bootstrap_dns": [],          # empty: the gateway's own resolver
     "dns_strategy": "prefer_ipv4",
@@ -436,6 +438,7 @@ def normalize(cfg):
     if st["language"] not in ("ru", "en"):
         raise ModelError(tr("язык %r: допустимо %s") % (st["language"], "ru, en"))
     parse_devices(st.get("excluded_devices"), tr("Исключённые устройства"))
+    parse_devices(st.get("dns_devices"), tr("DNS, «Только для устройств»"))
     parse_hosts(st.get("static_hosts", ""))
     for key in ("dns_detour_section", "lists_via_section"):
         if st.get(key) and st[key] not in names:

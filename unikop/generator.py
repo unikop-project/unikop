@@ -34,6 +34,11 @@ DNS_PORT = 5399  # dns_mode "singbox": devices' port 53 to the gateway is redire
 LOCAL_DNS = {"domain_suffix": ["lan", "local", "localdomain", "home.arpa", "internal", "in-addr.arpa", "ip6.arpa"],
              "domain_regex": ["^[^.]+$"]}
 FAILOVER_PREFIX = "fo:"
+# FakeIP (dns_mode "singbox" + fakeip): devices get these addresses for the sections' domains, and a
+# connection to one is dialled by its name. IPv4 only, like the tunnel: AAAA gets an empty answer.
+FAKEIP_RANGE = "198.18.0.0/15"
+DNS_TWIN_TAG = "-dns"  # a list's domain-only copy (core.dns_twin): a DNS rule may not hold addresses
+DNS_FIELDS = ("domain", "domain_suffix", "domain_keyword", "domain_regex")
 CORES = ("sing-box", "forkop", "extended")
 # Cores that run in our network namespace (sing-box-extended, see sidecar.py): their local services
 # listen on the namespace's address, which only the gateway reaches.
@@ -456,7 +461,12 @@ def dns_server(spec, tag, resolver, detour=None):
     return s
 
 
-def build_dns(settings, section_targets):
+def fakeip_active(settings):
+    return bool(settings.get("fakeip")) and settings.get("dns_mode") == "singbox"
+
+
+def build_dns(settings, section_targets, fakeip_rules=()):
+    """fakeip_rules: the sections' domain conditions, answered with fake addresses (FakeIP on)."""
     servers, rules = [{"type": "local", "tag": "local"}], []
     resolver = "local"
     boot = [x for x in settings.get("bootstrap_dns") or [] if str(x).strip()]
@@ -476,6 +486,12 @@ def build_dns(settings, section_targets):
     if settings.get("dns_mode") == "singbox":
         # devices' own queries now come here: local names still go to UniFi's resolver
         rules.append(dict(LOCAL_DNS, action="route", server="local"))
+    if fakeip_active(settings) and fakeip_rules:
+        servers.append({"type": "fakeip", "tag": "fakeip", "inet4_range": FAKEIP_RANGE})
+        # Only the devices' own queries (dns-in): the core resolves the real name for the server and
+        # for direct connections through default_domain_resolver, which no rule reaches.
+        for cond in fakeip_rules:
+            rules.append(dict(cond, inbound=["dns-in"], query_type=["A", "AAAA"], action="route", server="fakeip"))
     out = {"servers": servers, "final": final, "strategy": settings.get("dns_strategy", "prefer_ipv4")}
     if rules:
         out["rules"] = rules
@@ -544,9 +560,18 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         targets[s["name"]] = target
 
     wanted = wanted_rule_sets(cfg)
-    files = rule_set_files if rule_set_files is not None else {k: "/validate/%s.srs" % k for k, _, _, _ in wanted}
+    fakeip = fakeip_active(settings)
+    if rule_set_files is not None:
+        files = rule_set_files
+    else:
+        files = {k: "/validate/%s.srs" % k for k, _, _, _ in wanted}
+        if fakeip:
+            files.update({k + DNS_TWIN_TAG: "/validate/%s.dns.json" % k for k, _, _, _ in wanted})
     rule_sets = [{"type": "local", "tag": k, "format": rule_set_format(files[k]), "path": files[k]}
                  for k, _, _, _ in wanted if k in files]
+    if fakeip:
+        rule_sets += [{"type": "local", "tag": k + DNS_TWIN_TAG, "format": "source", "path": files[k + DNS_TWIN_TAG]}
+                      for k, _, _, _ in wanted if k in files and k + DNS_TWIN_TAG in files]
     present = {r["tag"] for r in rule_sets}
 
     def action(s, rule):
@@ -599,6 +624,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
     if settings.get("disable_quic"):
         rules.append({"protocol": "quic", "action": "reject"})
 
+    fakeip_rules = []
     for s in sections:
         where = tr("секция %r") % s["name"]
         for e in s.get("entries") or []:
@@ -651,6 +677,15 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         if section_rules:
             for rule in section_rules:
                 rules.append(action(s, rule))
+            # FakeIP for what goes through a server; ports and entries are unknown to a DNS query,
+            # and a fake address of a connection that goes direct after all is dialled by name too.
+            if fakeip and s["action"] == "connection" and targets.get(s["name"]) not in (None, "direct"):
+                names = {k: v for k, v in dest.items() if k in DNS_FIELDS}
+                twins = [k + DNS_TWIN_TAG for k in sets if k + DNS_TWIN_TAG in files]
+                for cond in ([names] if names else []) + ([{"rule_set": twins}] if twins else []):
+                    if devices:
+                        cond["source_ip_cidr"] = devices
+                    fakeip_rules.append(cond)
         elif missing:
             b.warnings.append(tr("%s: пропущена — кроме не скачанных списков условий нет") % where)
         whole = parse_devices(s.get("all_traffic_devices"))
@@ -665,7 +700,13 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
                 rule["source_ip_cidr"] = devices
             rules.append(action(s, rule))
 
-    dns, resolver = build_dns(settings, {n: failover_tag(settings, t) for n, t in targets.items() if t})
+    dns, resolver = build_dns(settings, {n: failover_tag(settings, t) for n, t in targets.items() if t}, fakeip_rules)
+    if settings.get("fakeip") and settings.get("dns_mode") != "singbox":
+        b.warnings.append(tr("FakeIP не работает: он отвечает на DNS-запросы устройств, а они идут в UniFi. "
+                             "Включите «DNS устройств: через sing-box»."))
+    elif fakeip and not parse_devices(settings.get("dns_devices")):
+        b.warnings.append(tr("FakeIP для всех устройств сети: у тех, чей трафик идёт мимо unikop, сайты из "
+                             "списков секций не откроются. Укажите устройства или подсети в «Только для устройств» DNS."))
 
     endpoints = []
     for index, e in enumerate(entries):
@@ -689,7 +730,8 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             rules + [{"outbound": srv.get("detour", "")} for srv in dns["servers"]]),
         "route": {"rules": rules, "final": "direct", "default_domain_resolver": resolver},
         "experimental": {
-            "cache_file": {"enabled": True, "path": cache_path},
+            # store_fakeip: devices keep a fake address for its TTL, a restarted core must still know it
+            "cache_file": dict({"enabled": True, "path": cache_path}, **({"store_fakeip": True} if fakeip else {})),
             "clash_api": {"external_controller": "%s:9090" % host, "secret": clash_secret},
         },
     }

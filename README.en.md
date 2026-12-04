@@ -57,7 +57,7 @@ A **section** is a rule with an action:
 - **Traffic**: excluded devices, turning off QUIC, BitTorrent direct, behaviour when a server is down.
 - **Updates**: interval, "download lists through section", latency test URL.
 
-Domains are recognized from the connections themselves (TLS SNI, HTTP Host, QUIC), not from DNS. That is why Forkop's "DNS" action and FakeIP are not here. Who answers devices' DNS queries is chosen in the settings, see [DNS and IPv6](#dns-and-ipv6).
+Domains are recognized from the connections themselves (TLS SNI, HTTP Host, QUIC), not from DNS. Forkop's "DNS" action is not here. FakeIP is turned on separately, for chosen devices. Who answers devices' DNS queries is chosen in the settings, see [DNS and IPv6](#dns-and-ipv6).
 
 ### URLTest and Fallback
 
@@ -285,14 +285,25 @@ If you stop the service completely (Settings → Service → Stop, or `systemctl
 
 The **"Devices' DNS"** setting (`settings.dns_mode`) decides who answers devices' DNS queries.
 
-- **UniFi DNS** (`unifi`, the default). Everything as without unikop: devices ask UniFi, and UniFi asks the ISP's DNS (or DNS Shield, if it is on in UniFi). The ISP sees the names of all sites, including those that go through a proxy. The proxy server gets the IP the ISP gave, not the name: sing-box 1.13 cannot replace the address with the name from SNI. If the ISP answers a blocked site with a stub address, it will not open through the proxy either.
+- **UniFi DNS** (`unifi`, the default). Everything as without unikop: devices ask UniFi, and UniFi asks the ISP's DNS (or DNS Shield, if it is on in UniFi). The ISP sees the names of all sites, including those that go through a proxy. The proxy server gets the IP the ISP gave, not the name: sing-box 1.13 and 1.14 cannot replace the address with the name from SNI (FakeIP does, see below). If the ISP answers a blocked site with a stub address, it will not open through the proxy either.
 - **Through sing-box** (`singbox`). Devices' queries to port 53 of the gateway from the `br*` networks are redirected to sing-box (port 5399) and go to the first of the "DNS servers". With "DNS through section", through the proxy. The ISP no longer sees the names, and the proxy gets the real address. Local names (`.lan`, `.local`, `home.arpa`, names without a dot, reverse zones) are still resolved by UniFi.
 
 In "through sing-box" mode set an encrypted DNS: `https://1.1.1.1/dns-query` or `tls://dns.google`. Without a server of its own, queries go to the router's resolver and on to the ISP; `apply` warns about it too.
 
 The redirect is on only while the core runs and listens on the DNS port. If the core stops or crashes, the rule is removed (`ExecStopPost`, the timer every 30 s), and devices get answers from UniFi again. Port 5399 is closed to direct access from the network: it is reachable only through the redirect.
 
+**"Only for devices"** (`settings.dns_devices`) narrows the redirect to the listed IPs and subnets, say `192.168.77.0/24`. The rest of the network keeps asking UniFi. Empty means the whole network.
+
 Only IPv4 is redirected, and only queries to the gateway itself. Devices with a DNS set by hand (say, 8.8.8.8) go around it. If such devices are routed to unikop as a whole, sing-box intercepts their DNS queries (`hijack-dns`).
+
+### FakeIP
+
+**"FakeIP for the sections' domains"** (`settings.fakeip`, only in "through sing-box" mode). For the domains in the conditions and lists of "through a server" sections, sing-box answers with an address from `198.18.0.0/15`. When a device connects to such an address, sing-box puts the site's name back, and the server connects to the site by name. So the site opens even when the address an ordinary DNS would give is no good: an ISP stub, an address in another region, or someone else's FakeIP (say, podkop on the router upstream).
+
+- Other domains get real addresses from the "DNS servers". AAAA queries for the sections' domains get an empty answer, because the tunnel carries IPv4 only.
+- Turn FakeIP on only for devices whose traffic is all routed to unikop (Policy Engine). A device whose traffic bypasses unikop gets a `198.18.x.x` address that leads nowhere. If "Only for devices" is empty, `apply` warns about it.
+- Lists reach the DNS rule as domain-only copies (`rulesets/<list>.dns.json`). sing-box 1.14 refuses DNS rules with rule-sets that hold address-only rules. Copies of `.srs` files are made with `sing-box rule-set decompile` and updated together with the list.
+- Given addresses are kept in `cache.db` (`store_fakeip`), so devices can keep using the addresses they got after the core restarts. "missing fakeip record" in the log means a device came with a `198.18.x.x` address the core never gave out. Flush the DNS cache on the device.
 
 ### IPv6
 
