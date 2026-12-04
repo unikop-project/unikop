@@ -767,10 +767,22 @@ function sparkline(points) {
   return svg;
 }
 const locale = () => (LANG === "en" ? "en-GB" : "ru-RU");
-const fmtTime = (ts) => new Date(ts * 1000).toLocaleString(locale(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-const fmtClock = (ts) => new Date(ts * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
-// One decimal in the reader's own format: «1,5 МБ» in Russian, «1.5 MB» in English.
-const fmtDec = (v) => new Intl.NumberFormat(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v);
+// Formatters are built once per language and kept: a new Intl object per call was a third of the time
+// the Traffic page spent repainting its table every 3 s. (Same output as toLocale*String with these options.)
+const INTL = new Map();
+const intl = (Kind, key, opts) => {
+  const k = LANG + ":" + key;
+  let f = INTL.get(k);
+  if (!f) INTL.set(k, f = new Kind(locale(), opts));
+  return f;
+};
+const DM = { day: "2-digit", month: "2-digit" }, HM = { hour: "2-digit", minute: "2-digit" };
+const fmtDate = (d, key, opts) => intl(Intl.DateTimeFormat, key, opts).format(d);
+const fmtTime = (ts) => fmtDate(new Date(ts * 1000), "dm hm", { ...DM, ...HM });
+const fmtClock = (ts) => fmtDate(new Date(ts * 1000), "hm", HM);
+// Numbers with d decimals in the reader's own format: «1,5 МБ» in Russian, «1.5 MB» in English.
+const fmtNum = (v, d) => intl(Intl.NumberFormat, "n" + d, { minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
+const fmtDec = (v) => fmtNum(v, 1);
 const fmtBytes = (b) => { b = +b || 0; const u = [T("Б"), T("КБ"), T("МБ"), T("ГБ"), T("ТБ")]; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return (i ? fmtDec(b) : Math.round(b)) + "\u00a0" + u[i]; };
 const fmtAgo = (ts) => { if (!ts) return T("никогда"); const s = Math.max(0, Date.now() / 1000 - ts); if (s < 90) return T("только что"); if (s < 5400) return Math.round(s / 60) + T(" мин назад"); if (s < 129600) return Math.round(s / 3600) + T(" ч назад"); return Math.round(s / 86400) + T(" д назад"); };
 const entryName = (inb) => { const id = String(inb || "").replace(/^.*\bin-/, ""); const e = S.cfg.entries.find((x) => x.id === id); return e ? (e.name || e.id) : inb; };

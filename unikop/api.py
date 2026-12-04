@@ -28,6 +28,30 @@ MAX_BODY = 512 * 1024
 UPLOAD_PATH = "/api/update/upload"  # the one call with a raw body: an archive for update.upload()
 ADMIN_ROLES = ("owner", "super_admin", "admin")
 PANEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "panel", "index.html")
+_panel_cache = {}
+
+
+def panel_page():
+    """(bytes, gzip bytes, ETag) of the panel, read and compressed once per version of the file: 535 KB
+    becomes ~155 KB on the wire, and a reload of the same version is a 304."""
+    import gzip
+    import hashlib
+    st = os.stat(PANEL)
+    key = (st.st_mtime_ns, st.st_size)
+    if _panel_cache.get("key") != key:
+        with open(PANEL, "rb") as f:
+            data = f.read()
+        _panel_cache.update(key=key, data=data, gz=gzip.compress(data, 9, mtime=0),
+                            etag='W/"%s"' % hashlib.sha256(data).hexdigest()[:32])
+    return _panel_cache["data"], _panel_cache["gz"], _panel_cache["etag"]
+
+
+def accepts_gzip(header):
+    for part in str(header or "").split(","):
+        name, _, params = part.strip().partition(";")
+        if name.strip().lower() in ("gzip", "*"):
+            return params.replace(" ", "").lower() not in ("q=0", "q=0.0", "q=0.00", "q=0.000")
+    return False
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -44,13 +68,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     # ---------------------------------------------------------- helpers
 
-    def send(self, code, body, ctype="application/json; charset=utf-8", headers=None):
+    def send(self, code, body, ctype="application/json; charset=utf-8", headers=None, cache="no-store"):
         data = body if isinstance(body, bytes) else (
             body.encode() if isinstance(body, str) else json.dumps(body, ensure_ascii=False).encode())
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")
         for k, v in (headers or {}).items():
             self.send_header(k, v)
@@ -60,6 +84,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(data)
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True  # client went away; nothing to tell it
+
+    def send_panel(self):
+        """The page itself holds no data (everything comes from /api), so the browser may keep it and
+        ask each time whether it changed ("no-cache" revalidates; a new version has a new ETag)."""
+        data, gz, etag = panel_page()
+        headers = {"Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; "
+                   "style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'",
+                   "ETag": etag, "Vary": "Accept-Encoding"}
+        # Weak ETag (the gzip and plain bodies are one version) compared weakly, as for any GET.
+        weak = lambda t: t.strip()[2:] if t.strip().startswith("W/") else t.strip()
+        if weak(etag) in [weak(t) for t in str(self.headers.get("If-None-Match", "")).split(",")]:
+            self.send_response(304)
+            for k in ("ETag", "Vary"):
+                self.send_header(k, headers[k])
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            return None
+        if accepts_gzip(self.headers.get("Accept-Encoding")):
+            data = gz
+            headers["Content-Encoding"] = "gzip"
+        return self.send(200, data, "text/html; charset=utf-8", headers, cache="no-cache")
 
     def fail(self, code, message):
         self.send(code, {"error": message})
@@ -138,11 +183,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if method != "GET" and not self.mutation_allowed():
                 return self.fail(403, tr("запрос отклонён (CSRF) — обновите страницу"))
             if method == "GET" and path in ("/", "/index.html"):
-                with open(PANEL, "rb") as f:
-                    return self.send(200, f.read(), "text/html; charset=utf-8",
-                                     {"Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; "
-                                      "style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
-                                      "frame-ancestors 'self'"})
+                return self.send_panel()
             if method == "GET" and path == "/refresh":
                 # Typed or followed from UniFi itself; a link on another site must not wipe the cache.
                 if self.headers.get("Sec-Fetch-Site", "none") not in ("same-origin", "none"):

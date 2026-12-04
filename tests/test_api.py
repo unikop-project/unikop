@@ -116,6 +116,34 @@ class Api(unittest.TestCase):
         ctype = resp.getheader("Content-Type", "")
         return resp.status, (json.loads(raw) if "json" in ctype else raw.decode()), resp
 
+    def test_panel_page_gzip_and_revalidation(self):
+        """The 535 KB page goes gzipped to a browser that takes it, and a reload of the same version is a 304."""
+        import gzip
+
+        def get(headers):
+            conn = UnixConn(self.sock)
+            conn.request("GET", "/", headers=dict({"Host": "192.168.1.1", "X-UserId": "u1", "X-UserRole": "admin",
+                                                   "X-Expected-Csrf-Token": "tok", "X-Provided-Csrf-Token": "tok"}, **headers))
+            resp = conn.getresponse()
+            out = (resp.status, resp.read(), resp)
+            conn.close()
+            return out
+        with open(api.PANEL, "rb") as f:
+            page = f.read()
+        code, body, resp = get({"Accept-Encoding": "gzip, deflate, br"})
+        self.assertEqual((code, resp.getheader("Content-Encoding"), resp.getheader("Cache-Control")), (200, "gzip", "no-cache"))
+        self.assertEqual(gzip.decompress(body), page)
+        self.assertLess(len(body), len(page) // 2)
+        self.assertIn("frame-ancestors 'self'", resp.getheader("Content-Security-Policy"))
+        etag = resp.getheader("ETag")
+        code, body, resp = get({})  # no gzip: the page as it is, same version
+        self.assertEqual((code, body, resp.getheader("Content-Encoding"), resp.getheader("ETag")), (200, page, None, etag))
+        self.assertEqual(get({"Accept-Encoding": "gzip;q=0"})[1], page)
+        code, body, resp = get({"If-None-Match": etag, "Accept-Encoding": "gzip"})
+        self.assertEqual((code, body, resp.getheader("ETag")), (304, b"", etag))
+        self.assertEqual(get({"If-None-Match": '"other"'})[0], 200)
+        self.assertEqual(get({"X-UserRole": "viewer"})[0], 403)  # still for administrators only
+
     def test_cached_preview_over_the_api(self):
         os.makedirs(core.P.subs, exist_ok=True)
         with open(core.sub_path("S/P"), "w") as f:

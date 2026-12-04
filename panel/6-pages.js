@@ -644,7 +644,6 @@ function loadDeviceNames() {
 }
 
 // Numbers: a comma in Russian; speeds in bits per second (as the ISP plan and UniFi say them).
-const fmtNum = (v, d) => new Intl.NumberFormat(locale(), { minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
 function fmtRate(bytesPerSec) {
   let v = (+bytesPerSec || 0) * 8, i = 0;
   const u = [T("бит/с"), T("Кбит/с"), T("Мбит/с"), T("Гбит/с")];
@@ -661,13 +660,13 @@ const fmtDur = (s) => {
 // Dates: in English as 2026-12-04 (04/12 reads as April to half the readers).
 const pad2 = (v) => String(v).padStart(2, "0");
 const isoDay = (d) => d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
-const clock = (d) => d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+const clock = (d) => fmtDate(d, "hms", { ...HM, second: "2-digit", hour12: false });
 const fmtStamp = (ts) => {
   const d = new Date(ts * 1000), today = new Date().toDateString() === d.toDateString();
   if (today) return clock(d);
-  return LANG === "en" ? isoDay(d).slice(5) + " " + clock(d) : d.toLocaleString(locale(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return LANG === "en" ? isoDay(d).slice(5) + " " + clock(d) : fmtDate(d, "dm hms", { ...DM, ...HM, second: "2-digit" });
 };
-const fmtFull = (ts) => { const d = new Date(ts * 1000); return LANG === "en" ? isoDay(d) + " " + clock(d) : d.toLocaleString(locale(), { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }); };
+const fmtFull = (ts) => { const d = new Date(ts * 1000); return LANG === "en" ? isoDay(d) + " " + clock(d) : fmtDate(d, "dmy hms", { ...DM, year: "numeric", ...HM, second: "2-digit" }); };
 const updatedText = () => S.monPaused ? T("пауза") : T("обновлено ") + clock(new Date());
 
 // The service state, said the same way on both views; the numbers below it may be old. Not knowing
@@ -1493,8 +1492,9 @@ function refill(id, node) {
 }
 function paintCounts() {
   const n = recentErrors().length;
-  const tab = byFocusKey("mview:conns");
-  if (tab) { const c = tab.querySelector(".count"); if (c) { c.textContent = n || ""; c.hidden = !n; } }
+  // Every copy of the tab (phone and desktop layouts), without asking which is visible: that would
+  // force a layout in the middle of the repaint.
+  document.querySelectorAll('[data-focus-key="mview:conns"] .count').forEach((c) => { c.textContent = n || ""; c.hidden = !n; });
   const nav = document.querySelector('#nav [data-page="monitor"] .count');
   if (nav) { nav.textContent = n || ""; nav.hidden = !n; }
 }

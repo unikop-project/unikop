@@ -22,7 +22,7 @@ function logsPoll() {
 function logTime(ts) {
   const d = new Date(ts * 1000), today = new Date().toDateString() === d.toDateString();
   const t = clock(d);
-  return today ? t : d.toLocaleDateString(locale(), { day: "2-digit", month: "2-digit" }) + " " + t;
+  return today ? t : fmtDate(d, "dm", DM) + " " + t;
 }
 const logSourceName = (s) => T((LOG_SOURCES.find((x) => x[0] === s) || [, s])[1]);
 function logLines() {
