@@ -213,7 +213,8 @@ So that 1.14 does not put the network to sleep, the whole core runs in the `unik
 ```
 UniFi VPN Client -> udp 127.0.0.1:<entry port> --DNAT--> 169.254.77.2:<port>   (SNAT 169.254.77.1, route_localnet on the veth)
 devices: DNS :53 --DNAT--> 169.254.77.2:5399                                   ("DNS through sing-box" mode)
-core: "local" DNS -> 169.254.77.1:53 --DNAT--> the gateway's resolver on 127.0.0.1 (DHCP names, local zones)
+core: "local" DNS -> 169.254.77.1:53 --DNAT--> 127.0.0.1:5398 (relay in unikop-api) -> the gateway's resolver 127.0.0.1:53
+      (DHCP names, local zones; UniFi's dnsmasq is bound to its own interfaces and refuses a query from the veth)
 Clash API and the lists proxy: 169.254.77.2:9090 / :9091, from the gateway only (FORWARD keeps the LAN out)
 ```
 

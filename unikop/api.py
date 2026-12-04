@@ -471,6 +471,8 @@ def serve(path):
     server.history = History(os.path.join(core.P.run, "history.json"))
     server.history.start()
     server.history.start_logs()
+    from . import dnsrelay
+    dnsrelay.start()  # the core in the namespace asks the gateway's resolver through it
     try:
         server.serve_forever()
     finally:

@@ -121,7 +121,7 @@ class Namespace(unittest.TestCase):
         self.assertEqual(self.fake.chains[("nat", "PREROUTING")][2:], ["-j UBIOS_PREROUTING"])
         self.assertEqual(self.fake.chains[("nat", "UNIKOP_NS_DNS")], [
             "-s 169.254.77.2/32 -d 169.254.77.1/32 -i unikop-awg0 -p %s -m %s --dport 53 -j DNAT "
-            "--to-destination 127.0.0.1:53" % (p, p) for p in ("udp", "tcp")])
+            "--to-destination 127.0.0.1:5398" % (p, p) for p in ("udp", "tcp")])
         n = len(self.fake.cmds)
         self.assertFalse(sidecar.main_firewall([51821, 51822]))  # the timer: nothing to change, nothing touched
         self.assertFalse([c for c in self.fake.cmds[n:] if c[0] == "iptables" and "-S" not in c])

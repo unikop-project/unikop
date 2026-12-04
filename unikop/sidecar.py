@@ -19,12 +19,13 @@ AmneziaWG and xhttp built in): then there is no sidecar, and the gateway reaches
     UniFi VPN Client -> udp 127.0.0.1:<entry> --DNAT--> 169.254.77.2:<entry>  (SNAT 169.254.77.1,
                                                          route_localnet on the veth)
     devices' DNS :53 --DNAT--> 169.254.77.2:5399;  the core's own "local" DNS -> 169.254.77.1:53
-                                                    --DNAT--> the gateway's resolver on 127.0.0.1
+                                                    --DNAT--> the API's relay on 127.0.0.1:5398
+                                                    --> the gateway's resolver on 127.0.0.1:53
     Clash API and the lists proxy: 169.254.77.2, from the gateway only (FORWARD drops the LAN)
 """
 import os
 
-from . import core
+from . import core, dnsrelay
 from .core import UnikopError
 from .i18n import tr
 
@@ -287,10 +288,14 @@ def _main_rules(ports, dns):
             "--to-destination", "%s:%d" % (NS_IP, p)] for p in ports]
     pre = []
     if dns:
+        # Not to the resolver itself: UniFi's dnsmasq binds its sockets to its own interfaces and refuses
+        # a packet from the veth. The API's relay (dnsrelay.py) on loopback asks it over lo instead.
+        # TCP finds nothing there and is refused at once: the resolver library then retries over UDP
+        # or moves on to the next server.
         for proto in ("udp", "tcp"):
             # in `iptables -S` order (-s -d -i -p), so an unchanged chain compares equal and stays as it is
             pre.append(["-s", "%s/32" % NS_IP, "-d", "%s/32" % ROOT_IP, "-i", VETH_ROOT, "-p", proto, "-m", proto,
-                        "--dport", "53", "-j", "DNAT", "--to-destination", "%s:53" % dns])
+                        "--dport", "53", "-j", "DNAT", "--to-destination", "%s:%d" % (dnsrelay.RELAY_HOST, dnsrelay.RELAY_PORT)])
     return {("OUTPUT", OUT_CHAIN): out, ("PREROUTING", RESOLVER_CHAIN): pre}
 
 
