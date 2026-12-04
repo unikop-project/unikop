@@ -6,6 +6,8 @@
 
 ## [Не выпущено]
 
+## [0.2.3] — 2026-12-04
+
 ### Изменено
 - Ядро по умолчанию — sing-box-extended 1.14 (AmneziaWG, в том числе 2.0, и xhttp встроены, работает в своём сетевом пространстве). Новая установка скачивает только его. sing-box 1.13 и sing-box-forkop остались альтернативами: они скачиваются, когда их выбирают (Настройки → «Ядро», `unikop core use sing-box`), а при возврате на extended их бинарники удаляются. Шлюз, где уже выбран sing-box 1.13, остаётся на нём. Новая команда `unikop core ensure` ставит закреплённую версию выбранного ядра (её вызывает установщик).
 - `tools/preflight.py` проверяет только extended; `--all-cores` — все три ядра.
@@ -154,7 +156,8 @@
 - `install.sh` ставит из локальной копии, из релиза (`UNIKOP_VERSION`) или из коммита (`UNIKOP_REF` + `UNIKOP_SHA256`).
 - `tools/preflight.py` — проверка на шлюзе до установки.
 
-[Не выпущено]: https://github.com/adkhomukha/unikop/compare/v0.2.2...HEAD
+[Не выпущено]: https://github.com/adkhomukha/unikop/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/adkhomukha/unikop/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/adkhomukha/unikop/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/adkhomukha/unikop/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/adkhomukha/unikop/compare/v0.1.0-beta.2...v0.2.0
