@@ -825,7 +825,7 @@
  "Устройство": "Device",
  "Устройство без имени: задайте ему имя в UniFi (Client Devices) — здесь оно появится само.": "A device has no name: name it in UniFi (Client Devices) and it shows here.",
  "Устройство не дождалось соединения": "The device gave up waiting",
- "Устройство подключается к адресу 198.18.x.x, которого ядро не выдавало или не помнит. Сбросьте кэш DNS на устройстве (Windows: ipconfig /flushdns) или переподключите его к сети.": "The device connects to a 198.18.x.x address the core did not give out or no longer remembers. Flush the device's DNS cache (Windows: ipconfig /flushdns) or reconnect it to the network.",
+ "Устройство подключается к адресу 198.18.x.x, которого ядро не выдавало: обычно его выдал прежний DNS, до включения FakeIP. Проходит само, когда у устройства истечёт кэш DNS; быстрее — сбросить его (Windows: ipconfig /flushdns) или переподключить устройство к сети. Какое это устройство и сайт, ядро не сообщает.": "The device connects to a 198.18.x.x address the core did not give out: usually the previous DNS gave it, before FakeIP was on. It passes once the device's DNS cache expires; to speed it up, flush it (Windows: ipconfig /flushdns) or reconnect the device. The core does not say which device or site it is.",
  "Устройство: ": "Device: ",
  "Уточнить: порты, устройства": "Narrow down: ports, devices",
  "Уточнить: порты, устройства, точки входа": "Narrow down: ports, devices, entry points",
