@@ -97,7 +97,7 @@ class Namespace(unittest.TestCase):
 
     def test_ns_up_for_the_main_core(self):
         sidecar.ns_up(main=True)
-        self.assertEqual(self.written["/etc/netns/unikop-awg/resolv.conf"], "nameserver 169.254.77.1\nnameserver 9.9.9.9\n")
+        self.assertEqual(self.written["/etc/netns/unikop-awg/resolv.conf"], "nameserver 169.254.77.1\nnameserver 9.9.9.9\nnameserver 1.1.1.1\n")
         self.assertEqual(self.localnet, [True])
         fwd = self.fake.chains[("filter", "UNIKOP_AWG_FWD")]
         # devices' DNS is DNATed in; nothing else from the LAN gets to the namespace

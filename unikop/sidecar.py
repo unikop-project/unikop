@@ -169,7 +169,15 @@ def root_resolvers(path=None):
 
 
 def ns_resolv_text(main):
-    servers = root_resolvers()[0] if main else [DNS]
+    """The main core resolves its servers' names (and direct traffic) with these. The gateway's own
+    resolver comes first; a public one always follows, so a resolver the namespace cannot reach
+    (refused, filtered) does not leave the core unable to find even its proxy servers. At most three:
+    the resolver library reads no more."""
+    if not main:
+        return "nameserver %s\n" % DNS
+    servers = root_resolvers()[0]
+    if DNS not in servers:
+        servers = servers[:2] + [DNS]
     return "".join("nameserver %s\n" % a for a in servers)
 
 
