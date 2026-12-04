@@ -487,4 +487,6 @@ EN = {
     "занят ядром текущей установки (%s, %s) — установщик заменит её": "taken by the core of the current install (%s, %s) — the installer replaces it",
     "порт %d": "port %d",
     "свободен": "free",
+    "Ядро ещё не настроено: создайте секции и нажмите «Применить»": "The core is not set up yet: create sections and press \"Apply\"",
+    "неизвестное действие %r": "unknown action %r",
 }

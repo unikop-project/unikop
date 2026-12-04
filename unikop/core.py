@@ -987,6 +987,8 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None):
             raise UnikopError(tr("%s. Прежний конфиг восстановлен, неудачный сохранён в %s")
                            % (exc, P.run_config + ".failed"))
         write_atomic(applied_path(), json.dumps(cfg, ensure_ascii=False))
+        if os.path.exists(stopped_path()):
+            os.unlink(stopped_path())
         reset_failover()
         try:
             if dns_redirect(wait=10) is False and run_dns_port():
@@ -1121,6 +1123,15 @@ def status():
                           for e in validate_entries(cfg)]
     except ConfigError:
         pass
+    try:
+        tun = tunnels()
+    except Exception:  # no wg (tests, a box without it): the panel just cannot tell
+        tun = None
+    out["tunnels_known"] = tun is not None
+    for e in out["entries"]:
+        e.update((tun or {}).get(e["port"]) or {"iface": None, "handshake": None})
+    out["since"] = service_since() if state == "active" else None
+    out["stopped_by_user"] = state != "active" and os.path.exists(stopped_path())
     if os.path.exists(P.run_config) and os.path.exists(P.config):
         out["config_changed"] = os.path.getmtime(P.config) > os.path.getmtime(P.run_config)
     if state != "active":
@@ -1132,6 +1143,58 @@ def status():
         out["ipv6_lan"] = []
     out["dns_redirect"] = bool(run_dns_port())
     return out
+
+
+def tunnels():
+    """{entry port: {"iface", "handshake"}} for the UniFi VPN Clients whose peer is one of our entries:
+    the interface name and the last WireGuard handshake (unix time; None before the first one).
+    None when `wg` cannot be asked."""
+    if not shutil.which("wg"):
+        return None
+    from . import srcip
+    out = {}
+    for iface, port in srcip.entry_interfaces().items():
+        p = run("wg", "show", iface, "latest-handshakes", check=False, timeout=5)
+        stamps = [int(f[1]) for f in (l.split() for l in (p.stdout or "").splitlines()) if len(f) > 1 and f[1].isdigit()]
+        out[port] = {"iface": iface, "handshake": max(stamps) if stamps and max(stamps) > 0 else None}
+    return out
+
+
+def service_since():
+    """When the core last started (unix time), from systemd's monotonic stamp; None if unknown."""
+    try:
+        p = run("systemctl", "show", SERVICE + ".service", "-p", "ActiveEnterTimestampMonotonic", check=False, timeout=5)
+        mono = int((p.stdout or "").strip().split("=", 1)[1]) / 1e6
+        with open("/proc/uptime") as f:
+            up = float(f.read().split()[0])
+    except (UnikopError, OSError, ValueError, IndexError):
+        return None
+    return int(time.time() - (up - mono)) if 0 < mono <= up else None
+
+
+def stopped_path():
+    """Marks a core stopped from the panel: the timer then leaves it stopped instead of rebuilding
+    (and so restarting) it when a subscription changes. Any start or apply removes it."""
+    return os.path.join(P.run, "stopped")
+
+
+def service_control(action):
+    """Start, stop or restart the core from the panel. The sidecar, the timer and the panel keep running."""
+    if action not in ("start", "stop", "restart"):
+        raise UnikopError(tr("неизвестное действие %r") % action)
+    with locked():
+        if action == "stop":
+            run("systemctl", "stop", SERVICE + ".service")  # ExecStopPost hands DNS back to UniFi
+            os.makedirs(P.run, mode=0o700, exist_ok=True)
+            write_atomic(stopped_path(), str(int(time.time())))
+            return status()
+        if not os.path.exists(P.run_config):
+            raise UnikopError(tr("Ядро ещё не настроено: создайте секции и нажмите «Применить»"))
+        if os.path.exists(stopped_path()):
+            os.unlink(stopped_path())
+        restart()  # `restart` starts a stopped unit too, and waits until it stays up
+    reset_failover()
+    return status()
 
 
 def service_detail():

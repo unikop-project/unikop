@@ -604,6 +604,91 @@ table.connlog col.c-route{width:22%}
 }
 table.devices td.num{white-space:nowrap}
 .warn-text{color:var(--red-text)}
+
+/* UniFi-style menu and lists: a line icon before each item and row */
+.nav button{justify-content:flex-start;gap:10px}
+.nav button .icon{color:var(--faint)}
+.nav button:hover .icon,.nav button[aria-current=page] .icon{color:inherit}
+.nav .nav-l{flex:1;min-width:0}
+.nav .count{margin-left:auto}
+@media (max-width:820px){.nav .nav-l{flex:none}.nav .count{margin-left:0}}
+body.embed .nav .nav-l{flex:none}body.embed .nav .count{margin-left:0}
+.cell-main{display:flex;align-items:center;gap:10px;min-width:0}
+.cell-text{min-width:0;flex:1}
+.row-ico{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:6px;background:var(--surface-2);border:1px solid var(--border);color:var(--muted);flex:none}
+.row-ico.blue{background:var(--blue-soft);border-color:transparent;color:var(--blue)}
+.row-ico.red{background:var(--red-soft);border-color:transparent;color:var(--red-text)}
+tr.off .row-ico{background:var(--surface-2);border-color:var(--border);color:var(--faint)}
+.btn .icon{margin-left:-2px}
+.btn.icon-only .icon,.btn.ghost .icon{margin-left:0}
+.small{font-size:12px}
+td.tunnel{white-space:nowrap}
+td.tunnel .small{margin-top:2px}
+.btn.link-btn{padding:0;height:auto;color:var(--blue);font-size:12px}
+.btn.link-btn:hover{text-decoration:underline;text-underline-offset:3px}
+/* service control */
+.svc-ctl{display:grid;gap:10px}
+.svc-ctl .hint{margin:4px 0 0;font-size:12px}
+.svc-ask{border:1px solid var(--border-strong);background:var(--warn-soft);border-radius:var(--radius);padding:12px 14px}
+.svc-ask p{margin:0 0 10px;max-width:70ch}
+/* first-run guide */
+.setup-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px}
+.setup-head p{margin:0;max-width:72ch;color:var(--muted)}
+.steps{list-style:none;margin:0 0 16px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.step{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--muted);text-align:left;cursor:pointer;font:inherit}
+.step:hover{border-color:var(--border-strong);color:var(--text)}
+.step[aria-current=step]{border-color:var(--blue);color:var(--text);font-weight:500;box-shadow:0 0 0 1px var(--blue) inset}
+.step-n{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1px solid var(--border-strong);font-size:12px;flex:none;color:var(--muted)}
+.step[aria-current=step] .step-n{border-color:var(--blue);color:var(--blue)}
+.step.done .step-n{background:var(--green);border-color:var(--green);color:#fff}
+.step.done .step-n .icon{width:12px;height:12px;stroke-width:2.25}
+.setup-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:24px;align-items:start}
+.setup-cols>div>p:first-child{margin-top:0}
+.setup-cols .hint{font-size:12px;margin:12px 0 0}
+.setup-cols .toolbar{margin:12px 0}
+.setup-nav{margin:4px 0 24px}.setup-nav .grow{flex:1}
+ol.marks{margin:0;padding:0;list-style:none;counter-reset:m;display:grid;gap:8px}
+ol.marks li{counter-increment:m;display:flex;gap:10px;align-items:baseline}
+ol.marks li:before{content:counter(m);display:inline-grid;place-items:center;flex:none;width:18px;height:18px;border-radius:50%;background:var(--blue-btn);color:#fff;font-size:11px;font-weight:600;transform:translateY(-1px)}
+.live{margin-top:14px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface-2)}
+.live-line{display:flex;align-items:baseline;gap:0}
+.live-line+.live-line{margin-top:6px}
+.live-line .dot{flex:none}
+.sch{margin:0}
+.sch-stack{display:grid;gap:16px}
+.sch figcaption{font-size:12px;color:var(--faint);margin-top:6px}
+.sch-svg{display:block;width:100%;height:auto;font-family:var(--font)}
+.sch-win{fill:var(--surface);stroke:var(--border-strong)}
+.sch-rail{fill:var(--surface-2);stroke:none}
+.sch-pane{fill:var(--surface-2);stroke:none;opacity:.6}
+.sch-ico{fill:none;stroke:var(--border-strong);stroke-width:1.2}
+.sch-gear circle{fill:none;stroke:var(--blue);stroke-width:1.6}
+.sch-box{fill:var(--surface);stroke:var(--border-strong)}
+.sch-field{fill:var(--surface);stroke:var(--border)}
+.sch-bar{fill:var(--border)}
+.sch-rule{stroke:var(--border);stroke-width:1}
+.sch-t{fill:var(--muted);font-size:10px}
+.sch-h{fill:var(--text);font-size:11px;font-weight:600}
+.sch-v{fill:var(--text);font-size:10px}
+.sch-hi{fill:var(--blue-soft);stroke:var(--blue);stroke-width:1.5}
+.sch-hi-t{fill:var(--blue);font-size:10px;font-weight:600}
+.sch-mark circle{fill:var(--blue-btn)}
+.sch-mark-t{fill:#fff;font-size:9px;font-weight:700}
+.sch-sw{fill:var(--surface-2);stroke:var(--border-strong)}
+.sch-knob{fill:var(--faint)}
+.sch-btn{fill:var(--surface-2);stroke:var(--border)}
+.sch-btn-t{fill:var(--muted);font-size:10px}
+.sch-code,.sch-code-h,.sch-code-hi{font-family:var(--mono);font-size:10px;fill:var(--muted)}
+.sch-code-h{fill:var(--text);font-weight:600}
+.sch-code-hi{fill:var(--blue);font-weight:600}
+.sch-dot{fill:var(--surface-2);stroke:var(--border-strong)}
+.sch-dot.sch-red{fill:var(--red-soft);stroke:var(--red)}.sch-dot.sch-blue{fill:var(--blue-soft);stroke:var(--blue)}
+.sch-chip{fill:var(--surface-2);stroke:var(--border)}
+.sch-chip.sch-red{fill:var(--red-soft);stroke:none}.sch-chip.sch-blue{fill:var(--blue-soft);stroke:none}
+@media (max-width:900px){.setup-cols{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){.setup-head{flex-direction:column;gap:8px}.step{padding:6px 10px;font-size:13px}.sch{overflow-x:auto;overscroll-behavior-x:contain}.sch-svg{min-width:440px}.sch figcaption{position:sticky;left:0}}
+.sch-svg{max-width:560px}
+@media (max-width:600px){.banner{flex-wrap:wrap}.banner>.grow{flex-basis:100%}td.tunnel{white-space:normal}.cell-main{gap:8px}.row-ico{width:26px;height:26px}}
 </style>
 </head>
 <body>
@@ -639,12 +724,14 @@ const EN = /*EN-BEGIN*/{
 " · отдельный процесс sing-box-forkop": " · separate sing-box-forkop process",
 " · пиров: ": " · peers: ",
 " · последняя ошибка ": " · last error ",
+" · с ": " · since ",
 " · с их начала ↓ ": " · since they opened ↓ ",
 " · сейчас ↓ ": " · now ↓ ",
 " · часть — возможно, это устройство": " · some may be from this device",
 " · через sing-box-forkop": " · via sing-box-forkop",
 " Будет скачано (~12 МБ).": " Will be downloaded (~12 MB).",
 " в ": " at ",
+" включён IPv6, а туннель unikop несёт только IPv4: IPv6-трафик пойдёт мимо секций. Выключите IPv6 в сетях из правила.": " have IPv6 on, but the unikop tunnel carries IPv4 only: IPv6 traffic will bypass the sections. Turn IPv6 off in the networks of the policy.",
 " включён IPv6. Туннель unikop только IPv4, поэтому IPv6-трафик устройств идёт мимо секций и блокировок: YouTube, Google и сайты за Cloudflare часто открываются по IPv6 напрямую. Выключите IPv6 для сетей, которые направлены в unikop (Settings → Networks → сеть → IPv6 → Off).": " have IPv6 on. The unikop tunnel is IPv4 only, so devices' IPv6 traffic goes past sections and blocks: YouTube, Google and Cloudflare-fronted sites often open over IPv6 directly. Turn IPv6 off for the networks routed to unikop (Settings → Networks → network → IPv6 → Off).",
 " встала перед ": " was placed above ",
 " выше.": " above.",
@@ -660,8 +747,10 @@ const EN = /*EN-BEGIN*/{
 " мс за 6 ч": " ms over 6 h",
 " мс, макс ": " ms, max ",
 " не добавлена: ей нужен сервер.": " was not added: it needs a server.",
+" от ": " from ",
 " перед применением": " before applying",
 " по ": " to ",
+" пока не виден. Проверяю каждые 3 секунды…": " is not visible yet. Checking every 3 seconds…",
 " с ": " from ",
 " серв. · ": " servers · ",
 " теперь «Напрямую».": " now \"Direct\".",
@@ -680,12 +769,17 @@ const EN = /*EN-BEGIN*/{
 "+ Набор": "+ Rule set",
 "+ Сервер": "+ Server",
 "+ Список": "+ List",
+", но служба unikop не работает": ", but the unikop service is not running",
 ", отдано ": ", sent ",
 ", пик ": ", peak ",
 ", последняя ": ", last at ",
+", рукопожатие ": ", handshake ",
+", рукопожатия пока нет — подождите полминуты": ", no handshake yet — give it half a minute",
 ", сейчас ↓ ": ", now ↓ ",
 ". Конфигурация изменилась после запуска? Примените её.": ". Did the configuration change since it started? Apply it.",
+". Конфигурация применена — всё готово.": ". The configuration is applied — all done.",
 ". Они хранятся только в этом браузере.": ". They are kept only in this browser.",
+". Осталось нажать «Применить».": ". What is left is to press Apply.",
 ". Стрелки — по шагам.": ". Arrow keys step through.",
 "1 ч": "1 h",
 "15 мин": "15 min",
@@ -697,8 +791,10 @@ const EN = /*EN-BEGIN*/{
 ": сюда не попадёт, раньше сработает ": ": won't land here, it is caught first by ",
 ": трафик сейчас идёт мимо unikop. Ниже — то, что было до остановки.": ": traffic is bypassing unikop right now. Below is what happened before it stopped.",
 "; возможно: ": "; possibly: ",
+"Apply Changes. Через несколько секунд клиент станет Connected.": "Apply Changes. In a few seconds the client turns Connected.",
 "BitTorrent всегда напрямую": "BitTorrent always direct",
 "Bootstrap DNS (для имён DNS-серверов)": "Bootstrap DNS (for DNS server names)",
+"Configuration — File, загрузите скачанный .conf.": "Configuration — File, upload the downloaded .conf.",
 "DNS UniFi — как без unikop": "UniFi DNS — as without unikop",
 "DNS не ответил": "DNS did not answer",
 "DNS не ответил, или такого адреса нет. Если так со всеми сайтами — проверьте DNS роутера.": "DNS did not answer, or the address does not exist. If every site fails this way, check the router's DNS.",
@@ -709,11 +805,21 @@ const EN = /*EN-BEGIN*/{
 "ID не меняется: к нему привязаны ключи WireGuard.": "The ID can't be changed: WireGuard keys are tied to it.",
 "ID: латиница в нижнем регистре, цифры и «-», до 16 символов": "ID: lowercase Latin letters, digits, and \"-\", up to 16 characters",
 "IP устройств не сохраняются": "device IPs not kept",
+"Interface — VPN Client unikop из шага 2.": "Interface — the unikop VPN Client from step 2.",
 "JSON-правка серверов": "Server JSON patch",
 "JSON-правка: ": "JSON patch: ",
+"Kill Switch — выключите, чтобы при остановке unikop устройства выходили напрямую, а не теряли интернет. Включите, если трафик не должен уходить мимо прокси никогда.": "Kill Switch — turn it off so that devices go out directly instead of losing the internet when unikop stops. Turn it on if traffic must never bypass the proxy.",
 "Outbound sing-box (описание сервера в JSON)": "sing-box outbound (the server described in JSON)",
+"Source — устройства или сеть (VLAN), которые пойдут через unikop. Destination — Internet.": "Source — the devices or network (VLAN) that go through unikop. Destination — Internet.",
+"UniFi Network: Policy Engine → новое правило Route": "UniFi Network: Policy Engine → a new Route policy",
+"UniFi Network: новый VPN Client": "UniFi Network: a new VPN Client",
+"UniFi ещё не подключён": "UniFi is not connected yet",
 "UniFi не отдал список клиентов (HTTP ": "UniFi did not return the client list (HTTP ",
 "UniFi не отдал список клиентов: нет связи": "UniFi did not return the client list: no connection",
+"VPN Client в UniFi": "UniFi VPN Client",
+"VPN Client подключён к «": "VPN Client connected to “",
+"VPN Client с адресом 127.0.0.1:": "A VPN Client with the address 127.0.0.1:",
+"VPN Type — WireGuard, имя любое, например unikop.": "VPN Type — WireGuard, any name, e.g. unikop.",
 "^HK-(.*)$ => Гонконг $1\n🇩🇪 => DE": "^HK-(.*)$ => Hong Kong $1\n🇩🇪 => DE",
 "example.com      домен и поддомены\n.ru              вся зона\nfull:api.x.com   только этот домен\nkeyword:google   слово в домене\nregex:^ads\\.\n1.1.1.1\n149.154.160.0/20\n# комментарий": "example.com      domain and subdomains\n.ru              whole zone\nfull:api.x.com   this domain only\nkeyword:google   word in domain\nregex:^ads\\.\n1.1.1.1\n149.154.160.0/20\n# comment",
 "https://…/list.srs, .json или текстовый список": "https://…/list.srs, .json, or a text list",
@@ -723,6 +829,7 @@ const EN = /*EN-BEGIN*/{
 "sing-box не запустился с новой конфигурацией.": "sing-box did not start with the new configuration.",
 "sing-box остановлен сигналом": "sing-box was stopped by a signal",
 "sing-box перезапускается: открытые соединения прервутся на пару секунд.": "sing-box is restarting: open connections drop for a couple of seconds.",
+"sing-box, который ведёт трафик секций": "sing-box, which carries the sections' traffic",
 "systemctl не ответил. Проверьте по SSH:": "systemctl did not answer. Check over SSH:",
 "«": "\"",
 "«Применить» запустит её снова, или по SSH:": "\"Apply\" starts it again, or over SSH:",
@@ -738,6 +845,7 @@ const EN = /*EN-BEGIN*/{
 "»)": "\")",
 "», поднимите её выше.": "\", move it higher.",
 "». Сайты, которые подходят под обе, уходят в «": "\". Sites that match both go to \"",
+"»: ": "”: ",
 "»: секции проверяются сверху вниз. Чтобы они шли через «": "\": sections are checked top to bottom. To send them through \"",
 "Адрес": "Address",
 "Адрес может смениться: закрепите его в UniFi (Fixed IP)": "The address may change: set a Fixed IP for it in UniFi",
@@ -757,6 +865,9 @@ const EN = /*EN-BEGIN*/{
 "В объекте нет поля type": "The object has no type field",
 "В секции уже есть сервер ": "The section already has a server ",
 "В сетях ": "The networks ",
+"В старых версиях UniFi Network это Settings → Routing → Policy-Based Routes (или Traffic Routes).": "In older UniFi Network versions this is Settings → Routing → Policy-Based Routes (or Traffic Routes).",
+"В файле — закрытый ключ туннеля. Он работает только внутри роутера, но пересылать файл всё равно не нужно. Ключ не меняется при «Применить», так что VPN Client настраивается один раз.": "The file holds the tunnel's private key. It only works inside the router, but there is still no need to pass the file around. Apply does not change the key, so the VPN Client is set up once.",
+"Ваш сервер": "Your server",
 "Вернуть": "Undo",
 "Вернуть работающую, правки — в черновик": "Restore the running one, keep edits as a draft",
 "Вернуться к правке": "Back to editing",
@@ -764,6 +875,8 @@ const EN = /*EN-BEGIN*/{
 "Весь трафик этих точек входа (без условий)": "All traffic of these entry points (no conditions)",
 "Вид": "View",
 "Вкл.": "On",
+"Вкладка Policy Table, Create New Policy.": "The Policy Table tab, Create New Policy.",
+"Вкладка VPN Client.": "The VPN Client tab.",
 "Включить «Сохранять IP устройств»": "Turn on \"Keep device IPs\"",
 "Включить найденные": "Enable found",
 "Внутри группы — самый быстрый": "Fastest within the group",
@@ -791,6 +904,7 @@ const EN = /*EN-BEGIN*/{
 "Всё остальное": "Everything else",
 "Всё от этих устройств идёт по действию секции, без других условий.": "All traffic from these devices follows the section action, regardless of other conditions.",
 "Всё, что она ловит, раньше забирает секция ": "Everything it matches is taken first by section ",
+"Выберите VPN.": "Choose VPN.",
 "Выберите серверы группы или впишите регулярное выражение": "Choose the group's servers or enter a regular expression",
 "Выбор серверов": "Server choice",
 "Выбранные": "Selected",
@@ -808,6 +922,7 @@ const EN = /*EN-BEGIN*/{
 "Группа с таким именем уже есть": "A group with this name already exists",
 "Группировать": "Group",
 "Группы по порядку: пока работает первая, трафик идёт через неё, иначе через следующую. Проверка каждые 30 секунд.": "Groups in order: traffic goes through the first group while it works, otherwise through the next. Checked every 30 seconds.",
+"Далее": "Next",
 "Действие": "Action",
 "Длительность": "Duration",
 "Для отладки": "For debugging",
@@ -857,6 +972,8 @@ const EN = /*EN-BEGIN*/{
 "Запрос слишком большой (HTTP 413)": "The request is too large (HTTP 413)",
 "Запросы устройств к роутеру (порт 53) уходят в sing-box и дальше на первый DNS-сервер ниже; с «DNS через секцию» — через прокси. На местные имена (DHCP, .lan, .local) по-прежнему отвечает UniFi. Если ядро остановлено, устройства сами вернутся на DNS UniFi.": "Devices' queries to the router (port 53) go to sing-box and on to the first DNS server below; with \"DNS through section\", through the proxy. Local names (DHCP, .lan, .local) are still answered by UniFi. If the core stops, devices go back to UniFi DNS by themselves.",
 "Запускается…": "Starting…",
+"Запускаю…": "Starting…",
+"Запустить": "Start",
 "Затронуты": "Affected",
 "Идентификатор устройства. Нужен, только если провайдер привязывает подписку к устройству.": "A device ID. Needed only if the provider ties the subscription to a device.",
 "Идёт": "Running for",
@@ -886,6 +1003,7 @@ const EN = /*EN-BEGIN*/{
 "Как в hosts: IP и имена через пробел.": "Same as hosts: IP and names separated by spaces.",
 "Как выбирать сервер": "How to choose the server",
 "Как идёт трафик": "How traffic flows",
+"Как подключить": "How to connect",
 "Какие серверы участвуют": "Servers to use",
 "Карточка устройства": "Device card",
 "Кбит/с": "kbit/s",
@@ -902,12 +1020,17 @@ const EN = /*EN-BEGIN*/{
 "Локальные адреса (10.x, 192.168.x и т. п.) всегда напрямую": "Local addresses (10.x, 192.168.x, etc.) always direct",
 "МБ": "MB",
 "Маршрутизация": "Routing",
+"Мастер всегда можно открыть снова: «Подключение» в меню.": "The guide can always be opened again: Connect UniFi in the menu.",
+"Мастер подключения": "Connection guide",
 "Мбит/с": "Mbit/s",
 "Менять сервер, если быстрее на": "Switch if faster by",
 "Место в списке": "Position in the list",
+"На роутере нет команды wg: состояние не проверить": "The router has no wg command: the state cannot be checked",
 "На роутере сохранена конфигурация, которая не запущена: правка по SSH или неудачное применение. Работает прежняя.": "The router holds a saved configuration that isn't running: an edit over SSH or a failed apply. The previous one is running.",
 "Наборы правил": "Rule sets",
+"Назад": "Back",
 "Название": "Name",
+"Названия пунктов зависят от версии UniFi Network; в старых версиях VPN Client находится в Settings → Teleport & VPN.": "Item names depend on the UniFi Network version; in older versions VPN Client is under Settings → Teleport & VPN.",
 "Назначение": "Destination",
 "Назовите группу": "Name the group",
 "Найдено: ": "Found: ",
@@ -934,10 +1057,13 @@ const EN = /*EN-BEGIN*/{
 "Не удаётся узнать состояние службы — цифры ниже могут быть устаревшими.": "Cannot tell the service state — the numbers below may be out of date.",
 "Неверный пароль или UUID, либо подписка истекла.": "Wrong password or UUID, or the subscription has expired.",
 "Нет": "None",
+"Нет VPN Client": "No VPN Client",
 "Нет данных": "No data",
 "Нет маршрута до адреса": "No route to the address",
+"Нет рукопожатия": "No handshake",
 "Нет связи с роутером. Проверьте сеть и нажмите «Повторить».": "No connection to the router. Check the network and click \"Retry\".",
 "Нет связи с этой сетью: проверьте подключение роутера или IPv6.": "That network is unreachable: check the router's uplink or IPv6.",
+"Ни один VPN Client в UniFi не смотрит на unikop, поэтому трафик устройств сюда не попадает.": "No UniFi VPN Client points at unikop, so no device traffic reaches it.",
 "Ни один сервер не прошёл фильтр — проверьте «Фильтр серверов».": "No server passed the filter. Check \"Server filter\".",
 "Ниже": "Down",
 "Ничего не найдено": "Nothing found",
@@ -959,10 +1085,17 @@ const EN = /*EN-BEGIN*/{
 "Обычно это неверные настройки сервера (SNI, ключ, Reality) или подмена трафика по пути.": "Usually wrong server settings (SNI, key, Reality) or interception on the way.",
 "Основным ядром на UniFi не работает (sing-box 1.14 не видит маршрут по умолчанию). Для AmneziaWG и xhttp запускается автоматически, отдельным процессом в своём сетевом пространстве.": "Doesn't work as the main core on UniFi (sing-box 1.14 doesn't see the default route). Starts automatically for AmneziaWG and xhttp as a separate process in its own network namespace.",
 "Остальные": "Remaining",
+"Останавливается только sing-box: панель, защита портов и таймер обслуживания продолжают работать. Остановленную из панели службу таймер сам не запускает; после перезагрузки роутера она запустится снова.": "Only sing-box stops: the panel, the port guard and the maintenance timer keep running. The timer does not start a service stopped from the panel; after a router reboot it starts again.",
 "Останавливается…": "Stopping…",
+"Останавливаю…": "Stopping…",
+"Остановить": "Stop",
+"Остановить sing-box?": "Stop sing-box?",
+"Остановить службу?": "Stop the service?",
+"Остановлена из панели": "Stopped from the panel",
 "От 0 до 10000 мс": "From 0 to 10000 ms",
 "Отдано": "Sent",
 "Отключить QUIC (HTTP/3) — сайты перейдут на TCP, это часто ускоряет YouTube через прокси": "Disable QUIC (HTTP/3): sites fall back to TCP, which often speeds up YouTube over a proxy",
+"Откройте приложение Network и нажмите шестерёнку Settings внизу меню.": "Open the Network app and click the Settings gear at the bottom of the menu.",
 "Открыто сейчас: ": "Open now: ",
 "Открытые": "Open",
 "Открытые соединения — от sing-box сейчас, закрытые — замеченные роутером (последние 1000), ошибки — из журнала sing-box (последние 300). Строка раскрывается: время, сообщение, куда отправлено. Устройство у ошибки сервера определяется по соединениям к тому же адресу.": "Open connections come from sing-box right now, closed ones are those the router noticed (last 1000), errors come from the sing-box log (last 300). A row expands to show the time, the message and where it was sent. The device for a server error is inferred from connections to the same address.",
@@ -971,6 +1104,8 @@ const EN = /*EN-BEGIN*/{
 "Открыть «Секции»": "Open \"Sections\"",
 "Открыть «Соединения»": "Open \"Connections\"",
 "Открыть «Трафик»": "Open \"Traffic\"",
+"Открыть мастер": "Open the guide",
+"Открыть секции": "Open sections",
 "Открыть секцию ": "Open section ",
 "Открыть секцию «": "Open section \"",
 "Открыть снова": "Open again",
@@ -989,7 +1124,10 @@ const EN = /*EN-BEGIN*/{
 "Панель не загрузилась": "The panel didn't load",
 "Панель, сообщения об ошибках и карточка в Settings → VPN.": "The panel, error messages and the card in Settings → VPN.",
 "Пауза": "Pause",
+"Первая секция": "First section",
 "Перезапускает sing-box. При ошибке запуска панель вернёт прежнее ядро.": "Restarts sing-box. If it fails to start, the panel restores the previous core.",
+"Перезапускаю…": "Restarting…",
+"Перезапустить": "Restart",
 "Переименование": "Renaming",
 "Переключается сразу, без «Применить».": "Switches immediately, without \"Apply\".",
 "Переключаю…": "Switching…",
@@ -1008,6 +1146,8 @@ const EN = /*EN-BEGIN*/{
 "По устройству": "By device",
 "Повторить": "Retry",
 "Повторяется или задевает несколько сайтов и устройств": "Repeats or hits several sites and devices",
+"Подключение": "Connect UniFi",
+"Подключён": "Connected",
 "Подписка": "Subscription",
 "Подписка обновлена — нажмите «Применить»": "Subscription updated. Click \"Apply\".",
 "Подробнее в README": "More in the README",
@@ -1023,7 +1163,6 @@ const EN = /*EN-BEGIN*/{
 "Получено": "Received",
 "Получено + отдано, по секциям": "Received + sent, by section",
 "Получено за 6 ч": "Received in 6 h",
-"Порт": "Port",
 "Порт на 127.0.0.1": "Port on 127.0.0.1",
 "Порт уже занят другой точкой входа": "Port is already used by another entry point",
 "Порт: 1024–65535": "Port: 1024–65535",
@@ -1054,6 +1193,7 @@ const EN = /*EN-BEGIN*/{
 "Проверить": "Test",
 "Проверить все": "Check all",
 "Проверить задержку": "Test latency",
+"Проверить не получится: на роутере нет команды wg. Убедитесь сами, что VPN Client в UniFi в состоянии Connected.": "This cannot be checked: the router has no wg command. Make sure yourself that the UniFi VPN Client shows Connected.",
 "Проверить сейчас": "Check now",
 "Проверка каждые 30 секунд по адресу проверки задержки: напрямую — после двух неудачных проверок подряд, обратно — после трёх удачных. Если пропал весь интернет, ничего не переключается.": "Checked every 30 seconds against the latency test URL: direct after two failed checks in a row, back after three good ones. If the whole internet is gone, nothing switches.",
 "Проверка самого быстрого": "Fastest check",
@@ -1104,10 +1244,12 @@ const EN = /*EN-BEGIN*/{
 "Секции проверяются сверху вниз, первая подходящая забирает соединение.": "Sections are checked from top to bottom; the first match takes the connection.",
 "Секции с несколькими серверами: какой работает сейчас и с какой задержкой. «Вручную» выбирается здесь.": "Sections with several servers: which one works now and its latency. \"Manual\" is chosen here.",
 "Секций пока нет. Секция — это правило: «такие сайты или устройства → через такой сервер / напрямую / блокировать».": "No sections yet. A section is a rule: \"these sites or devices → via this server / direct / block\".",
+"Секций: ": "Sections: ",
 "Секция": "Section",
 "Секция ": "Section ",
 "Секция включена": "Section enabled",
 "Секция не ловит трафик: добавьте условия.": "The section matches no traffic: add conditions.",
+"Секция решает, куда пойдёт трафик: «такие сайты или устройства → через такой сервер / напрямую / блокировать». Без секций всё идёт напрямую.": "A section decides where traffic goes: “these sites or devices → through this server / directly / blocked”. Without sections everything goes directly.",
 "Секция → сервер": "Section → server",
 "Секция: ": "Section: ",
 "Сервер": "Server",
@@ -1130,6 +1272,7 @@ const EN = /*EN-BEGIN*/{
 "Сервисы": "Services",
 "Сертификат сервера не прошёл проверку.": "The server's certificate failed verification.",
 "Сессия UniFi истекла — обновите страницу и войдите снова": "UniFi session expired. Refresh the page and sign in again.",
+"Скачать ": "Download ",
 "Скачать .conf": "Download .conf",
 "Скачивать через секцию": "Download through section",
 "Скачиваю подписку…": "Downloading the subscription…",
@@ -1143,20 +1286,28 @@ const EN = /*EN-BEGIN*/{
 "Скорость": "Throughput",
 "Скрыт, чтобы не попасть на скриншот.": "Hidden so it doesn't show up in screenshots.",
 "Скрыть": "Hide",
+"Скрыть мастер": "Hide the guide",
 "Скрыть сообщение": "Dismiss message",
 "Сливается с каждым сервером; null удаляет поле.": "Merged into each server; null removes a field.",
+"Служба": "Service",
+"Служба unikop не работает — трафик проверить нельзя. Сначала создайте секцию (шаг 4).": "The unikop service is not running, so traffic cannot be checked. Start it or create a section first (step 4).",
 "Служба ещё не запускалась": "Service hasn't run yet",
 "Служба запускается — свежие цифры появятся через несколько секунд.": "The service is starting — fresh numbers will appear in a few seconds.",
+"Служба запущена": "Service started",
 "Служба не работает": "The service is not running",
 "Служба не работает: проверить сервер можно, когда она запустится.": "The service is not running: you can check the server once it starts.",
 "Служба остановлена": "Service stopped",
 "Служба панели не отвечает (HTTP ": "The panel service isn't responding (HTTP ",
+"Служба перезапущена": "Service restarted",
 "Служба упала": "Service crashed",
 "Сначала IPv4": "Prefer IPv4",
 "Сначала IPv6": "Prefer IPv6",
 "Сначала «Готово» (Ctrl+Enter) в этой панели.": "First \"Done\" (Ctrl+Enter) in this panel.",
 "Сначала нажмите «Готово»: дублируется сохранённая секция.": "Click \"Done\" first: the saved section is what gets duplicated.",
+"Сначала создайте секции и нажмите «Применить».": "First create sections and press Apply.",
 "Сначала сохраните или отмените изменения": "Save or discard your changes first",
+"Сначала сохраните точку входа: «Точки входа» → «Добавить», затем «Применить».": "First save an entry point: Entry points → Add, then Apply.",
+"Содержимое файла .conf": "What the .conf file holds",
 "Соединение закрыто раньше времени": "The connection closed early",
 "Соединение оборвано": "The connection was reset",
 "Соединений": "Connections",
@@ -1206,6 +1357,7 @@ const EN = /*EN-BEGIN*/{
 "Точка входа ": "Entry point ",
 "Точка входа — WireGuard VPN Client в UniFi, через который Policy Engine отправляет устройства в секции. Обычно хватает одной: устройства различаются в секциях по IP. Несколько нужно, если удобнее делить по сетям или VLAN.": "An entry point is a WireGuard VPN Client in UniFi that Policy Engine uses to send devices to sections. One is usually enough: sections tell devices apart by IP. Add more if it's easier to split by network or VLAN.",
 "Точка входа — WireGuard VPN Client в UniFi. Скачайте её .conf, загрузите в Settings → VPN → VPN Client и в Policy Engine направьте нужные устройства или сети в этот клиент.": "An entry point is a WireGuard VPN Client in UniFi. Download its .conf, upload it in Settings → VPN → VPN Client, and in Policy Engine route the devices or networks you need into this client.",
+"Точка входа — это WireGuard-сервер unikop на самом роутере (127.0.0.1). Её файл .conf UniFi загрузит как обычный VPN-провайдер.": "An entry point is unikop's WireGuard server on the router itself (127.0.0.1). UniFi loads its .conf file like any VPN provider's.",
 "Точки входа": "Entry points",
 "Точки входа в UniFi": "Entry points in UniFi",
 "Трафик": "Traffic",
@@ -1239,13 +1391,16 @@ const EN = /*EN-BEGIN*/{
 "Условия по устройствам не сработают, пока выключено «Сохранять IP устройств». Перед включением проверьте роутер:": "Device conditions won't work while \"Keep device IPs\" is off. Before turning it on, check the router:",
 "Условия по устройствам не сработают: выключено «Сохранять IP устройств», и sing-box видит у всех один адрес туннеля. Перед включением проверьте роутер:": "Device conditions won't work: \"Keep device IPs\" is off, so sing-box sees one tunnel address for everyone. Before turning it on, check the router:",
 "Устройства": "Devices",
+"Устройства попадают в секции unikop через WireGuard VPN Client в UniFi Network. Четыре шага, около пяти минут; панель проверяет роутер сама и отмечает, что уже сделано.": "Devices reach unikop's sections through a WireGuard VPN Client in UniFi Network. Four steps, about five minutes; the panel checks the router itself and marks what is done.",
 "Устройства спрашивают DNS у UniFi, а он — у провайдера: провайдер видит имена всех сайтов, и прокси получает адрес, который выдал провайдер. Ниже — DNS для запросов, которые устройства сами шлют на внешние серверы (8.8.8.8 и т. п.).": "Devices ask UniFi for DNS, and UniFi asks the ISP: the ISP sees the names of all sites, and the proxy gets the address the ISP gave. Below is the DNS for queries devices send to outside servers themselves (8.8.8.8 and so on).",
 "Устройства → Policy Engine UniFi → ": "Devices → UniFi Policy Engine → ",
+"Устройства, которые Policy Engine направляет в VPN Client unikop, останутся без интернета, если в правиле включён Kill Switch; без него пойдут напрямую через провайдера, мимо секций. Панель продолжит работать.": "Devices that Policy Engine sends to the unikop VPN Client lose the internet if the policy has Kill Switch on; without it they go directly through the provider, bypassing the sections. The panel keeps working.",
 "Устройство": "Device",
 "Устройство без имени: задайте ему имя в UniFi (Client Devices) — здесь оно появится само.": "A device has no name: name it in UniFi (Client Devices) and it shows here.",
 "Устройство: ": "Device: ",
 "Уточнить: порты, устройства": "Narrow down: ports, devices",
 "Уточнить: порты, устройства, точки входа": "Narrow down: ports, devices, entry points",
+"Файл точки входа": "Entry point file",
 "Фильтр серверов": "Server filter",
 "Фильтр соединений": "Filter connections",
 "Фильтр устройств": "Filter devices",
@@ -1256,12 +1411,16 @@ const EN = /*EN-BEGIN*/{
 "Цифры — нижняя граница: соединение, которое открылось и закрылось между двумя замерами (10 с), не учитывается. Трафик, который идёт мимо unikop, здесь не виден.": "The numbers are a lower bound: a connection that opens and closes between two reads (10 s) is not counted. Traffic that bypasses unikop is not seen here.",
 "Через sing-box — на DNS-серверы ниже": "Through sing-box — to the DNS servers below",
 "Через сервер": "Via server",
+"Через точку входа идут ": "Going through the entry point: ",
+"Через точку входа пока ничего не идёт. Откройте любой сайт на устройстве из правила — проверяю каждые 3 секунды…": "Nothing goes through the entry point yet. Open any site on a device from the policy — checking every 3 seconds…",
 "Черновик: ": "Draft: ",
 "Читать журнал по SSH:": "Read the log over SSH:",
 "Что не работает": "What's not working",
 "Что показывать на графике": "What the chart shows",
 "Что попадает": "What it catches",
 "Что случилось": "What happened",
+"Что создаст шаблон": "What the template creates",
+"Шаблон создаст три секции: «Реклама» блокируется, «Российское» идёт напрямую, «Заблокированное» — через ваш сервер (понадобится ссылка vless://, trojan:// и т. п. или подписка).": "The template creates three sections: “Ads” is blocked, “Russian” goes directly, “Blocked” goes through your server (you will need a vless://, trojan:// etc. link or a subscription).",
 "Шаблон создаст три секции: «Реклама» блокируется, «Российское» идёт напрямую, «Заблокированное» — через ваш сервер.": "The template creates three sections: \"Ads\" is blocked, \"Russian\" goes direct, \"Blocked\" goes through your server.",
 "Эти настройки не ждут «Применить».": "These settings don't wait for \"Apply\".",
 "Ядро": "Core",
@@ -1282,7 +1441,9 @@ const EN = /*EN-BEGIN*/{
 "вход «": "entry \"",
 "выключена": "off",
 "выключена — пропускается": "disabled — skipped",
+"готово": "done",
 "д": "d",
+"ещё не было": "none yet",
 "ещё не загружена": "not loaded yet",
 "за ": "in ",
 "за 15 минут: ": "in 15 minutes: ",
@@ -1340,6 +1501,7 @@ const EN = /*EN-BEGIN*/{
 "порт ": "port ",
 "порты ": "ports ",
 "после ": "after ",
+"последнее ": "last ",
 "правка": "edit",
 "правки": "edits",
 "правку": "edit",
@@ -1351,9 +1513,11 @@ const EN = /*EN-BEGIN*/{
 "проблем": "problems",
 "проблема": "problem",
 "проблемы": "problems",
+"работает ": "running for ",
 "раз": "times",
 "раз в ": "Every ",
 "раза": "times",
+"рукопожатие ": "handshake ",
 "с": "s",
 "сайт": "site",
 "сайта": "sites",
@@ -1984,6 +2148,7 @@ function serviceInfo() {
       return { dot: "err", label: T("Служба упала"), detail: (why ? why + ". " : "") + T("Причина — в журнале:"), cmd: "journalctl -u unikop -n 50", apply: true };
     }
     case "inactive":
+      if (st.stopped_by_user) return { dot: "warn", label: T("Остановлена из панели"), start: true };
       return st.applied_at
         ? { dot: "err", label: T("Служба остановлена"), detail: T("«Применить» запустит её снова, или по SSH:"), cmd: "systemctl start unikop", apply: true }
         : { dot: "err", label: T("Служба ещё не запускалась"), detail: T("Создайте секции и нажмите «Применить».") };
@@ -1995,13 +2160,14 @@ function serviceInfo() {
 const PAGES = [
   ["overview", "Обзор"], ["monitor", "Трафик", () => (S.connlog && !S.connlog.error ? recentErrors().length : 0), "bad"],
   "-", ["sections", "Секции", () => S.cfg.sections.length], ["entries", "Точки входа", () => S.cfg.entries.length], ["settings", "Настройки"],
+  "-", ["setup", "Подключение"],
 ];
 const pageTitle = () => T((PAGES.find((p) => p[0] === S.page) || [, ""])[1]);
 
 function renderNav() {
   fill($("nav"), ...PAGES.map((p) => p === "-" ? h("hr") :
     h("button", { "aria-current": S.page === p[0] ? "page" : null, "data-page": p[0], onclick: () => go(p[0]) },
-      h("span", {}, T(p[1])), p[2] ? navCount(p) : null)));
+      icon(NAV_ICON[p[0]]), h("span", { class: "nav-l" }, T(p[1])), p[2] ? navCount(p) : null)));
   const cur = $("nav").querySelector("[aria-current]");
   if (cur && document.querySelector(".side").scrollWidth > document.querySelector(".side").clientWidth) cur.scrollIntoView({ block: "nearest", inline: "nearest" });
   navEdge();
@@ -2128,6 +2294,7 @@ function go(page) {
       }, 3000);
     } else loadRuntime().then(render);
   }
+  if (page === "setup") { S.setupStep = null; monitorTimer = setupPoll(); loadRuntime().then(() => S.page === "setup" && render()); }
   history.replaceState(null, "", page === "monitor" ? monHash() : "#" + page);
   render();
 }
@@ -2453,11 +2620,13 @@ VIEWS.overview = () => {
   out.push(flowCard());
   if (rt && !rt.error && rt.groups.length) out.push(groupsRuntimeCard());
   if (st.service === "active" || ((S.history && S.history.events) || []).length) out.push(eventsCard());
-  const entries = h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Точка входа")), h("th", { class: "hide-sm" }, T("Порт")), h("th", { class: "num" }, ""))),
+  const entries = h("table", { class: "fit" }, h("thead", {}, h("tr", {}, h("th", {}, T("Точка входа")), h("th", {}, T("VPN Client в UniFi")), h("th", { class: "hide-sm" }, T("Адрес")), h("th", { class: "num" }, ""))),
     h("tbody", {}, st.entries.map((e) => h("tr", {},
-      h("td", {}, h("div", {}, e.name || e.id), h("div", { class: "muted mono" }, e.id, h("span", { class: "show-sm" }, "127.0.0.1:" + e.port))),
+      h("td", {}, h("div", { class: "cell-main" }, rowIco("vpn", tunnelOf(e.id).state === "up" ? "blue" : ""), h("div", { class: "cell-text" }, h("div", {}, e.name || e.id), h("div", { class: "muted mono small" }, e.id)))),
+      h("td", { class: "tunnel" }, tunnelCell(e.id)),
       h("td", { class: "mono hide-sm" }, "127.0.0.1:" + e.port),
-      h("td", { class: "actions" }, h("a", { class: "btn small", href: "api/entries/" + encodeURIComponent(e.id) + "/conf" }, T("Скачать .conf")))))));
+      h("td", { class: "actions" }, h("a", { class: "btn small", href: "api/entries/" + encodeURIComponent(e.id) + "/conf", download: e.id + ".conf", title: T("Скачать .conf"), "aria-label": T("Скачать .conf") + ": " + (e.name || e.id) },
+        icon("download"), h("span", { class: "hide-sm" }, ".conf")))))));
   out.push(card(T("Точки входа в UniFi"), T("Загрузите .conf в Settings → VPN → VPN Client → WireGuard, затем направьте устройства в него через Policy Engine."), null, entries, { help: helpLink("setup", T("Точки входа в UniFi")) }));
   return out;
 };
@@ -2474,8 +2643,9 @@ function serviceCard() {
     else if (rt && rt.error) lines.push(h("div", { class: "muted" }, errorText(rt.error)));
   } else {
     if (si.detail) lines.push(h("div", {}, si.detail, si.cmd ? [" ", cmd(si.cmd)] : null));
+    if (si.start) lines.push(h("div", {}, startServiceButton()));
     if (si.apply && st.applied_at) lines.push(h("div", {}, applyNowButton(T("Применить снова"))));
-    if (!st.applied_at && S.cfg.sections.length) lines.push(h("div", {}, applyNowButton(T("Применить"))));
+    if (!st.applied_at && S.cfg.sections.length && !si.start) lines.push(h("div", {}, applyNowButton(T("Применить"))));
     if (!S.cfg.sections.length) lines.push(h("div", {}, h("button", { class: "btn small primary", type: "button", onclick: () => go("sections") }, T("Создать секции"))));
   }
   return h("div", { class: "card svc" }, h("div", { class: "card-body" }, head, lines));
@@ -2623,18 +2793,18 @@ VIEWS.sections = () => {
         return h("tr", { class: "clickable" + (s.enabled === false ? " off" : ""), onclick: () => editSection(s), "data-q": (s.name + " " + condSummary(s) + " " + routeSummary(s)).toLowerCase(), "data-i": i },
           h("td", { class: "idx" }, i + 1),
           h("td", { style: "width:1%" }, orderButtons(list, i, null, s.name)),
-          h("td", {}, rowLink(s.name, () => editSection(s), "sec:" + i, keys(i)),
+          h("td", {}, h("div", { class: "cell-main" }, sectionIco(s), h("div", { class: "cell-text" }, rowLink(s.name, () => editSection(s), "sec:" + i, keys(i)),
             change ? h("span", { class: "chip mark" }, change === "new" ? T("новая") : T("изменена")) : null,
             s.enabled === false ? h("span", { class: "chip" }, T("выключена")) : null,
             h("div", { class: "show-sm muted" }, condSummary(s)),
-            h("div", { class: "show-sm" }, actionChip(s), warningChips(s, i))),
+            h("div", { class: "show-sm" }, actionChip(s), warningChips(s, i))))),
           h("td", { class: "muted hide-sm" }, condSummary(s), warningChips(s, i)),
           h("td", { class: "hide-sm" }, actionChip(s)),
           h("td", { class: "actions" }, toggle(s.enabled !== false, (v) => { s.enabled = v; render(); }, { name: T("Секция включена") + ": " + s.name })));
       }),
       h("tr", { class: "rest" },
         h("td", { class: "idx" }), h("td", {}),
-        h("td", {}, T("Всё остальное"), h("div", { class: "show-sm muted" }, T("не подошло ни в одну секцию")), h("div", { class: "show-sm" }, h("span", { class: "chip" }, T("Напрямую")))),
+        h("td", {}, h("div", { class: "cell-main" }, rowIco("direct"), h("div", { class: "cell-text" }, T("Всё остальное"), h("div", { class: "show-sm muted" }, T("не подошло ни в одну секцию")), h("div", { class: "show-sm" }, h("span", { class: "chip" }, T("Напрямую")))))),
         h("td", { class: "hide-sm" }, T("не подошло ни в одну секцию")),
         h("td", { class: "hide-sm" }, h("span", { class: "chip" }, T("Напрямую"))),
         h("td", {}))));
@@ -2654,7 +2824,7 @@ VIEWS.sections = () => {
   const search = list.length >= 5 || S.secFilter ? h("input", { type: "search", value: S.secFilter, "aria-label": T("Найти секцию"), placeholder: T("Найти секцию"), "data-focus-key": "sec-filter",
     oninput: (e) => { S.secFilter = e.target.value; filterRows(); } }) : null;
   filterRows();
-  const add = h("button", { class: "btn primary", onclick: () => editSection(null), "data-focus-key": "add-section", title: T("Клавиша N"), "aria-keyshortcuts": "N" }, T("Добавить секцию"), kbd("N"));
+  const add = h("button", { class: "btn primary", onclick: () => editSection(null), "data-focus-key": "add-section", title: T("Клавиша N"), "aria-keyshortcuts": "N" }, icon("plus"), T("Добавить секцию"), kbd("N"));
   return card(T("Секции"), T("Проверяются сверху вниз, срабатывает первая подходящая. Переместить: стрелки или Alt+↑/↓ на названии."),
     h("div", { class: "sec-tools" }, search, add), [bulk, h("div", { class: "table-wrap" }, body)], { help: helpLink("how", T("Секции")) });
 };
@@ -3089,6 +3259,340 @@ function condStep(w, st, paint) {
   return out;
 }
 
+// ------------------------------------------------------------------ icons for menus, rows and buttons
+// One family: 16×16, 1.75 stroke, no fills, drawn here rather than borrowed.
+Object.assign(ICONS, {
+  dash: "M2.5 2.5h4.5v5H2.5zM9 2.5h4.5v3H9zM9 7.5h4.5v6H9zM2.5 9.5h4.5v4H2.5z",
+  activity: "M1.5 8h3l2-5 3 10 2-5h3",
+  layers: "M8 2l6 3-6 3-6-3 6-3zM2 8l6 3 6-3M2 11l6 3 6-3",
+  vpn: "M8 1.8l5 2v4c0 3.1-2.1 5.3-5 6.4-2.9-1.1-5-3.3-5-6.4v-4zM8 6.5v3",
+  gear: "M12.82 6.67L14.52 7.01L14.52 8.99L12.82 9.33L12.35 10.46L13.32 11.91L11.91 13.32L10.46 12.35L9.33 12.82L8.99 14.52L7.01 14.52L6.67 12.82L5.54 12.35L4.09 13.32L2.68 11.91L3.65 10.46L3.18 9.33L1.48 8.99L1.48 7.01L3.18 6.67L3.65 5.54L2.68 4.09L4.09 2.68L5.54 3.65L6.67 3.18L7.01 1.48L8.99 1.48L9.33 3.18L10.46 3.65L11.91 2.68L13.32 4.09L12.35 5.54ZM10.2 8a2.2 2.2 0 1 1-4.4 0 2.2 2.2 0 0 1 4.4 0z",
+  plug: "M5.5 1.5v3M10.5 1.5v3M3.5 4.5h9v2.5a4.5 4.5 0 0 1-9 0zM8 11.5v3",
+  plus: "M8 3v10M3 8h10",
+  download: "M8 2.5v7.5M4.5 7l3.5 3.5L11.5 7M3 13.5h10",
+  play: "M5 3l8 5-8 5z",
+  stop: "M4 4h8v8H4z",
+  restart: "M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3",
+  block: "M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM3.4 3.4l9.2 9.2",
+  direct: "M2 8h11M9.5 4.5L13 8l-3.5 3.5",
+  globe: "M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM1.5 8h13M8 1.5c1.8 1.8 2.7 4 2.7 6.5S9.8 12.7 8 14.5C6.2 12.7 5.3 10.5 5.3 8S6.2 3.3 8 1.5",
+  phone: "M5 1.5h6v13H5zM7.3 12.3h1.4",
+  laptop: "M3 3.5h10v7H3zM1.5 12.5h13",
+  tv: "M1.5 3.5h13v8h-13zM5.5 14h5",
+  desktop: "M1.5 2.5h13v9h-13zM8 11.5v2.5M5 14h6",
+  device: "M3 3h10v10H3zM6 6h4v4H6z",
+  file: "M4 1.5h5l3 3v10H4zM9 1.5v3h3",
+  arrowl: "M10 3.5L5.5 8l4.5 4.5", arrowr: "M6 3.5l4.5 4.5L6 12.5",
+});
+const NAV_ICON = { overview: "dash", monitor: "activity", sections: "layers", entries: "vpn", settings: "gear", setup: "plug" };
+// A leading icon in a list row, as UniFi draws its device and network lists.
+const rowIco = (name, tone) => h("span", { class: "row-ico" + (tone ? " " + tone : ""), "aria-hidden": "true" }, icon(name));
+const SECTION_ICON = { block: ["block", "red"], bypass: ["direct", ""], connection: ["globe", "blue"] };
+const sectionIco = (s) => rowIco(...(SECTION_ICON[s.action] || ["layers", ""]));
+// The kind of device from its UniFi name: only a picture, so a wrong guess costs nothing.
+function deviceIcon(name) {
+  const n = String(name || "").toLowerCase();
+  if (/tv|телевиз|приставк|shield|chromecast|roku|bravia|webos|tizen|kinopoisk|кинопоиск/.test(n)) return "tv";
+  if (/iphone|android|phone|pixel|galaxy|xiaomi|redmi|poco|oneplus|huawei|honor|телефон|смартфон|ipad|tablet|планшет/.test(n)) return "phone";
+  if (/macbook|laptop|notebook|ноутбук|thinkpad|ultrabook/.test(n)) return "laptop";
+  if (/desktop|imac|mac-?mini|mac-?studio|\bpc\b|компьютер|nas|server|сервер|synology/.test(n)) return "desktop";
+  return "device";
+}
+const withIcon = (name, ...label) => [icon(name), ...label];
+
+// ------------------------------------------------------------------ the entry's VPN Client in UniFi
+// status.entries carry the wgclt interface whose peer is our 127.0.0.1:<port>, and its last handshake.
+const HANDSHAKE_FRESH = 300;  // WireGuard renews every 2 minutes while the tunnel is in use
+function tunnelOf(id) {
+  const st = S.status || {}, e = (st.entries || []).find((x) => x.id === id);
+  if (!e) return { state: "unsaved" };
+  if (!st.tunnels_known) return { state: "unknown", e };
+  if (!e.iface) return { state: "none", e };
+  const fresh = e.handshake && Date.now() / 1000 - e.handshake < HANDSHAKE_FRESH;
+  return { state: fresh ? "up" : "idle", e, iface: e.iface, handshake: e.handshake };
+}
+const anyTunnel = () => ((S.status && S.status.entries) || []).some((e) => e.iface);
+function tunnelCell(id) {
+  const t = tunnelOf(id);
+  switch (t.state) {
+    case "up": return [h("span", { class: "dot ok", "aria-hidden": "true" }), T("Подключён"), h("div", { class: "muted small" }, t.iface + " · " + T("рукопожатие ") + fmtAgo(t.handshake))];
+    case "idle": return [h("span", { class: "dot warn", "aria-hidden": "true" }), T("Нет рукопожатия"),
+      h("div", { class: "muted small" }, t.iface + " · " + (serviceUp() ? (t.handshake ? T("последнее ") + fmtAgo(t.handshake) : T("ещё не было")) : T("служба не работает")))];
+    case "none": return [h("span", { class: "dot", "aria-hidden": "true" }), T("Нет VPN Client"),
+      h("div", {}, h("button", { class: "btn small ghost link-btn", type: "button", onclick: (ev) => { ev.stopPropagation(); go("setup"); } }, T("Как подключить")))];
+    case "unknown": return h("span", { class: "muted", title: T("На роутере нет команды wg: состояние не проверить") }, "—");
+    default: return h("span", { class: "muted" }, "—");
+  }
+}
+
+// ------------------------------------------------------------------ service: stop, start, restart
+// Only sing-box: the panel, the port guard and the maintenance timer keep running.
+const SVC_DONE = { start: "Служба запущена", stop: "Служба остановлена", restart: "Служба перезапущена" };
+async function serviceAction(action) {
+  S.svcBusy = action; S.svcAsk = false; render();
+  try {
+    S.status = await api("service", { method: "POST", body: { action } });
+    toast(T(SVC_DONE[action]), action === "stop" ? "warn" : "ok");
+  } catch (e) {
+    toast(plainError(e.message).text, "err");
+    try { S.status = await api("status"); } catch (_) { /* the state stays as it was shown */ }
+  }
+  S.svcBusy = null;
+  await loadRuntime();
+  render();
+  focusKey(serviceUp() ? "svc-restart" : "svc-start");
+}
+const startServiceButton = (cls) => h("button", { class: "btn " + (cls || "small primary"), type: "button", disabled: !!S.svcBusy, "data-focus-key": "svc-start", onclick: () => serviceAction("start") },
+  icon("play"), S.svcBusy === "start" ? T("Запускаю…") : T("Запустить"));
+function serviceControlCard() {
+  const st = S.status || {}, si = serviceInfo(), up = st.service === "active", busy = S.svcBusy;
+  const since = up && st.since ? h("div", { class: "muted" }, T("работает ") + fmtDur(Math.max(0, Date.now() / 1000 - st.since)) + T(" · с ") + fmtTime(st.since)) : null;
+  const lines = [h("div", { class: "svc-state" }, h("span", { class: "dot " + si.dot, "aria-hidden": "true" }), h("span", {}, si.label)), since];
+  if (!up && si.detail && !st.stopped_by_user) lines.push(h("div", {}, si.detail, si.cmd ? [" ", cmd(si.cmd)] : null));
+  const noRun = !st.applied_at;
+  let actions;
+  if (S.svcAsk) {
+    actions = h("div", { class: "svc-ask", role: "group", "aria-label": T("Остановить службу?") },
+      h("p", {}, h("b", {}, T("Остановить sing-box?")), " ", T("Устройства, которые Policy Engine направляет в VPN Client unikop, останутся без интернета, если в правиле включён Kill Switch; без него пойдут напрямую через провайдера, мимо секций. Панель продолжит работать.")),
+      h("div", { class: "toolbar" },
+        h("button", { class: "btn danger", type: "button", "data-focus-key": "svc-stop-yes", onclick: () => serviceAction("stop") }, icon("stop"), T("Остановить")),
+        h("button", { class: "btn", type: "button", onclick: () => { S.svcAsk = false; render(); focusKey("svc-stop"); } }, T("Отмена"))));
+  } else if (up || st.service === "activating" || st.service === "reloading") {
+    actions = h("div", { class: "toolbar wrap" },
+      h("button", { class: "btn", type: "button", disabled: !!busy, "data-focus-key": "svc-restart", onclick: () => serviceAction("restart") }, icon("restart"), busy === "restart" ? T("Перезапускаю…") : T("Перезапустить")),
+      h("button", { class: "btn danger", type: "button", disabled: !!busy, "data-focus-key": "svc-stop", onclick: () => { S.svcAsk = true; render(); focusKey("svc-stop-yes"); } },
+        icon("stop"), busy === "stop" ? T("Останавливаю…") : T("Остановить")));
+  } else {
+    actions = h("div", { class: "toolbar wrap" }, h("button", { class: "btn primary", type: "button", disabled: !!busy || noRun, "data-focus-key": "svc-start", onclick: () => serviceAction("start") },
+      icon("play"), busy === "start" ? T("Запускаю…") : T("Запустить")), noRun ? h("span", { class: "muted" }, T("Сначала создайте секции и нажмите «Применить».")) : null);
+  }
+  return card(T("Служба"), T("sing-box, который ведёт трафик секций"), null, h("div", { class: "card-body svc-ctl" }, lines, actions,
+    h("p", { class: "hint muted" }, T("Останавливается только sing-box: панель, защита портов и таймер обслуживания продолжают работать. Остановленную из панели службу таймер сам не запускает; после перезагрузки роутера она запустится снова."))));
+}
+
+// ------------------------------------------------------------------ first run: connecting UniFi
+// A page, not a dialog: the reader goes back and forth between it and UniFi Network. It checks the
+// router every 3 seconds and marks the steps it can see done.
+const SETUP_KEY = "unikop.setup.done";
+const setupDone = () => { try { return localStorage.getItem(SETUP_KEY) === "1"; } catch (_) { return false; } };
+const markSetup = (v) => { try { if (v) localStorage.setItem(SETUP_KEY, "1"); else localStorage.removeItem(SETUP_KEY); } catch (_) { /* this browser forgets */ } };
+// Not connected yet: no VPN Client points at us (or, where wg cannot say, nothing was ever applied).
+const needsSetup = () => { const st = S.status || {}; return st.tunnels_known ? !anyTunnel() : !st.applied_at; };
+const entryConns = () => ((S.runtime && !S.runtime.error && S.runtime.connections) || []).filter((c) => /\bin-|^wireguard/.test(String(c.inbound || "")));
+const setupChecks = () => {
+  const st = S.status || {}, conns = entryConns();
+  return {
+    conf: !!S.setupDl || anyTunnel(),
+    client: anyTunnel(),
+    policy: conns.length > 0,
+    sections: S.cfg.sections.length > 0 && !!st.applied_at && !st.config_changed,
+    devices: new Set(conns.map((c) => c.source).filter(Boolean)).size, conns: conns.length,
+  };
+};
+const SETUP_STEPS = [["conf", "Файл точки входа"], ["client", "VPN Client в UniFi"], ["policy", "Policy Engine"], ["sections", "Первая секция"]];
+
+function setupPoll() {
+  let last = JSON.stringify(setupChecks()) + (S.status && S.status.service);
+  return setInterval(async () => {
+    if (document.hidden || S.page !== "setup" || topDrawer()) return;
+    try { S.status = await api("status"); } catch (_) { return; }
+    await loadRuntime();
+    const now = JSON.stringify(setupChecks()) + S.status.service;
+    if (now !== last) { last = now; render(); }
+    else { const live = $("setup-live"); if (live) fill(live, setupLive()); }
+  }, 3000);
+}
+
+VIEWS.setup = () => {
+  const ok = setupChecks();
+  if (S.setupStep == null) S.setupStep = Math.max(0, SETUP_STEPS.findIndex(([k]) => !ok[k]));
+  const i = S.setupStep, [key] = SETUP_STEPS[i];
+  const steps = h("ol", { class: "steps" }, SETUP_STEPS.map(([k, label], n) => h("li", {},
+    h("button", { type: "button", class: "step" + (ok[k] ? " done" : ""), "aria-current": n === i ? "step" : null, "data-focus-key": "step:" + k,
+      onclick: () => { S.setupStep = n; render(); focusKey("step:" + k); } },
+      h("span", { class: "step-n", "aria-hidden": "true" }, ok[k] ? icon("check") : n + 1),
+      h("span", {}, T(label), ok[k] ? h("span", { class: "visually-hidden" }, " — " + T("готово")) : null)))));
+  const nav = h("div", { class: "toolbar setup-nav" },
+    i > 0 ? h("button", { class: "btn", type: "button", onclick: () => { S.setupStep = i - 1; render(); window.scrollTo(0, 0); } }, icon("arrowl"), T("Назад")) : null,
+    h("span", { class: "grow" }),
+    i < SETUP_STEPS.length - 1
+      ? h("button", { class: "btn " + (ok[key] ? "primary" : ""), type: "button", "data-focus-key": "setup-next", onclick: () => { S.setupStep = i + 1; render(); window.scrollTo(0, 0); focusKey("setup-next"); } }, T("Далее"), icon("arrowr"))
+      : h("button", { class: "btn primary", type: "button", onclick: () => { markSetup(true); S.setupStep = null; toast(T("Мастер всегда можно открыть снова: «Подключение» в меню."), "ok"); go("overview"); } }, T("Готово")));
+  const head = h("div", { class: "setup-head" },
+    h("p", {}, T("Устройства попадают в секции unikop через WireGuard VPN Client в UniFi Network. Четыре шага, около пяти минут; панель проверяет роутер сама и отмечает, что уже сделано.")),
+    setupDone() ? null : h("button", { class: "btn small ghost", type: "button", onclick: () => { markSetup(true); go("overview"); } }, T("Скрыть мастер")));
+  return [head, steps, card(T(SETUP_STEPS[i][1]), null, null, h("div", { class: "card-body setup-step" }, SETUP_BODY[key](ok)), { level: 2 }), nav];
+};
+
+// What the router shows right now for the step on screen; repainted in place between checks.
+function setupLive() {
+  const st = S.status || {}, k = SETUP_STEPS[S.setupStep || 0][0], ok = setupChecks();
+  const line = (dot, ...text) => h("div", { class: "live-line" }, h("span", { class: "dot " + dot, "aria-hidden": "true" }), h("span", {}, ...text));
+  if (k === "client" || k === "conf") {
+    if (!st.tunnels_known) return line("", T("Проверить не получится: на роутере нет команды wg. Убедитесь сами, что VPN Client в UniFi в состоянии Connected."));
+    const up = (st.entries || []).filter((e) => e.iface);
+    if (!up.length) return line("warn", T("VPN Client с адресом 127.0.0.1:") + ((st.entries || [])[0] || {}).port + T(" пока не виден. Проверяю каждые 3 секунды…"));
+    return up.map((e) => { const t = tunnelOf(e.id);
+      return line(t.state === "up" ? "ok" : "warn", T("VPN Client подключён к «") + entryName("in-" + e.id) + "»: " + e.iface,
+        t.state === "up" ? T(", рукопожатие ") + fmtAgo(e.handshake) : serviceUp() ? T(", рукопожатия пока нет — подождите полминуты") : T(", но служба unikop не работает")); });
+  }
+  if (k === "policy") {
+    if (!serviceUp()) return line("warn", T("Служба unikop не работает — трафик проверить нельзя. Сначала создайте секцию (шаг 4)."));
+    if (!ok.conns) return line("warn", T("Через точку входа пока ничего не идёт. Откройте любой сайт на устройстве из правила — проверяю каждые 3 секунды…"));
+    return line("ok", T("Через точку входа идут ") + plural(ok.conns, "соединение", "соединения", "соединений") + T(" от ") + plural(ok.devices, "устройства", "устройств", "устройств") + ".");
+  }
+  return null;
+}
+
+const SETUP_BODY = {
+  conf: () => {
+    const saved = (S.status.entries || []);
+    if (!saved.length) return h("p", {}, T("Сначала сохраните точку входа: «Точки входа» → «Добавить», затем «Применить»."));
+    if (S.setupEntry == null || !saved.some((e) => e.id === S.setupEntry)) S.setupEntry = saved[0].id;
+    const e = saved.find((x) => x.id === S.setupEntry);
+    return h("div", { class: "setup-cols" },
+      h("div", {},
+        h("p", {}, T("Точка входа — это WireGuard-сервер unikop на самом роутере (127.0.0.1). Её файл .conf UniFi загрузит как обычный VPN-провайдер.")),
+        saved.length > 1 ? field(T("Точка входа"), h("select", { onchange: (ev) => { S.setupEntry = ev.target.value; render(); } },
+          saved.map((x) => h("option", { value: x.id, selected: x.id === e.id }, entryName("in-" + x.id) + " · " + x.port)))) : null,
+        h("div", { class: "toolbar" }, h("a", { class: "btn primary", href: "api/entries/" + encodeURIComponent(e.id) + "/conf", download: e.id + ".conf",
+          onclick: () => { S.setupDl = true; setTimeout(render, 300); } }, icon("download"), T("Скачать ") + e.id + ".conf")),
+        h("p", { class: "hint muted" }, T("В файле — закрытый ключ туннеля. Он работает только внутри роутера, но пересылать файл всё равно не нужно. Ключ не меняется при «Применить», так что VPN Client настраивается один раз."))),
+      schematic(T("Содержимое файла .conf"), confDrawing(e)));
+  },
+  client: () => h("div", { class: "setup-cols" },
+    h("div", {},
+      h("ol", { class: "marks" },
+        h("li", {}, T("Откройте приложение Network и нажмите шестерёнку Settings внизу меню.")),
+        h("li", {}, T("Выберите VPN.")),
+        h("li", {}, T("Вкладка VPN Client.")),
+        h("li", {}, T("Create New.")),
+        h("li", {}, T("VPN Type — WireGuard, имя любое, например unikop.")),
+        h("li", {}, T("Configuration — File, загрузите скачанный .conf.")),
+        h("li", {}, T("Apply Changes. Через несколько секунд клиент станет Connected."))),
+      h("div", { id: "setup-live", class: "live", "aria-live": "polite" }, setupLive()),
+      h("p", { class: "hint muted" }, T("Названия пунктов зависят от версии UniFi Network; в старых версиях VPN Client находится в Settings → Teleport & VPN."))),
+    h("div", { class: "sch-stack" }, schematic(T("UniFi Network: Settings → VPN → VPN Client"), vpnListDrawing()), schematic(T("UniFi Network: новый VPN Client"), vpnFormDrawing()))),
+  policy: () => {
+    const v6 = (S.status.ipv6_lan || []);
+    return h("div", { class: "setup-cols" },
+      h("div", {},
+        h("ol", { class: "marks" },
+          h("li", {}, T("Settings → Policy Engine.")),
+          h("li", {}, T("Вкладка Policy Table, Create New Policy.")),
+          h("li", {}, T("Type — Route.")),
+          h("li", {}, T("Source — устройства или сеть (VLAN), которые пойдут через unikop. Destination — Internet.")),
+          h("li", {}, T("Interface — VPN Client unikop из шага 2.")),
+          h("li", {}, T("Kill Switch — выключите, чтобы при остановке unikop устройства выходили напрямую, а не теряли интернет. Включите, если трафик не должен уходить мимо прокси никогда."))),
+        v6.length ? h("div", { class: "banner warn" }, h("span", {}, T("В сетях ") + v6.join(", ") + T(" включён IPv6, а туннель unikop несёт только IPv4: IPv6-трафик пойдёт мимо секций. Выключите IPv6 в сетях из правила."))) : null,
+        h("div", { id: "setup-live", class: "live", "aria-live": "polite" }, setupLive()),
+        h("p", { class: "hint muted" }, T("В старых версиях UniFi Network это Settings → Routing → Policy-Based Routes (или Traffic Routes)."))),
+      schematic(T("UniFi Network: Policy Engine → новое правило Route"), policyDrawing()));
+  },
+  sections: (ok) => {
+    const n = S.cfg.sections.length;
+    return h("div", { class: "setup-cols" },
+      h("div", {},
+        h("p", {}, T("Секция решает, куда пойдёт трафик: «такие сайты или устройства → через такой сервер / напрямую / блокировать». Без секций всё идёт напрямую.")),
+        n ? h("p", {}, ok.sections ? T("Секций: ") + n + T(". Конфигурация применена — всё готово.") : T("Секций: ") + n + T(". Осталось нажать «Применить»."))
+          : h("p", {}, T("Шаблон создаст три секции: «Реклама» блокируется, «Российское» идёт напрямую, «Заблокированное» — через ваш сервер (понадобится ссылка vless://, trojan:// и т. п. или подписка).")),
+        h("div", { class: "toolbar wrap" },
+          n ? null : h("button", { class: "btn primary", type: "button", onclick: () => { go("sections"); startTemplate(); } }, T("Начать с шаблона")),
+          h("button", { class: "btn", type: "button", onclick: () => go("sections") }, icon("layers"), n ? T("Открыть секции") : T("Пустая секция")),
+          n && !ok.sections ? applyNowButton(T("Применить")) : null)),
+      schematic(T("Что создаст шаблон"), templateDrawing()));
+  },
+};
+
+// ------------------------------------------------------------------ schematics of the UniFi screens
+// Line drawings in the panel's own colours: where to click, not a copy of UniFi's look. Numbered
+// marks match the numbered steps beside them.
+const SVGNS = "http://www.w3.org/2000/svg";
+function sv(tag, attrs, ...kids) {
+  const el = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) if (v != null) el.setAttribute(k, v);
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+const schematic = (label, svg) => h("figure", { class: "sch" }, svg, h("figcaption", {}, label));
+const frame = (w, hgt, ...kids) => sv("svg", { viewBox: "0 0 " + w + " " + hgt, role: "img", class: "sch-svg" }, sv("rect", { x: .5, y: .5, width: w - 1, height: hgt - 1, rx: 6, class: "sch-win" }), kids);
+const box = (x, y, w, hgt, cls, rx) => sv("rect", { x, y, width: w, height: hgt, rx: rx == null ? 3 : rx, class: cls || "sch-box" });
+const txt = (x, y, s, cls, anchor) => sv("text", { x, y, class: cls || "sch-t", "text-anchor": anchor || null }, s);
+const bar = (x, y, w) => box(x, y, w, 4, "sch-bar", 2);
+// A numbered mark beside the thing to press.
+const mark = (x, y, n) => sv("g", { class: "sch-mark" }, sv("circle", { cx: x, cy: y, r: 7 }), txt(x, y + 3.2, String(n), "sch-mark-t", "middle"));
+const hiBox = (x, y, w, hgt, label, n, mx, my) => [box(x, y, w, hgt, "sch-hi"), txt(x + w / 2, y + hgt / 2 + 3.5, label, "sch-hi-t", "middle"), n ? mark(mx == null ? x + w + 9 : mx, my == null ? y + hgt / 2 : my, n) : null];
+// The settings menu of UniFi Network: an icon rail and the list beside it.
+function settingsMenu(items, active, n, hgt, gearMark = true) {
+  const out = [box(1, 1, 26, hgt - 2, "sch-rail", 5)];
+  for (let k = 0; k < 6; k++) out.push(box(9, 14 + k * 20, 10, 10, "sch-ico", 2));
+  out.push(sv("g", { class: "sch-gear" }, sv("circle", { cx: 14, cy: hgt - 18, r: 6 }), sv("circle", { cx: 14, cy: hgt - 18, r: 2 })), gearMark ? mark(14, hgt - 34, 1) : null);
+  out.push(box(27, 1, 104, hgt - 2, "sch-pane", 0), txt(37, 20, "Settings", "sch-h"));
+  items.forEach((it, k) => {
+    const y = 34 + k * 17;
+    if (it === active) out.push(hiBox(31, y - 11, 88, 15, it, n, 124, y - 4));
+    else out.push(txt(37, y, it));
+  });
+  return out;
+}
+function vpnListDrawing() {
+  const W = 360, H = 190;
+  return frame(W, H, settingsMenu(["Overview", "WiFi", "Networks", "Internet", "VPN", "Security", "Routing", "System"], "VPN", 2, H),
+    txt(146, 26, "VPN Server", "sch-t"), hiBox(204, 15, 58, 16, "VPN Client", 3, 233, 41), txt(276, 26, "Site-to-Site", "sch-t"),
+    sv("line", { x1: 138, y1: 34, x2: W - 10, y2: 34, class: "sch-rule" }),
+    hiBox(278, 46, 62, 18, "Create New", 4, 330, 73),
+    [0, 1, 2].map((k) => [bar(146, 84 + k * 22, 64), bar(226, 84 + k * 22, 40), bar(288, 84 + k * 22, 52), sv("line", { x1: 138, y1: 95 + k * 22, x2: W - 10, y2: 95 + k * 22, class: "sch-rule" })]));
+}
+function vpnFormDrawing() {
+  const W = 360, H = 190;
+  const row = (y, label) => txt(20, y + 12, label, "sch-t");
+  return frame(W, H, txt(20, 24, "Create New VPN Client", "sch-h"), sv("line", { x1: 10, y1: 34, x2: W - 10, y2: 34, class: "sch-rule" }),
+    row(44, "VPN Type"), box(130, 42, 70, 18, "sch-box"), txt(165, 55, "OpenVPN", "sch-t", "middle"), hiBox(200, 42, 70, 18, "WireGuard", 5),
+    row(72, "Name"), box(130, 70, 140, 18, "sch-field"), txt(138, 83, "unikop", "sch-v"),
+    row(100, "Configuration"), hiBox(130, 98, 56, 18, "File", null), txt(214, 111, "Manual", "sch-t", "middle"),
+    hiBox(130, 124, 140, 18, "main.conf", 6),
+    hiBox(232, 158, 108, 20, "Apply Changes", 7, 222, 168));
+}
+function policyDrawing() {
+  const W = 360, H = 230;
+  const row = (y, label) => txt(148, y + 12, label, "sch-t");
+  return frame(W, H, settingsMenu(["Overview", "WiFi", "Networks", "Internet", "VPN", "Policy Engine", "Routing", "System"], "Policy Engine", 1, H, false),
+    hiBox(142, 12, 74, 16, "Policy Table", 2, 232, 20), sv("line", { x1: 138, y1: 34, x2: W - 10, y2: 34, class: "sch-rule" }),
+    row(42, "Type"), hiBox(214, 40, 60, 18, "Route", 3),
+    row(68, "Source"), hiBox(214, 66, 116, 18, "Devices · VLAN", 4, 341, 75),
+    row(94, "Destination"), box(214, 92, 116, 18, "sch-field"), txt(222, 105, "Internet", "sch-v"),
+    row(120, "Interface"), hiBox(214, 118, 116, 18, "unikop", 5, 341, 127),
+    row(146, "Kill Switch"), sv("g", { class: "sch-switch" }, box(214, 147, 26, 14, "sch-sw", 7), sv("circle", { cx: 222, cy: 154, r: 5, class: "sch-knob" })), txt(248, 158, "Off", "sch-v"), mark(280, 154, 6),
+    box(240, 196, 100, 20, "sch-btn", 3), txt(290, 210, "Add Policy", "sch-btn-t", "middle"));
+}
+function confDrawing(e) {
+  const W = 300, H = 150, l = (y, s, cls) => txt(20, y, s, cls || "sch-code");
+  return frame(W, H, sv("path", { d: "M11 9h10l5 5v17H11zM21 9v5h5", class: "sch-ico" }), txt(34, 25, e.id + ".conf", "sch-h"), sv("line", { x1: 10, y1: 38, x2: W - 10, y2: 38, class: "sch-rule" }),
+    l(56, "[Interface]", "sch-code-h"), l(70, "PrivateKey = ••••••••"), l(84, "Address = 10.77.x.2/32"),
+    l(104, "[Peer]", "sch-code-h"), l(118, "Endpoint = 127.0.0.1:" + e.port, "sch-code-hi"), l(132, "AllowedIPs = 0.0.0.0/0"));
+}
+function templateDrawing() {
+  const W = 300, H = 130;
+  const rowY = [16, 50, 84];
+  const rows = [["Реклама", "Блокировать", "sch-red"], ["Российское", "Напрямую", ""], ["Заблокированное", "Ваш сервер", "sch-blue"]];
+  return frame(W, H, rows.map(([name, act, tone], k) => [
+    sv("circle", { cx: 26, cy: rowY[k] + 14, r: 9, class: "sch-dot " + tone }), txt(44, rowY[k] + 18, T(name), "sch-h"),
+    box(196, rowY[k] + 5, 92, 18, "sch-chip " + tone, 9), txt(242, rowY[k] + 18, T(act), "sch-t", "middle"),
+    k < 2 ? sv("line", { x1: 10, y1: rowY[k] + 32, x2: W - 10, y2: rowY[k] + 32, class: "sch-rule" }) : null]));
+}
+
+// The overview says when UniFi is not connected yet, until the guide is finished or hidden.
+{
+  const overview = VIEWS.overview;
+  VIEWS.overview = () => {
+    const out = [].concat(overview());
+    if (!setupDone() && needsSetup()) out.unshift(h("div", { class: "banner" }, h("div", { class: "grow" }, h("div", { class: "title" }, T("UniFi ещё не подключён")),
+      T("Ни один VPN Client в UniFi не смотрит на unikop, поэтому трафик устройств сюда не попадает.")),
+      h("div", { class: "toolbar" }, h("button", { class: "btn primary small", type: "button", onclick: () => go("setup") }, icon("plug"), T("Открыть мастер")))));
+    return out;
+  };
+}
+
 // ------------------------------------------------------------------ connection editor (inside a section)
 // A name from the subscription's address when none is given: sub.provider.net → provider.
 function nameFromUrl(url) {
@@ -3246,13 +3750,19 @@ function editConnection(w, orig, type, paint, st, keepName) {
 
 // ------------------------------------------------------------------ entries
 VIEWS.entries = () => {
-  const body = h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Название")), h("th", { class: "hide-sm" }, "ID"), h("th", { class: "hide-sm" }, T("Порт")), h("th", {}))),
+  const saved = (e) => S.status.entries.some((x) => x.id === e.id);
+  const body = h("table", { class: "fit" }, h("thead", {}, h("tr", {}, h("th", {}, T("Название")), h("th", {}, T("VPN Client в UniFi")), h("th", { class: "hide-sm" }, T("Адрес")), h("th", {}))),
     h("tbody", {}, S.cfg.entries.map((e) => h("tr", { class: "clickable", onclick: () => editEntry(e) },
-      h("td", {}, rowLink(e.name || e.id, () => editEntry(e), "entry:" + e.id)), h("td", { class: "mono hide-sm" }, e.id), h("td", { class: "mono hide-sm" }, "127.0.0.1:" + e.port),
-      h("td", { class: "actions" }, S.status.entries.some((x) => x.id === e.id) ? h("a", { class: "btn small", href: "api/entries/" + encodeURIComponent(e.id) + "/conf", onclick: (ev) => ev.stopPropagation() }, T("Скачать .conf")) : h("span", { class: "muted" }, T("сохраните, чтобы скачать")))))));
+      h("td", {}, h("div", { class: "cell-main" }, rowIco("vpn", tunnelOf(e.id).state === "up" ? "blue" : ""), h("div", { class: "cell-text" },
+        rowLink(e.name || e.id, () => editEntry(e), "entry:" + e.id), e.name && e.name !== e.id ? h("div", { class: "muted small mono" }, e.id) : null))),
+      h("td", { class: "tunnel" }, tunnelCell(e.id)),
+      h("td", { class: "mono hide-sm" }, "127.0.0.1:" + e.port),
+      h("td", { class: "actions" }, saved(e) ? h("a", { class: "btn small", href: "api/entries/" + encodeURIComponent(e.id) + "/conf", download: e.id + ".conf", title: T("Скачать .conf"), "aria-label": T("Скачать .conf") + ": " + (e.name || e.id), onclick: (ev) => ev.stopPropagation() },
+        icon("download"), h("span", { class: "hide-sm" }, ".conf")) : h("span", { class: "muted" }, T("сохраните, чтобы скачать")))))));
   return [
-    h("div", { class: "banner" }, T("Точка входа — WireGuard VPN Client в UniFi, через который Policy Engine отправляет устройства в секции. Обычно хватает одной: устройства различаются в секциях по IP. Несколько нужно, если удобнее делить по сетям или VLAN.")),
-    card(T("Точки входа"), T("До четырёх"), S.cfg.entries.length < 4 ? h("button", { class: "btn primary", onclick: () => editEntry(null), "data-focus-key": "add-entry" }, T("Добавить")) : null, body, { help: helpLink("setup", T("Точки входа")) }),
+    h("div", { class: "banner" }, h("div", { class: "grow" }, T("Точка входа — WireGuard VPN Client в UniFi, через который Policy Engine отправляет устройства в секции. Обычно хватает одной: устройства различаются в секциях по IP. Несколько нужно, если удобнее делить по сетям или VLAN.")),
+      h("div", { class: "toolbar" }, h("button", { class: "btn small", type: "button", onclick: () => go("setup") }, icon("plug"), T("Мастер подключения")))),
+    card(T("Точки входа"), T("До четырёх"), S.cfg.entries.length < 4 ? h("button", { class: "btn primary", onclick: () => editEntry(null), "data-focus-key": "add-entry" }, icon("plus"), T("Добавить")) : null, body, { help: helpLink("setup", T("Точки входа")) }),
   ];
 };
 
@@ -3332,6 +3842,7 @@ VIEWS.settings = () => {
       h("div", { class: "hint" }, T("Читать журнал по SSH:"), " ", cmd("journalctl -u unikop -f"))), { level: 3 }),
     h("h2", { class: "group-h" }, T("Применяется сразу")),
     h("p", { class: "group-p" }, T("Эти настройки не ждут «Применить».")),
+    serviceControlCard(),
     languageCard(),
     uiCard(),
     coreCard(),
@@ -3885,8 +4396,9 @@ function devicesTable(devs) {
       h("th", { class: "hide-sm" }, T("Получено за 6 ч"), h("div", { class: "th-sub" }, T("общий масштаб"))), h("th", { class: "hide-sm" }, T("По секциям"))),
     ),
     h("tbody", {}, rows.map((d) => h("tr", { class: "clickable", onclick: (e) => { if (!e.target.closest("button")) deviceDrawer(d.ip); } },
-      h("td", {}, h("button", { type: "button", class: "row-link", "data-focus-key": "dev:" + d.ip, onclick: () => deviceDrawer(d.ip) }, d.name || d.ip),
-        d.name ? h("div", { class: "dev-ip mono" }, d.ip) : null, errBadge(d.ip), h("div", { class: "show-sm" }, segBar(d.cats))),
+      h("td", {}, h("div", { class: "cell-main" }, rowIco(deviceIcon(d.name)), h("div", { class: "cell-text" },
+        h("button", { type: "button", class: "row-link", "data-focus-key": "dev:" + d.ip, onclick: () => deviceDrawer(d.ip) }, d.name || d.ip),
+        d.name ? h("div", { class: "dev-ip mono" }, d.ip) : null, errBadge(d.ip), h("div", { class: "show-sm" }, segBar(d.cats))))),
       h("td", { class: "num" }, !up ? h("span", { class: "muted", title: T("Служба не работает") }, "—") : d.live.down || d.live.up ? ["↓\u00a0" + fmtRate(d.live.down), h("div", { class: "muted" }, "↑\u00a0" + fmtRate(d.live.up))] : h("span", { class: "muted" }, "—")),
       h("td", { class: "num muted hide-sm" }, up && d.live.count ? d.live.count : "—"),
       h("td", { class: "num" }, "↓\u00a0" + fmtBytes(d.down), h("div", { class: "muted" }, "↑\u00a0" + fmtBytes(d.up))),
@@ -4510,7 +5022,9 @@ function boot() {
     } else if (pendingOnRouter()) {
       S.notice = { kind: "warn", title: T("Сохранённые правки не запущены"), pending: true };
     }
-    go((location.hash || "#overview").slice(1));
+    // First open, UniFi not connected yet: the guide instead of an empty overview.
+    const hash = (location.hash || "").slice(1);
+    go(!hash && !d && !setupDone() && needsSetup() ? "setup" : hash || "overview");
   }).catch((e) => {
     $("title").textContent = T("Панель не загрузилась");
     fill($("content"), card(T("Панель не загрузилась"), null, null, h("div", { class: "empty", role: "alert" },

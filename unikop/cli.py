@@ -168,6 +168,11 @@ def cmd_maint(args):
     _maint_step(lambda: core.dns_redirect() and None)
     if core.service_state() == "active":
         _maint_step(lambda: core.health_tick() and None)
+    if os.path.exists(core.stopped_path()):
+        if core.service_state() == "active":
+            os.remove(core.stopped_path())  # started again (a reboot, systemctl start): a later crash is a crash
+        elif os.path.exists(core.P.run):
+            return  # stopped from the panel: a rebuild would start it again
     # Rebuild from what is running, not from config.json: that may hold saved changes that failed
     # to start, and retrying them every 30 s would restart the cores again and again.
     cfg = core.applied_config()

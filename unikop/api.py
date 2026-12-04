@@ -224,6 +224,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         hist = getattr(self.server, "history", None)
         self.send(200, hist.connlog() if hist is not None else {"closed": [], "errors": []})
 
+    def h_get_status(self, rest):
+        """Service state, entries and their VPN Client tunnels: what the setup guide polls."""
+        self.send(200, core.status())
+
+    def h_post_service(self, rest):
+        """{"action": "start" | "stop" | "restart"}: the core only; answers with the new status."""
+        self.send(200, core.service_control(str(self.body().get("action", ""))))
+
     def h_post_core(self, rest):
         name = str(self.body().get("name", ""))
         if name not in core.CORES:
