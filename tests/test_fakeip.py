@@ -58,7 +58,43 @@ class Generator(unittest.TestCase):
     def test_not_for_direct_or_blocked_sections(self):
         for action in ("bypass", "block"):
             sb, _ = build(cfg({}, action=action, connections=[]))
-            self.assertNotIn("fakeip", [s["tag"] for s in sb["dns"]["servers"]], action)
+            self.assertFalse([r for r in sb["dns"]["rules"] if r.get("server") == "fakeip"], action)
+            # the server stays: addresses devices still hold must keep leading somewhere
+            self.assertIn("fakeip", [s["tag"] for s in sb["dns"]["servers"]], action)
+
+    def test_https_records_answered_empty(self):
+        sb, _ = build(cfg({}))
+        svcb = [r for r in sb["dns"]["rules"] if r.get("action") == "predefined"]
+        self.assertEqual(len(svcb), 2)
+        self.assertEqual((svcb[0]["query_type"], svcb[0]["rcode"], svcb[0]["inbound"]), (["HTTPS", "SVCB"], "NOERROR", ["dns-in"]))
+
+    def test_core_resolves_names_with_the_settings_dns(self):
+        sb, _ = build(cfg({}))
+        self.assertEqual(sb["route"]["default_domain_resolver"], "dns-main")
+        sb, _ = build(cfg({"dns_mode": "unifi"}))
+        self.assertEqual(sb["route"]["default_domain_resolver"], "local")  # as before, for UniFi DNS
+        sb, _ = build(cfg({"dns_servers": []}))
+        self.assertEqual(sb["route"]["default_domain_resolver"], "local")
+
+    def test_public_reverse_lookups_not_local(self):
+        from unikop.generator import LOCAL_DNS
+        self.assertNotIn("in-addr.arpa", LOCAL_DNS["domain_suffix"])
+        self.assertIn("168.192.in-addr.arpa", LOCAL_DNS["domain_suffix"])
+        self.assertIn("20.172.in-addr.arpa", LOCAL_DNS["domain_suffix"])
+
+    def test_refused_settings(self):
+        with self.assertRaises(ModelError):
+            normalize(cfg({"dns_devices": ["fd00::/64"]}))  # would mean the whole LAN for the IPv4 redirect
+        with self.assertRaises(ModelError):
+            normalize(cfg({"dns_strategy": "ipv6_only"}))
+        normalize(cfg({"dns_strategy": "ipv6_only", "dns_mode": "unifi"}))
+
+    def test_core_and_generator_agree(self):
+        # a copy the generator leaves out would make every maintenance tick rebuild and restart the core
+        for st in ({}, {"dns_devices": []}, {"dns_mode": "unifi"}, {"fakeip": False}):
+            settings = normalize(cfg(st))["settings"]
+            from unikop.generator import fakeip_active
+            self.assertEqual(core.fakeip_on(settings), fakeip_active(settings), st)
 
     def test_off_without_sing_box_dns(self):
         sb, warnings = build(cfg({"dns_mode": "unifi"}))
@@ -170,6 +206,77 @@ class Refresh(unittest.TestCase):
         # the copy is kept while its list is: prune_caches() leaves it
         core.prune_caches(normalize(cfg({})), now=10 ** 12)
         self.assertTrue(os.path.exists(os.path.join(core.P.root, "rulesets", "list-ru_blocked_all.dns.json")))
+
+
+class Refresh2(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        core.set_root(self.tmp.name)
+        os.makedirs(core.P.run)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_no_copies_while_fakeip_waits_for_devices(self):
+        c = normalize(cfg({"dns_devices": []}))
+        files, _, _ = core.refresh_rule_sets(c, fetch=lambda url: b"youtube.com\n")
+        self.assertEqual(list(files), ["list-ru_blocked_all"])
+        sb, _ = build(c, files)
+        self.assertEqual({(r["tag"], r["path"]) for r in sb["route"]["rule_set"]}, set(files.items()))
+
+
+class DnsHealth(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        core.set_root(self.tmp.name)
+        os.makedirs(core.P.run)
+        self.saved = (core.run_dns_port, core.service_state, core.dns_redirect)
+        self.redirects = []
+        core.run_dns_port = lambda: 5399
+        core.service_state = lambda: "active"
+        core.dns_redirect = lambda **kw: self.redirects.append(core.dns_suspended())
+
+    def tearDown(self):
+        core.run_dns_port, core.service_state, core.dns_redirect = self.saved
+        self.tmp.cleanup()
+
+    def test_devices_go_back_to_unifi_and_return(self):
+        notes = [core.dns_health_tick(probe=lambda port: False) for _ in range(core.DNS_FAILS_TO_DROP)]
+        self.assertEqual(notes[:-1], [None] * (core.DNS_FAILS_TO_DROP - 1))
+        self.assertTrue(notes[-1])
+        self.assertTrue(core.dns_suspended())
+        self.assertEqual(self.redirects[-1], True)  # the redirect is told, and drops itself
+        self.assertIsNone(core.dns_health_tick(probe=lambda port: True))
+        self.assertTrue(core.dns_health_tick(probe=lambda port: True))
+        self.assertFalse(core.dns_suspended())
+
+    def test_one_miss_changes_nothing(self):
+        for ok in (False, False, True, False, False, True):
+            self.assertIsNone(core.dns_health_tick(probe=lambda port, ok=ok: ok))
+        self.assertFalse(core.dns_suspended())
+
+    def test_probe_reads_an_answer(self):
+        import socket
+        import struct
+        import threading
+        srv = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        srv.bind(("127.0.0.1", 0))
+
+        def answer(count):
+            data, addr = srv.recvfrom(512)
+            srv.sendto(data[:2] + struct.pack(">HHHHH", 0x8180, 1, count, 0, 0) + data[12:], addr)
+        old = core.ns_core
+        core.ns_core = lambda name=None: False
+        try:
+            for count, want in ((1, True), (0, False)):
+                t = threading.Thread(target=answer, args=(count,))
+                t.start()
+                self.assertEqual(core.dns_probe(srv.getsockname()[1], "a.example", timeout=2), want)
+                t.join()
+            self.assertFalse(core.dns_probe(srv.getsockname()[1], "a.example", timeout=0.2))  # no answer
+        finally:
+            core.ns_core = old
+            srv.close()
 
 
 class Redirect(unittest.TestCase):

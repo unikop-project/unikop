@@ -31,7 +31,11 @@ WG_KEEPALIVE = 25
 LISTS_PROXY_PORT = 9091
 DNS_PORT = 5399  # dns_mode "singbox": devices' port 53 to the gateway is redirected here
 # Names only the gateway's own resolver knows: DHCP hostnames, local zones, reverse lookups.
-LOCAL_DNS = {"domain_suffix": ["lan", "local", "localdomain", "home.arpa", "internal", "in-addr.arpa", "ip6.arpa"],
+# Reverse zones only of private ranges: a public address's name is no business of the ISP's resolver.
+LOCAL_DNS = {"domain_suffix": ["lan", "local", "localdomain", "home.arpa", "internal",
+                               "10.in-addr.arpa", "168.192.in-addr.arpa", "254.169.in-addr.arpa"] +
+             ["%d.172.in-addr.arpa" % n for n in range(16, 32)] +
+             ["d.f.ip6.arpa", "c.f.ip6.arpa"] + ["%s.e.f.ip6.arpa" % c for c in "89ab"],
              "domain_regex": ["^[^.]+$"]}
 FAILOVER_PREFIX = "fo:"
 # FakeIP (dns_mode "singbox" + fakeip): devices get these addresses for the sections' domains, and a
@@ -489,16 +493,31 @@ def build_dns(settings, section_targets, fakeip_rules=()):
     if settings.get("dns_mode") == "singbox":
         # devices' own queries now come here: local names still go to UniFi's resolver
         rules.append(dict(LOCAL_DNS, action="route", server="local"))
-    if fakeip_active(settings) and fakeip_rules:
+    if fakeip_active(settings):
+        # Always there while FakeIP is on, rules or not: devices keep a fake address for its TTL, and a
+        # section whose servers are briefly gone must not turn those addresses into dead ends.
         servers.append({"type": "fakeip", "tag": "fakeip", "inet4_range": FAKEIP_RANGE})
         # Only the devices' own queries (dns-in): the core resolves the real name for the server and
         # for direct connections through default_domain_resolver, which no rule reaches.
         for cond in fakeip_rules:
             rules.append(dict(cond, inbound=["dns-in"], query_type=["A", "AAAA"], action="route", server="fakeip"))
+            # HTTPS/SVCB records carry the real addresses (ipv4hint) and ECH: Chrome and Apple would
+            # connect to those instead of the fake one. An empty answer sends them to A/AAAA.
+            rules.append(dict(cond, inbound=["dns-in"], query_type=["HTTPS", "SVCB"], action="predefined",
+                              rcode="NOERROR"))
     out = {"servers": servers, "final": final, "strategy": settings.get("dns_strategy", "prefer_ipv4")}
     if rules:
         out["rules"] = rules
     return out, resolver
+
+
+def route_resolver(settings, resolver):
+    """Who resolves a name the core dials itself (FakeIP and sniffed domains going direct). With the
+    devices' DNS in sing-box, the DNS server of the settings: the gateway's resolver would hand the name
+    to the ISP and could get its stub, or an upstream FakeIP, which is what FakeIP is there to avoid."""
+    if settings.get("dns_mode") == "singbox" and any(str(x).strip() for x in settings.get("dns_servers") or []):
+        return "dns-main"
+    return resolver
 
 
 # ---------------------------------------------------------------- failover wrapper
@@ -728,7 +747,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         # DNS servers can go through a section that no route rule uses (one with no conditions)
         "outbounds": [{"type": "direct", "tag": "direct"}] + b.outbounds + failover_selectors(
             rules + [{"outbound": srv.get("detour", "")} for srv in dns["servers"]]),
-        "route": {"rules": rules, "final": "direct", "default_domain_resolver": resolver},
+        "route": {"rules": rules, "final": "direct", "default_domain_resolver": route_resolver(settings, resolver)},
         "experimental": {
             # store_fakeip: devices keep a fake address for its TTL, a restarted core must still know it
             "cache_file": dict({"enabled": True, "path": cache_path}, **({"store_fakeip": True} if fakeip else {})),

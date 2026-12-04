@@ -13,6 +13,9 @@ VIEWS.overview = () => {
   for (const [target, f] of Object.entries(st.failover || {})) {
     out.push(h("div", { class: "banner warn" }, h("span", {}, T("Секция "), h("b", {}, tagSection(target) || target), T(": сервер не отвечает с ") + fmtTime(f.since) + T(" — её трафик временно идёт напрямую. Вернётся сам, когда сервер ответит."))));
   }
+  if (st.dns_suspended) {
+    out.push(h("div", { class: "banner warn" }, h("span", {}, T("DNS через sing-box не отвечает — устройства временно спрашивают DNS UniFi, FakeIP не выдаётся. Вернутся сами, когда DNS-сервер из настроек снова ответит. Если так подолгу — проверьте DNS-сервер или включите «DNS через секцию»."))));
+  }
   if ((st.ipv6_lan || []).length) {
     out.push(h("div", { class: "banner warn" }, h("span", {},
       T("В сетях ") + st.ipv6_lan.join(", ") + T(" включён IPv6. Туннель unikop только IPv4, поэтому IPv6-трафик устройств идёт мимо секций и блокировок: YouTube, Google и сайты за Cloudflare часто открываются по IPv6 напрямую. Выключите IPv6 для сетей, которые направлены в unikop (Settings → Networks → сеть → IPv6 → Off)."), " ",

@@ -445,7 +445,13 @@ def normalize(cfg):
     if st["language"] not in ("ru", "en"):
         raise ModelError(tr("язык %r: допустимо %s") % (st["language"], "ru, en"))
     parse_devices(st.get("excluded_devices"), tr("Исключённые устройства"))
-    parse_devices(st.get("dns_devices"), tr("DNS, «Только для устройств»"))
+    if any(":" in n for n in parse_devices(st.get("dns_devices"), tr("DNS, «Только для устройств»"))):
+        # the redirect and the tunnel are IPv4 only: an IPv6-only list would end up meaning the whole LAN
+        raise ModelError(tr("DNS, «Только для устройств»: только IPv4-адреса и подсети"))
+    if st["dns_mode"] == "singbox" and st["dns_strategy"] == "ipv6_only":
+        # it applies to the devices' own queries too: none would get an IPv4 address, and the tunnel is IPv4
+        raise ModelError(tr("Стратегия DNS «Только IPv6» не сочетается с DNS через sing-box: устройства "
+                            "не получат IPv4-адресов, а туннель несёт только IPv4"))
     parse_hosts(st.get("static_hosts", ""))
     for key in ("dns_detour_section", "lists_via_section"):
         if st.get(key) and st[key] not in names:

@@ -290,6 +290,10 @@ The **"Devices' DNS"** setting (`settings.dns_mode`) decides who answers devices
 
 In "through sing-box" mode set an encrypted DNS: `https://1.1.1.1/dns-query` or `tls://dns.google`. Without a server of its own, queries go to the router's resolver and on to the ISP; `apply` warns about it too.
 
+If DNS through sing-box stops answering (the DNS server of the settings is unreachable or throttled by the ISP), after three failed checks in a row (every 30 s) devices go back to UniFi DNS for the time being. "Overview" shows a warning. Once DNS answers two checks again, the redirect comes back by itself.
+
+Names the core dials itself (FakeIP and domains that went direct) are also resolved by the DNS server of the settings in "through sing-box" mode, not by the router's resolver. Only local names and reverse lookups of private networks go to UniFi.
+
 The redirect is on only while the core runs and listens on the DNS port. If the core stops or crashes, the rule is removed (`ExecStopPost`, the timer every 30 s), and devices get answers from UniFi again. Port 5399 is closed to direct access from the network: it is reachable only through the redirect.
 
 **"Only for devices"** (`settings.dns_devices`) narrows the redirect to the listed IPs and subnets, say `192.168.77.0/24`. The rest of the network keeps asking UniFi. Empty means the whole network, but no FakeIP. List here the same devices or networks Policy Engine sends to unikop. The "Connect" wizard asks for them at the Policy Engine step.
@@ -300,7 +304,7 @@ Only IPv4 is redirected, and only queries to the gateway itself. Devices with a 
 
 **"FakeIP for the sections' domains"** (`settings.fakeip`, on by default; works only in "through sing-box" mode and only for the devices in "Only for devices"). For the domains in the conditions and lists of "through a server" sections, sing-box answers with an address from `198.18.0.0/15`. When a device connects to such an address, sing-box puts the site's name back, and the server connects to the site by name. So the site opens even when the address an ordinary DNS would give is no good: an ISP stub, an address in another region, or someone else's FakeIP (say, podkop on the router upstream).
 
-- Other domains get real addresses from the "DNS servers". AAAA queries for the sections' domains get an empty answer, because the tunnel carries IPv4 only.
+- Other domains get real addresses from the "DNS servers". AAAA queries for the sections' domains get an empty answer, because the tunnel carries IPv4 only. So do HTTPS/SVCB queries: those records hold the real addresses and ECH, and Chrome and Apple devices would connect to those rather than to the FakeIP address.
 - FakeIP answers only the devices in "Only for devices": a device whose traffic bypasses unikop gets nowhere with a `198.18.x.x` address. While the list is empty, FakeIP stays off and `apply` reminds you.
 - Lists reach the DNS rule as domain-only copies (`rulesets/<list>.dns.json`). sing-box 1.14 refuses DNS rules with rule-sets that hold address-only rules. Copies of `.srs` files are made with `sing-box rule-set decompile` and updated together with the list.
 - Given addresses are kept in `cache.db` (`store_fakeip`), so devices can keep using the addresses they got after the core restarts. "missing fakeip record" in the log means a device came with a `198.18.x.x` address the core never gave out. Flush the DNS cache on the device.

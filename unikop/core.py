@@ -492,8 +492,10 @@ def _without_ips(rules):
 
 
 def fakeip_on(settings):
-    """FakeIP needs the devices' DNS in sing-box: only there can a name get a fake address."""
-    return bool(settings.get("fakeip")) and settings.get("dns_mode") == "singbox"
+    """The generator's own test: a list copy it would leave out of the config would make
+    rule_sets_moved() true at every tick, and the core restart every 30 s."""
+    from .generator import fakeip_active
+    return fakeip_active(settings)
 
 
 def _domain_rules(rules):
@@ -1043,13 +1045,80 @@ def dns_sources():
     return [n for n in nets if ":" not in n]  # IPv4 only, like the redirect
 
 
+DNS_FAILS_TO_DROP = 3   # maintenance ticks (30 s each) of an unanswered probe before devices go back to UniFi
+DNS_OKS_TO_RETURN = 2
+
+
+def _dns_health_path():
+    return os.path.join(P.run, "dns-health.json")
+
+
+def dns_suspended():
+    """sing-box's DNS stopped answering (dns_health_tick): devices are on UniFi's resolver meanwhile."""
+    try:
+        return bool(read_json(_dns_health_path(), {}).get("down"))
+    except (UnikopError, OSError, ValueError, AttributeError):
+        return False
+
+
+def dns_probe(port, name=None, timeout=3.0):
+    """One A query to the core's DNS inbound, down the path the devices' queries take (to the DNS
+    servers of the settings, through a section if so set). True on an answer with an address."""
+    import socket
+    import struct
+    name = name or urllib.parse.urlsplit(health_url()).hostname or "www.gstatic.com"
+    qid = int.from_bytes(os.urandom(2), "big")
+    pkt = struct.pack(">HHHHHH", qid, 0x0100, 1, 0, 0, 0) + b"".join(
+        bytes([len(p)]) + p.encode("ascii") for p in name.strip(".").split(".")) + b"\0" + struct.pack(">HH", 1, 1)
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(timeout)
+    try:
+        s.sendto(pkt, (core_host(), port))
+        data = s.recv(4096)
+    except OSError:
+        return False
+    finally:
+        s.close()
+    if len(data) < 12:
+        return False
+    rid, flags, _, ancount = struct.unpack(">HHHH", data[:8])
+    return rid == qid and flags & 0x000F == 0 and ancount > 0
+
+
+def dns_health_tick(probe=None):
+    """DNS through sing-box goes to one server (DoH by default) the provider can throttle or block, and
+    the core itself stays up through that. After DNS_FAILS_TO_DROP unanswered probes the devices go back
+    to UniFi's resolver, and return after DNS_OKS_TO_RETURN answered ones. Returns a note on a change."""
+    port = run_dns_port()
+    if not port or service_state() != "active":
+        return None
+    try:
+        st = read_json(_dns_health_path(), {}) if os.path.exists(_dns_health_path()) else {}
+    except (UnikopError, ValueError):
+        st = {}
+    ok = (probe or dns_probe)(port)
+    st["oks"], st["fails"] = (st.get("oks", 0) + 1, 0) if ok else (0, st.get("fails", 0) + 1)
+    note = None
+    if not st.get("down") and st["fails"] >= DNS_FAILS_TO_DROP:
+        st["down"], st["since"] = True, int(time.time())
+        note = tr("DNS через sing-box не отвечает — устройства временно на DNS UniFi")
+    elif st.get("down") and st["oks"] >= DNS_OKS_TO_RETURN:
+        st["down"] = False
+        st.pop("since", None)
+        note = tr("DNS через sing-box снова отвечает — устройства вернулись на него")
+    os.makedirs(P.run, mode=0o700, exist_ok=True)
+    write_atomic(_dns_health_path(), json.dumps(st))
+    dns_redirect()
+    return note
+
+
 def dns_redirect(wait=0, assume_up=False, off=False):
     """Point devices' DNS (port 53 on the gateway, from the LAN bridges) at sing-box — only while
     dns_mode is "singbox" and the core is up and listening. Anything else removes the redirect, so
     a stopped or crashed core leaves the LAN with UniFi's own resolver, never without DNS.
     Returns True when the redirect is on."""
     port = run_dns_port()
-    want = bool(port) and not off and (assume_up or service_state() == "active")
+    want = bool(port) and not off and (assume_up or service_state() == "active") and not dns_suspended()
     deadline = time.time() + wait
     while want and not udp_listening(port, core_udp_files()):
         if time.time() >= deadline:
@@ -1339,6 +1408,8 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
             os.unlink(stopped_path())
         reset_failover()
         try:
+            if os.path.exists(_dns_health_path()):
+                os.unlink(_dns_health_path())  # a new config: its DNS gets a fresh start
             if dns_redirect(wait=10) is False and run_dns_port():
                 warnings.append(tr("DNS через sing-box не включён: ядро не открыло порт DNS — устройства "
                                    "пользуются DNS UniFi"))
@@ -1489,6 +1560,7 @@ def status():
     except Exception:  # no `ip` (tests): nothing to warn about
         out["ipv6_lan"] = []
     out["dns_redirect"] = bool(run_dns_port())
+    out["dns_suspended"] = out["dns_redirect"] and dns_suspended()
     return out
 
 

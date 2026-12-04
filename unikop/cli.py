@@ -171,6 +171,7 @@ def cmd_maint(args):
     _maint_step(update.maint)  # once a day: is there a newer release (the panel shows it)
     if core.service_state() == "active":
         _maint_step(lambda: core.health_tick() and None)
+        _maint_step(core.dns_health_tick)
     if os.path.exists(core.stopped_path()):
         if core.service_state() == "active":
             os.remove(core.stopped_path())  # started again (a reboot, systemctl start): a later crash is a crash

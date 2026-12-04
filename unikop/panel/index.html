@@ -908,6 +908,7 @@ const EN = /*EN-BEGIN*/{
 "DNS не отвечает": "DNS is not answering",
 "DNS только для устройств": "DNS only for devices",
 "DNS устройств": "Devices' DNS",
+"DNS через sing-box не отвечает — устройства временно спрашивают DNS UniFi, FakeIP не выдаётся. Вернутся сами, когда DNS-сервер из настроек снова ответит. Если так подолгу — проверьте DNS-сервер или включите «DNS через секцию».": "DNS through sing-box is not answering: devices ask UniFi's DNS for now, and no FakeIP is given out. They come back by themselves once the DNS server of the settings answers again. If it lasts, check the DNS server or turn on «DNS through section».",
 "DNS через секцию": "DNS through section",
 "DNS-сервер не ответил": "DNS server did not answer",
 "DNS-серверы": "DNS servers",
@@ -3115,6 +3116,9 @@ VIEWS.overview = () => {
   const out = [];
   for (const [target, f] of Object.entries(st.failover || {})) {
     out.push(h("div", { class: "banner warn" }, h("span", {}, T("Секция "), h("b", {}, tagSection(target) || target), T(": сервер не отвечает с ") + fmtTime(f.since) + T(" — её трафик временно идёт напрямую. Вернётся сам, когда сервер ответит."))));
+  }
+  if (st.dns_suspended) {
+    out.push(h("div", { class: "banner warn" }, h("span", {}, T("DNS через sing-box не отвечает — устройства временно спрашивают DNS UniFi, FakeIP не выдаётся. Вернутся сами, когда DNS-сервер из настроек снова ответит. Если так подолгу — проверьте DNS-сервер или включите «DNS через секцию»."))));
   }
   if ((st.ipv6_lan || []).length) {
     out.push(h("div", { class: "banner warn" }, h("span", {},

@@ -579,4 +579,13 @@ EN = {
     "%s: encryption=%s (VLESS Encryption) работает только с ядром sing-box-extended":
         "%s: encryption=%s (VLESS Encryption) works only with the sing-box-extended core",
     "%s: ws early data ed=%s вне допустимого диапазона": "%s: ws early data ed=%s is out of range",
+    "DNS через sing-box не отвечает — устройства временно на DNS UniFi":
+        "DNS through sing-box is not answering: devices are on UniFi's DNS for now",
+    "DNS через sing-box снова отвечает — устройства вернулись на него":
+        "DNS through sing-box answers again: devices are back on it",
+    "DNS, «Только для устройств»: только IPv4-адреса и подсети": "DNS, «Only for devices»: IPv4 addresses and subnets only",
+    "Стратегия DNS «Только IPv6» не сочетается с DNS через sing-box: устройства "
+    "не получат IPv4-адресов, а туннель несёт только IPv4":
+        "The «IPv6 only» DNS strategy does not go with DNS through sing-box: devices would get no IPv4 "
+        "addresses, and the tunnel carries IPv4 only",
 }
