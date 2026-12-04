@@ -6,6 +6,8 @@
 
 ## [Не выпущено]
 
+## [0.2.0] — 2026-12-04
+
 ### Добавлено
 - **Обновление из панели** (Настройки → «Обновления»): проверка релизов на GitHub (и раз в сутки сама), «Обновить до …» с проверкой SHA-256, «Установить из файла…» (`.tar.gz` релиза или тестовый `.zip`), ход установки в панели, автоматический откат при неудачной установке и «Вернуть» прошлую версию. Для приватного репозитория — токен GitHub только на чтение, хранится на роутере.
 - Новая версия видна внизу каждой страницы: «доступна …».
@@ -103,6 +105,7 @@
 - `install.sh` ставит из локальной копии, из релиза (`UNIKOP_VERSION`) или из коммита (`UNIKOP_REF` + `UNIKOP_SHA256`).
 - `tools/preflight.py` — проверка на шлюзе до установки.
 
-[Не выпущено]: https://github.com/adkhomukha/unikop/compare/v0.1.0-beta.2...HEAD
+[Не выпущено]: https://github.com/adkhomukha/unikop/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/adkhomukha/unikop/compare/v0.1.0-beta.2...v0.2.0
 [0.1.0-beta.2]: https://github.com/adkhomukha/unikop/compare/v0.1.0-beta.1...v0.1.0-beta.2
 [0.1.0-beta.1]: https://github.com/adkhomukha/unikop/releases/tag/v0.1.0-beta.1

@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/adkhomukha/unikop/actions/workflows/ci.yml/badge.svg)](https://github.com/adkhomukha/unikop/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/adkhomukha/unikop?include_prereleases&label=version)](https://github.com/adkhomukha/unikop/releases) [![License](https://img.shields.io/badge/license-GPL--2.0-blue)](LICENSE)
 
-> **Beta.** The current version is `0.1.0-beta.2`. The installed one is shown at the bottom of every panel page and in Settings → "About".
+> The current version is `0.2.0`. The installed one is shown at the bottom of every panel page and in Settings → "About".
 >
 > **Tested on:** UDM SE (UniFi OS 6.1.7) · UniFi Network 11.1.61.
 >
@@ -85,8 +85,8 @@ unikop srcip enable     # if the result is "sing-box sees device addresses"
 The check runs on the gateway, installs nothing and changes no system files:
 
 ```sh
-cd /tmp && curl -fsSLO https://github.com/adkhomukha/unikop/releases/download/v0.1.0-beta.2/unikop-0.1.0-beta.2.tar.gz
-tar -xzf unikop-0.1.0-beta.2.tar.gz && python3 unikop/tools/preflight.py
+cd /tmp && curl -fsSLO https://github.com/adkhomukha/unikop/releases/download/v0.2.0/unikop-0.2.0.tar.gz
+tar -xzf unikop-0.2.0.tar.gz && python3 unikop/tools/preflight.py
 ```
 
 What it does:
@@ -103,7 +103,7 @@ It ends with a summary. On errors the script exits with code 1. The temporary fo
 On the gateway over SSH, as root, run the installer from a [release](https://github.com/adkhomukha/unikop/releases):
 
 ```sh
-curl -fsSL https://github.com/adkhomukha/unikop/releases/download/v0.1.0-beta.2/install.sh | UNIKOP_LANG=en sh
+curl -fsSL https://github.com/adkhomukha/unikop/releases/download/v0.2.0/install.sh | UNIKOP_LANG=en sh
 ```
 
 A release's `install.sh` knows its version and the archive's SHA-256: it downloads that release's `unikop-<version>.tar.gz` and checks the hash. Everything goes into `/data/unikop`. sing-box is pinned to 1.13.21 and verified by SHA-256 as well.
@@ -112,8 +112,8 @@ A release's `install.sh` knows its version and the archive's SHA-256: it downloa
 
 **Updating from the panel**: Settings → "Updates":
 
-- **Update channel**: "Releases (main)" — published releases, checked with SHA-256 (the default); "Beta (dev)" — the newest commit of the `dev` branch, i.e. everything done but not yet released. A dev build shows as `0.1.0-beta.2 · dev 1a2b3c4` and is offered while the router has a different commit. To go back to releases, switch the channel back: the panel offers "Switch to release …".
-- **Check for updates**: the router asks GitHub for releases itself (and once a day from the maintenance timer); a new version shows in the card and at the bottom of every page ("available: 0.1.0-beta.3") with "What's new" from the CHANGELOG. Betas are offered only while a beta is installed.
+- **Update channel**: "Releases (main)" — published releases, checked with SHA-256 (the default); "Beta (dev)" — the newest commit of the `dev` branch, i.e. everything done but not yet released. A dev build shows as `0.2.0 · dev 1a2b3c4` and is offered while the router has a different commit. To go back to releases, switch the channel back: the panel offers "Switch to release …".
+- **Check for updates**: the router asks GitHub for releases itself (and once a day from the maintenance timer); a new version shows in the card and at the bottom of every page ("available: 0.2.1") with "What's new" from the CHANGELOG. Betas are offered only while a beta is installed.
 - **Update to …**: the router downloads the release archive, checks its SHA-256 against the release's `SHA256SUMS` and runs the same `install.sh` as a unit of its own (`unikop-update`), since the installer restarts the panel API. The panel shows the progress and reloads itself on the new version.
 - **Install from a file…**: a release archive (`.tar.gz`) or a test build (`.zip`) straight from the browser, no scp. The panel shows the version in the file before installing.
 - **Going back**: the previous version stays in `/data/unikop/app.prev`. If an install fails after the new code was put in place, the previous one comes back by itself. "Go back" in the card switches to the previous version and back.
