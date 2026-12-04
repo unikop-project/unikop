@@ -40,8 +40,8 @@ SERVICE = core.SERVICE + "-awg"
 DNS = os.environ.get("UNIKOP_AWG_DNS", "1.1.1.1")
 
 
-def run(*args, check=True):
-    return core.run(*args, check=check)
+def run(*args, check=True, timeout=None):
+    return core.run(*args, check=check, timeout=timeout) if timeout else core.run(*args, check=check)
 
 
 def run_dir():
@@ -103,6 +103,27 @@ def _exists_ns():
     return any(line.split()[0] == NS for line in out.splitlines() if line.strip())
 
 
+def _ns_usable():
+    """A namespace `ip netns list` shows may be only an empty file in /run/netns: one made by a process
+    with its own mount namespace (the panel API runs with ProtectHome=) is a bind mount that process
+    alone sees. Everyone else then fails to enter it and to move a link into it ("Invalid argument")."""
+    return run("ip", "netns", "exec", NS, "true", check=False).returncode == 0
+
+
+def private_mounts():
+    """True in a process with a mount namespace of its own: a netns made or removed here would not be
+    the one the rest of the system sees."""
+    try:
+        return os.readlink("/proc/self/ns/mnt") != os.readlink("/proc/1/ns/mnt")
+    except OSError:
+        return False
+
+
+def _on_host(action):
+    """Run `awg-netns <action>` as a transient unit of PID 1: in the system's own mount namespace."""
+    run("systemd-run", "--wait", "--pipe", "--quiet", "--collect", core.P.app_bin, "awg-netns", action, timeout=60)
+
+
 def _link_exists(name, ns=None):
     args = (["ip", "netns", "exec", ns] if ns else []) + ["ip", "link", "show", name]
     return run(*args, check=False).returncode == 0
@@ -155,11 +176,15 @@ def ns_resolv_text(main):
 def ns_up(main=None):
     """Idempotent: namespace, veth, addresses, default route, resolv.conf, firewall.
     main: the main core runs in the namespace (sing-box-extended); None: as the selected core says."""
+    if private_mounts():
+        return _on_host("up")
     if main is None:
         main = core.ns_core()
     taken = _subnet_taken()
     if taken:
         raise UnikopError(tr("подсеть 169.254.77.0/30 уже занята интерфейсом %s — пространство AmneziaWG не поднято") % taken)
+    if _exists_ns() and not _ns_usable():
+        run("ip", "netns", "del", NS, check=False)  # an empty file left from another mount namespace
     if not _exists_ns():
         run("ip", "netns", "add", NS)
     if _link_exists(VETH_ROOT) and not _link_exists(VETH_NS, NS):
@@ -294,6 +319,8 @@ def main_firewall(ports, on=True):
 
 
 def ns_down():
+    if private_mounts():
+        return _on_host("down")
     main_firewall([], on=False)
     for table, parent, chain in (("filter", "FORWARD", FWD_CHAIN), ("nat", "POSTROUTING", NAT_CHAIN)):
         while run("iptables", "-w", "-t", table, "-D", parent, "-j", chain, check=False).returncode == 0:
@@ -403,8 +430,7 @@ def apply(tunnels, log_level="warn", log=print):
     _touched = True
     os.replace(staged, config_path())
     try:
-        install_unit()
-        ns_up()
+        install_unit()  # its ExecStartPre=+ brings the namespace up, in the system's mount namespace
         run("systemctl", "enable", SERVICE, check=False)
         run("systemctl", "restart", SERVICE)
     except UnikopError as exc:

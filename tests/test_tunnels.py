@@ -294,7 +294,7 @@ class FakeIptables:
         self.links = set()
         self.ns_links = set()
 
-    def __call__(self, *args, check=True):
+    def __call__(self, *args, check=True, timeout=None):
         self.cmds.append(args)
         out, rc = "", 0
         a = list(args)
@@ -333,7 +333,9 @@ class FakeIptables:
         elif a[:3] == ["ip", "netns", "list"]:
             out = "unikop-awg (id: 0)" if self.ns else ""
         elif a[:3] == ["ip", "netns", "add"]:
-            self.ns = True
+            self.ns, self.stale = True, False
+        elif a[:4] == ["ip", "netns", "exec", "unikop-awg"] and a[4:] == ["true"]:
+            rc = 1 if getattr(self, "stale", False) else 0
         elif a[:3] == ["ip", "link", "show"]:
             rc = 0 if a[3] in self.links else 1
         elif a[:4] == ["ip", "netns", "exec", "unikop-awg"] and a[4:7] == ["ip", "link", "show"]:
@@ -397,6 +399,27 @@ class Sidecar(unittest.TestCase):
         self.assertIn("ip link del unikop-awg0", cmds)
         self.assertIn("ip link set unikop-awg1 netns unikop-awg", cmds)
         self.assertEqual(self.fake.ns_links, {"unikop-awg1"})
+
+    def test_namespace_seen_only_as_a_file_is_made_again(self):
+        # made earlier by the panel API in its own mount namespace: listed, but nobody can enter it
+        self.fake.ns, self.fake.stale = True, True
+        sidecar.ns_up()
+        cmds = [" ".join(c) for c in self.fake.cmds]
+        self.assertLess(cmds.index("ip netns del unikop-awg"), cmds.index("ip netns add unikop-awg"))
+        self.assertLess(cmds.index("ip netns add unikop-awg"), cmds.index("ip link set unikop-awg1 netns unikop-awg"))
+
+    def test_private_mount_namespace_hands_over_to_the_system(self):
+        saved = sidecar.private_mounts
+        sidecar.private_mounts = lambda: True
+        try:
+            sidecar.ns_up()
+            sidecar.ns_down()
+        finally:
+            sidecar.private_mounts = saved
+        cmds = [" ".join(c) for c in self.fake.cmds]
+        self.assertEqual(cmds, ["systemd-run --wait --pipe --quiet --collect %s awg-netns up" % core.P.app_bin,
+                                "systemd-run --wait --pipe --quiet --collect %s awg-netns down" % core.P.app_bin])
+        self.assertFalse(self.fake.ns)
 
     def test_jump_behind_unifi_is_not_present(self):
         sidecar.ns_up()

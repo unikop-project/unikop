@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from unikop import core, sidecar, system  # noqa: E402
 
 SYSTEM_TOOLS = {"iptables", "ip6tables", "iptables-save", "ip6tables-save", "iptables-restore", "ip", "systemctl",
-                "nginx", "wg", "sysctl", "modprobe", "conntrack", "ss"}
+                "nginx", "wg", "sysctl", "modprobe", "conntrack", "ss", "systemd-run"}
 
 
 class _Refused:
@@ -40,13 +40,15 @@ def _free_ports(real):
 
 
 _SAVED = {(core, "run"): core.run, (system, "run"): system.run, (core, "udp_listening"): core.udp_listening,
-          (core, "CLASH"): core.CLASH, (sidecar, "set_route_localnet"): sidecar.set_route_localnet}
+          (core, "CLASH"): core.CLASH, (sidecar, "set_route_localnet"): sidecar.set_route_localnet,
+          (sidecar, "private_mounts"): sidecar.private_mounts}
 if not getattr(core.run, "sandboxed", False):
     core.run = _sandboxed(core.run)
     system.run = core.run
     core.udp_listening = _free_ports(core.udp_listening)
     core.CLASH = "http://127.0.0.1:9"  # discard port: nothing answers
     sidecar.set_route_localnet = lambda on: None  # a sysctl of the live veth
+    sidecar.private_mounts = lambda: False  # a CI container's own mount namespace is not the panel API's
 
 
 def restore():
