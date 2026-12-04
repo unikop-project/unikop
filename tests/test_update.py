@@ -197,6 +197,90 @@ class Stage(Root):
         self.assertEqual(update.download()["sha256"], good)
 
 
+class Channel(Root):
+    """The dev channel: the dev branch's newest commit instead of releases; a dev build knows its commit."""
+    HEAD = "b" * 40
+
+    def setUp(self):
+        super().setUp()
+        self.mine = None
+        self.orig_build = update.build_info
+        update.build_info = lambda app_dir=None: self.mine if app_dir is None else self.orig_build(app_dir)
+        self.urls = []
+
+        def fetch(req, limit, timeout, deadline, via_proxy=False):
+            u = req.full_url
+            self.urls.append(u)
+            if "/commits/dev" in u:
+                return json.dumps({"sha": self.HEAD, "html_url": "https://github.com/x/y/commit/" + self.HEAD,
+                                   "commit": {"message": "Fix things\n\nmore", "committer": {"date": "2026-12-04T12:00:00Z"}}}).encode()
+            if "/contents/unikop/__init__.py?ref=" + self.HEAD in u:
+                self.assertIn("raw", req.headers.get("Accept"))
+                return ('__version__ = "%s"\n' % __version__).encode()
+            if "/tarball/" + self.HEAD in u:
+                return tar_gz(project(__version__), prefix="x-unikop-bbbbbbb/")
+            if "releases?" in u:
+                return json.dumps([release(__version__, pre=True)]).encode()
+            raise AssertionError(u)
+        core.fetch_bytes = fetch
+
+    def tearDown(self):
+        update.build_info = self.orig_build
+        super().tearDown()
+
+    def test_default_is_releases(self):
+        self.assertEqual(update.channel(), "main")
+        with self.assertRaises(core.UnikopError):
+            update.set_channel("nightly")
+        self.assertEqual(update.status()["channel"], "main")
+
+    def test_dev_head_offered_until_installed(self):
+        update.set_channel("dev")
+        info = update.check(now=5)
+        self.assertEqual((info["channel"], info["newer"], info["latest"]["commit"]), ("dev", True, self.HEAD))
+        self.assertEqual(info["latest"]["label"], __version__ + " · dev bbbbbbb")
+        self.assertEqual(info["latest"]["notes"], "Fix things\n\nmore")
+        self.mine = {"channel": "dev", "commit": self.HEAD, "date": None}
+        self.assertFalse(update.cached()["newer"])  # that very commit is installed
+        self.assertEqual(update.cached()["current"], __version__ + " · dev bbbbbbb")
+        self.mine = {"channel": "dev", "commit": "c" * 40, "date": None}
+        self.assertTrue(update.cached()["newer"])
+
+    def test_check_belongs_to_its_channel(self):
+        update.check()
+        self.assertEqual(update.cached()["channel"], "main")
+        update.set_channel("dev")
+        self.assertIsNone(update.cached())  # the release check says nothing about dev
+
+    def test_dev_download_is_marked(self):
+        update.set_channel("dev")
+        st = update.download()
+        self.assertEqual((st["label"], st["source"]), (__version__ + " · dev bbbbbbb", "github-dev"))
+        root = os.path.join(update._p("stage"), st["root"])
+        self.assertEqual(self.orig_build(root)["commit"], self.HEAD)
+        self.assertEqual(update.staged()["build"]["commit"], self.HEAD)
+        update.apply()
+        self.assertEqual(update.job()["version"], __version__ + " · dev bbbbbbb")
+
+    def test_back_to_releases_from_a_dev_build(self):
+        # a dev build of version X: the X release is offered (same version, release code)
+        self.mine = {"channel": "dev", "commit": self.HEAD, "date": None}
+        info = update.check()
+        self.assertEqual((info["latest"]["version"], info["newer"]), (__version__, True))
+        self.mine = None
+        self.assertFalse(update.cached()["newer"])  # the release itself is installed
+
+    def test_release_upload_has_no_marker_and_prev_label(self):
+        st = update.upload(tar_gz(project("9.9.9")), "x.tgz")
+        self.assertEqual((st["build"], st["label"]), (None, "9.9.9"))
+        os.makedirs(os.path.join(update.prev_app(), "unikop"))
+        with open(os.path.join(update.prev_app(), "unikop", "__init__.py"), "w") as f:
+            f.write('__version__ = "0.0.1"\n')
+        with open(os.path.join(update.prev_app(), "unikop", "BUILD.json"), "w") as f:
+            json.dump({"channel": "dev", "commit": "d" * 40}, f)
+        self.assertEqual(update.status()["previous"], "0.0.1 · dev ddddddd")
+
+
 class Run(Root):
     def test_apply_starts_a_unit(self):
         with self.assertRaises(core.UnikopError):

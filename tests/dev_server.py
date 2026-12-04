@@ -179,6 +179,13 @@ def demo_updates(run):
             return real_fetch(req, limit, timeout, deadline, via_proxy)
         if "releases?" in url:
             return json.dumps([rel]).encode()
+        head = "3f9c2e1" + "0" * 33
+        if "/commits/dev" in url:
+            return json.dumps({"sha": head, "html_url": "https://github.com/adkhomukha/unikop/commit/" + head,
+                               "commit": {"message": "Panel: update channel, releases or dev",
+                                          "committer": {"date": "2026-12-04T12:40:00Z"}}}).encode()
+        if "/contents/unikop/__init__.py" in url:
+            return ('__version__ = "%s"\n' % nv).encode()
         if url.endswith("/2"):
             return ("%s  unikop-%s.tar.gz\n" % (hashlib.sha256(data).hexdigest(), nv)).encode()
         return data

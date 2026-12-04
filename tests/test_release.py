@@ -1,4 +1,5 @@
 """Versions and release files: the version, the CHANGELOG entry and the installer a release carries."""
+import json
 import os
 import re
 import shutil
@@ -85,6 +86,10 @@ class Build(unittest.TestCase):
                 names = z.namelist()
             self.assertIn("unikop/install.sh", names)
             self.assertFalse([n for n in names if n.startswith("unikop/.github")])
+            with zipfile.ZipFile(path) as z:  # an installed test build knows its commit
+                build = json.loads(z.read("unikop/unikop/BUILD.json"))
+            self.assertEqual(build["channel"], "dev")
+            self.assertRegex(build["commit"], r"^[0-9a-f]{40}$")
             with open(path + ".sha256") as f:
                 self.assertTrue(f.read().startswith(digest + "  "))
 

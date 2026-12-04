@@ -217,6 +217,7 @@ async function load() {
   tagSections();
   S.status = st.status;
   S.version = st.version;
+  S.build = st.build || null;  // a dev build: {channel, commit, date}
   S.lists = st.lists || [];
   S.core = st.core || { current: null, available: [] };
 }

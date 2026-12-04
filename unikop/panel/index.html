@@ -743,6 +743,9 @@ ol.logs li.log-debug{color:var(--muted)}
 .upd-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
 .upd-row input[type=password]{flex:1;min-width:200px;font-family:var(--mono);font-size:13px}
 .upd-token{border-top:1px solid var(--border);margin-top:14px;padding-top:10px}
+.upd-channel{border-bottom:1px solid var(--border);margin:-4px 0 12px;padding-bottom:4px}
+.upd-channel .upd-row{margin:0 0 6px}
+.upd-commit{margin:4px 0 10px;font-family:var(--mono);font-size:13px;color:var(--muted)}
 .upd-new,.upd-staged{border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px}
 .upd-new{border-color:var(--blue);background:var(--blue-soft)}
 .upd-new p,.upd-staged p{margin:0 0 10px}
@@ -834,6 +837,7 @@ const EN = /*EN-BEGIN*/{
 " ч назад": " h ago",
 " через сервер «": " via server \"",
 " — в подробностях": " more — see details",
+" — до выхода релиза. Может содержать ошибки; архив скачивается с GitHub по HTTPS, без файла SHA256SUMS. Вернуться на релизы можно в любой момент.": " — before it is released. May have bugs; the archive comes from GitHub over HTTPS, with no SHA256SUMS file. You can go back to releases at any time.",
 " — добавлять их не нужно.": " — no need to add them.",
 " — её трафик временно идёт напрямую. Вернётся сам, когда сервер ответит.": " — its traffic goes direct for now. It switches back automatically when the server responds.",
 " — первой": " — first",
@@ -937,6 +941,7 @@ const EN = /*EN-BEGIN*/{
 "Б": "B",
 "Без «Сохранять IP устройств» UniFi подменяет адреса устройств адресом туннеля, и условия по устройствам не срабатывают. Перед включением проверьте роутер командой unikop srcip check.": "Without \"Keep device IPs\", UniFi replaces device addresses with the tunnel address, so device conditions don't match. Before turning it on, check the router with unikop srcip check.",
 "Без трафика засыпать через": "Sleep without traffic after",
+"Бета (dev)": "Beta (dev)",
 "Блокировать": "Block",
 "Блокировать трафик секции (ничего не уходит мимо прокси)": "Block section traffic (nothing bypasses the proxy)",
 "В имени не может быть «/»": "The name can't contain \"/\"",
@@ -1097,6 +1102,7 @@ const EN = /*EN-BEGIN*/{
 "Их трафик всегда идёт напрямую, мимо всех секций.": "Their traffic always goes direct, bypassing all sections.",
 "Их трафик всегда идёт напрямую, мимо всех секций. Работает только с «Сохранять IP устройств».": "Their traffic always goes direct, bypassing all sections. Works only with \"Keep device IPs\".",
 "КБ": "KB",
+"Каждая правка из ветки ": "Every change on the branch ",
 "Каждое соединение проверяется по секциям сверху вниз; первая подходящая решает, куда его отправить. Что не подошло ни в одну — идёт напрямую. Поэтому частные случаи (YouTube) ставят выше общих (RU Blocked).": "Each connection is checked against the sections from top to bottom; the first match decides where it goes. Whatever matches none goes direct. So specific cases (YouTube) go above general ones (RU Blocked).",
 "Как в AmneziaVPN или WireGuard. DNS из файла не используется.": "Same as in AmneziaVPN or WireGuard. DNS from the file is not used.",
 "Как в hosts: IP и имена через пробел.": "Same as hosts: IP and names separated by spaces.",
@@ -1104,12 +1110,14 @@ const EN = /*EN-BEGIN*/{
 "Как идёт трафик": "How traffic flows",
 "Как подключить": "How to connect",
 "Какие серверы участвуют": "Servers to use",
+"Канал обновлений": "Update channel",
 "Карточка устройства": "Device card",
 "Кбит/с": "kbit/s",
 "Клавиша ": "Key ",
 "Клавиша N": "Key N",
 "Клиенты UniFi": "UniFi clients",
 "Когда": "When",
+"Коммит на GitHub": "Commit on GitHub",
 "Конфиг WireGuard или AmneziaWG (.conf)": "WireGuard or AmneziaWG config (.conf)",
 "Конфигурация применена, но состояние роутера не загрузилось: ": "The config is applied, but the router's state did not load: ",
 "Конфигурация сохранена, но служба не работает: ": "The configuration is saved, but the service isn't running: ",
@@ -1173,6 +1181,7 @@ const EN = /*EN-BEGIN*/{
 "Ниже": "Down",
 "Ничего не найдено": "Nothing found",
 "Ничего не найдено.": "Nothing found.",
+"Новая сборка ": "New build ",
 "Новая секция": "New section",
 "Новая секция ": "New section ",
 "Новая точка входа": "New entry point",
@@ -1195,6 +1204,7 @@ const EN = /*EN-BEGIN*/{
 "Объём": "Volume",
 "Обычно его обрывает провайдер или фильтрация по пути к серверу.": "Usually cut by the ISP or by filtering on the way to the server.",
 "Обычно это неверные настройки сервера (SNI, ключ, Reality) или подмена трафика по пути.": "Usually wrong server settings (SNI, key, Reality) or interception on the way.",
+"Опубликованные релизы с проверкой SHA-256. Бета-версии предлагаются, пока установлена бета.": "Published releases, checked with SHA-256. Beta versions are offered while a beta is installed.",
 "Основным ядром на UniFi не работает (sing-box 1.14 не видит маршрут по умолчанию). Для AmneziaWG и xhttp запускается автоматически, отдельным процессом в своём сетевом пространстве.": "Doesn't work as the main core on UniFi (sing-box 1.14 doesn't see the default route). Starts automatically for AmneziaWG and xhttp as a separate process in its own network namespace.",
 "Остальные": "Remaining",
 "Останавливается только sing-box: панель, защита портов и таймер обслуживания продолжают работать. Остановленную из панели службу таймер сам не запускает; после перезагрузки роутера она запустится снова.": "Only sing-box stops: the panel, the port guard and the maintenance timer keep running. The timer does not start a service stopped from the panel; after a router reboot it starts again.",
@@ -1250,6 +1260,8 @@ const EN = /*EN-BEGIN*/{
 "Перезапускаю…": "Restarting…",
 "Перезапустить": "Restart",
 "Переименование": "Renaming",
+"Перейти": "Switch",
+"Перейти на релиз ": "Switch to release ",
 "Переключается сразу, без «Применить».": "Switches immediately, without \"Apply\".",
 "Переключаю…": "Switching…",
 "Переключение": "Switch",
@@ -1348,6 +1360,7 @@ const EN = /*EN-BEGIN*/{
 "Результат неизвестен: нет ответа от роутера": "Result unknown: no answer from the router",
 "Реклама": "Ads",
 "Релиз на GitHub": "Release on GitHub",
+"Релизы (main)": "Releases (main)",
 "Релизы и изменения": "Releases and changes",
 "Репозиторий ": "The repository ",
 "Российское": "Russian",
@@ -1362,6 +1375,7 @@ const EN = /*EN-BEGIN*/{
 "Сам выбирает самый быстрый из работающих серверов секции.": "Automatically picks the fastest working server in the section.",
 "Самый быстрый": "Fastest",
 "Сбоев за 15 минут нет": "No failures in the last 15 minutes",
+"Сборка": "Build",
 "Сборные списки": "Combined lists",
 "Сбросить": "Discard",
 "Сбросить ": "Discard ",
@@ -1547,6 +1561,7 @@ const EN = /*EN-BEGIN*/{
 "Установка ": "The install of ",
 "Установлена версия ": "Installed version ",
 "Установлена последняя версия": "The latest version is installed",
+"Установлена последняя сборка dev": "The latest dev build is installed",
 "Устройства": "Devices",
 "Устройства попадают в секции unikop через WireGuard VPN Client в UniFi Network. Четыре шага, около пяти минут; панель проверяет роутер сама и отмечает, что уже сделано.": "Devices reach unikop's sections through a WireGuard VPN Client in UniFi Network. Four steps, about five minutes; the panel checks the router itself and marks what is done.",
 "Устройства спрашивают DNS у UniFi, а он — у провайдера: провайдер видит имена всех сайтов, и прокси получает адрес, который выдал провайдер. Ниже — DNS для запросов, которые устройства сами шлют на внешние серверы (8.8.8.8 и т. п.).": "Devices ask UniFi for DNS, and UniFi asks the ISP: the ISP sees the names of all sites, and the proxy gets the address the ISP gave. Below is the DNS for queries devices send to outside servers themselves (8.8.8.8 and so on).",
@@ -1595,6 +1610,7 @@ const EN = /*EN-BEGIN*/{
 "блокировать": "block",
 "весь трафик ": "all traffic of ",
 "весь трафик точек входа": "all entry point traffic",
+"ветка dev, коммит ": "dev branch, commit ",
 "возможно:": "possibly:",
 "возможно: ": "possibly: ",
 "вход «": "entry \"",
@@ -1954,6 +1970,7 @@ async function load() {
   tagSections();
   S.status = st.status;
   S.version = st.version;
+  S.build = st.build || null;  // a dev build: {channel, commit, date}
   S.lists = st.lists || [];
   S.core = st.core || { current: null, available: [] };
 }
@@ -4017,11 +4034,13 @@ VIEWS.logs = () => {
 // ------------------------------------------------------------------ version
 const TESTED_ON = "UDM SE · UniFi OS 6.1.7 · Network 11.1.61";
 const REPO_URL = "https://github.com/adkhomukha/unikop";
-const isBeta = () => /-/.test(S.version || "");
+const isBeta = () => /-/.test(S.version || "") || !!S.build;
+// "0.1.0-beta.2", or "0.1.0-beta.2 · dev 1a2b3c4" for a build of the dev branch
+const verLabel = () => (S.version || "?") + (S.build ? " · dev " + S.build.commit.slice(0, 7) : "");
 function pageFoot() {
   if (!S.version) return null;
   const nv = updNewer();
-  return h("footer", { class: "page-foot" }, "unikop " + S.version + (isBeta() ? " · " + T("бета") : ""), " · ",
+  return h("footer", { class: "page-foot" }, "unikop " + verLabel() + (isBeta() && !S.build ? " · " + T("бета") : ""), " · ",
     h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings"); focusKey("about"); } }, T("О программе")),
     nv ? [" · ", h("button", { class: "btn link-btn upd-link", type: "button", onclick: () => { go("settings"); focusKey("update"); } },
       T("доступна ") + nv)] : null);
@@ -4031,7 +4050,9 @@ function aboutCard() {
   const row = (k, v) => h("tr", {}, h("th", { scope: "row" }, k), h("td", {}, v));
   return card(T("О программе"), null, null, h("div", { class: "card-body" },
     h("table", { class: "about", "data-focus-key": "about", tabindex: "-1" }, h("tbody", {},
-      row(T("Версия"), [h("b", {}, "unikop " + (S.version || "?")), isBeta() ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null]),
+      row(T("Версия"), [h("b", {}, "unikop " + verLabel()), isBeta() ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null]),
+      S.build ? row(T("Сборка"), [T("ветка dev, коммит "), h("a", { href: REPO_URL + "/commit/" + S.build.commit, target: "_blank", rel: "noopener" }, h("code", {}, S.build.commit.slice(0, 7))),
+        S.build.date ? h("span", { class: "muted" }, " · " + new Date(S.build.date).toLocaleString(locale())) : null]) : null,
       core ? row(T("Ядро"), core.title) : null,
       row(T("Проверено на"), TESTED_ON))),
     h("div", { class: "toolbar wrap", style: "margin-top:12px" },
@@ -4046,7 +4067,7 @@ function aboutCard() {
 // reloads once the new version answers.
 S.upd = { data: null, busy: null, ask: null, tokenEdit: false, waiting: false, seen: null };
 let updTimer = null;
-const updNewer = () => { const c = S.upd.data && S.upd.data.check; return c && c.newer && c.latest ? c.latest.version : null; };
+const updNewer = () => { const c = S.upd.data && S.upd.data.check; return c && c.newer && c.latest ? (c.latest.label || c.latest.version) : null; };
 async function loadUpdate() {
   try { S.upd.data = await api("update"); } catch (_) { return false; }
   const j = S.upd.data.job || {};
@@ -4111,6 +4132,23 @@ function updAsk(kind, text, yes, run) {
       h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-" + kind + "-yes", onclick: run }, yes),
       h("button", { class: "btn", type: "button", onclick: () => { S.upd.ask = null; updRepaint(); } }, T("Отмена"))));
 }
+// Where updates come from: releases (main) or every change of the dev branch before it is released.
+const UPD_CHANNELS = [["main", "Релизы (main)"], ["dev", "Бета (dev)"]];
+function updChannelBlock(d) {
+  const U = S.upd;
+  const pick = async (ch) => {
+    if (ch === d.channel || U.busy) return;
+    if (await updAction("channel", { body: { channel: ch } }, "channel")) { updRepaint(); focusKey("upd-ch:" + ch); }
+  };
+  return h("div", { class: "upd-channel" },
+    h("div", { class: "upd-row" }, h("span", { id: "upd-ch-label" }, T("Канал обновлений")),
+      h("div", { class: "seg small", role: "group", "aria-labelledby": "upd-ch-label" }, UPD_CHANNELS.map(([k, t]) =>
+        h("button", { type: "button", "aria-pressed": String(d.channel === k), "data-focus-key": "upd-ch:" + k, disabled: !!U.busy && U.busy !== "channel", onclick: () => pick(k) }, T(t)))),
+      U.busy === "channel" ? h("span", { class: "muted" }, T("Проверяю…")) : null),
+    h("p", { class: "hint" }, d.channel === "dev"
+      ? [T("Каждая правка из ветки "), h("code", {}, d.branch || "dev"), T(" — до выхода релиза. Может содержать ошибки; архив скачивается с GitHub по HTTPS, без файла SHA256SUMS. Вернуться на релизы можно в любой момент.")]
+      : T("Опубликованные релизы с проверкой SHA-256. Бета-версии предлагаются, пока установлена бета.")));
+}
 function updTokenBlock(d) {
   const U = S.upd, t = d.token || {};
   if (t.set && !U.tokenEdit) {
@@ -4157,21 +4195,28 @@ function updateCard() {
   } else if (j.lost && U.seen !== j.started_at) {
     body.append(h("p", { class: "field-error" }, T("Установка ") + (j.version || "") + T(" прервалась. Посмотрите журнал ниже или повторите.")), tail(j.log));
   }
+  body.append(updChannelBlock(d));
   // what GitHub has
   const nv = updNewer();
   if (nv) {
-    const rel = c.latest;
+    const rel = c.latest, dev = rel.channel === "dev";
+    // a dev build on the release channel: the release is a step back to tested code, not an "update"
+    const toRelease = !dev && d.build;
+    const verb = toRelease ? T("Перейти на релиз ") : T("Обновить до ");
+    const when = rel.published_at ? new Date(rel.published_at) : null;
     body.append(h("div", { class: "upd-new" },
-      h("p", {}, h("b", {}, T("Доступна unikop ") + nv), rel.prerelease ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null,
-        rel.published_at ? h("span", { class: "muted" }, " · " + new Date(rel.published_at).toLocaleDateString(locale())) : null),
-      rel.notes ? h("details", { class: "upd-notes" }, h("summary", {}, T("Что нового")), h("div", { class: "upd-notes-body" }, rel.notes)) : null,
-      U.ask === "update" ? updAsk("update", T("Обновить до ") + nv + "?", T("Обновить"), updUpdate)
+      h("p", {}, h("b", {}, (dev ? T("Новая сборка ") : T("Доступна unikop ")) + nv), (rel.prerelease && !dev) ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null,
+        when ? h("span", { class: "muted" }, " · " + (dev ? when.toLocaleString(locale()) : when.toLocaleDateString(locale()))) : null),
+      rel.notes ? (dev ? h("p", { class: "upd-commit" }, rel.notes.split("\n")[0])
+        : h("details", { class: "upd-notes" }, h("summary", {}, T("Что нового")), h("div", { class: "upd-notes-body" }, rel.notes))) : null,
+      U.ask === "update" ? updAsk("update", verb + nv + "?", toRelease ? T("Перейти") : T("Обновить"), updUpdate)
         : h("div", { class: "toolbar wrap" },
           h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-update", disabled: !!busy || !!st, onclick: () => { U.ask = "update"; updRepaint(); focusKey("upd-update-yes"); } },
-            busy === "download" ? T("Скачиваю…") : busy === "apply" ? T("Запускаю…") : T("Обновить до ") + nv),
-          h("a", { class: "btn", href: rel.url, target: "_blank", rel: "noopener" }, T("Релиз на GitHub")))));
+            busy === "download" ? T("Скачиваю…") : busy === "apply" ? T("Запускаю…") : verb + nv),
+          rel.url ? h("a", { class: "btn", href: rel.url, target: "_blank", rel: "noopener" }, dev ? T("Коммит на GitHub") : T("Релиз на GitHub")) : null)));
   } else if (c && !c.error) {
-    body.append(h("p", {}, h("span", { class: "dot ok", "aria-hidden": "true" }), " ", T("Установлена последняя версия"),
+    body.append(h("p", {}, h("span", { class: "dot ok", "aria-hidden": "true" }), " ",
+      c.channel === "dev" ? T("Установлена последняя сборка dev") : T("Установлена последняя версия"),
       h("span", { class: "muted" }, " · " + T("проверено ") + fmtClock(c.checked_at))));
   } else if (c && c.error) {
     body.append(h("p", { class: "field-error" }, T("Не удалось проверить: ") + c.error));
@@ -4179,8 +4224,8 @@ function updateCard() {
   // an archive waiting to be installed (uploaded, or downloaded and not installed)
   if (st) {
     body.append(h("div", { class: "upd-staged" },
-      h("p", {}, T("Готово к установке: "), h("b", {}, "unikop " + st.version), " ", h("span", { class: "muted" }, T("из ") + st.name + T(" · сейчас ") + d.current)),
-      U.ask === "apply" ? updAsk("apply", T("Установить unikop ") + st.version + "?", T("Установить"), updInstall)
+      h("p", {}, T("Готово к установке: "), h("b", {}, "unikop " + (st.label || st.version)), " ", h("span", { class: "muted" }, T("из ") + st.name + T(" · сейчас ") + d.current)),
+      U.ask === "apply" ? updAsk("apply", T("Установить unikop ") + (st.label || st.version) + "?", T("Установить"), updInstall)
         : h("div", { class: "toolbar" },
           h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-apply", disabled: !!busy, onclick: () => { U.ask = "apply"; updRepaint(); focusKey("upd-apply-yes"); } }, busy === "apply" ? T("Запускаю…") : T("Установить")),
           h("button", { class: "btn", type: "button", disabled: !!busy, onclick: () => updAction("discard").then(updRepaint) }, T("Убрать")))));

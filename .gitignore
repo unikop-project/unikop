@@ -7,3 +7,4 @@ clash.secret
 /config.json
 *.key
 dist/
+unikop/BUILD.json

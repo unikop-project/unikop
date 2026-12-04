@@ -185,7 +185,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         lists = [{"id": k, "title": v[0], "note": tr(v[1]), "parts": sorted(RU_BLOCKED_PARTS.get(k, ()))}
                  for k, v in COMMUNITY_LISTS.items()]
         # applied: what runs now, so the panel can tell saved-but-not-running edits from the running config.
-        self.send(200, {"version": __version__, "config": cfg, "revision": core.config_revision(),
+        from .update import build_info
+        self.send(200, {"version": __version__, "build": build_info(), "config": cfg, "revision": core.config_revision(),
                         "applied": core.applied_config(),
                         "status": core.status(), "lists": lists,
                         "core": {"current": core.current_core(), "available": cores}})
@@ -269,10 +270,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send(200, update.status())
 
     def h_post_update(self, rest):
-        """check | token {"token"} | download | upload (raw body) | discard | apply | rollback"""
+        """check | channel {"channel"} | token {"token"} | download | upload (raw body) | discard | apply | rollback"""
         from . import update
         action = rest[0] if rest else ""
         if action == "check":
+            update.check()
+        elif action == "channel":
+            update.set_channel(str(self.body().get("channel", "")))
             update.check()
         elif action == "token":
             update.set_token(self.body().get("token", ""))

@@ -526,4 +526,7 @@ EN = {
     "подписка %s: адрес изменился, новый список ещё не скачан; серверы прежнего адреса не используются": "subscription %s: the address changed and the new list is not downloaded yet; the previous address's servers are not used",
     ". Ничего не применено: работает прежняя конфигурация.": ". Nothing was applied: the previous config is running.",
     "конфигурацию на роутере изменили после того, как панель её загрузила (другая вкладка или SSH) — ничего не сохранено": "the config on the router changed after the panel loaded it (another tab or SSH) \u2014 nothing was saved",
+    "канал обновлений %r: допустимо %s": "update channel %r: allowed %s",
+    "GitHub не назвал последний коммит ветки %s": "GitHub did not name the latest commit of the %s branch",
+    "в ветке %s нет версии unikop": "the %s branch has no unikop version",
 }

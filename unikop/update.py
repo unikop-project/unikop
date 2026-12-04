@@ -3,8 +3,12 @@ and install it with the same install.sh an SSH install uses.
 
     token        a GitHub token (read access to the repository's contents) for a private repository;
                  stored in /data/unikop/github.token, never sent back to the panel
-    check()      the newest release that is newer than this one (pre-releases only while on one)
-    download()   that release's tar.gz, checked against its SHA256SUMS, then staged
+    channel      where updates come from: "main" (releases) or "dev" (the newest commit of the dev
+                 branch, a beta before it is released); stored in /data/unikop/update/channel
+    check()      main: the newest release that is newer than this one (pre-releases only while on one);
+                 dev: the dev branch's newest commit, if it is not the one installed
+    download()   main: that release's tar.gz, checked against its SHA256SUMS; dev: the commit's
+                 tarball; then staged. A dev build carries unikop/BUILD.json (channel, commit).
     upload()     a tar.gz or zip from the browser (a release archive or a dev build), staged
     apply()      install.sh of the staged copy, run as a unit of its own (systemd-run): it restarts
                  the panel API, which must not take the installer down with it
@@ -40,6 +44,9 @@ RETRY_AFTER = 3600                  # after a failed one
 VERSION_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.(0|[1-9]\d*))?$")
 TOKEN_RE = re.compile(r"^(github_pat_[A-Za-z0-9_]{20,255}|gh[pousr]_[A-Za-z0-9]{20,255})$")
 PRE_RANK = {"alpha": 0, "beta": 1, "rc": 2, None: 3}
+CHANNELS = ("main", "dev")
+DEV_BRANCH = "dev"
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 
 # ---------------------------------------------------------------- paths
@@ -96,6 +103,41 @@ def version_in(app_dir):
     except OSError:
         return None
     return m.group(1) if m else None
+
+
+def build_info(app_dir=None):
+    """unikop/BUILD.json of a copy (this one by default): {"channel": "dev", "commit", "date"} for a dev
+    build, None for a release."""
+    path = (os.path.join(app_dir, "unikop", "BUILD.json") if app_dir
+            else os.path.join(os.path.dirname(os.path.abspath(__file__)), "BUILD.json"))
+    info = _read_json(path)
+    if not isinstance(info, dict) or not SHA_RE.match(str(info.get("commit") or "")):
+        return None
+    return {"channel": "dev", "commit": info["commit"], "date": info.get("date")}
+
+
+def label(version, build=None):
+    """'0.1.0-beta.2', or '0.1.0-beta.2 · dev 1a2b3c4' for a dev build."""
+    return "%s · dev %s" % (version, build["commit"][:7]) if build else str(version)
+
+
+# ---------------------------------------------------------------- channel
+
+def channel():
+    try:
+        with open(_p("channel")) as f:
+            ch = f.read().strip()
+    except OSError:
+        return "main"
+    return ch if ch in CHANNELS else "main"
+
+
+def set_channel(ch):
+    if ch not in CHANNELS:
+        raise UnikopError(tr("канал обновлений %r: допустимо %s") % (ch, ", ".join(CHANNELS)))
+    os.makedirs(folder(), mode=0o700, exist_ok=True)
+    core.write_atomic(_p("channel"), ch + "\n", 0o600)
+    return ch
 
 
 # ---------------------------------------------------------------- token
@@ -172,20 +214,59 @@ def _release_of(rel):
             "sums": {"url": sums.get("url")}}
 
 
+def _latest_release():
+    data = json.loads(_github("%s/repos/%s/releases?per_page=30" % (API, REPO), 4 * 1024 * 1024, 30).decode("utf-8"))
+    if not isinstance(data, list):
+        raise UnikopError(tr("GitHub ответил не списком релизов"))
+    # Pre-releases only for someone on one already (a dev build counts): a stable install stays stable.
+    pv = parse_version(__version__)
+    pre_ok = pv is None or pv[3] < 3 or build_info() is not None
+    found = [r for r in (_release_of(x) for x in data) if r and (pre_ok or not r["prerelease"])]
+    return max(found, key=lambda r: parse_version(r["version"])) if found else None
+
+
+def _latest_dev():
+    """The dev branch's newest commit and the version its code carries."""
+    data = json.loads(_github("%s/repos/%s/commits/%s" % (API, REPO, DEV_BRANCH), 4 * 1024 * 1024, 30).decode("utf-8"))
+    sha = str((data or {}).get("sha") or "") if isinstance(data, dict) else ""
+    if not SHA_RE.match(sha):
+        raise UnikopError(tr("GitHub не назвал последний коммит ветки %s") % DEV_BRANCH)
+    commit = data.get("commit") or {}
+    raw = _github("%s/repos/%s/contents/unikop/__init__.py?ref=%s" % (API, REPO, sha), 64 * 1024, 30,
+                  "application/vnd.github.raw+json").decode("utf-8", "replace")
+    m = re.search(r'^__version__ = "([^"]+)"$', raw, re.M)
+    if not m or parse_version(m.group(1)) is None:
+        raise UnikopError(tr("в ветке %s нет версии unikop") % DEV_BRANCH)
+    return {"version": m.group(1), "channel": "dev", "commit": sha, "prerelease": True,
+            "published_at": (commit.get("committer") or {}).get("date"), "url": data.get("html_url"),
+            "notes": str(commit.get("message") or "")[:20000],
+            "label": label(m.group(1), {"commit": sha})}
+
+
+def _is_update(latest):
+    """Whether `latest` is worth offering over what is installed."""
+    if not latest:
+        return False
+    mine = build_info()
+    if latest.get("channel") == "dev":
+        return not mine or mine["commit"] != latest["commit"]
+    if mine:  # a dev build: back to releases from the same version on
+        a, b = parse_version(latest["version"]), parse_version(__version__)
+        return a is not None and (b is None or a >= b)
+    return is_newer(latest["version"], __version__)
+
+
 def check(now=None):
-    """Ask GitHub for the newest release; remembered for the panel and the timer."""
+    """Ask GitHub for the newest release (or dev commit); remembered for the panel and the timer."""
     now = now if now is not None else time.time()
-    out = {"checked_at": now, "current": __version__, "latest": None, "newer": False, "error": None}
+    ch = channel()
+    out = {"checked_at": now, "channel": ch, "current": label(__version__, build_info()), "latest": None,
+           "newer": False, "error": None}
     try:
-        data = json.loads(_github("%s/repos/%s/releases?per_page=30" % (API, REPO), 4 * 1024 * 1024, 30).decode("utf-8"))
-        if not isinstance(data, list):
-            raise UnikopError(tr("GitHub ответил не списком релизов"))
-        # Pre-releases only for someone on one already: a stable install stays on stable versions.
-        pre_ok = parse_version(__version__) is None or parse_version(__version__)[3] < 3
-        found = [r for r in (_release_of(x) for x in data) if r and (pre_ok or not r["prerelease"])]
-        if found:
-            out["latest"] = max(found, key=lambda r: parse_version(r["version"]))
-            out["newer"] = is_newer(out["latest"]["version"], __version__)
+        out["latest"] = _latest_dev() if ch == "dev" else _latest_release()
+        if out["latest"] and not out["latest"].get("label"):
+            out["latest"]["label"] = out["latest"]["version"]
+        out["newer"] = _is_update(out["latest"])
     except UnikopError as exc:
         out["error"] = str(exc)
     _write_json(_p("release.json"), out)
@@ -194,9 +275,13 @@ def check(now=None):
 
 def cached():
     info = _read_json(_p("release.json"))
+    if info and info.get("channel", "main") != channel():
+        return None  # checked for the other channel
     if info:
-        info["current"] = __version__  # an update since the check
-        info["newer"] = bool(info.get("latest")) and is_newer(info["latest"]["version"], __version__)
+        info["current"] = label(__version__, build_info())  # an update since the check
+        if info.get("latest") and not info["latest"].get("label"):
+            info["latest"]["label"] = info["latest"]["version"]
+        info["newer"] = _is_update(info.get("latest"))
     return info
 
 
@@ -205,13 +290,13 @@ def maint(now=None):
     if os.environ.get("UNIKOP_UPDATE_CHECK") == "0":
         return None
     now = now if now is not None else time.time()
-    info = _read_json(_p("release.json"), {})
+    info = cached() or {}
     age = now - float(info.get("checked_at") or 0)
     if info and age < (RETRY_AFTER if info.get("error") else CHECK_EVERY):
         return None
     info = check(now)
     if info.get("newer"):
-        return tr("доступна новая версия unikop: %s") % info["latest"]["version"]
+        return tr("доступна новая версия unikop: %s") % info["latest"]["label"]
     return None
 
 
@@ -287,8 +372,10 @@ def _find_root(dest):
     raise UnikopError(tr("это не архив unikop: в нём нет install.sh и unikop/cli.py"))
 
 
-def stage(data, source, name, sha256=None):
-    """Unpack an archive next to the install and remember it as the one to install."""
+def stage(data, source, name, sha256=None, build=None):
+    """Unpack an archive next to the install and remember it as the one to install. build: a dev
+    commit's {"commit", "date"}, written into the copy as unikop/BUILD.json (a release has none; an
+    uploaded dev zip brings its own)."""
     if job()["running"]:
         raise UnikopError(tr("обновление уже идёт"))
     os.makedirs(folder(), mode=0o700, exist_ok=True)
@@ -301,12 +388,17 @@ def stage(data, source, name, sha256=None):
         v = version_in(root)
         if parse_version(v) is None:
             raise UnikopError(tr("в архиве нет версии unikop"))
+        marker = os.path.join(root, "unikop", "BUILD.json")
+        if build:
+            core.write_atomic(marker, json.dumps({"channel": "dev", "commit": build["commit"],
+                                                  "date": build.get("date")}) + "\n", 0o644)
+        b = build_info(root)
     except Exception:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
     shutil.rmtree(_p("stage"), ignore_errors=True)
     os.rename(tmp, _p("stage"))
-    info = {"version": v, "source": source, "name": name, "staged_at": time.time(),
+    info = {"version": v, "build": b, "label": label(v, b), "source": source, "name": name, "staged_at": time.time(),
             "sha256": sha256 or hashlib.sha256(data).hexdigest(),
             "root": os.path.relpath(root, tmp), "current": __version__}
     _write_json(_p("staged.json"), info)
@@ -327,13 +419,20 @@ def discard():
 
 
 def download():
-    """The newest release's archive, checked against the release's SHA256SUMS, staged."""
+    """The newest release's archive, checked against the release's SHA256SUMS, staged; on the dev
+    channel, the dev branch's newest commit (GitHub's own archive of it, over HTTPS)."""
     info = check()
     if info.get("error"):
         raise UnikopError(info["error"])
     rel = info.get("latest")
     if not rel:
         raise UnikopError(tr("в репозитории нет релизов unikop"))
+    if rel.get("channel") == "dev":
+        data = _github("%s/repos/%s/tarball/%s" % (API, REPO, rel["commit"]), MAX_ARCHIVE, 300)
+        if len(data) > MAX_ARCHIVE:
+            raise UnikopError(tr("архив релиза больше %d МБ") % (MAX_ARCHIVE // 1024 // 1024))
+        return stage(data, "github-dev", "unikop-dev.%s.tar.gz" % rel["commit"][:7],
+                     build={"commit": rel["commit"], "date": rel.get("published_at")})
     sums = _github(rel["sums"]["url"], 64 * 1024, 60, "application/octet-stream").decode("utf-8", "replace")
     want = None
     for line in sums.splitlines():
@@ -450,16 +549,23 @@ def apply():
     if not src.startswith(_p("stage")) or not os.path.isfile(os.path.join(src, "install.sh")):
         raise UnikopError(tr("в загруженной копии нет install.sh"))
     body = 'cd "%s" && sh ./install.sh && rm -rf "%s" "%s"' % (src, _p("stage"), _p("staged.json"))
-    return _start("install", st["version"], body)
+    return _start("install", st.get("label") or st["version"], body)
+
+
+def previous():
+    v = version_in(prev_app())
+    return label(v, build_info(prev_app())) if v else None
 
 
 def rollback():
-    v = version_in(prev_app())
+    v = previous()
     if not v:
         raise UnikopError(tr("предыдущей версии нет: она появляется после первого обновления"))
     return _start("rollback", v, "back")
 
 
 def status():
-    return {"current": __version__, "repo": REPO, "token": token_info(), "check": cached(), "staged": staged(),
-            "job": job(), "previous": version_in(prev_app())}
+    b = build_info()
+    return {"current": label(__version__, b), "version": __version__, "build": b, "channel": channel(),
+            "repo": REPO, "branch": DEV_BRANCH, "token": token_info(), "check": cached(), "staged": staged(),
+            "job": job(), "previous": previous()}

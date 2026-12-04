@@ -107,11 +107,13 @@ VIEWS.logs = () => {
 // ------------------------------------------------------------------ version
 const TESTED_ON = "UDM SE · UniFi OS 6.1.7 · Network 11.1.61";
 const REPO_URL = "https://github.com/adkhomukha/unikop";
-const isBeta = () => /-/.test(S.version || "");
+const isBeta = () => /-/.test(S.version || "") || !!S.build;
+// "0.1.0-beta.2", or "0.1.0-beta.2 · dev 1a2b3c4" for a build of the dev branch
+const verLabel = () => (S.version || "?") + (S.build ? " · dev " + S.build.commit.slice(0, 7) : "");
 function pageFoot() {
   if (!S.version) return null;
   const nv = updNewer();
-  return h("footer", { class: "page-foot" }, "unikop " + S.version + (isBeta() ? " · " + T("бета") : ""), " · ",
+  return h("footer", { class: "page-foot" }, "unikop " + verLabel() + (isBeta() && !S.build ? " · " + T("бета") : ""), " · ",
     h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings"); focusKey("about"); } }, T("О программе")),
     nv ? [" · ", h("button", { class: "btn link-btn upd-link", type: "button", onclick: () => { go("settings"); focusKey("update"); } },
       T("доступна ") + nv)] : null);
@@ -121,7 +123,9 @@ function aboutCard() {
   const row = (k, v) => h("tr", {}, h("th", { scope: "row" }, k), h("td", {}, v));
   return card(T("О программе"), null, null, h("div", { class: "card-body" },
     h("table", { class: "about", "data-focus-key": "about", tabindex: "-1" }, h("tbody", {},
-      row(T("Версия"), [h("b", {}, "unikop " + (S.version || "?")), isBeta() ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null]),
+      row(T("Версия"), [h("b", {}, "unikop " + verLabel()), isBeta() ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null]),
+      S.build ? row(T("Сборка"), [T("ветка dev, коммит "), h("a", { href: REPO_URL + "/commit/" + S.build.commit, target: "_blank", rel: "noopener" }, h("code", {}, S.build.commit.slice(0, 7))),
+        S.build.date ? h("span", { class: "muted" }, " · " + new Date(S.build.date).toLocaleString(locale())) : null]) : null,
       core ? row(T("Ядро"), core.title) : null,
       row(T("Проверено на"), TESTED_ON))),
     h("div", { class: "toolbar wrap", style: "margin-top:12px" },
@@ -136,7 +140,7 @@ function aboutCard() {
 // reloads once the new version answers.
 S.upd = { data: null, busy: null, ask: null, tokenEdit: false, waiting: false, seen: null };
 let updTimer = null;
-const updNewer = () => { const c = S.upd.data && S.upd.data.check; return c && c.newer && c.latest ? c.latest.version : null; };
+const updNewer = () => { const c = S.upd.data && S.upd.data.check; return c && c.newer && c.latest ? (c.latest.label || c.latest.version) : null; };
 async function loadUpdate() {
   try { S.upd.data = await api("update"); } catch (_) { return false; }
   const j = S.upd.data.job || {};
@@ -201,6 +205,23 @@ function updAsk(kind, text, yes, run) {
       h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-" + kind + "-yes", onclick: run }, yes),
       h("button", { class: "btn", type: "button", onclick: () => { S.upd.ask = null; updRepaint(); } }, T("Отмена"))));
 }
+// Where updates come from: releases (main) or every change of the dev branch before it is released.
+const UPD_CHANNELS = [["main", "Релизы (main)"], ["dev", "Бета (dev)"]];
+function updChannelBlock(d) {
+  const U = S.upd;
+  const pick = async (ch) => {
+    if (ch === d.channel || U.busy) return;
+    if (await updAction("channel", { body: { channel: ch } }, "channel")) { updRepaint(); focusKey("upd-ch:" + ch); }
+  };
+  return h("div", { class: "upd-channel" },
+    h("div", { class: "upd-row" }, h("span", { id: "upd-ch-label" }, T("Канал обновлений")),
+      h("div", { class: "seg small", role: "group", "aria-labelledby": "upd-ch-label" }, UPD_CHANNELS.map(([k, t]) =>
+        h("button", { type: "button", "aria-pressed": String(d.channel === k), "data-focus-key": "upd-ch:" + k, disabled: !!U.busy && U.busy !== "channel", onclick: () => pick(k) }, T(t)))),
+      U.busy === "channel" ? h("span", { class: "muted" }, T("Проверяю…")) : null),
+    h("p", { class: "hint" }, d.channel === "dev"
+      ? [T("Каждая правка из ветки "), h("code", {}, d.branch || "dev"), T(" — до выхода релиза. Может содержать ошибки; архив скачивается с GitHub по HTTPS, без файла SHA256SUMS. Вернуться на релизы можно в любой момент.")]
+      : T("Опубликованные релизы с проверкой SHA-256. Бета-версии предлагаются, пока установлена бета.")));
+}
 function updTokenBlock(d) {
   const U = S.upd, t = d.token || {};
   if (t.set && !U.tokenEdit) {
@@ -247,21 +268,28 @@ function updateCard() {
   } else if (j.lost && U.seen !== j.started_at) {
     body.append(h("p", { class: "field-error" }, T("Установка ") + (j.version || "") + T(" прервалась. Посмотрите журнал ниже или повторите.")), tail(j.log));
   }
+  body.append(updChannelBlock(d));
   // what GitHub has
   const nv = updNewer();
   if (nv) {
-    const rel = c.latest;
+    const rel = c.latest, dev = rel.channel === "dev";
+    // a dev build on the release channel: the release is a step back to tested code, not an "update"
+    const toRelease = !dev && d.build;
+    const verb = toRelease ? T("Перейти на релиз ") : T("Обновить до ");
+    const when = rel.published_at ? new Date(rel.published_at) : null;
     body.append(h("div", { class: "upd-new" },
-      h("p", {}, h("b", {}, T("Доступна unikop ") + nv), rel.prerelease ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null,
-        rel.published_at ? h("span", { class: "muted" }, " · " + new Date(rel.published_at).toLocaleDateString(locale())) : null),
-      rel.notes ? h("details", { class: "upd-notes" }, h("summary", {}, T("Что нового")), h("div", { class: "upd-notes-body" }, rel.notes)) : null,
-      U.ask === "update" ? updAsk("update", T("Обновить до ") + nv + "?", T("Обновить"), updUpdate)
+      h("p", {}, h("b", {}, (dev ? T("Новая сборка ") : T("Доступна unikop ")) + nv), (rel.prerelease && !dev) ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null,
+        when ? h("span", { class: "muted" }, " · " + (dev ? when.toLocaleString(locale()) : when.toLocaleDateString(locale()))) : null),
+      rel.notes ? (dev ? h("p", { class: "upd-commit" }, rel.notes.split("\n")[0])
+        : h("details", { class: "upd-notes" }, h("summary", {}, T("Что нового")), h("div", { class: "upd-notes-body" }, rel.notes))) : null,
+      U.ask === "update" ? updAsk("update", verb + nv + "?", toRelease ? T("Перейти") : T("Обновить"), updUpdate)
         : h("div", { class: "toolbar wrap" },
           h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-update", disabled: !!busy || !!st, onclick: () => { U.ask = "update"; updRepaint(); focusKey("upd-update-yes"); } },
-            busy === "download" ? T("Скачиваю…") : busy === "apply" ? T("Запускаю…") : T("Обновить до ") + nv),
-          h("a", { class: "btn", href: rel.url, target: "_blank", rel: "noopener" }, T("Релиз на GitHub")))));
+            busy === "download" ? T("Скачиваю…") : busy === "apply" ? T("Запускаю…") : verb + nv),
+          rel.url ? h("a", { class: "btn", href: rel.url, target: "_blank", rel: "noopener" }, dev ? T("Коммит на GitHub") : T("Релиз на GitHub")) : null)));
   } else if (c && !c.error) {
-    body.append(h("p", {}, h("span", { class: "dot ok", "aria-hidden": "true" }), " ", T("Установлена последняя версия"),
+    body.append(h("p", {}, h("span", { class: "dot ok", "aria-hidden": "true" }), " ",
+      c.channel === "dev" ? T("Установлена последняя сборка dev") : T("Установлена последняя версия"),
       h("span", { class: "muted" }, " · " + T("проверено ") + fmtClock(c.checked_at))));
   } else if (c && c.error) {
     body.append(h("p", { class: "field-error" }, T("Не удалось проверить: ") + c.error));
@@ -269,8 +297,8 @@ function updateCard() {
   // an archive waiting to be installed (uploaded, or downloaded and not installed)
   if (st) {
     body.append(h("div", { class: "upd-staged" },
-      h("p", {}, T("Готово к установке: "), h("b", {}, "unikop " + st.version), " ", h("span", { class: "muted" }, T("из ") + st.name + T(" · сейчас ") + d.current)),
-      U.ask === "apply" ? updAsk("apply", T("Установить unikop ") + st.version + "?", T("Установить"), updInstall)
+      h("p", {}, T("Готово к установке: "), h("b", {}, "unikop " + (st.label || st.version)), " ", h("span", { class: "muted" }, T("из ") + st.name + T(" · сейчас ") + d.current)),
+      U.ask === "apply" ? updAsk("apply", T("Установить unikop ") + (st.label || st.version) + "?", T("Установить"), updInstall)
         : h("div", { class: "toolbar" },
           h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-apply", disabled: !!busy, onclick: () => { U.ask = "apply"; updRepaint(); focusKey("upd-apply-yes"); } }, busy === "apply" ? T("Запускаю…") : T("Установить")),
           h("button", { class: "btn", type: "button", disabled: !!busy, onclick: () => updAction("discard").then(updRepaint) }, T("Убрать")))));

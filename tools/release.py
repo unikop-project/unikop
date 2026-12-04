@@ -15,10 +15,12 @@ an entry for it. Run by .github/workflows/release.yml on a pushed tag; locally i
 """
 import argparse
 import hashlib
+import json
 import os
 import re
 import subprocess
 import sys
+import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # SemVer with an optional pre-release: 0.1.0, 0.1.0-beta.1, 1.2.3-rc.2
@@ -134,6 +136,11 @@ def dev_zip(out):
     path = os.path.join(out, "unikop-%s-dev.%s.zip" % (v, sha))
     subprocess.run(["git", "-C", ROOT, "archive", "--format=zip", "--prefix=unikop/", "-o", os.path.abspath(path), "HEAD"],
                    check=True)
+    # the same marker the panel's dev channel writes: an installed test build knows its commit
+    full, date = subprocess.run(["git", "-C", ROOT, "log", "-1", "--format=%H %cI", "HEAD"], check=True,
+                                stdout=subprocess.PIPE, universal_newlines=True).stdout.split()
+    with zipfile.ZipFile(path, "a") as zf:
+        zf.writestr("unikop/unikop/BUILD.json", json.dumps({"channel": "dev", "commit": full, "date": date}) + "\n")
     digest = sha256(path)
     with open(path + ".sha256", "w") as f:
         f.write("%s  %s\n" % (digest, os.path.basename(path)))
