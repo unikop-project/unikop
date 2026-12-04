@@ -151,8 +151,11 @@ td .chip.mark+.chip,.row-link+.chip{margin-left:6px}
 .drawer footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 20px;border-top:1px solid var(--border)}
 .drawer footer .confirm-text{font-weight:500}
 .drawer footer .toolbar.end{margin-left:auto}
+.drawer footer.asking{flex-wrap:wrap}
+.drawer footer.asking .confirm-text{flex:1 1 100%}
+.drawer footer.asking .toolbar{flex-wrap:wrap;margin-left:auto;justify-content:flex-end}
 .side-act .icon{display:none}
-@media (max-width:480px){.drawer footer{flex-wrap:nowrap;gap:8px}.drawer footer .toolbar{gap:8px}.side-act{padding:0;width:40px;justify-content:center}.side-act .icon{display:block}.side-act .lbl{display:none}}
+@media (max-width:480px){.drawer footer:not(.asking){flex-wrap:nowrap;gap:8px}.drawer footer.asking .toolbar{width:100%}.drawer footer.asking .toolbar .btn{flex:1 1 auto}.drawer footer .toolbar{gap:8px}.side-act{padding:0;width:40px;justify-content:center}.side-act .icon{display:block}.side-act .lbl{display:none}}
 .form-error{margin:0;padding:10px 20px;border-top:1px solid var(--border);background:var(--red-soft);color:var(--text);font-size:13px}
 .form-warn{margin:0;padding:10px 20px;border-top:1px solid var(--border);background:var(--warn-soft);color:var(--text);font-size:13px;display:grid;gap:8px}
 details.raw{margin-top:6px;font-size:12px;color:var(--muted)}
@@ -302,6 +305,8 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--surface-2);border
 .changes{position:relative}
 .changes-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:8;min-width:260px;max-width:min(380px,calc(100vw - 28px));background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:6px}
 .changes-pop.up{top:auto;bottom:calc(100% + 6px);left:0;right:auto}
+.changes-pop{display:flex;flex-direction:column;max-height:calc(100vh - 140px);max-height:calc(100dvh - 140px)}
+.changes-rows{overflow:auto;min-height:0;overscroll-behavior:contain}
 .changes-pop .change{display:flex;align-items:center;gap:8px}
 .changes-pop .grow{flex:1;min-width:0;display:block;text-align:left;border:0;background:none;padding:7px 10px;border-radius:4px;font-size:13px;color:var(--text);white-space:normal}
 .changes-pop button.grow{cursor:pointer}
@@ -865,6 +870,7 @@ const EN = /*EN-BEGIN*/{
 " ч назад": " h ago",
 " через сервер «": " via server \"",
 " — в подробностях": " more — see details",
+" — выключена": " — off",
 " — до выхода релиза. Может содержать ошибки; архив скачивается с GitHub по HTTPS, без файла SHA256SUMS. Вернуться на релизы можно в любой момент.": " — before it is released. May have bugs; the archive comes from GitHub over HTTPS, with no SHA256SUMS file. You can go back to releases at any time.",
 " — добавлять их не нужно.": " — no need to add them.",
 " — её трафик временно идёт напрямую. Вернётся сам, когда сервер ответит.": " — its traffic goes direct for now. It switches back automatically when the server responds.",
@@ -1010,6 +1016,7 @@ const EN = /*EN-BEGIN*/{
 "Возвращена версия ": "Back on version ",
 "Возможно": "Possibly",
 "Восстановить": "Restore",
+"Временно на DNS UniFi": "Switch to UniFi DNS for now",
 "Временно напрямую": "Go direct for now",
 "Время": "Time",
 "Вручную": "Manual",
@@ -1077,6 +1084,7 @@ const EN = /*EN-BEGIN*/{
 "Дублировать": "Duplicate",
 "Единица": "Unit",
 "Если ": "If ",
+"Если DNS через sing-box не отвечает": "If DNS through sing-box stops answering",
 "Если не проходит — журнал панели:": "If it keeps failing, the panel's log:",
 "Если сервер не отвечает": "If a server doesn't respond",
 "Если сервер не работает": "If the server is down",
@@ -1206,6 +1214,7 @@ const EN = /*EN-BEGIN*/{
 "Не занимайте порты VPN-сервера и Teleport UniFi.": "Don't use ports of the UniFi VPN Server or Teleport.",
 "Не определено": "Unknown",
 "Не открывается напрямую: ": "Does not open directly: ",
+"Не переключать": "Do not switch",
 "Не применено: конфигурацию изменили в другом месте": "Not applied: the config was changed elsewhere",
 "Не применено: работает прежняя конфигурация": "Not applied: the previous configuration is still running",
 "Не сохранено: конфигурация не прошла проверку": "Not saved: the configuration failed validation",
@@ -1375,6 +1384,7 @@ const EN = /*EN-BEGIN*/{
 "Предупреждения и ошибки": "Warnings and errors",
 "Предыдущая версия: ": "Previous version: ",
 "Префикс имён": "Name prefix",
+"При сбое DNS": "On DNS failure",
 "Приложение само отменило попытку — обычно вслед за медленным или заблокированным адресом рядом в журнале.": "The app cancelled the attempt itself — usually after a slow or blocked address nearby in the journal.",
 "Применено в ": "Applied at ",
 "Применить": "Apply",
@@ -1632,6 +1642,7 @@ const EN = /*EN-BEGIN*/{
 "Устройства": "Devices",
 "Устройства и сети из правила": "Devices and networks from the rule",
 "Устройства и сети, которые Policy Engine направляет в unikop. Только они получают ответы от sing-box и FakeIP; остальные спрашивают UniFi. Пусто — DNS через sing-box для всей сети, но без FakeIP.": "The devices and networks Policy Engine sends to unikop. Only they get answers from sing-box and FakeIP; the rest ask UniFi. Empty: DNS through sing-box for the whole network, but no FakeIP.",
+"Устройства остаются на sing-box: пока его DNS-сервер не отвечает, у них не открываются сайты, но имена не видит ни UniFi, ни провайдер. Остановка службы unikop всё равно возвращает устройства на DNS UniFi.": "Devices stay on sing-box: while its DNS server is silent, sites do not open for them, but neither UniFi nor the provider sees the names. Stopping the unikop service still sends devices back to UniFi DNS.",
 "Устройства получают для сайтов из списков адрес 198.18.x.x, а sing-box подключается к серверу по имени сайта — не по адресу, который выдал чужой DNS. Только для устройств выше: устройство, чей трафик идёт мимо unikop, по такому адресу никуда не попадёт.": "Devices get a 198.18.x.x address for the sites in the lists, and sing-box connects through the server by the site's name, not by the address some other DNS gave out. Only for the devices above: a device whose traffic bypasses unikop gets nowhere with such an address.",
 "Устройства попадают в секции unikop через WireGuard VPN Client в UniFi Network. Четыре шага, около пяти минут; панель проверяет роутер сама и отмечает, что уже сделано.": "Devices reach unikop's sections through a WireGuard VPN Client in UniFi Network. Four steps, about five minutes; the panel checks the router itself and marks what is done.",
 "Устройства спрашивают DNS у UniFi, а он — у провайдера: провайдер видит имена всех сайтов, и прокси получает адрес, который выдал провайдер. Ниже — DNS для запросов, которые устройства сами шлют на внешние серверы (8.8.8.8 и т. п.).": "Devices ask UniFi for DNS, and UniFi asks the ISP: the ISP sees the names of all sites, and the proxy gets the address the ISP gave. Below is the DNS for queries devices send to outside servers themselves (8.8.8.8 and so on).",
@@ -1655,6 +1666,7 @@ const EN = /*EN-BEGIN*/{
 "Цепочка": "Chain",
 "Цифры — нижняя граница: соединение, которое открылось и закрылось между двумя замерами (10 с), не учитывается. Трафик, который идёт мимо unikop, здесь не виден.": "The numbers are a lower bound: a connection that opens and closes between two reads (10 s) is not counted. Traffic that bypasses unikop is not seen here.",
 "Через sing-box — на DNS-серверы ниже": "Through sing-box — to the DNS servers below",
+"Через полторы минуты без ответов устройства временно спрашивают UniFi (имена видит его DNS-сервер), а через минуту после восстановления возвращаются.": "After a minute and a half without answers devices ask UniFi for now (its DNS server sees the names), and return a minute after it recovers.",
 "Через сервер": "Via server",
 "Через точку входа идут ": "Going through the entry point: ",
 "Через точку входа пока ничего не идёт. Откройте любой сайт на устройстве из правила — проверяю каждые 3 секунды…": "Nothing goes through the entry point yet. Open any site on a device from the policy — checking every 3 seconds…",
@@ -2066,20 +2078,77 @@ async function load() {
 
 // ------------------------------------------------------------------ the draft survives a reload
 // Kept in this browser only, next to the configuration it was made from: a draft of an older
-// configuration is not offered.
+// configuration is not offered. The servers' details (links, subscription URLs and HWID, WireGuard
+// keys, outbound JSON) are not written out in the clear: those already on the router are stored as
+// references to the saved configuration, filled back in on restore. A draft that holds new ones stays
+// in sessionStorage only — it survives a reload of this tab, not closing it.
 const DRAFT_KEY = "unikop.draft";
+const CONN_PLAIN = new Set(["type", "name", "tag", "enabled"]);
+const REF = "\u0000base:";
+function hashText(t) {  // cyrb53: a fingerprint of the saved configuration, not a secret
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+// Every string inside the sections' servers, in order; `fn` may replace it (the return value).
+function mapConnStrings(cfg, fn) {
+  const walk = (v, key) => {
+    if (typeof v === "string") return CONN_PLAIN.has(key) ? v : fn(v);
+    if (Array.isArray(v)) return v.map((x) => walk(x, key));
+    if (v && typeof v === "object") { const o = {}; Object.keys(v).forEach((k) => { o[k] = walk(v[k], k); }); return o; }
+    return v;
+  };
+  return Object.assign({}, cfg, { sections: (cfg.sections || []).map((sec) => Object.assign({}, sec, { connections: (sec.connections || []).map((c) => walk(c, "")) })) });
+}
+function baseStrings() {
+  const list = [];
+  try { mapConnStrings(JSON.parse(S.saved || "{}"), (v) => { list.push(v); return v; }); } catch (_) { /* no saved configuration */ }
+  return list;
+}
+function redactDraft(cfg) {
+  const base = baseStrings(), at = new Map();
+  base.forEach((v, i) => { if (!at.has(v)) at.set(v, i); });
+  let fresh = false;
+  const out = mapConnStrings(cfg, (v) => {
+    if (at.has(v)) return REF + at.get(v);
+    if (v) fresh = true;
+    return v;
+  });
+  return { cfg: out, fresh };
+}
+function unredactDraft(cfg) {
+  const base = baseStrings();
+  return mapConnStrings(cfg, (v) => (v.startsWith(REF) ? base[+v.slice(REF.length)] : v));
+}
+function dropDraft() {
+  try { localStorage.removeItem(DRAFT_KEY); } catch (_) { /* nothing kept */ }
+  try { sessionStorage.removeItem(DRAFT_KEY); } catch (_) { /* nothing kept */ }
+}
 function keepDraft() {
   if (S.notice && S.notice.draft) return;  // the offer to restore it is still on screen
   try {
-    if (!dirty()) { localStorage.removeItem(DRAFT_KEY); return; }
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ base: S.saved, cfg: S.cfg, uids: S.cfg.sections.map((s) => s._uid) }));
+    if (!dirty()) { dropDraft(); return; }
+    const r = redactDraft(S.cfg);
+    const text = JSON.stringify({ base: hashText(S.saved || ""), cfg: r.cfg, uids: S.cfg.sections.map((s) => s._uid) });
+    if (r.fresh) {
+      sessionStorage.setItem(DRAFT_KEY, text);
+      localStorage.removeItem(DRAFT_KEY);
+    } else {
+      localStorage.setItem(DRAFT_KEY, text);
+      sessionStorage.removeItem(DRAFT_KEY);
+    }
   } catch (_) { /* private mode or full storage: the draft lives in this tab only */ }
 }
 function storedDraft() {
   try {
-    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
-    if (d && d.base === S.saved && JSON.stringify(d.cfg) !== S.saved) return d;
-    localStorage.removeItem(DRAFT_KEY);
+    const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || localStorage.getItem(DRAFT_KEY) || "null");
+    if (d && d.base === hashText(S.saved || "")) {
+      d.cfg = unredactDraft(d.cfg);
+      if (JSON.stringify(d.cfg) !== S.saved) return d;
+    }
+    dropDraft();
   } catch (_) { /* nothing kept */ }
   return null;
 }
@@ -2305,7 +2374,7 @@ function discard() {
 
 // ------------------------------------------------------------------ what changed since the last save
 const SETTING_LABELS = {
-  dns_mode: "DNS устройств", dns_devices: "DNS только для устройств", fakeip: "FakeIP", dns_servers: "DNS-серверы", bootstrap_dns: "Bootstrap DNS", dns_strategy: "Стратегия DNS", dns_detour_section: "DNS через секцию",
+  dns_mode: "DNS устройств", dns_devices: "DNS только для устройств", fakeip: "FakeIP", dns_fallback: "При сбое DNS", dns_servers: "DNS-серверы", bootstrap_dns: "Bootstrap DNS", dns_strategy: "Стратегия DNS", dns_detour_section: "DNS через секцию",
   static_hosts: "Статические записи", on_failure: "Если сервер не отвечает", disable_quic: "QUIC", bittorrent_direct: "BitTorrent",
   private_direct: "Локальные адреса", preserve_source_ip: "Сохранять IP устройств", excluded_devices: "Исключённые устройства",
   update_interval: "Обновление списков", lists_via_section: "Скачивать через секцию", latency_test_url: "Адрес проверки задержки", log_level: "Уровень журнала",
@@ -2388,7 +2457,8 @@ function showChanges(open) {
         h("button", { class: "btn small", type: "button", onclick: () => { askDiscard = false; showChanges(true); focusKey("discard"); } }, T("Отмена")))
     : h("div", { class: "changes-foot" }, h("span", { class: "grow hint" }, T("«Применить» перезапустит sing-box: соединения прервутся на пару секунд.")),
         h("button", { class: "btn small ghost danger", type: "button", "data-focus-key": "discard", onclick: () => { askDiscard = true; showChanges(true); focusKey("discard-yes"); } }, T("Сбросить все")));
-  const pop = h("div", { class: "changes-pop" + (btn.closest("#savebar") ? " up" : ""), id: "changes-pop" }, list.map(row), foot);
+  const pop = h("div", { class: "changes-pop" + (btn.closest("#savebar") ? " up" : ""), id: "changes-pop" },
+    h("div", { class: "changes-rows" }, list.map(row)), foot);  // a long list scrolls, the foot stays
   btn.parentNode.append(pop);
 }
 document.addEventListener("click", (e) => { if (changesOpen && e.target.isConnected && !e.target.closest(".changes")) showChanges(false); });
@@ -2612,7 +2682,7 @@ function noticeBanner() {
   if (n.draft) {
     body = [h("div", {}, T("Правки из прошлого раза не применены: ") + plural(n.draft.count, "изменение", "изменения", "изменений") + T(". Они хранятся только в этом браузере.")),
       h("div", { class: "toolbar" }, btn(T("Восстановить"), () => restoreDraft(n.draft.data), "primary"),
-        btn(T("Удалить черновик"), () => { try { localStorage.removeItem(DRAFT_KEY); } catch (_) { /* nothing kept */ } S.notice = null; render(); }))];
+        btn(T("Удалить черновик"), () => { dropDraft(); S.notice = null; render(); }))];
   } else if (n.pending) {
     body = [h("div", {}, T("На роутере сохранена конфигурация, которая не запущена: правка по SSH или неудачное применение. Работает прежняя.")),
       h("div", { class: "toolbar" }, btn(T("Применить"), () => { S.notice = null; saveAndApply(); }, "primary"),
@@ -2726,7 +2796,8 @@ function askClose(d) {
   if (!d._dirty || !d._dirty()) return cancelDrawer(d);
   const kept = [...foot.childNodes];
   foot._asking = true;
-  foot._restore = () => { foot._asking = false; fill(foot, kept); (d.querySelector(".body [aria-invalid=true]") || d.querySelector(".body input,.body textarea,.body select") || d).focus(); };
+  foot.classList.add("asking");  // the question on a line of its own, the buttons wrap below it
+  foot._restore = () => { foot._asking = false; foot.classList.remove("asking"); fill(foot, kept); (d.querySelector(".body [aria-invalid=true]") || d.querySelector(".body input,.body textarea,.body select") || d).focus(); };
   const stay = h("button", { class: "btn", type: "button", onclick: foot._restore }, T("Продолжить правку"));
   fill(foot, h("span", { class: "confirm-text", role: "alert" }, T("Изменения в этой панели не сохранятся.")),
     h("div", { class: "toolbar" }, stay, h("button", { class: "btn danger", type: "button", onclick: () => cancelDrawer(d) }, T("Закрыть без сохранения"))));
@@ -4646,7 +4717,11 @@ function editEntry(e) {
 VIEWS.settings = () => {
   const st = ST();
   const rerender = () => render();
-  const sectionOpts = (empty) => [{ v: "", t: empty }, ...S.cfg.sections.filter((s) => s.action === "connection").map((s) => ({ v: s.name, t: s.name }))];
+  // Sections «через сервер» that are on. One that is off stays listed only while it is the current
+  // choice, marked: the core then refuses (or sends direct, per «При сбое») until it is on again.
+  const sectionOpts = (empty, key) => [{ v: "", t: empty }, ...S.cfg.sections
+    .filter((s) => s.action === "connection" && (s.enabled !== false || s.name === st[key]))
+    .map((s) => ({ v: s.name, t: s.enabled === false ? s.name + T(" — выключена") : s.name }))];
   const onBlur = (el) => { el.addEventListener("change", rerender); return el; };
   return [
     h("h2", { class: "group-h" }, T("Маршрутизация")),
@@ -4664,11 +4739,17 @@ VIEWS.settings = () => {
         bCheck(st, "fakeip", T("FakeIP для доменов секций"), rerender),
         h("div", { class: "hint muted", style: "font-size:12px;margin:-6px 0 14px 40px" }, T("Устройства получают для сайтов из списков адрес 198.18.x.x, а sing-box подключается к серверу по имени сайта — не по адресу, который выдал чужой DNS. Только для устройств выше: устройство, чей трафик идёт мимо unikop, по такому адресу никуда не попадёт."),
           st.fakeip && !(st.dns_devices || []).some((x) => String(x).split("#")[0].trim()) ? [" ", h("span", { class: "warn-text" }, T("Не включён: укажите устройства выше."))] : null)] : null,
+      st.dns_mode === "singbox" ? field(T("Если DNS через sing-box не отвечает"), bSelect(st, "dns_fallback", [
+        { v: "unifi", t: T("Временно на DNS UniFi") },
+        { v: "none", t: T("Не переключать") }], rerender),
+        st.dns_fallback === "none"
+          ? T("Устройства остаются на sing-box: пока его DNS-сервер не отвечает, у них не открываются сайты, но имена не видит ни UniFi, ни провайдер. Остановка службы unikop всё равно возвращает устройства на DNS UniFi.")
+          : T("Через полторы минуты без ответов устройства временно спрашивают UniFi (имена видит его DNS-сервер), а через минуту после восстановления возвращаются.")) : null,
       field(T("DNS-серверы"), onBlur(bList(st, "dns_servers", { style: "min-height:76px", placeholder: "https://1.1.1.1/dns-query\ntls://dns.google\n8.8.8.8" })), st.dns_mode === "singbox" ? T("Используется первый (в sing-box 1.13 нет параллельного опроса).") : T("Используется первый (в sing-box 1.13 нет параллельного опроса). Пусто — резолвер самого роутера: надёжнее, не зависит от внешнего DNS.")),
       field(T("Bootstrap DNS (для имён DNS-серверов)"), onBlur(bList(st, "bootstrap_dns", { style: "min-height:40px", placeholder: T("напр. 77.88.8.8") })), T("Только IP. Через него роутер узнаёт адрес DNS-сервера, заданного именем, например dns.google.")),
       h("div", { class: "row" },
         field(T("Стратегия"), bSelect(st, "dns_strategy", [{ v: "prefer_ipv4", t: T("Сначала IPv4") }, { v: "prefer_ipv6", t: T("Сначала IPv6") }, { v: "ipv4_only", t: T("Только IPv4") }, { v: "ipv6_only", t: T("Только IPv6") }], rerender)),
-        field(T("DNS через секцию"), bSelect(st, "dns_detour_section", sectionOpts(T("Напрямую")), rerender))),
+        field(T("DNS через секцию"), bSelect(st, "dns_detour_section", sectionOpts(T("Напрямую"), "dns_detour_section"), rerender))),
       field(T("Статические записи"), onBlur(bArea(st, "static_hosts", { style: "min-height:56px", placeholder: T("напр. 192.168.0.20 nas.home media.home") })), T("Как в hosts: IP и имена через пробел."))), { level: 3 }),
     card(T("Трафик"), null, null, h("div", { class: "card-body" },
       field(T("Если сервер секции не отвечает"), bSelect(st, "on_failure", [
@@ -4685,7 +4766,7 @@ VIEWS.settings = () => {
         field(T("Списки и наборы правил"), bSelect(st, "update_interval", [["1h", 1, "ч"], ["3h", 3, "ч"], ["6h", 6, "ч"], ["12h", 12, "ч"], ["1d", 1, "д"], ["3d", 3, "д"], ["7d", 7, "д"]]
           .concat(["1h", "3h", "6h", "12h", "1d", "3d", "7d"].includes(st.update_interval) ? [] : [[st.update_interval, st.update_interval, ""]])
           .map(([v, n, u]) => ({ v, t: u ? (n === 1 && u === "ч" ? T("раз в час") : n === 1 && u === "д" ? T("раз в день") : T("раз в ") + n + " " + T(u)) : v })), rerender)),
-        field(T("Скачивать через секцию"), bSelect(st, "lists_via_section", sectionOpts(T("Напрямую")), rerender))),
+        field(T("Скачивать через секцию"), bSelect(st, "lists_via_section", sectionOpts(T("Напрямую"), "lists_via_section"), rerender))),
       listsStatus(),
       field(T("Адрес проверки задержки"), testUrlField(st, "latency_test_url", { focusKey: "latency-url", after: rerender }),
         T("По нему проверяются серверы и интернет напрямую. Секция может задать свой в «Самый быстрый»."))), { level: 3 }),

@@ -472,8 +472,11 @@ def fakeip_active(settings):
         bool(parse_devices(settings.get("dns_devices")))
 
 
-def build_dns(settings, section_targets, fakeip_rules=()):
-    """fakeip_rules: the sections' domain conditions, answered with fake addresses (FakeIP on)."""
+def build_dns(settings, section_targets, fakeip_rules=(), warnings=None):
+    """fakeip_rules: the sections' domain conditions, answered with fake addresses (FakeIP on).
+    section_targets: the usable sections only (enabled, with a server). A DNS section that is not one of
+    them never turns into a silent direct path: with on_failure "block" the queries fail instead."""
+    warnings = warnings if warnings is not None else []
     servers, rules = [{"type": "local", "tag": "local"}], []
     resolver = "local"
     boot = [x for x in settings.get("bootstrap_dns") or [] if str(x).strip()]
@@ -482,10 +485,21 @@ def build_dns(settings, section_targets, fakeip_rules=()):
         resolver = "bootstrap"
     final = "local"
     main = [x for x in settings.get("dns_servers") or [] if str(x).strip()]
+    via = settings.get("dns_detour_section") or ""
+    refuse = False
     if main:
-        detour = section_targets.get(settings.get("dns_detour_section") or "")
-        servers.append(dns_server(main[0], "dns-main", resolver, detour))
-        final = "dns-main"
+        detour = section_targets.get(via)
+        if via and not detour:
+            if settings.get("on_failure", "direct") == "block":
+                refuse = True
+                warnings.append(tr("DNS через секцию %r: секция выключена или без серверов — DNS-запросы "
+                                   "отклоняются, пока она не заработает (при сбое: блокировать)") % via)
+            else:
+                warnings.append(tr("DNS через секцию %r: секция выключена или без серверов — DNS-сервер "
+                                   "спрашивается напрямую (при сбое: напрямую)") % via)
+        if not refuse:
+            servers.append(dns_server(main[0], "dns-main", resolver, detour))
+            final = "dns-main"
     hosts = parse_hosts(settings.get("static_hosts", ""))
     if hosts:
         servers.append({"type": "hosts", "tag": "hosts", "predefined": hosts})
@@ -505,17 +519,21 @@ def build_dns(settings, section_targets, fakeip_rules=()):
             # connect to those instead of the fake one. An empty answer sends them to A/AAAA.
             rules.append(dict(cond, inbound=["dns-in"], query_type=["HTTPS", "SVCB"], action="predefined",
                               rcode="NOERROR"))
+    if refuse:
+        # Everything the rules above did not send to a local answer: no server may see it right now.
+        rules.append({"action": "predefined", "rcode": "SERVFAIL"})
     out = {"servers": servers, "final": final, "strategy": settings.get("dns_strategy", "prefer_ipv4")}
     if rules:
         out["rules"] = rules
     return out, resolver
 
 
-def route_resolver(settings, resolver):
+def route_resolver(settings, resolver, dns=None):
     """Who resolves a name the core dials itself (FakeIP and sniffed domains going direct). With the
     devices' DNS in sing-box, the DNS server of the settings: the gateway's resolver would hand the name
     to the ISP and could get its stub, or an upstream FakeIP, which is what FakeIP is there to avoid."""
-    if settings.get("dns_mode") == "singbox" and any(str(x).strip() for x in settings.get("dns_servers") or []):
+    if settings.get("dns_mode") == "singbox" and any(str(x).strip() for x in settings.get("dns_servers") or []) \
+            and (dns is None or any(x.get("tag") == "dns-main" for x in dns.get("servers", []))):
         return "dns-main"
     return resolver
 
@@ -637,8 +655,18 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
     via = settings.get("lists_via_section")
     if via:
         inbounds.append({"type": "mixed", "tag": "lists-in", "listen": host, "listen_port": LISTS_PROXY_PORT})
-        target = targets.get(via) or "direct"
-        rules.append({"inbound": ["lists-in"], "action": "route", "outbound": failover_tag(settings, target)})
+        target = targets.get(via)
+        if target:
+            rules.append({"inbound": ["lists-in"], "action": "route", "outbound": failover_tag(settings, target)})
+        elif settings.get("on_failure", "direct") == "block":
+            # the lists' sources must not see the gateway's own address: no download until it works again
+            rules.append({"inbound": ["lists-in"], "action": "reject"})
+            b.warnings.append(tr("Списки через секцию %r: секция выключена или без серверов — списки не "
+                                 "скачиваются, пока она не заработает (при сбое: блокировать)") % via)
+        else:
+            rules.append({"inbound": ["lists-in"], "action": "route", "outbound": "direct"})
+            b.warnings.append(tr("Списки через секцию %r: секция выключена или без серверов — списки "
+                                 "скачиваются напрямую (при сбое: напрямую)") % via)
     if settings.get("private_direct", True):
         rules.append({"ip_is_private": True, "action": "route", "outbound": "direct"})
     if settings.get("bittorrent_direct"):
@@ -721,7 +749,8 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
                 rule["source_ip_cidr"] = devices
             rules.append(action(s, rule))
 
-    dns, resolver = build_dns(settings, {n: failover_tag(settings, t) for n, t in targets.items() if t}, fakeip_rules)
+    dns, resolver = build_dns(settings, {n: failover_tag(settings, t) for n, t in targets.items() if t}, fakeip_rules,
+                              b.warnings)
     if settings.get("fakeip") and settings.get("dns_mode") == "singbox" and not fakeip and \
             any(s["action"] == "connection" for s in sections):
         b.warnings.append(tr("FakeIP ждёт устройств: укажите в Настройках → DNS «Только для устройств» те "
@@ -747,7 +776,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         # DNS servers can go through a section that no route rule uses (one with no conditions)
         "outbounds": [{"type": "direct", "tag": "direct"}] + b.outbounds + failover_selectors(
             rules + [{"outbound": srv.get("detour", "")} for srv in dns["servers"]]),
-        "route": {"rules": rules, "final": "direct", "default_domain_resolver": route_resolver(settings, resolver)},
+        "route": {"rules": rules, "final": "direct", "default_domain_resolver": route_resolver(settings, resolver, dns)},
         "experimental": {
             # store_fakeip: devices keep a fake address for its TTL, a restarted core must still know it
             "cache_file": dict({"enabled": True, "path": cache_path}, **({"store_fakeip": True} if fakeip else {})),

@@ -588,4 +588,13 @@ EN = {
     "не получат IPv4-адресов, а туннель несёт только IPv4":
         "The «IPv6 only» DNS strategy does not go with DNS through sing-box: devices would get no IPv4 "
         "addresses, and the tunnel carries IPv4 only",
+    "%s: секция %r не «через сервер» — выберите секцию с сервером": "%s: section %r is not \"through a server\" — choose a section with a server",
+    "DNS через секцию %r: секция выключена или без серверов — DNS-запросы отклоняются, пока она не заработает (при сбое: блокировать)": "DNS through section %r: the section is off or has no servers — DNS queries are refused until it works again (on failure: block)",
+    "DNS через секцию %r: секция выключена или без серверов — DNS-сервер спрашивается напрямую (при сбое: напрямую)": "DNS through section %r: the section is off or has no servers — the DNS server is asked directly (on failure: direct)",
+    "Списки через секцию %r: секция выключена или без серверов — списки не скачиваются, пока она не заработает (при сбое: блокировать)": "Lists through section %r: the section is off or has no servers — lists are not downloaded until it works again (on failure: block)",
+    "Списки через секцию %r: секция выключена или без серверов — списки скачиваются напрямую (при сбое: напрямую)": "Lists through section %r: the section is off or has no servers — lists are downloaded directly (on failure: direct)",
+    "dns_fallback: unifi или none": "dns_fallback: unifi or none",
+    "DNS через sing-box не отвечает — устройства остаются на нём без ответов (при сбое DNS: не переключать)": "DNS through sing-box does not answer — devices stay on it without answers (on DNS failure: do not switch)",
+    "DNS через sing-box снова отвечает": "DNS through sing-box answers again",
+    "ядро не запущено, а списки скачиваются только через секцию — загрузка подождёт": "the core is not running, and lists are downloaded only through a section — the download will wait",
 }

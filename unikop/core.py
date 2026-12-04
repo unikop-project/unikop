@@ -217,21 +217,32 @@ def read_local(path, limit):
         return f.read(limit)
 
 
+def _origin(url):
+    p = urllib.parse.urlsplit(url)
+    return (p.scheme.lower(), (p.hostname or "").lower(), p.port or (443 if p.scheme.lower() == "https" else 80))
+
+
 class _HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
-    """Subscriptions and lists are https-only; a redirect must not quietly downgrade to http."""
+    """Subscriptions and lists are https-only; a redirect must not quietly downgrade to http.
+    Headers that identify the device to its provider (X-HWID) are "unredirected": urllib drops them on
+    any redirect, and they are put back only when the redirect stays on the same origin."""
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not newurl.lower().startswith("https://"):
             raise urllib.error.HTTPError(newurl, code, tr("редирект на не-https адрес отклонён"), headers, fp)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and _origin(newurl) == _origin(req.full_url):
+            for key, value in req.unredirected_hdrs.items():
+                if key.lower() in PROVIDER_HEADERS:
+                    new.add_unredirected_header(key, value)
+        return new
+
+
+PROVIDER_HEADERS = ("x-hwid",)
 
 
 def _proxy_opener():
-    """Downloads go through «Скачивать списки через секцию» when it is set and the core runs."""
-    try:
-        cfg = load_config()
-    except UnikopError:
-        return None
-    if not cfg["settings"].get("lists_via_section") or service_state() != "active":
+    """«Скачивать списки через секцию»: through the core's lists proxy, which only a running core has."""
+    if service_state() != "active":
         return None
     from .generator import LISTS_PROXY_PORT
     proxy = "http://%s:%d" % (core_host(), LISTS_PROXY_PORT)
@@ -240,7 +251,15 @@ def _proxy_opener():
 
 
 def _open(req, timeout, via_proxy=False):
-    opener = (_proxy_opener() if via_proxy else None) or urllib.request.build_opener(_HttpsOnlyRedirects)
+    """via_proxy: the config being built wants its downloads through a section. With the core down there
+    is no such path, and going direct would show the lists' sources the gateway's own address: the
+    download waits (the previous copy stays in use) instead."""
+    if via_proxy:
+        opener = _proxy_opener()
+        if opener is None:
+            raise ValueError(tr("ядро не запущено, а списки скачиваются только через секцию — загрузка подождёт"))
+    else:
+        opener = urllib.request.build_opener(_HttpsOnlyRedirects)
     return opener.open(req, timeout=timeout)
 
 
@@ -303,9 +322,9 @@ def fetch_subscription(conn, via_proxy=False):
     if not url.startswith("https://"):
         raise ValueError(tr("нужен https-адрес"))
     headers = {"User-Agent": conn.get("user_agent") or "Happ"}
-    if conn.get("hwid"):
-        headers["X-HWID"] = conn["hwid"]
     req = urllib.request.Request(url, headers=headers)
+    if conn.get("hwid"):
+        req.add_unredirected_header("X-HWID", conn["hwid"])  # never to another origin (_HttpsOnlyRedirects)
     body = fetch_bytes(req, SUB_MAX_BYTES, 20, 60, via_proxy)
     if len(body) > SUB_MAX_BYTES:
         raise ValueError(tr("ответ больше 5 МБ"))
@@ -1045,6 +1064,16 @@ def dns_sources():
     return [n for n in nets if ":" not in n]  # IPv4 only, like the redirect
 
 
+def dns_fallback():
+    """What the applied settings say about a silent sing-box DNS: "unifi" (go back to it meanwhile) or "none"."""
+    try:
+        cfg = applied_config() or load_config()
+        value = (cfg.get("settings") or {}).get("dns_fallback", "unifi")
+    except (UnikopError, ValueError, OSError, AttributeError):
+        return "unifi"
+    return value if value in ("unifi", "none") else "unifi"
+
+
 DNS_FAILS_TO_DROP = 3   # maintenance ticks (30 s each) of an unanswered probe before devices go back to UniFi
 DNS_OKS_TO_RETURN = 2
 
@@ -1099,7 +1128,17 @@ def dns_health_tick(probe=None):
     ok = (probe or dns_probe)(port)
     st["oks"], st["fails"] = (st.get("oks", 0) + 1, 0) if ok else (0, st.get("fails", 0) + 1)
     note = None
-    if not st.get("down") and st["fails"] >= DNS_FAILS_TO_DROP:
+    if dns_fallback() == "none":
+        # The devices stay on sing-box: no other resolver may see their names. Only say so, once.
+        st.pop("down", None)
+        if not st.get("failing") and st["fails"] >= DNS_FAILS_TO_DROP:
+            st["failing"] = True
+            note = tr("DNS через sing-box не отвечает — устройства остаются на нём без ответов "
+                      "(при сбое DNS: не переключать)")
+        elif st.get("failing") and st["oks"] >= DNS_OKS_TO_RETURN:
+            st.pop("failing", None)
+            note = tr("DNS через sing-box снова отвечает")
+    elif not st.get("down") and st["fails"] >= DNS_FAILS_TO_DROP:
         st["down"], st["since"] = True, int(time.time())
         note = tr("DNS через sing-box не отвечает — устройства временно на DNS UniFi")
     elif st.get("down") and st["oks"] >= DNS_OKS_TO_RETURN:

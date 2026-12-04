@@ -151,8 +151,11 @@ td .chip.mark+.chip,.row-link+.chip{margin-left:6px}
 .drawer footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 20px;border-top:1px solid var(--border)}
 .drawer footer .confirm-text{font-weight:500}
 .drawer footer .toolbar.end{margin-left:auto}
+.drawer footer.asking{flex-wrap:wrap}
+.drawer footer.asking .confirm-text{flex:1 1 100%}
+.drawer footer.asking .toolbar{flex-wrap:wrap;margin-left:auto;justify-content:flex-end}
 .side-act .icon{display:none}
-@media (max-width:480px){.drawer footer{flex-wrap:nowrap;gap:8px}.drawer footer .toolbar{gap:8px}.side-act{padding:0;width:40px;justify-content:center}.side-act .icon{display:block}.side-act .lbl{display:none}}
+@media (max-width:480px){.drawer footer:not(.asking){flex-wrap:nowrap;gap:8px}.drawer footer.asking .toolbar{width:100%}.drawer footer.asking .toolbar .btn{flex:1 1 auto}.drawer footer .toolbar{gap:8px}.side-act{padding:0;width:40px;justify-content:center}.side-act .icon{display:block}.side-act .lbl{display:none}}
 .form-error{margin:0;padding:10px 20px;border-top:1px solid var(--border);background:var(--red-soft);color:var(--text);font-size:13px}
 .form-warn{margin:0;padding:10px 20px;border-top:1px solid var(--border);background:var(--warn-soft);color:var(--text);font-size:13px;display:grid;gap:8px}
 details.raw{margin-top:6px;font-size:12px;color:var(--muted)}
@@ -302,6 +305,8 @@ code{font-family:var(--mono);font-size:12.5px;background:var(--surface-2);border
 .changes{position:relative}
 .changes-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:8;min-width:260px;max-width:min(380px,calc(100vw - 28px));background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:6px}
 .changes-pop.up{top:auto;bottom:calc(100% + 6px);left:0;right:auto}
+.changes-pop{display:flex;flex-direction:column;max-height:calc(100vh - 140px);max-height:calc(100dvh - 140px)}
+.changes-rows{overflow:auto;min-height:0;overscroll-behavior:contain}
 .changes-pop .change{display:flex;align-items:center;gap:8px}
 .changes-pop .grow{flex:1;min-width:0;display:block;text-align:left;border:0;background:none;padding:7px 10px;border-radius:4px;font-size:13px;color:var(--text);white-space:normal}
 .changes-pop button.grow{cursor:pointer}

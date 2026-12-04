@@ -289,9 +289,8 @@ def _main_rules(ports, dns):
     pre = []
     if dns:
         # Not to the resolver itself: UniFi's dnsmasq binds its sockets to its own interfaces and refuses
-        # a packet from the veth. The API's relay (dnsrelay.py) on loopback asks it over lo instead.
-        # TCP finds nothing there and is refused at once: the resolver library then retries over UDP
-        # or moves on to the next server.
+        # a packet from the veth. The API's relay (dnsrelay.py) on loopback asks it over lo instead,
+        # UDP and TCP (a truncated answer is asked again over TCP).
         for proto in ("udp", "tcp"):
             # in `iptables -S` order (-s -d -i -p), so an unchanged chain compares equal and stays as it is
             pre.append(["-s", "%s/32" % NS_IP, "-d", "%s/32" % ROOT_IP, "-i", VETH_ROOT, "-p", proto, "-m", proto,

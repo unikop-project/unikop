@@ -210,7 +210,11 @@ function editEntry(e) {
 VIEWS.settings = () => {
   const st = ST();
   const rerender = () => render();
-  const sectionOpts = (empty) => [{ v: "", t: empty }, ...S.cfg.sections.filter((s) => s.action === "connection").map((s) => ({ v: s.name, t: s.name }))];
+  // Sections «через сервер» that are on. One that is off stays listed only while it is the current
+  // choice, marked: the core then refuses (or sends direct, per «При сбое») until it is on again.
+  const sectionOpts = (empty, key) => [{ v: "", t: empty }, ...S.cfg.sections
+    .filter((s) => s.action === "connection" && (s.enabled !== false || s.name === st[key]))
+    .map((s) => ({ v: s.name, t: s.enabled === false ? s.name + T(" — выключена") : s.name }))];
   const onBlur = (el) => { el.addEventListener("change", rerender); return el; };
   return [
     h("h2", { class: "group-h" }, T("Маршрутизация")),
@@ -228,11 +232,17 @@ VIEWS.settings = () => {
         bCheck(st, "fakeip", T("FakeIP для доменов секций"), rerender),
         h("div", { class: "hint muted", style: "font-size:12px;margin:-6px 0 14px 40px" }, T("Устройства получают для сайтов из списков адрес 198.18.x.x, а sing-box подключается к серверу по имени сайта — не по адресу, который выдал чужой DNS. Только для устройств выше: устройство, чей трафик идёт мимо unikop, по такому адресу никуда не попадёт."),
           st.fakeip && !(st.dns_devices || []).some((x) => String(x).split("#")[0].trim()) ? [" ", h("span", { class: "warn-text" }, T("Не включён: укажите устройства выше."))] : null)] : null,
+      st.dns_mode === "singbox" ? field(T("Если DNS через sing-box не отвечает"), bSelect(st, "dns_fallback", [
+        { v: "unifi", t: T("Временно на DNS UniFi") },
+        { v: "none", t: T("Не переключать") }], rerender),
+        st.dns_fallback === "none"
+          ? T("Устройства остаются на sing-box: пока его DNS-сервер не отвечает, у них не открываются сайты, но имена не видит ни UniFi, ни провайдер. Остановка службы unikop всё равно возвращает устройства на DNS UniFi.")
+          : T("Через полторы минуты без ответов устройства временно спрашивают UniFi (имена видит его DNS-сервер), а через минуту после восстановления возвращаются.")) : null,
       field(T("DNS-серверы"), onBlur(bList(st, "dns_servers", { style: "min-height:76px", placeholder: "https://1.1.1.1/dns-query\ntls://dns.google\n8.8.8.8" })), st.dns_mode === "singbox" ? T("Используется первый (в sing-box 1.13 нет параллельного опроса).") : T("Используется первый (в sing-box 1.13 нет параллельного опроса). Пусто — резолвер самого роутера: надёжнее, не зависит от внешнего DNS.")),
       field(T("Bootstrap DNS (для имён DNS-серверов)"), onBlur(bList(st, "bootstrap_dns", { style: "min-height:40px", placeholder: T("напр. 77.88.8.8") })), T("Только IP. Через него роутер узнаёт адрес DNS-сервера, заданного именем, например dns.google.")),
       h("div", { class: "row" },
         field(T("Стратегия"), bSelect(st, "dns_strategy", [{ v: "prefer_ipv4", t: T("Сначала IPv4") }, { v: "prefer_ipv6", t: T("Сначала IPv6") }, { v: "ipv4_only", t: T("Только IPv4") }, { v: "ipv6_only", t: T("Только IPv6") }], rerender)),
-        field(T("DNS через секцию"), bSelect(st, "dns_detour_section", sectionOpts(T("Напрямую")), rerender))),
+        field(T("DNS через секцию"), bSelect(st, "dns_detour_section", sectionOpts(T("Напрямую"), "dns_detour_section"), rerender))),
       field(T("Статические записи"), onBlur(bArea(st, "static_hosts", { style: "min-height:56px", placeholder: T("напр. 192.168.0.20 nas.home media.home") })), T("Как в hosts: IP и имена через пробел."))), { level: 3 }),
     card(T("Трафик"), null, null, h("div", { class: "card-body" },
       field(T("Если сервер секции не отвечает"), bSelect(st, "on_failure", [
@@ -249,7 +259,7 @@ VIEWS.settings = () => {
         field(T("Списки и наборы правил"), bSelect(st, "update_interval", [["1h", 1, "ч"], ["3h", 3, "ч"], ["6h", 6, "ч"], ["12h", 12, "ч"], ["1d", 1, "д"], ["3d", 3, "д"], ["7d", 7, "д"]]
           .concat(["1h", "3h", "6h", "12h", "1d", "3d", "7d"].includes(st.update_interval) ? [] : [[st.update_interval, st.update_interval, ""]])
           .map(([v, n, u]) => ({ v, t: u ? (n === 1 && u === "ч" ? T("раз в час") : n === 1 && u === "д" ? T("раз в день") : T("раз в ") + n + " " + T(u)) : v })), rerender)),
-        field(T("Скачивать через секцию"), bSelect(st, "lists_via_section", sectionOpts(T("Напрямую")), rerender))),
+        field(T("Скачивать через секцию"), bSelect(st, "lists_via_section", sectionOpts(T("Напрямую"), "lists_via_section"), rerender))),
       listsStatus(),
       field(T("Адрес проверки задержки"), testUrlField(st, "latency_test_url", { focusKey: "latency-url", after: rerender }),
         T("По нему проверяются серверы и интернет напрямую. Секция может задать свой в «Самый быстрый»."))), { level: 3 }),

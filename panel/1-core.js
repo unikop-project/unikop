@@ -225,20 +225,77 @@ async function load() {
 
 // ------------------------------------------------------------------ the draft survives a reload
 // Kept in this browser only, next to the configuration it was made from: a draft of an older
-// configuration is not offered.
+// configuration is not offered. The servers' details (links, subscription URLs and HWID, WireGuard
+// keys, outbound JSON) are not written out in the clear: those already on the router are stored as
+// references to the saved configuration, filled back in on restore. A draft that holds new ones stays
+// in sessionStorage only — it survives a reload of this tab, not closing it.
 const DRAFT_KEY = "unikop.draft";
+const CONN_PLAIN = new Set(["type", "name", "tag", "enabled"]);
+const REF = "\u0000base:";
+function hashText(t) {  // cyrb53: a fingerprint of the saved configuration, not a secret
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+// Every string inside the sections' servers, in order; `fn` may replace it (the return value).
+function mapConnStrings(cfg, fn) {
+  const walk = (v, key) => {
+    if (typeof v === "string") return CONN_PLAIN.has(key) ? v : fn(v);
+    if (Array.isArray(v)) return v.map((x) => walk(x, key));
+    if (v && typeof v === "object") { const o = {}; Object.keys(v).forEach((k) => { o[k] = walk(v[k], k); }); return o; }
+    return v;
+  };
+  return Object.assign({}, cfg, { sections: (cfg.sections || []).map((sec) => Object.assign({}, sec, { connections: (sec.connections || []).map((c) => walk(c, "")) })) });
+}
+function baseStrings() {
+  const list = [];
+  try { mapConnStrings(JSON.parse(S.saved || "{}"), (v) => { list.push(v); return v; }); } catch (_) { /* no saved configuration */ }
+  return list;
+}
+function redactDraft(cfg) {
+  const base = baseStrings(), at = new Map();
+  base.forEach((v, i) => { if (!at.has(v)) at.set(v, i); });
+  let fresh = false;
+  const out = mapConnStrings(cfg, (v) => {
+    if (at.has(v)) return REF + at.get(v);
+    if (v) fresh = true;
+    return v;
+  });
+  return { cfg: out, fresh };
+}
+function unredactDraft(cfg) {
+  const base = baseStrings();
+  return mapConnStrings(cfg, (v) => (v.startsWith(REF) ? base[+v.slice(REF.length)] : v));
+}
+function dropDraft() {
+  try { localStorage.removeItem(DRAFT_KEY); } catch (_) { /* nothing kept */ }
+  try { sessionStorage.removeItem(DRAFT_KEY); } catch (_) { /* nothing kept */ }
+}
 function keepDraft() {
   if (S.notice && S.notice.draft) return;  // the offer to restore it is still on screen
   try {
-    if (!dirty()) { localStorage.removeItem(DRAFT_KEY); return; }
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ base: S.saved, cfg: S.cfg, uids: S.cfg.sections.map((s) => s._uid) }));
+    if (!dirty()) { dropDraft(); return; }
+    const r = redactDraft(S.cfg);
+    const text = JSON.stringify({ base: hashText(S.saved || ""), cfg: r.cfg, uids: S.cfg.sections.map((s) => s._uid) });
+    if (r.fresh) {
+      sessionStorage.setItem(DRAFT_KEY, text);
+      localStorage.removeItem(DRAFT_KEY);
+    } else {
+      localStorage.setItem(DRAFT_KEY, text);
+      sessionStorage.removeItem(DRAFT_KEY);
+    }
   } catch (_) { /* private mode or full storage: the draft lives in this tab only */ }
 }
 function storedDraft() {
   try {
-    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
-    if (d && d.base === S.saved && JSON.stringify(d.cfg) !== S.saved) return d;
-    localStorage.removeItem(DRAFT_KEY);
+    const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || localStorage.getItem(DRAFT_KEY) || "null");
+    if (d && d.base === hashText(S.saved || "")) {
+      d.cfg = unredactDraft(d.cfg);
+      if (JSON.stringify(d.cfg) !== S.saved) return d;
+    }
+    dropDraft();
   } catch (_) { /* nothing kept */ }
   return null;
 }
@@ -464,7 +521,7 @@ function discard() {
 
 // ------------------------------------------------------------------ what changed since the last save
 const SETTING_LABELS = {
-  dns_mode: "DNS устройств", dns_devices: "DNS только для устройств", fakeip: "FakeIP", dns_servers: "DNS-серверы", bootstrap_dns: "Bootstrap DNS", dns_strategy: "Стратегия DNS", dns_detour_section: "DNS через секцию",
+  dns_mode: "DNS устройств", dns_devices: "DNS только для устройств", fakeip: "FakeIP", dns_fallback: "При сбое DNS", dns_servers: "DNS-серверы", bootstrap_dns: "Bootstrap DNS", dns_strategy: "Стратегия DNS", dns_detour_section: "DNS через секцию",
   static_hosts: "Статические записи", on_failure: "Если сервер не отвечает", disable_quic: "QUIC", bittorrent_direct: "BitTorrent",
   private_direct: "Локальные адреса", preserve_source_ip: "Сохранять IP устройств", excluded_devices: "Исключённые устройства",
   update_interval: "Обновление списков", lists_via_section: "Скачивать через секцию", latency_test_url: "Адрес проверки задержки", log_level: "Уровень журнала",
@@ -547,7 +604,8 @@ function showChanges(open) {
         h("button", { class: "btn small", type: "button", onclick: () => { askDiscard = false; showChanges(true); focusKey("discard"); } }, T("Отмена")))
     : h("div", { class: "changes-foot" }, h("span", { class: "grow hint" }, T("«Применить» перезапустит sing-box: соединения прервутся на пару секунд.")),
         h("button", { class: "btn small ghost danger", type: "button", "data-focus-key": "discard", onclick: () => { askDiscard = true; showChanges(true); focusKey("discard-yes"); } }, T("Сбросить все")));
-  const pop = h("div", { class: "changes-pop" + (btn.closest("#savebar") ? " up" : ""), id: "changes-pop" }, list.map(row), foot);
+  const pop = h("div", { class: "changes-pop" + (btn.closest("#savebar") ? " up" : ""), id: "changes-pop" },
+    h("div", { class: "changes-rows" }, list.map(row)), foot);  // a long list scrolls, the foot stays
   btn.parentNode.append(pop);
 }
 document.addEventListener("click", (e) => { if (changesOpen && e.target.isConnected && !e.target.closest(".changes")) showChanges(false); });
@@ -771,7 +829,7 @@ function noticeBanner() {
   if (n.draft) {
     body = [h("div", {}, T("Правки из прошлого раза не применены: ") + plural(n.draft.count, "изменение", "изменения", "изменений") + T(". Они хранятся только в этом браузере.")),
       h("div", { class: "toolbar" }, btn(T("Восстановить"), () => restoreDraft(n.draft.data), "primary"),
-        btn(T("Удалить черновик"), () => { try { localStorage.removeItem(DRAFT_KEY); } catch (_) { /* nothing kept */ } S.notice = null; render(); }))];
+        btn(T("Удалить черновик"), () => { dropDraft(); S.notice = null; render(); }))];
   } else if (n.pending) {
     body = [h("div", {}, T("На роутере сохранена конфигурация, которая не запущена: правка по SSH или неудачное применение. Работает прежняя.")),
       h("div", { class: "toolbar" }, btn(T("Применить"), () => { S.notice = null; saveAndApply(); }, "primary"),

@@ -66,6 +66,44 @@ class Relay(unittest.TestCase):
         with self.assertRaises(socket.timeout):
             self.client.recv(4096)
 
+    def test_tcp_is_relayed_too(self):
+        import struct
+        up = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        up.bind(("127.0.0.1", 0))
+        up.listen(1)
+
+        def answer():
+            c, _ = up.accept()
+            for _ in range(2):  # two queries on one connection
+                n = struct.unpack(">H", c.recv(2))[0]
+                q = c.recv(n)
+                a = q + b"TCP" * 20000  # an answer far bigger than any UDP datagram
+                c.sendall(struct.pack(">H", len(a)) + a)
+            c.close()
+        threading.Thread(target=answer, daemon=True).start()
+        self.relay._resolver = lambda: up.getsockname()
+        c = socket.create_connection(self.addr, timeout=3)
+        for qid in (b"\x00\x01", b"\x00\x02"):
+            q = qid + b"\x00" * 10
+            c.sendall(struct.pack(">H", len(q)) + q)
+            n = struct.unpack(">H", c.recv(2))[0]
+            got = b""
+            while len(got) < n:
+                got += c.recv(n - len(got))
+            self.assertEqual(got, q + b"TCP" * 20000)
+        c.close()
+        up.close()
+
+    def test_tcp_from_elsewhere_is_closed(self):
+        self.relay.allowed = {"169.254.77.2"}
+        c = socket.create_connection(self.addr, timeout=3)
+        c.sendall(b"\x00\x0c" + b"\x00" * 12)
+        try:
+            self.assertEqual(c.recv(10), b"")  # closed unanswered (or reset: the query was never read)
+        except ConnectionResetError:
+            pass
+        c.close()
+
     def test_resolver_from_resolv_conf(self):
         import os
         import tempfile
@@ -81,7 +119,14 @@ class Relay(unittest.TestCase):
                 self.assertEqual(dnsrelay.Relay().resolver(), ("127.0.0.1", 53))
                 with open(path, "w") as f:
                     f.write("nameserver 192.168.1.1\n")
-                self.assertIsNone(dnsrelay.Relay().resolver())
+                relay = dnsrelay.Relay()  # one instance through boot: no resolver yet, then one appears
+                self.assertIsNone(relay.resolver())
+                with open(path, "w") as f:
+                    f.write("nameserver 127.0.0.1\n")
+                dnsrelay.time.monotonic = lambda: 7.0  # within the short wait for a missing one
+                self.assertIsNone(relay.resolver())
+                dnsrelay.time.monotonic = lambda: 9.0
+                self.assertEqual(relay.resolver(), ("127.0.0.1", 53))
             finally:
                 sidecar.RESOLV_CONF = saved
                 dnsrelay.time.monotonic = real

@@ -250,6 +250,31 @@ class DnsHealth(unittest.TestCase):
         self.assertTrue(core.dns_health_tick(probe=lambda port: True))
         self.assertFalse(core.dns_suspended())
 
+    def test_no_fallback_keeps_the_devices_on_sing_box(self):
+        saved = core.dns_fallback
+        core.dns_fallback = lambda: "none"
+        try:
+            notes = [core.dns_health_tick(probe=lambda port: False) for _ in range(core.DNS_FAILS_TO_DROP + 2)]
+            self.assertEqual(len([n for n in notes if n]), 1)  # said once
+            self.assertFalse(core.dns_suspended())
+            self.assertEqual(set(self.redirects), {False})  # the redirect stays
+            self.assertIsNone(core.dns_health_tick(probe=lambda port: True))
+            self.assertTrue(core.dns_health_tick(probe=lambda port: True))  # and back: said once more
+        finally:
+            core.dns_fallback = saved
+
+    def test_switching_to_no_fallback_lifts_a_suspension(self):
+        for _ in range(core.DNS_FAILS_TO_DROP):
+            core.dns_health_tick(probe=lambda port: False)
+        self.assertTrue(core.dns_suspended())
+        saved = core.dns_fallback
+        core.dns_fallback = lambda: "none"
+        try:
+            core.dns_health_tick(probe=lambda port: False)
+            self.assertFalse(core.dns_suspended())
+        finally:
+            core.dns_fallback = saved
+
     def test_one_miss_changes_nothing(self):
         for ok in (False, False, True, False, False, True):
             self.assertIsNone(core.dns_health_tick(probe=lambda port, ok=ok: ok))

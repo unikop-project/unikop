@@ -55,6 +55,9 @@ DEFAULT_SETTINGS = {
     # only ever for them: a device routed past unikop could not reach a 198.18.x.x address.
     "dns_devices": [],
     "fakeip": True,               # the sections' domains get 198.18.x.x, dialled by name (needs dns_devices)
+    # sing-box's DNS stops answering: "unifi" — devices go to UniFi's resolver meanwhile (it sees the
+    # names, and so does its upstream); "none" — they stay on sing-box and get no answers until it is back
+    "dns_fallback": "unifi",
     "dns_servers": ["https://1.1.1.1/dns-query"],  # empty: the gateway's own resolver
     "bootstrap_dns": [],          # empty: the gateway's own resolver
     "dns_strategy": "prefer_ipv4",
@@ -437,6 +440,8 @@ def normalize(cfg):
         raise ModelError(tr("Режим DNS: %r") % st["dns_mode"])
     if st["dns_strategy"] not in DNS_STRATEGIES:
         raise ModelError(tr("Стратегия DNS: %r") % st["dns_strategy"])
+    if st.get("dns_fallback", "unifi") not in ("unifi", "none"):
+        raise ModelError(tr("dns_fallback: unifi или none"))
     if st["on_failure"] not in ("direct", "block"):
         raise ModelError(tr("on_failure: direct или block"))
     if st["log_level"] not in LOG_LEVELS:
@@ -456,6 +461,10 @@ def normalize(cfg):
     for key in ("dns_detour_section", "lists_via_section"):
         if st.get(key) and st[key] not in names:
             raise ModelError(tr("%s: нет секции %r") % (key, st[key]))
+        sec = next((s for s in cfg["sections"] if s.get("name") == st.get(key)), None) if st.get(key) else None
+        if sec is not None and sec.get("action") != "connection":
+            # a direct or blocking section has no server: the queries or downloads would just go direct
+            raise ModelError(tr("%s: секция %r не «через сервер» — выберите секцию с сервером") % (key, st[key]))
     from .generator import ConfigError, dns_server
     for ip in st.get("bootstrap_dns") or []:
         try:

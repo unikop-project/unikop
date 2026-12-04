@@ -41,7 +41,8 @@ function askClose(d) {
   if (!d._dirty || !d._dirty()) return cancelDrawer(d);
   const kept = [...foot.childNodes];
   foot._asking = true;
-  foot._restore = () => { foot._asking = false; fill(foot, kept); (d.querySelector(".body [aria-invalid=true]") || d.querySelector(".body input,.body textarea,.body select") || d).focus(); };
+  foot.classList.add("asking");  // the question on a line of its own, the buttons wrap below it
+  foot._restore = () => { foot._asking = false; foot.classList.remove("asking"); fill(foot, kept); (d.querySelector(".body [aria-invalid=true]") || d.querySelector(".body input,.body textarea,.body select") || d).focus(); };
   const stay = h("button", { class: "btn", type: "button", onclick: foot._restore }, T("Продолжить правку"));
   fill(foot, h("span", { class: "confirm-text", role: "alert" }, T("Изменения в этой панели не сохранятся.")),
     h("div", { class: "toolbar" }, stay, h("button", { class: "btn danger", type: "button", onclick: () => cancelDrawer(d) }, T("Закрыть без сохранения"))));
