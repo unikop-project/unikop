@@ -36,7 +36,9 @@ function editConnection(w, orig, type, paint, st, keepName) {
         const r = await api("subscriptions/preview", { method: "POST", body: { connection: subPayload(Object.assign({}, c, { url })) } });
         if (!String(c.name || "").trim()) { c.name = nameFromUrl(url); nameInput.value = c.name; }
         const more = r.names.length < r.nodes ? r.nodes - r.names.length : 0;
+        const fm = Object.entries(r.formats || {});
         say(!!r.nodes, h("div", {}, T("Серверов после фильтров: ") + r.nodes + T(" из ") + r.links),
+          fm.length ? h("div", { class: "conn-meta" }, fm.slice(0, 6).map(([k, n]) => h("span", { class: "chip fmt" }, fm.length > 1 ? k + " ×" + n : k))) : null,
           r.names.length ? h("div", { class: "names" }, r.names.slice(0, 12).join(", ") + (r.names.length > 12 || more ? T(" и ещё ") + (r.nodes - Math.min(12, r.names.length)) : "")) : null,
           r.nodes ? null : h("div", {}, T("Ни один сервер не прошёл фильтр — проверьте «Фильтр серверов».")),
           r.warnings.length ? h("ul", { style: "margin:6px 0 0;padding-left:18px" }, r.warnings.slice(0, 5).map((x) => h("li", {}, x))) : null,
@@ -357,11 +359,11 @@ function uiCard() {
 }
 
 function coreCard() {
-  const cur = S.core.current || "sing-box";
+  const cur = S.core.current || "extended";
   const notes = {
-    "sing-box": T("Официальная сборка 1.13. Проверена на UDM-SE. AmneziaWG и xhttp идут через отдельный процесс sing-box-forkop."),
-    extended: T("sing-box 1.14 со встроенными AmneziaWG и xhttp — один процесс вместо двух. Работает в своём сетевом пространстве, UniFi VPN Client попадает в него через NAT. На устройстве ещё не проверено: если не запустится, панель вернёт прежнее ядро."),
-    forkop: T("Основным ядром на UniFi не работает (sing-box 1.14 не видит маршрут по умолчанию). Для AmneziaWG и xhttp запускается автоматически, отдельным процессом в своём сетевом пространстве."),
+    extended: T("По умолчанию. sing-box 1.14 со встроенными AmneziaWG и xhttp — один процесс. Работает в своём сетевом пространстве, UniFi VPN Client попадает в него через NAT. Работает на UDM-SE."),
+    "sing-box": T("Альтернатива: официальная сборка 1.13, работает прямо на шлюзе. AmneziaWG и xhttp идут через отдельный процесс sing-box-forkop, он скачивается сам, когда нужен."),
+    forkop: T("Основным ядром на UniFi не работает (sing-box 1.14 не видит маршрут по умолчанию). Нужно только при ядре sing-box 1.13 для AmneziaWG и xhttp — скачивается само."),
   };
   const sizes = { extended: 35 };
   const blocked = { forkop: true };
@@ -382,7 +384,7 @@ function coreCard() {
     catch (e) { toast(plainError(e.message).text, "err"); }
     render();
   } }, T("Переключить ядро"));
-  return card(T("Ядро"), T("Перезапускает sing-box. При ошибке запуска панель вернёт прежнее ядро."), btn, h("div", { class: "card-body" }, list), { level: 3, help: helpLink("cores", T("Ядро")) });
+  return card(T("Ядро"), T("Перезапускает sing-box. При ошибке запуска панель вернёт прежнее ядро. Другие ядра не хранятся на роутере: выбранное скачивается при переключении."), btn, h("div", { class: "card-body" }, list), { level: 3, help: helpLink("cores", T("Ядро")) });
 }
 
 // ------------------------------------------------------------------ traffic: shared words

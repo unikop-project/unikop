@@ -24,6 +24,7 @@ import urllib.request
 
 from .generator import DNS_TWIN_TAG, NS_CORES, NS_IP, ConfigError, client_conf as _client_conf, generate, validate_entries
 from .links import parse_subscription
+from .formats import counts as format_counts
 from .i18n import tr
 
 SERVICE = "unikop"
@@ -164,7 +165,9 @@ def init(log=print):
     for d in (P.root, P.subs, P.run):
         os.makedirs(d, mode=0o700, exist_ok=True)
     if not os.path.exists(P.config):
-        write_atomic(P.config, json.dumps(DEFAULT_CONFIG, ensure_ascii=False, indent=2) + "\n")
+        # The config says which core it is built for: the one bin/core points at (install.sh set it).
+        cfg = dict(DEFAULT_CONFIG, core=current_core() or DEFAULT_CORE)
+        write_atomic(P.config, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
         log(tr("создан %s") % P.config)
     ensure_keys(load_config(), log)
     clash_secret()
@@ -445,7 +448,7 @@ def preview_subscription(conn, cached_key=None, fetch=None):
     except Exception as exc:  # a bad rename or filter regex the model did not catch
         raise UnikopError(str(exc))
     return {"links": len(links), "nodes": len(nodes), "cached": cached,
-            "names": [n for n, _, _ in nodes][:PREVIEW_NAMES], "warnings": (errs + warnings)[:20]}
+            "names": [n for n, _, _ in nodes][:PREVIEW_NAMES], "formats": format_counts(links), "warnings": (errs + warnings)[:20]}
 
 
 def subscription_info(cfg):
@@ -453,7 +456,8 @@ def subscription_info(cfg):
     for key, _ in section_subscriptions(cfg):
         path = sub_path(key)
         if os.path.exists(path):
-            info[key] = {"nodes": len(_cached_links(key)), "updated": int(os.path.getmtime(path))}
+            links = _cached_links(key)
+            info[key] = {"nodes": len(links), "updated": int(os.path.getmtime(path)), "formats": format_counts(links)}
         else:
             info[key] = {"nodes": 0, "updated": None}
     return info
@@ -764,7 +768,7 @@ def run(*args, check=True, timeout=None):
     return p
 
 
-def build(cfg, force_subs=False, with_items=False):
+def build(cfg, force_subs=False, with_items=False, meta=None):
     from .generator import generate_all
     keys = ensure_keys(cfg)
     subs, warnings, changed = refresh_subscriptions(cfg, force_subs, strict=True)
@@ -775,7 +779,7 @@ def build(cfg, force_subs=False, with_items=False):
         # A running core keeps its config rather than lose a block for want of a list; before the
         # first start there is nothing to keep, and the warning says what does not work yet.
         sb, gen_warnings, items = generate_all(cfg, keys, subs, clash_secret(), os.path.join(P.run, "cache.db"),
-                                               None, rs_files, strict_lists=service_state() == "active")
+                                               None, rs_files, strict_lists=service_state() == "active", meta=meta)
     except ConfigError as exc:
         raise UnikopError(str(exc))
     if with_items:
@@ -1356,7 +1360,8 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
             if os.path.exists(stopped_path()):
                 raise Superseded(tr("ядро остановлено из панели — пересборка по таймеру отменена"))
         cfg = load_config() if cfg is None else cfg
-        sb, warnings, _, items = build(cfg, force_subs, with_items=True)
+        meta = {}
+        sb, warnings, _, items = build(cfg, force_subs, with_items=True, meta=meta)
         os.makedirs(P.run, mode=0o700, exist_ok=True)
         staged = P.run_config + ".new"
         write_atomic(staged, json.dumps(sb, ensure_ascii=False, indent=2))
@@ -1445,6 +1450,10 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
                 msg += tr(" Но и прежний конфиг не запустился: %s") % "; ".join(problems)
             raise UnikopError(msg)
         write_atomic(applied_path(), json.dumps(cfg, ensure_ascii=False))
+        try:  # what the panel says about each server: a missing file only loses the labels
+            write_atomic(formats_path(), json.dumps(meta.get("formats") or {}, ensure_ascii=False))
+        except OSError:
+            pass
         if os.path.exists(stopped_path()):
             os.unlink(stopped_path())
         reset_failover()
@@ -1519,9 +1528,18 @@ def conn_item(c):
             "up": c.get("upload", 0) or 0, "down": c.get("download", 0) or 0, "start": parse_time(c.get("start"))}
 
 
+def formats_path():
+    return os.path.join(P.run, "formats.json")
+
+
 def runtime():
     """Groups with their current choice and delays, plus live connections."""
     proxies = clash("/proxies").get("proxies", {})
+    try:
+        formats = read_json(formats_path(), {})
+    except UnikopError:
+        formats = {}
+    formats = formats if isinstance(formats, dict) else {}
 
     def delay(name):
         hist = (proxies.get(name, {}).get("history") or [])
@@ -1535,7 +1553,8 @@ def runtime():
             kind = "urltest" if p["type"] == "URLTest" else "fallback" if tag.startswith("fb:") else "selector"
             groups.append({"tag": tag, "type": kind, "section": tag.split(":", 1)[1] if ":" in tag else tag,
                            "now": p.get("now"),
-                           "members": [{"tag": m, "delay": delay(m), "type": (proxies.get(m) or {}).get("type") or ""}
+                           "members": [{"tag": m, "delay": delay(m), "type": (proxies.get(m) or {}).get("type") or "",
+                                        "format": formats.get(m) or ""}
                                        for m in p.get("all", [])]})
     conns = clash("/connections")
     items = []
@@ -1547,6 +1566,7 @@ def runtime():
     delays = {tag: delay(tag) for tag, p in proxies.items()
               if p.get("type") not in ("URLTest", "Selector", "Direct", "Reject", "Block", "DNS") and p.get("history")}
     return {"groups": sorted(groups, key=lambda g: g["tag"]), "failover": failover, "delays": delays,
+            "formats": {t: f for t, f in formats.items() if isinstance(f, str)},
             "connections": items,
             "total": {"up": conns.get("uploadTotal", 0), "down": conns.get("downloadTotal", 0),
                       "count": len(conns.get("connections") or [])}}
@@ -1673,14 +1693,26 @@ def service_detail():
 
 # ---------------------------------------------------------------- cores
 
-# Pinned builds. "sing-box" is upstream; "forkop" is sing-box-forkop (AmneziaWG), shipped by its
-# author only as OpenWrt packages: the base variant's binary is static Go and runs on UniFi OS.
-# "extended" is sing-box-extended (github.com/shtorm-7/sing-box-extended): upstream 1.14 with
-# AmneziaWG and xhttp built in, a static Go binary. Being 1.14 it runs in our network namespace
-# (NS_CORES): there it has a default route of its own and never pauses (see sidecar.py).
+# Pinned builds. "extended" is sing-box-extended (github.com/shtorm-7/sing-box-extended), the default:
+# upstream 1.14 with AmneziaWG and xhttp built in, a static Go binary. Being 1.14 it runs in our network
+# namespace (NS_CORES): there it has a default route of its own and never pauses (see sidecar.py).
+# The others are alternatives, downloaded only when chosen: "sing-box" is upstream 1.13 (runs on the
+# gateway itself); "forkop" is sing-box-forkop (AmneziaWG), shipped by its author only as OpenWrt
+# packages, whose base variant runs on UniFi OS — the sidecar for AmneziaWG and xhttp under "sing-box".
+DEFAULT_CORE = "extended"
 CORES = {
+    "extended": {
+        "title": "sing-box-extended 1.14.6 (2.7.4)",
+        "version": "1.14.6-extended-2.7.4",
+        "file": "sing-box-extended",
+        "url": "https://github.com/shtorm-7/sing-box-extended/releases/download/v1.14.6-extended-2.7.4/"
+               "sing-box-1.14.6-extended-2.7.4-linux-arm64.tar.gz",
+        "sha256": "ceda488f6c668554b44ad0beeef22425d88436e9dba0bea634fc995153fdcbae",
+        "format": "tgz",
+    },
     "sing-box": {
         "title": "sing-box 1.13.21",
+        "version": "1.13.21",
         "file": "sing-box",
         "url": "https://github.com/SagerNet/sing-box/releases/download/v1.13.21/sing-box-1.13.21-linux-arm64.tar.gz",
         "sha256": "3e30b876c9a93c19e503e2a2d6249cf05e6a26766553d4b61e1daf48223f304f",
@@ -1693,14 +1725,6 @@ CORES = {
                "sing-box-forkop_1.14.4-r1_base_aarch64_generic.ipk",
         "sha256": "3c55fe443a435dca3d2a6dab2f59bb9f5f5387c651f8c530098b19087b7bff03",
         "format": "ipk",
-    },
-    "extended": {
-        "title": "sing-box-extended 1.14.6 (2.7.4)",
-        "file": "sing-box-extended",
-        "url": "https://github.com/shtorm-7/sing-box-extended/releases/download/v1.14.6-extended-2.7.4/"
-               "sing-box-1.14.6-extended-2.7.4-linux-arm64.tar.gz",
-        "sha256": "ceda488f6c668554b44ad0beeef22425d88436e9dba0bea634fc995153fdcbae",
-        "format": "tgz",
     },
 }
 # NS_CORES (generator.py) run in the namespace and are reached through NAT (sidecar.main_firewall).
@@ -1803,6 +1827,54 @@ def install_core(name, fetch=None, log=print):
     return p.stdout.splitlines()[0] if p.stdout else name
 
 
+def prune_cores(log=print):
+    """Delete the binaries the selected core does not use (they are downloaded again when chosen):
+    under sing-box-extended neither upstream sing-box nor the forkop sidecar runs. Returns the names."""
+    cur = current_core()
+    if cur != "extended":
+        return []
+    gone = []
+    for name in CORES:
+        path = core_path(name)
+        if name != cur and os.path.exists(path):
+            try:
+                os.unlink(path)
+                gone.append(name)
+            except OSError as exc:
+                log(tr("не удалось удалить %s: %s") % (path, exc))
+    return gone
+
+
+def installed_version(name):
+    """The version the core's binary reports, or None (missing, does not run)."""
+    try:
+        p = run(core_path(name), "version", check=False, timeout=20)
+    except UnikopError:
+        return None
+    first = (p.stdout or "").splitlines()[:1]
+    parts = first[0].split() if first and p.returncode == 0 else []
+    return parts[2] if len(parts) > 2 else None
+
+
+def ensure_core(log=print):
+    """install.sh: the selected core (sing-box-extended on a new install) at its pinned version, and
+    no binaries it does not need. Returns the core's name."""
+    name = current_core()
+    if name is None:
+        name = DEFAULT_CORE
+        os.makedirs(P.bin, exist_ok=True)
+        select_core_link(name)
+    want = CORES[name].get("version")
+    have = installed_version(name)
+    if have is None or (want and have != want):
+        install_core(name, log=log)
+    else:
+        log(tr("%s: уже установлено") % CORES[name]["title"])
+    for gone in prune_cores(log=log):
+        log(tr("удалено ненужное ядро: %s (скачается снова, если его выбрать)") % CORES[gone]["title"])
+    return name
+
+
 def select_core_link(name):
     link_tmp = P.singbox + ".new"
     if os.path.lexists(link_tmp):
@@ -1833,7 +1905,7 @@ def use_core(name, log=print, force=False):
     select_core_link(name)
     try:
         system.install_core_unit()  # the core in the namespace is started differently
-        return apply(log=log)
+        res = apply(log=log)
     except UnikopError:
         if previous:
             select_core_link(previous)
@@ -1845,6 +1917,8 @@ def use_core(name, log=print, force=False):
         except UnikopError:
             pass
         raise
+    prune_cores(log=log)
+    return res
 
 
 def udp_listening(port, proc_files=("/proc/net/udp", "/proc/net/udp6")):

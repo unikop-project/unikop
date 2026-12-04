@@ -12,7 +12,7 @@
 >
 > Об ошибках — в [Issues](https://github.com/adkhomukha/unikop/issues), об уязвимостях — приватно (см. [SECURITY.md](SECURITY.md)). Что менялось — [CHANGELOG.md](CHANGELOG.md).
 
-Секции маршрутизации в духе [Forkop](https://github.com/ushan0v/forkop) для шлюзов UniFi (UDM-SE, UDM-Pro, UCG, UDR) на sing-box.
+Секции маршрутизации в духе [Forkop](https://github.com/ushan0v/forkop) для шлюзов UniFi (UDM-SE, UDM-Pro, UCG, UDR) на sing-box. На чём проект основан и чем вдохновлён — в разделе [Благодарности](#благодарности).
 
 Настройки устроены как в Forkop: секция — это правило с действием, и её серверы живут внутри неё.
 
@@ -91,7 +91,7 @@ tar -xzf unikop-0.2.2.tar.gz && python3 unikop/tools/preflight.py
 
 Что она делает:
 1. прогоняет тесты на Python шлюза;
-2. скачивает оба ядра во временную папку, сверяет SHA-256 и запускает их;
+2. скачивает ядро sing-box-extended во временную папку, сверяет SHA-256 и запускает его (`--all-cores` — ещё и sing-box 1.13 с sing-box-forkop);
 3. проверяет сгенерированные конфиги настоящим `sing-box check`;
 4. на несколько секунд поднимает WireGuard-вход на порту 51999 и смотрит, открылся ли он;
 5. проверяет nginx UniFi и свободное место — только чтением.
@@ -106,7 +106,7 @@ tar -xzf unikop-0.2.2.tar.gz && python3 unikop/tools/preflight.py
 curl -fsSL https://github.com/adkhomukha/unikop/releases/download/v0.2.2/install.sh | sh
 ```
 
-`install.sh` релиза знает свою версию и SHA-256 архива: скачивает `unikop-<версия>.tar.gz` этого релиза и сверяет хеш. Всё ставится в `/data/unikop`. sing-box закреплён на 1.13.21 и тоже проверяется по SHA-256.
+`install.sh` релиза знает свою версию и SHA-256 архива: скачивает `unikop-<версия>.tar.gz` этого релиза и сверяет хеш. Всё ставится в `/data/unikop`. Ядро (sing-box-extended 1.14.6-extended-2.7.4) скачивается с GitHub автора и тоже проверяется по SHA-256 (`unikop core ensure`). Если на шлюзе уже выбрано другое ядро, обновление его не меняет.
 
 **Обновление** — та же команда с адресом нового релиза. Ключи WireGuard, секции и настройки остаются на месте, VPN Client в UniFi перенастраивать не нужно. Установленная версия: `unikop --version` или низ любой страницы панели.
 
@@ -196,9 +196,11 @@ python3 unikop/tools/diag-sub.py
 
 | Ядро | Версия | Для чего |
 |---|---|---|
-| `sing-box` | 1.13.21, официальная сборка | по умолчанию; эта версия проверена на шлюзах UniFi |
-| `extended` | [sing-box-extended](https://github.com/shtorm-7/sing-box-extended) 1.14.6-extended-2.7.4 | одно ядро со встроенными AmneziaWG и xhttp; работает в своём сетевом пространстве; на устройстве ещё не проверено |
-| `forkop` | sing-box-forkop 1.14.4-r1, base | нужно для AmneziaWG при ядре `sing-box` |
+| `extended` | [sing-box-extended](https://github.com/shtorm-7/sing-box-extended) 1.14.6-extended-2.7.4 | по умолчанию; одно ядро со встроенными AmneziaWG (и 2.0) и xhttp; работает в своём сетевом пространстве |
+| `sing-box` | [sing-box](https://github.com/SagerNet/sing-box) 1.13.21, официальная сборка | альтернатива, скачивается при выборе |
+| `forkop` | [sing-box-forkop](https://github.com/ushan0v/sing-box-forkop) 1.14.4-r1, base | скачивается вместе с `sing-box`, если есть серверы AmneziaWG или xhttp |
+
+Ставится только `extended`. Альтернативы скачиваются, когда их выбирают (Настройки → «Ядро» или `unikop core use sing-box`); с проверкой SHA-256 и возвратом к прежнему ядру, если новое не запустилось. При возврате на `extended` бинарники альтернатив удаляются, чтобы не занимать место (~80 МБ). Шлюз, где уже выбран `sing-box`, остаётся на нём после обновления unikop.
 
 Сборка sing-box-forkop от автора выходит только пакетами OpenWrt. Из arm64-пакета `unikop` извлекает статический бинарник, а SHA-256 пакета закреплён в коде.
 
@@ -206,7 +208,7 @@ python3 unikop/tools/diag-sub.py
 
 ### sing-box-extended: одно ядро в своём сетевом пространстве
 
-`unikop core use extended` (или Настройки → «Ядро») ставит sing-box-extended 1.14 вместо пары «sing-box 1.13 + sing-box-forkop». AmneziaWG (в том числе 2.0: S3/S4, диапазоны H1–H4, I1–I5, HeaderProtectionKey) он ведёт сам, как WireGuard-эндпоинт с объектом `amnezia`, а ссылки xhttp — своим `parser`. Отдельного процесса `unikop-awg` нет.
+sing-box-extended 1.14 заменяет пару «sing-box 1.13 + sing-box-forkop». AmneziaWG (в том числе 2.0: S3/S4, диапазоны H1–H4, I1–I5, HeaderProtectionKey) он ведёт сам, как WireGuard-эндпоинт с объектом `amnezia`, а ссылки xhttp — своим `parser`. Отдельного процесса `unikop-awg` нет.
 
 Чтобы 1.14 не усыплял сеть, всё ядро запускается в пространстве `unikop-awg` — там у него свой маршрут по умолчанию. Снаружи шлюз видит его так:
 
@@ -220,9 +222,9 @@ Clash API и прокси списков: 169.254.77.2:9090 / :9091, тольк�
 
 Конфиг клиента в UniFi не меняется: VPN Client по-прежнему ходит на `127.0.0.1:<порт>`. Цепочки `UNIKOP_NS_OUT` (nat OUTPUT) и `UNIKOP_NS_DNS` (nat PREROUTING) ставит и поддерживает `unikop guard` — при запуске службы и раз в 30 секунд; при возврате на `sing-box` они снимаются. Служба запускается через `ip netns exec`, поэтому песочница systemd у неё уже, чем у `sing-box` (нужен CAP_SYS_ADMIN для setns). Бинарник статический, ~96 МБ на диске (у 1.13 около 40). Пространство без IPv6: серверы, доступные только по IPv6, через него не работают.
 
-Схема собрана и проверена в Linux-контейнере с настоящими netns и iptables: вход WireGuard через DNAT, секция через AmneziaWG 2.0, DNS устройств и локальные имена, Clash API. На UniFi ещё не запускалась. Если ядро не откроет порт входа, `use` вернёт прежнее ядро само.
+Схема проверена в Linux-контейнере с настоящими netns и iptables (вход WireGuard через DNAT, секция через AmneziaWG 2.0, DNS устройств и локальные имена, Clash API) и на UDM-SE. Если ядро не откроет порт входа, `use` вернёт прежнее ядро само.
 
-### AmneziaWG и xhttp: отдельный процесс в своём сетевом пространстве
+### Ядро sing-box: AmneziaWG и xhttp в отдельном процессе
 
 Положить маршрут по умолчанию в `main` нельзя: UniFi проверяет `main` первой (pref 32000), и через этот маршрут пошёл бы весь трафик шлюза. Поэтому sing-box-forkop запускается в отдельном сетевом пространстве `unikop-awg`, где есть своя таблица `main` с маршрутом по умолчанию:
 
@@ -253,7 +255,7 @@ python3 unikop/tools/diag-awg-netns.py /tmp/my-awg.conf # реальный се�
 | `unikop guard [--remove]` | iptables: порты WireGuard доступны только с loopback |
 | `unikop dns-redirect [--off]` | перенаправить DNS устройств в sing-box (режим «через sing-box»); вызывается службой сама |
 | `unikop srcip status\|check\|enable\|disable` | сохранение IP устройств для условий по устройствам |
-| `unikop core [list\|install\|use NAME]` | ядра sing-box, extended и forkop |
+| `unikop core [list\|install NAME\|use NAME\|ensure]` | ядра: список, скачать, переключить; `ensure` ставит закреплённую версию выбранного ядра |
 | `unikop ui enable\|disable\|status` | карточка «Unikop» в Settings → VPN |
 | `unikop web enable\|disable` | включить или убрать панель из nginx UniFi |
 | `unikop boot` | восстановление юнитов после обновления прошивки |
@@ -359,6 +361,18 @@ python3 panel/build.py             # собрать unikop/panel/index.html из
 ```
 
 Ветки: `dev` — разработка и тестовые сборки (`python3 tools/release.py --dev` собирает zip для шлюза), `main` — стабильная, релизы выпускаются только из неё. Каждый push проверяет GitHub Actions: тесты на Python 3.9, 3.11 и 3.13, pyflakes, синтаксис установщика и панели и прогон всех страниц панели в браузере. Релиз публикуется по тегу `v<версия>`. Подробнее — [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Благодарности
+
+unikop не появился бы без этих проектов:
+
+- [Forkop](https://github.com/ushan0v/forkop) — главный образец: секции с действиями, серверы внутри секций, синтаксис доменов, списки [forkop-lists](https://github.com/ushan0v/forkop-lists) и ядро [sing-box-forkop](https://github.com/ushan0v/sing-box-forkop);
+- [podkop](https://github.com/itdoginfo/podkop) — идеи списков, проверок серверов и обновлений по расписанию, списки [allow-domains](https://github.com/itdoginfo/allow-domains);
+- [sing-box](https://github.com/SagerNet/sing-box) — ядро, на котором всё работает, и [sing-box-extended](https://github.com/shtorm-7/sing-box-extended) — сборка со встроенными AmneziaWG и xhttp;
+- [AmneziaWG](https://github.com/amnezia-vpn/amneziawg-go) и [Xray-core](https://github.com/XTLS/Xray-core) — протоколы AmneziaWG, REALITY, Vision и xhttp;
+- [runetfreedom/russia-v2ray-rules-dat](https://github.com/runetfreedom/russia-v2ray-rules-dat) — списки доменов и подсетей.
+
+Ядра и списки в репозиторий не входят: ядра скачиваются с GitHub авторов с проверкой SHA-256, списки — по их ссылкам.
 
 ## Лицензия
 

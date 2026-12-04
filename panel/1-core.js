@@ -623,24 +623,80 @@ const listTitle = (id) => {
   const src = l.source && l.source !== "forkop" && (S.listSources || {})[l.source];
   return src ? l.title + " · " + src.title : l.title;
 };
+// The connection's format, «VLESS · REALITY · TCP · Vision»: the same rules as unikop/formats.py.
+const F_PROTO = { vless: "VLESS", vmess: "VMess", trojan: "Trojan", shadowsocks: "Shadowsocks", ss: "Shadowsocks", hysteria2: "Hysteria2", hy2: "Hysteria2",
+  hysteria: "Hysteria", tuic: "TUIC", anytls: "AnyTLS", wireguard: "WireGuard", amneziawg: "AmneziaWG", socks: "SOCKS", socks5: "SOCKS", http: "HTTP",
+  ssh: "SSH", shadowtls: "ShadowTLS", naive: "NaiveProxy", tor: "Tor" };
+const F_TRANSPORT = { tcp: "TCP", raw: "TCP", ws: "WS", websocket: "WS", grpc: "gRPC", gun: "gRPC", http: "H2", h2: "H2", httpupgrade: "HTTPUpgrade",
+  xhttp: "xhttp", splithttp: "xhttp", quic: "QUIC", kcp: "mKCP" };
+function streamFormat(proto, security, transport, flow) {
+  const t = String(transport || "tcp").trim().toLowerCase();
+  return [F_PROTO[proto], { reality: "REALITY", tls: "TLS", xtls: "TLS" }[String(security || "").trim().toLowerCase()] || "",
+    F_TRANSPORT[t] || t.toUpperCase().slice(0, 16), /vision/i.test(flow || "") ? "Vision" : ""].filter(Boolean).join(" · ");
+}
+function b64text(x) { try { x = String(x).trim().replace(/-/g, "+").replace(/_/g, "/"); return atob(x + "=".repeat((4 - x.length % 4) % 4)); } catch (_) { return ""; } }
+const ssFormat = (method) => (/^2022-/i.test(method || "") ? "SS2022" : "Shadowsocks");
+function linkFormat(link) {
+  try {
+    link = String(link || "").trim();
+    const scheme = link.includes("://") ? link.split("://")[0].toLowerCase() : "";
+    if (scheme === "vmess") { const v = JSON.parse(b64text(link.slice(8)) || "{}"); return streamFormat("vmess", v.tls === "none" ? "" : v.tls, v.net); }
+    const u = new URL(link.replace(/^[a-z0-9]+:\/\//i, "http://"));
+    const q = {}; u.searchParams.forEach((v, k) => { if (!(k.toLowerCase() in q)) q[k.toLowerCase()] = v; });
+    if (scheme === "vless" || scheme === "trojan") {
+      const sec = q.security || (scheme === "trojan" ? "tls" : "");
+      return streamFormat(scheme, sec === "none" ? "" : sec, q.type || q.net, q.flow);
+    }
+    if (scheme === "ss") {
+      const user = decodeURIComponent(u.username || "");
+      let method = user.includes(":") ? user.split(":")[0] : b64text(user).split(":")[0];
+      if (!method && !link.includes("@")) method = b64text(link.slice(5).split("#")[0]).split(":")[0];
+      return ssFormat(method);
+    }
+    return F_PROTO[scheme] || scheme.toUpperCase().slice(0, 16);
+  } catch (_) { return ""; }
+}
+function wgFormat(conf) {
+  conf = String(conf || "");
+  if (!/^\s*(S[1-4]|H[1-4]|I[1-5]|Jc|Jmin|Jmax|HeaderProtectionKey)\s*=/im.test(conf)) return "WireGuard";
+  const two = /^\s*(S[34]|I[1-5])\s*=/im.test(conf) || /^\s*H[1-4]\s*=\s*\d+\s*-\s*\d+/im.test(conf);
+  return two ? "AmneziaWG 2.0" : "AmneziaWG";
+}
+function outboundFormat(ob) {
+  ob = ob || {};
+  const t = String(ob.type || "").toLowerCase();
+  if (t === "wireguard" || t === "amneziawg") return t === "amneziawg" || ob.amnezia ? "AmneziaWG" : "WireGuard";
+  if (t === "shadowsocks") return ssFormat(ob.method);
+  if (t === "vless" || t === "vmess" || t === "trojan") {
+    const tls = ob.tls || {};
+    return streamFormat(t, tls.reality && tls.reality.enabled ? "reality" : tls.enabled ? "tls" : "", (ob.transport || {}).type, ob.flow);
+  }
+  return F_PROTO[t] || t.toUpperCase().slice(0, 16);
+}
+// A connection's formats: one for a link, WireGuard or JSON; a subscription's most common ones.
+function connFormats(s, c) {
+  if (c.type === "link") return [linkFormat(c.link)].filter(Boolean);
+  if (c.type === "wireguard") return [wgFormat(c.conf)];
+  if (c.type === "json") return [outboundFormat(c.outbound)].filter(Boolean);
+  const info = (S.status.subscriptions || {})[subKey(s, c)];
+  const f = Object.entries((info && info.formats) || {});
+  return f.slice(0, 3).map(([k, n]) => (f.length > 1 ? k + " ×" + n : k)).concat(f.length > 3 ? [T("ещё ") + (f.length - 3)] : []);
+}
 function linkSummary(link) {
   try {
-    const scheme = link.split("://")[0].toLowerCase();
-    if (scheme === "vmess") return "vmess";
-    const u = new URL(link.replace(/^[a-z0-9]+:\/\//i, "http://"));
-    return scheme + " · " + u.hostname + (u.port ? ":" + u.port : "") + (/[?&]type=(xhttp|splithttp)\b/i.test(link) ? " · xhttp" : "");
+    const u = new URL(String(link).replace(/^[a-z0-9]+:\/\//i, "http://"));
+    if (/^vmess:/i.test(link)) { const v = JSON.parse(b64text(link.slice(8)) || "{}"); return (v.add || "?") + (v.port ? ":" + v.port : ""); }
+    return u.hostname + (u.port ? ":" + u.port : "");
   } catch (_) { return T("ссылка"); }
 }
 function wgSummary(conf) {
-  const ep = (String(conf).match(/^\s*Endpoint\s*=\s*(\S+)/im) || [])[1] || "?";
-  const awg = /^\s*(S[1-4]|H[1-4]|Jc|HeaderProtectionKey)\s*=/im.test(conf);
-  return (awg ? "AmneziaWG" : "WireGuard") + " · " + ep;
+  return (String(conf).match(/^\s*Endpoint\s*=\s*(\S+)/im) || [])[1] || "?";
 }
 function subKey(s, c) { return s.name + "/" + c.name; }
 function connSummary(s, c) {
   if (c.type === "link") return linkSummary(c.link || "");
   if (c.type === "wireguard") return wgSummary(c.conf || "");
-  if (c.type === "json") return "sing-box · " + ((c.outbound || {}).type || "?");
+  if (c.type === "json") return T("JSON sing-box") + ((c.outbound || {}).server ? " · " + c.outbound.server + (c.outbound.server_port ? ":" + c.outbound.server_port : "") : "");
   const info = (S.status.subscriptions || {})[subKey(s, c)];
   return T("подписка · ") + (info && info.updated ? (info.nodes + T(" серв. · ") + fmtAgo(info.updated)) : T("ещё не загружена"));
 }

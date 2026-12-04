@@ -41,7 +41,6 @@ EN = {
     "закрыть порты WireGuard от сети (iptables)": "close WireGuard ports to the network (iptables)",
     "сохранение IP устройств для условий «Только для устройств»": "preserve device IPs for \"Only for devices\" conditions",
     "включить/выключить панель в интерфейсе UniFi": "enable/disable the panel in the UniFi interface",
-    "ядро: list | install NAME | use NAME (sing-box, extended, forkop)": "core: list | install NAME | use NAME (sing-box, extended, forkop)",
     "переключить даже на ядро, не работающее на UniFi (для тестов)": "switch even to a core that does not work on UniFi (for testing)",
     "встроить панель в Settings → VPN интерфейса UniFi": "embed the panel into Settings → VPN in the UniFi interface",
     "(служба) пространство имён AmneziaWG: up | down": "(service) AmneziaWG namespace: up | down",
@@ -607,4 +606,9 @@ EN = {
     "блокировка": "block",
     "при сбое: блокировать": "on failure: block",
     "%s: %s ещё не скачан(ы) — секция пока не действует, этот трафик идёт по секциям ниже (в итоге напрямую). Она заработает после загрузки списков.": "%s: %s not downloaded yet — the section does not work yet, this traffic goes to the sections below (in the end, direct). It starts working once the lists are downloaded.",
+    "%s: уже установлено": "%s: already installed",
+    "не проверяется здесь: sing-box-extended работает в своём сетевом пространстве, которое создаёт служба": "not checked here: sing-box-extended runs in its own network namespace, which the service creates",
+    "не удалось удалить %s: %s": "could not delete %s: %s",
+    "удалено ненужное ядро: %s (скачается снова, если его выбрать)": "removed an unused core: %s (downloaded again if you choose it)",
+    "ядро: list | install NAME | use NAME (extended, sing-box, forkop) | ensure": "core: list | install NAME | use NAME (extended, sing-box, forkop) | ensure",
 }

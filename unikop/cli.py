@@ -276,7 +276,7 @@ def cmd_web(args):
 
 
 def cmd_core(args):
-    if args.action == "list" or not args.name:
+    if args.action == "list" or (not args.name and args.action != "ensure"):
         cur = core.current_core()
         for n, c in core.CORES.items():
             mark = "*" if n == cur else " "
@@ -285,6 +285,9 @@ def cmd_core(args):
         return
     if args.action == "install":
         print(core.install_core(args.name))
+        return
+    if args.action == "ensure":
+        core.ensure_core()
         return
     res = core.use_core(args.name, force=args.force)
     warn_all(res["warnings"])
@@ -348,8 +351,8 @@ def main(argv=None):
     p = sp.add_parser("web", help=tr("включить/выключить панель в интерфейсе UniFi"))
     p.add_argument("action", choices=["enable", "disable"])
     p.set_defaults(fn=cmd_web)
-    p = sp.add_parser("core", help=tr("ядро: list | install NAME | use NAME (sing-box, extended, forkop)"))
-    p.add_argument("action", choices=["list", "install", "use"], nargs="?", default="list")
+    p = sp.add_parser("core", help=tr("ядро: list | install NAME | use NAME (extended, sing-box, forkop) | ensure"))
+    p.add_argument("action", choices=["list", "install", "use", "ensure"], nargs="?", default="list")
     p.add_argument("name", nargs="?", choices=list(core.CORES))
     p.add_argument("--force", action="store_true", help=tr("переключить даже на ядро, не работающее на UniFi (для тестов)"))
     p.set_defaults(fn=cmd_core)

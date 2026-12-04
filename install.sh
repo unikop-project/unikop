@@ -8,7 +8,7 @@
 #   From a commit:                           UNIKOP_REPO=owner/repo UNIKOP_REF=<commit> UNIKOP_SHA256=<sha256 of the tar.gz>
 #   Messages in English:                     UNIKOP_LANG=en sh install.sh
 #
-# Installs into /data/unikop (survives reboots), downloads a pinned sing-box,
+# Installs into /data/unikop (survives reboots), downloads the pinned core (sing-box-extended),
 # verifies its SHA-256, writes systemd units and runs `unikop init`.
 set -eu
 # Everything runs from main(), called on the last line: piped from curl, the shell has then read the
@@ -18,11 +18,6 @@ main() {
 ROOT="/data/unikop"
 APP="$ROOT/app"
 BIN="$ROOT/bin"
-
-# Pinned, not "latest": sing-box 1.14.x was seen not to open its WireGuard port on
-# UniFi kernels (5.4), 1.13 does. Raise only after testing on a gateway.
-SB_VERSION="1.13.21"
-SB_SHA256="3e30b876c9a93c19e503e2a2d6249cf05e6a26766553d4b61e1daf48223f304f"
 
 # Filled in by tools/release.py in the install.sh attached to a release; empty in the source.
 REL_REPO=""
@@ -127,27 +122,13 @@ rm -rf "$APP.prev"
 [ -d "$APP" ] && mv "$APP" "$APP.prev"
 mv "$APP.new" "$APP"
 
-# --- sing-box ---------------------------------------------------------------
-want_ver="$SB_VERSION"
-have_ver="$("$BIN/sing-box" version 2>/dev/null | awk 'NR==1{print $3}' || true)"
-if [ "$have_ver" != "$want_ver" ]; then
-    asset="sing-box-${SB_VERSION}-linux-${ARCH}.tar.gz"
-    say "sing-box: $(t скачиваю downloading) $asset"
-    curl -fsSL "https://github.com/SagerNet/sing-box/releases/download/v${SB_VERSION}/${asset}" -o "$TMP/sb.tgz"
-    got_sha="$(sha256 "$TMP/sb.tgz")"
-    [ "$got_sha" = "$SB_SHA256" ] || die "$(t "SHA-256 sing-box не совпал" "sing-box SHA-256 mismatch"): $got_sha"
-    mkdir "$TMP/sb"
-    tar -xzf "$TMP/sb.tgz" -C "$TMP/sb"
-    sb="$(find "$TMP/sb" -type f -name sing-box | head -n 1)"
-    [ -n "$sb" ] || die "$(t "в архиве нет бинарника sing-box" "no sing-box binary in the archive")"
-    chmod 755 "$sb"
-    "$sb" version >/dev/null || die "$(t "sing-box не запускается на этом устройстве" "sing-box does not run on this device")"
-    mv -f "$sb" "$BIN/sing-box"
-else
-    say "sing-box: $have_ver $(t "уже установлен" "already installed")"
-fi
-# bin/core points at the selected core (sing-box or sing-box-forkop); keep an existing choice.
-[ -L "$BIN/core" ] || ln -sfn sing-box "$BIN/core"
+# --- core ---------------------------------------------------------------------
+# sing-box-extended (1.14 with AmneziaWG and xhttp, in its own network namespace) is the core of a new
+# install; an existing choice is kept. The pinned build and its SHA-256 are in unikop/core.py (CORES),
+# the download is checked against them. Upstream sing-box 1.13 and sing-box-forkop are alternatives,
+# downloaded only when chosen (Settings → «Ядро» or `unikop core use NAME`).
+say "$(t "ядро: проверяю" "core: checking")"
+"$APP/bin/unikop" core ensure || die "$(t "не удалось установить ядро (см. выше)" "could not install the core (see above)")"
 
 # --- units, config, keys ----------------------------------------------------
 "$APP/bin/unikop" install-units

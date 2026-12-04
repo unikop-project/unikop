@@ -133,7 +133,7 @@ def demo_journal(run):
         returncode = 0
 
     lines = [
-        ("unikop.service", 6, "+0300 2026-12-04 10:00:00 INFO sing-box started (1.13.21)"),
+        ("unikop.service", 6, "+0300 2026-12-04 10:00:00 INFO sing-box started (1.14.6-extended-2.7.4)"),
         ("unikop-maint.service", 6, "подписка «Заблокированное/Провайдер»: 2 сервера"),
         ("unikop.service", 6, "+0300 2026-12-04 10:00:00 WARN [1234 0ms] outbound/vless[Заблокированное/NL]: "
                               "connection upload closed: broken pipe"),
@@ -201,7 +201,7 @@ def demo_updates(run):
     def wrapped(*args, check=True, timeout=None):
         if args and args[0] == "systemd-run":
             def work():
-                for line in ("== установка unikop " + nv, "код: из локальной копии", "sing-box: 1.13.21 уже установлен"):
+                for line in ("== установка unikop " + nv, "код: из локальной копии", "sing-box-extended 1.14.6 (2.7.4): уже установлено"):
                     _t.sleep(1.5)
                     with open(update._p("log"), "a") as f:
                         f.write(line + "\n")
@@ -229,6 +229,15 @@ def main(port):
     os.makedirs(core.P.run, exist_ok=True)
     with open(core.P.run_config, "w") as f:
         json.dump({}, f)
+    try:  # the servers' formats, as an apply writes them
+        from unikop.generator import generate_all
+        cfg, meta = core.load_config(), {}
+        subs = {k: core._cached_links(k) for k, _ in core.section_subscriptions(cfg)}
+        generate_all(cfg, core.ensure_keys(cfg), subs, "x", meta=meta)
+        with open(core.formats_path(), "w") as f:
+            json.dump(meta["formats"], f, ensure_ascii=False)
+    except Exception as exc:  # the demo still runs, without the labels
+        print("formats:", exc, file=sys.stderr)
     core.service_state = lambda: "active"
     core.guard = lambda: None
     core.restart = lambda: None

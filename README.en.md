@@ -12,7 +12,7 @@
 >
 > Report bugs in [Issues](https://github.com/adkhomukha/unikop/issues) and vulnerabilities privately (see [SECURITY.md](SECURITY.md)). What changed: [CHANGELOG.md](CHANGELOG.md) (in Russian).
 
-Routing sections in the spirit of [Forkop](https://github.com/ushan0v/forkop) for UniFi gateways (UDM-SE, UDM-Pro, UCG, UDR), on sing-box.
+Routing sections in the spirit of [Forkop](https://github.com/ushan0v/forkop) for UniFi gateways (UDM-SE, UDM-Pro, UCG, UDR), on sing-box. What the project builds on and was inspired by is in [Credits](#credits).
 
 Settings work as in Forkop: a section is a rule with an action, and its servers live inside it.
 
@@ -91,7 +91,7 @@ tar -xzf unikop-0.2.2.tar.gz && python3 unikop/tools/preflight.py
 
 What it does:
 1. runs the tests on the gateway's Python;
-2. downloads both cores to a temporary folder, verifies their SHA-256 and runs them;
+2. downloads the sing-box-extended core to a temporary folder, verifies its SHA-256 and runs it (`--all-cores` also checks sing-box 1.13 and sing-box-forkop);
 3. checks the generated configs with a real `sing-box check`;
 4. brings up a WireGuard inbound on port 51999 for a few seconds and checks that it opened;
 5. checks UniFi's nginx and free space, read-only.
@@ -106,7 +106,7 @@ On the gateway over SSH, as root, run the installer from a [release](https://git
 curl -fsSL https://github.com/adkhomukha/unikop/releases/download/v0.2.2/install.sh | UNIKOP_LANG=en sh
 ```
 
-A release's `install.sh` knows its version and the archive's SHA-256: it downloads that release's `unikop-<version>.tar.gz` and checks the hash. Everything goes into `/data/unikop`. sing-box is pinned to 1.13.21 and verified by SHA-256 as well.
+A release's `install.sh` knows its version and the archive's SHA-256: it downloads that release's `unikop-<version>.tar.gz` and checks the hash. Everything goes into `/data/unikop`. The core (sing-box-extended 1.14.6-extended-2.7.4) is downloaded from its author's GitHub and verified by SHA-256 as well (`unikop core ensure`). If the gateway already uses another core, an update keeps it.
 
 **Updating** is the same command with the new release's address. WireGuard keys, sections and settings stay, the VPN Client in UniFi needs no changes. The installed version: `unikop --version` or the bottom of any panel page.
 
@@ -196,9 +196,11 @@ The script asks for a link (one or several) or a subscription URL without echoin
 
 | Core | Version | Used for |
 |---|---|---|
-| `sing-box` | 1.13.21, official build | the default; this version is tested on UniFi gateways |
-| `extended` | [sing-box-extended](https://github.com/shtorm-7/sing-box-extended) 1.14.6-extended-2.7.4 | one core with AmneziaWG and xhttp built in; runs in its own network namespace; not yet tested on a device |
-| `forkop` | sing-box-forkop 1.14.4-r1, base | needed for AmneziaWG with the `sing-box` core |
+| `extended` | [sing-box-extended](https://github.com/shtorm-7/sing-box-extended) 1.14.6-extended-2.7.4 | the default; one core with AmneziaWG (2.0 too) and xhttp built in; runs in its own network namespace |
+| `sing-box` | [sing-box](https://github.com/SagerNet/sing-box) 1.13.21, official build | an alternative, downloaded when chosen |
+| `forkop` | [sing-box-forkop](https://github.com/ushan0v/sing-box-forkop) 1.14.4-r1, base | downloaded with `sing-box` when there are AmneziaWG or xhttp servers |
+
+Only `extended` is installed. The alternatives are downloaded when chosen (Settings → "Core" or `unikop core use sing-box`), with a SHA-256 check and a return to the previous core if the new one does not start. Going back to `extended` deletes the alternatives' binaries so they don't take space (~80 MB). A gateway already on `sing-box` stays on it after a unikop update.
 
 The author ships sing-box-forkop only as OpenWrt packages. `unikop` extracts the static binary from the arm64 package, and the package's SHA-256 is pinned in the code.
 
@@ -206,7 +208,7 @@ Tested on UDM-SE (UniFi OS 6.0.19). sing-box-forkop 1.14 can't be the main core.
 
 ### sing-box-extended: one core in its own network namespace
 
-`unikop core use extended` (or Settings → "Core") puts sing-box-extended 1.14 in place of the "sing-box 1.13 + sing-box-forkop" pair. It runs AmneziaWG itself (2.0 too: S3/S4, H1–H4 ranges, I1–I5, HeaderProtectionKey) as a WireGuard endpoint with an `amnezia` object, and xhttp links with its own `parser`. There is no separate `unikop-awg` process.
+sing-box-extended 1.14 replaces the "sing-box 1.13 + sing-box-forkop" pair. It runs AmneziaWG itself (2.0 too: S3/S4, H1–H4 ranges, I1–I5, HeaderProtectionKey) as a WireGuard endpoint with an `amnezia` object, and xhttp links with its own `parser`. There is no separate `unikop-awg` process.
 
 So that 1.14 does not put the network to sleep, the whole core runs in the `unikop-awg` namespace, where it has a default route of its own. From the outside the gateway sees it like this:
 
@@ -220,9 +222,9 @@ Clash API and the lists proxy: 169.254.77.2:9090 / :9091, from the gateway only 
 
 The client config in UniFi stays the same: the VPN Client still dials `127.0.0.1:<port>`. The `UNIKOP_NS_OUT` (nat OUTPUT) and `UNIKOP_NS_DNS` (nat PREROUTING) chains are set up and kept by `unikop guard` — when the service starts and every 30 seconds; they are removed when you switch back to `sing-box`. The service starts through `ip netns exec`, so its systemd sandbox is narrower than `sing-box`'s (setns needs CAP_SYS_ADMIN). The binary is static, ~96 MB on disk (1.13 is about 40). The namespace has no IPv6: servers reachable only over IPv6 do not work through it.
 
-The setup was built and checked in a Linux container with real netns and iptables: the WireGuard entry through DNAT, a section through AmneziaWG 2.0, devices' DNS and local names, the Clash API. It has not run on UniFi yet. If the core does not open the entry port, `use` switches back to the previous core by itself.
+The setup is checked in a Linux container with real netns and iptables (the WireGuard entry through DNAT, a section through AmneziaWG 2.0, devices' DNS and local names, the Clash API) and on a UDM-SE. If the core does not open the entry port, `use` switches back to the previous core by itself.
 
-### AmneziaWG and xhttp: a separate process in its own network namespace
+### The sing-box core: AmneziaWG and xhttp in a separate process
 
 A default route can't go into `main`: UniFi checks `main` first (pref 32000), and all of the gateway's traffic would follow that route. So sing-box-forkop runs in a separate network namespace `unikop-awg`, which has its own `main` table with a default route:
 
@@ -253,7 +255,7 @@ python3 unikop/tools/diag-awg-netns.py /tmp/my-awg.conf # a real server: externa
 | `unikop guard [--remove]` | iptables: WireGuard ports reachable only from loopback |
 | `unikop dns-redirect [--off]` | redirect devices' DNS to sing-box ("through sing-box" mode); the service calls it itself |
 | `unikop srcip status\|check\|enable\|disable` | keeping device IPs for device conditions |
-| `unikop core [list\|install\|use NAME]` | the sing-box, extended and forkop cores |
+| `unikop core [list\|install NAME\|use NAME\|ensure]` | cores: list, download, switch; `ensure` installs the pinned version of the chosen core |
 | `unikop ui enable\|disable\|status` | the "Unikop" card in Settings → VPN |
 | `unikop web enable\|disable` | turn the panel on or off in UniFi's nginx |
 | `unikop boot` | restores units after a firmware update |
@@ -359,6 +361,18 @@ python3 panel/build.py             # build unikop/panel/index.html from panel/
 ```
 
 Branches: `dev` is development and test builds (`python3 tools/release.py --dev` makes a zip for the gateway), `main` is stable, and releases come only from it. GitHub Actions checks every push: tests on Python 3.9, 3.11 and 3.13, pyflakes, installer and panel syntax, and every panel page in a browser. A release is published from a tag `v<version>`. More in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Credits
+
+unikop would not exist without these projects:
+
+- [Forkop](https://github.com/ushan0v/forkop) — the main model: sections with actions, servers inside sections, the domain syntax, the [forkop-lists](https://github.com/ushan0v/forkop-lists) lists and the [sing-box-forkop](https://github.com/ushan0v/sing-box-forkop) core;
+- [podkop](https://github.com/itdoginfo/podkop) — ideas for lists, server checks and scheduled updates, the [allow-domains](https://github.com/itdoginfo/allow-domains) lists;
+- [sing-box](https://github.com/SagerNet/sing-box) — the core everything runs on, and [sing-box-extended](https://github.com/shtorm-7/sing-box-extended) — a build with AmneziaWG and xhttp built in;
+- [AmneziaWG](https://github.com/amnezia-vpn/amneziawg-go) and [Xray-core](https://github.com/XTLS/Xray-core) — the AmneziaWG, REALITY, Vision and xhttp protocols;
+- [runetfreedom/russia-v2ray-rules-dat](https://github.com/runetfreedom/russia-v2ray-rules-dat) — domain and subnet lists.
+
+The cores and lists are not part of the repository: the cores are downloaded from their authors' GitHub with a SHA-256 check, and the lists from their own links.
 
 ## License
 

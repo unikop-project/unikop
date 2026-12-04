@@ -5,10 +5,10 @@
 
 Everything happens in a temporary folder that is removed at the end:
   1. unit tests on this Python;
-  2. both cores downloaded, SHA-256 checked, `version` run;
-  3. generated configs validated by the real cores (`sing-box check`);
-  4. each core started for a few seconds with a WireGuard entry on 127.0.0.1-guarded port
-     51999: does the UDP port open? (sing-box 1.14 was seen not to on UniFi kernels);
+  2. the core (sing-box-extended) downloaded, SHA-256 checked, `version` run;
+  3. a generated config validated by it (`sing-box check`), AmneziaWG and xhttp included;
+  4. (with --all-cores, the alternatives too: upstream sing-box 1.13 started for a few seconds with a
+     WireGuard entry on port 51999 — does the UDP port open? — and sing-box-forkop);
   5. UniFi nginx files the panel needs: present? IPv6 on the LAN? (read only)
   6. an existing /data/unikop/config.json (and the last applied one) built by this version and
      checked by sing-box: do the stricter link rules refuse anything you use? (read only)
@@ -101,7 +101,7 @@ def sample_config(core_name):
             {"name": "d", "all_traffic_devices": ["192.168.1.60"], "connections": [link("T", "trojan://pw@203.0.113.1:443#T")]},
         ],
     }
-    if core_name == "forkop":
+    if core_name in ("forkop", "extended"):
         awg = wg.replace(wg_priv, wgkeys.generate_private()).replace("Address = 10.8.0.2/32", "Address = 10.8.0.2/32\nJc = 4\nJmin = 10\nJmax = 50\n"
                          "S1 = 20\nS2 = 30\nH1 = 1000-2000\nH2 = 3000\nH3 = 4000\nH4 = 5000")
         cfg["sections"][1]["connections"].append({"type": "wireguard", "name": "A", "conf": awg})
@@ -147,7 +147,13 @@ def check_core(name, work):
     p = subprocess.run([binary, "check", "-c", path, "-D", rundir],
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
     report(tr("sing-box check полного конфига (VLESS/REALITY, VLESS/ws, Trojan/grpc, HY2, SS2022, TUIC, WG%s, URLTest, Fallback, списки, DNS через sing-box)")
-           % (", AmneziaWG" if name == "forkop" else ""), p.returncode == 0, p.stdout.strip()[-600:])
+           % (", AmneziaWG" if name in ("forkop", "extended") else ""), p.returncode == 0, p.stdout.strip()[-600:])
+    if name == "extended":
+        # 1.14 runs in its own network namespace (made by the service): started here on the gateway itself
+        # it would not open the port, which says nothing about how it runs.
+        report(tr("WireGuard-вход открывает порт"), None,
+               tr("не проверяется здесь: sing-box-extended работает в своём сетевом пространстве, которое создаёт служба"))
+        return
 
     # Live: only the WireGuard entry and direct, no rule-set downloads, a few seconds.
     live = {}
@@ -197,7 +203,7 @@ def check_existing(work, live=None):
         return
     section(tr("6. Ваш конфиг на этой версии (только чтение)"))
     print(live)
-    binary = core.core_path("sing-box")
+    binary = next((core.core_path(n) for n in core.CORES if os.access(core.core_path(n), os.X_OK)), core.core_path(core.DEFAULT_CORE))
     rundir = os.path.join(work, "run-existing")
     os.makedirs(rundir, exist_ok=True)
     from unikop.generator import ConfigError, validate_entries
@@ -282,7 +288,7 @@ def check_system():
               "Выключите IPv6 для сетей, направленных в unikop") % ", ".join(v6) if v6 else tr("выключен"))
 
 
-OUR_CORES = ("sing-box", "core", "sing-box-forkop")
+OUR_CORES = ("sing-box", "core", "sing-box-forkop", "sing-box-extended")
 LIVE_ROOTS = ("/data/unikop",)
 
 
@@ -323,7 +329,7 @@ def main():
         run_unit_tests()
         core.set_root(work)  # tests switch roots; take ours back
         if "--no-cores" not in sys.argv:
-            for name in ("sing-box", "forkop"):
+            for name in (("extended", "sing-box", "forkop") if "--all-cores" in sys.argv else ("extended",)):
                 check_core(name, work)
         check_system()
         check_existing(work)

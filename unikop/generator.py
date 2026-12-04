@@ -18,6 +18,7 @@ import ipaddress
 import re
 from urllib.parse import urlsplit
 
+from .formats import link_format, outbound_format
 from .links import LinkError, check_forkop_link, link_summary, needs_forkop, parse_link
 from .model import (ModelError, name_filter, normalize, parse_destinations, parse_devices,
                     parse_hosts, parse_ports, parse_rename)
@@ -238,6 +239,7 @@ class Built:
         self.native = native or core in ("forkop", "extended")
         self.core = core
         self.wg_keys = {}     # private key -> (tag, endpoint without tag, where)
+        self.formats = {}     # member tag -> «VLESS · REALITY · TCP», for the panel (run/formats.json)
 
     def shared_wireguard(self, tag, ep, where):
         """A WireGuard/AmneziaWG key already used by another section: the same endpoint is reused
@@ -301,8 +303,10 @@ def build_members(s, b, subscription_links):
                 tag = "%s/%s" % (s["name"], name)
                 if kind == "sidecar":
                     b.to_sidecar(tag, "link", payload)
+                    b.formats[tag] = link_format(payload)
                 else:
                     b.add_outbound(tag, payload)
+                    b.formats[tag] = outbound_format(payload)
                 members.append((tag, name))
             continue
         name = unique(cname)
@@ -318,6 +322,7 @@ def build_members(s, b, subscription_links):
                     _, ob = parse_link(link, bool(c.get("allow_insecure")), b.core)
             except LinkError as exc:
                 raise ConfigError("%s: %s" % (where, exc))
+            b.formats[tag] = link_format(link)
             if forkop:
                 if not server or not port:
                     raise ConfigError(tr("%s: в ссылке нет адреса или порта сервера") % where)
@@ -329,6 +334,7 @@ def build_members(s, b, subscription_links):
                 _, ep, _ = parse_conf(str(c.get("conf", "")))
             except WgConfError as exc:
                 raise ConfigError("%s: %s" % (where, exc))
+            b.formats[tag] = outbound_format(ep)
             existing = b.shared_wireguard(tag, ep, where)
             if existing:
                 if all(t != existing for t, _ in members):  # not twice in one group
@@ -343,6 +349,7 @@ def build_members(s, b, subscription_links):
         elif ctype == "json":
             ob = check_outbound(c.get("outbound"), where)
             b.add_outbound(tag, ob)
+            b.formats[tag] = outbound_format(ob)
         members.append((tag, name))
     return members
 
@@ -579,14 +586,15 @@ def generate(cfg, keys, subscription_links=None, clash_secret="", cache_path="ca
 
 
 def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path="cache.db", log_level=None,
-                 rule_set_files=None, strict_lists=False):
+                 rule_set_files=None, strict_lists=False, meta=None):
     """generate() plus the sidecar items: [(tag, "awg" | "link", endpoint | link)] in port order.
 
     rule_set_files: {key: path} of downloaded rule-sets (see wanted_rule_sets); None = all present
     (validation only: paths are placeholders).
     strict_lists: a section that must not leak (it blocks, or it goes through a server with
     on_failure "block") but whose list was never downloaded refuses the whole config, so the running
-    one stays. Without it (nothing runs yet) the section is left out with a warning that says so."""
+    one stays. Without it (nothing runs yet) the section is left out with a warning that says so.
+    meta: a dict to receive what is not sing-box config: "formats" {member tag: «VLESS · REALITY · TCP»}."""
     try:
         cfg = normalize(cfg)
     except ModelError as exc:
@@ -807,6 +815,8 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         config["inbounds"] = inbounds
     if rule_sets:
         config["route"]["rule_set"] = rule_sets
+    if meta is not None:
+        meta["formats"] = {t: f for t, f in b.formats.items() if f}
     return config, b.warnings, b.items
 
 

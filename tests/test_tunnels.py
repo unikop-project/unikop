@@ -278,6 +278,44 @@ class Cores(unittest.TestCase):
         core.select_core_link("sing-box")
         self.assertEqual(core.current_core(), "sing-box")
 
+    def fake_core(self, name, version):
+        os.makedirs(core.P.bin, exist_ok=True)
+        path = core.core_path(name)
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\necho 'sing-box version %s'\n" % version)
+        os.chmod(path, 0o755)
+
+    def test_new_install_gets_extended_and_nothing_else(self):
+        script = b"#!/bin/sh\necho 'sing-box version 1.14.6-extended-2.7.4'\n"
+        blob = _tgz({"pkg/sing-box": script})
+        core.CORES["extended"] = dict(core.CORES["extended"], sha256=hashlib.sha256(blob).hexdigest())
+        fetched = []
+        real = core.install_core
+        core.install_core = lambda name, log=print: real(name, fetch=lambda u: fetched.append(u) or blob, log=log)
+        try:
+            self.fake_core("sing-box", "1.13.21")  # left over from an earlier version
+            self.assertEqual(core.ensure_core(log=lambda *_: None), "extended")
+            self.assertEqual(core.current_core(), "extended")
+            self.assertEqual(len(fetched), 1)
+            self.assertFalse(os.path.exists(core.core_path("sing-box")))
+            core.ensure_core(log=lambda *_: None)  # the pinned version is there: nothing downloaded again
+            self.assertEqual(len(fetched), 1)
+        finally:
+            core.install_core = real
+
+    def test_an_existing_choice_is_kept_with_its_sidecar(self):
+        self.fake_core("sing-box", "1.13.21")
+        self.fake_core("forkop", "1.14.4-r1")
+        core.select_core_link("sing-box")
+        self.assertEqual(core.ensure_core(log=lambda *_: None), "sing-box")
+        self.assertTrue(os.path.exists(core.core_path("forkop")))  # the AmneziaWG/xhttp sidecar of 1.13
+
+    def test_init_writes_the_core_it_builds_for(self):
+        os.makedirs(core.P.bin)
+        core.select_core_link("extended")
+        core.init(log=lambda *_: None)
+        self.assertEqual(core.load_config()["core"], "extended")
+
     def test_udp_listening(self):
         proc = os.path.join(self.tmp.name, "udp")
         with open(proc, "w") as f:

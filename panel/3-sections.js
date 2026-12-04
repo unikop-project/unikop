@@ -138,7 +138,7 @@ function serversGrid(g) {
         ? { type: "button", role: "radio", "aria-checked": String(cur), "data-focus-key": "srv:" + g.tag + ":" + m.tag, onclick: () => { if (!cur) selectMember(g, m.tag); } }
         : { role: "listitem" }),
         h("span", { class: "srv-name" }, name),
-        h("span", { class: "srv-meta" }, h("span", { class: "muted" }, typeLabel(m.type)), delayBadge(md.d, md.failed)));
+        h("span", { class: "srv-meta" }, h("span", { class: "muted srv-fmt", title: m.format || null }, m.format || typeLabel(m.type)), delayBadge(md.d, md.failed)));
       const canTest = m.tag !== "direct" && !/^(ut|fb):/.test(m.tag);
       return h("div", { class: "srv-tile" + (cur ? " now" : "") + (md.failed ? " down" : "") },
         main,
@@ -557,8 +557,8 @@ function routeStep(w, st, paint) {
   out.push(h("div", { class: "sub-h" }, T("Серверы")));
   out.push(h("div", { class: "list" }, w.connections.length ? w.connections.map((c, i) => h("div", { class: "item" },
     orderButtons(w.connections, i, paint, c.name),
-    h("div", { class: "grow" }, h("div", {}, c.name), h("div", { class: "muted mono", style: "font-size:12px" }, connSummary(w, c))),
-    h("span", { class: "chip hide-sm" }, T(CONN_TYPES[c.type])),
+    h("div", { class: "grow" }, h("div", {}, c.name),
+      h("div", { class: "conn-meta" }, connFormats(w, c).map((f) => h("span", { class: "chip fmt" }, f)), h("span", { class: "muted mono" }, connSummary(w, c)))),
     h("button", { class: "btn small", type: "button", "aria-label": T("Изменить") + ": " + c.name, "data-focus-key": "conn:" + i, onclick: () => editConnection(w, c, c.type, paint, st) }, T("Изменить"))))
     : h("div", { class: "empty" }, T("Серверов пока нет. Добавьте хотя бы один — или выберите «Напрямую»."))));
   out.push(h("div", { style: "margin:10px 0 14px" }, h("button", { class: "btn small" + (w.connections.length ? "" : " primary"), type: "button", "data-field": "add-conn", "data-focus-key": "add-conn",

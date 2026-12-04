@@ -411,6 +411,10 @@ th button.sort[aria-sort],th button.sort.on{color:var(--blue)}
 table.devices tr.idle .row-link{color:var(--muted)}
 table.devices tr.idle-head td{background:var(--field-page);font-size:12px;font-weight:600;color:var(--muted);padding-top:6px;padding-bottom:6px}
 .idle-since{font-size:12px}
+.conn-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:3px;font-size:12px}
+.conn-meta .mono{overflow-wrap:anywhere}
+.chip.fmt{font-size:11.5px;padding:1px 7px;font-variant-numeric:tabular-nums;white-space:normal;max-width:100%}
+.srv-fmt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 #devices-show .count{margin-left:6px;font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
 #devices-show button[aria-pressed=true] .count{color:inherit}
 .devices-foot .inline-field{white-space:nowrap}
@@ -993,7 +997,6 @@ const EN = /*EN-BEGIN*/{
 "^HK-(.*)$ => Гонконг $1\n🇩🇪 => DE": "^HK-(.*)$ => Hong Kong $1\n🇩🇪 => DE",
 "example.com      домен и поддомены\n.ru              вся зона\nfull:api.x.com   только этот домен\nkeyword:google   слово в домене\nregex:^ads\\.\n1.1.1.1\n149.154.160.0/20\n# комментарий": "example.com      domain and subdomains\n.ru              whole zone\nfull:api.x.com   this domain only\nkeyword:google   word in domain\nregex:^ads\\.\n1.1.1.1\n149.154.160.0/20\n# comment",
 "https://…/list.srs, .json или текстовый список": "https://…/list.srs, .json, or a text list",
-"sing-box 1.14 со встроенными AmneziaWG и xhttp — один процесс вместо двух. Работает в своём сетевом пространстве, UniFi VPN Client попадает в него через NAT. На устройстве ещё не проверено: если не запустится, панель вернёт прежнее ядро.": "sing-box 1.14 with AmneziaWG and xhttp built in — one process instead of two. Runs in its own network namespace; UniFi VPN Client reaches it through NAT. Not yet tested on a device: if it does not start, the panel switches back to the previous core.",
 "sing-box аварийно завершился": "sing-box crashed",
 "sing-box завершился с ошибкой": "sing-box exited with an error",
 "sing-box не запустился вовремя": "sing-box did not start in time",
@@ -1033,6 +1036,7 @@ const EN = /*EN-BEGIN*/{
 "Адрес проверки": "Test URL",
 "Адрес проверки задержки": "Latency test URL",
 "Активные": "Active",
+"Альтернатива: официальная сборка 1.13, работает прямо на шлюзе. AmneziaWG и xhttp идут через отдельный процесс sing-box-forkop, он скачивается сам, когда нужен.": "Alternative: the official 1.13 build, runs on the gateway itself. AmneziaWG and xhttp go through a separate sing-box-forkop process, downloaded by itself when needed.",
 "Б": "B",
 "Без «Сохранять IP устройств» UniFi подменяет адреса устройств адресом туннеля, и условия по устройствам не срабатывают. Перед включением проверьте роутер командой unikop srcip check.": "Without \"Keep device IPs\", UniFi replaces device addresses with the tunnel address, so device conditions don't match. Before turning it on, check the router with unikop srcip check.",
 "Без трафика засыпать через": "Sleep without traffic after",
@@ -1329,7 +1333,7 @@ const EN = /*EN-BEGIN*/{
 "Обычно его обрывает провайдер или фильтрация по пути к серверу.": "Usually cut by the ISP or by filtering on the way to the server.",
 "Обычно это неверные настройки сервера (SNI, ключ, Reality) или подмена трафика по пути.": "Usually wrong server settings (SNI, key, Reality) or interception on the way.",
 "Опубликованные релизы с проверкой SHA-256. Бета-версии предлагаются, пока установлена бета.": "Published releases, checked with SHA-256. Beta versions are offered while a beta is installed.",
-"Основным ядром на UniFi не работает (sing-box 1.14 не видит маршрут по умолчанию). Для AmneziaWG и xhttp запускается автоматически, отдельным процессом в своём сетевом пространстве.": "Doesn't work as the main core on UniFi (sing-box 1.14 doesn't see the default route). Starts automatically for AmneziaWG and xhttp as a separate process in its own network namespace.",
+"Основным ядром на UniFi не работает (sing-box 1.14 не видит маршрут по умолчанию). Нужно только при ядре sing-box 1.13 для AmneziaWG и xhttp — скачивается само.": "Does not work as the main core on UniFi (sing-box 1.14 does not see the default route). Needed only with the sing-box 1.13 core, for AmneziaWG and xhttp — downloaded by itself.",
 "Остальные": "Remaining",
 "Останавливается только sing-box: панель, защита портов и таймер обслуживания продолжают работать. Остановленную из панели службу таймер сам не запускает; после перезагрузки роутера она запустится снова.": "Only sing-box stops: the panel, the port guard and the maintenance timer keep running. The timer does not start a service stopped from the panel; after a router reboot it starts again.",
 "Останавливается…": "Stopping…",
@@ -1356,7 +1360,6 @@ const EN = /*EN-BEGIN*/{
 "Открыть секцию «": "Open section \"",
 "Открыть снова": "Open again",
 "Отмена": "Cancel",
-"Официальная сборка 1.13. Проверена на UDM-SE. AmneziaWG и xhttp идут через отдельный процесс sing-box-forkop.": "Official 1.13 build. Tested on a UDM-SE. AmneziaWG and xhttp go through a separate sing-box-forkop process.",
 "Очередь: ": "Order: ",
 "Очистить": "Clear",
 "Очистить журнал": "Clear log",
@@ -1381,7 +1384,7 @@ const EN = /*EN-BEGIN*/{
 "Панель, сообщения об ошибках и карточка в Settings → VPN.": "The panel, error messages and the card in Settings → VPN.",
 "Пауза": "Pause",
 "Первая секция": "First section",
-"Перезапускает sing-box. При ошибке запуска панель вернёт прежнее ядро.": "Restarts sing-box. If it fails to start, the panel restores the previous core.",
+"Перезапускает sing-box. При ошибке запуска панель вернёт прежнее ядро. Другие ядра не хранятся на роутере: выбранное скачивается при переключении.": "Restarts sing-box. If it fails to start, the panel brings the previous core back. Other cores are not kept on the router: the chosen one is downloaded when you switch.",
 "Перезапускаю…": "Restarting…",
 "Перезапустить": "Restart",
 "Переименование": "Renaming",
@@ -1403,6 +1406,7 @@ const EN = /*EN-BEGIN*/{
 "По приоритету": "By priority",
 "По секциям": "By section",
 "По убыванию, сменить": "Descending, change",
+"По умолчанию. sing-box 1.14 со встроенными AmneziaWG и xhttp — один процесс. Работает в своём сетевом пространстве, UniFi VPN Client попадает в него через NAT. Работает на UDM-SE.": "The default. sing-box 1.14 with AmneziaWG and xhttp built in — one process. Runs in its own network namespace; the UniFi VPN Client reaches it through NAT. Works on a UDM-SE.",
 "По устройству": "By device",
 "Повторить": "Retry",
 "Повторяется или задевает несколько сайтов и устройств": "Repeats or hits several sites and devices",
@@ -1790,6 +1794,7 @@ const EN = /*EN-BEGIN*/{
 "д": "d",
 "домен и поддомены": "domain and subdomains",
 "доступна ": "available: ",
+"ещё ": "more: ",
 "ещё не было": "none yet",
 "ещё не загружена": "not loaded yet",
 "за ": "in ",
@@ -2566,24 +2571,80 @@ const listTitle = (id) => {
   const src = l.source && l.source !== "forkop" && (S.listSources || {})[l.source];
   return src ? l.title + " · " + src.title : l.title;
 };
+// The connection's format, «VLESS · REALITY · TCP · Vision»: the same rules as unikop/formats.py.
+const F_PROTO = { vless: "VLESS", vmess: "VMess", trojan: "Trojan", shadowsocks: "Shadowsocks", ss: "Shadowsocks", hysteria2: "Hysteria2", hy2: "Hysteria2",
+  hysteria: "Hysteria", tuic: "TUIC", anytls: "AnyTLS", wireguard: "WireGuard", amneziawg: "AmneziaWG", socks: "SOCKS", socks5: "SOCKS", http: "HTTP",
+  ssh: "SSH", shadowtls: "ShadowTLS", naive: "NaiveProxy", tor: "Tor" };
+const F_TRANSPORT = { tcp: "TCP", raw: "TCP", ws: "WS", websocket: "WS", grpc: "gRPC", gun: "gRPC", http: "H2", h2: "H2", httpupgrade: "HTTPUpgrade",
+  xhttp: "xhttp", splithttp: "xhttp", quic: "QUIC", kcp: "mKCP" };
+function streamFormat(proto, security, transport, flow) {
+  const t = String(transport || "tcp").trim().toLowerCase();
+  return [F_PROTO[proto], { reality: "REALITY", tls: "TLS", xtls: "TLS" }[String(security || "").trim().toLowerCase()] || "",
+    F_TRANSPORT[t] || t.toUpperCase().slice(0, 16), /vision/i.test(flow || "") ? "Vision" : ""].filter(Boolean).join(" · ");
+}
+function b64text(x) { try { x = String(x).trim().replace(/-/g, "+").replace(/_/g, "/"); return atob(x + "=".repeat((4 - x.length % 4) % 4)); } catch (_) { return ""; } }
+const ssFormat = (method) => (/^2022-/i.test(method || "") ? "SS2022" : "Shadowsocks");
+function linkFormat(link) {
+  try {
+    link = String(link || "").trim();
+    const scheme = link.includes("://") ? link.split("://")[0].toLowerCase() : "";
+    if (scheme === "vmess") { const v = JSON.parse(b64text(link.slice(8)) || "{}"); return streamFormat("vmess", v.tls === "none" ? "" : v.tls, v.net); }
+    const u = new URL(link.replace(/^[a-z0-9]+:\/\//i, "http://"));
+    const q = {}; u.searchParams.forEach((v, k) => { if (!(k.toLowerCase() in q)) q[k.toLowerCase()] = v; });
+    if (scheme === "vless" || scheme === "trojan") {
+      const sec = q.security || (scheme === "trojan" ? "tls" : "");
+      return streamFormat(scheme, sec === "none" ? "" : sec, q.type || q.net, q.flow);
+    }
+    if (scheme === "ss") {
+      const user = decodeURIComponent(u.username || "");
+      let method = user.includes(":") ? user.split(":")[0] : b64text(user).split(":")[0];
+      if (!method && !link.includes("@")) method = b64text(link.slice(5).split("#")[0]).split(":")[0];
+      return ssFormat(method);
+    }
+    return F_PROTO[scheme] || scheme.toUpperCase().slice(0, 16);
+  } catch (_) { return ""; }
+}
+function wgFormat(conf) {
+  conf = String(conf || "");
+  if (!/^\s*(S[1-4]|H[1-4]|I[1-5]|Jc|Jmin|Jmax|HeaderProtectionKey)\s*=/im.test(conf)) return "WireGuard";
+  const two = /^\s*(S[34]|I[1-5])\s*=/im.test(conf) || /^\s*H[1-4]\s*=\s*\d+\s*-\s*\d+/im.test(conf);
+  return two ? "AmneziaWG 2.0" : "AmneziaWG";
+}
+function outboundFormat(ob) {
+  ob = ob || {};
+  const t = String(ob.type || "").toLowerCase();
+  if (t === "wireguard" || t === "amneziawg") return t === "amneziawg" || ob.amnezia ? "AmneziaWG" : "WireGuard";
+  if (t === "shadowsocks") return ssFormat(ob.method);
+  if (t === "vless" || t === "vmess" || t === "trojan") {
+    const tls = ob.tls || {};
+    return streamFormat(t, tls.reality && tls.reality.enabled ? "reality" : tls.enabled ? "tls" : "", (ob.transport || {}).type, ob.flow);
+  }
+  return F_PROTO[t] || t.toUpperCase().slice(0, 16);
+}
+// A connection's formats: one for a link, WireGuard or JSON; a subscription's most common ones.
+function connFormats(s, c) {
+  if (c.type === "link") return [linkFormat(c.link)].filter(Boolean);
+  if (c.type === "wireguard") return [wgFormat(c.conf)];
+  if (c.type === "json") return [outboundFormat(c.outbound)].filter(Boolean);
+  const info = (S.status.subscriptions || {})[subKey(s, c)];
+  const f = Object.entries((info && info.formats) || {});
+  return f.slice(0, 3).map(([k, n]) => (f.length > 1 ? k + " ×" + n : k)).concat(f.length > 3 ? [T("ещё ") + (f.length - 3)] : []);
+}
 function linkSummary(link) {
   try {
-    const scheme = link.split("://")[0].toLowerCase();
-    if (scheme === "vmess") return "vmess";
-    const u = new URL(link.replace(/^[a-z0-9]+:\/\//i, "http://"));
-    return scheme + " · " + u.hostname + (u.port ? ":" + u.port : "") + (/[?&]type=(xhttp|splithttp)\b/i.test(link) ? " · xhttp" : "");
+    const u = new URL(String(link).replace(/^[a-z0-9]+:\/\//i, "http://"));
+    if (/^vmess:/i.test(link)) { const v = JSON.parse(b64text(link.slice(8)) || "{}"); return (v.add || "?") + (v.port ? ":" + v.port : ""); }
+    return u.hostname + (u.port ? ":" + u.port : "");
   } catch (_) { return T("ссылка"); }
 }
 function wgSummary(conf) {
-  const ep = (String(conf).match(/^\s*Endpoint\s*=\s*(\S+)/im) || [])[1] || "?";
-  const awg = /^\s*(S[1-4]|H[1-4]|Jc|HeaderProtectionKey)\s*=/im.test(conf);
-  return (awg ? "AmneziaWG" : "WireGuard") + " · " + ep;
+  return (String(conf).match(/^\s*Endpoint\s*=\s*(\S+)/im) || [])[1] || "?";
 }
 function subKey(s, c) { return s.name + "/" + c.name; }
 function connSummary(s, c) {
   if (c.type === "link") return linkSummary(c.link || "");
   if (c.type === "wireguard") return wgSummary(c.conf || "");
-  if (c.type === "json") return "sing-box · " + ((c.outbound || {}).type || "?");
+  if (c.type === "json") return T("JSON sing-box") + ((c.outbound || {}).server ? " · " + c.outbound.server + (c.outbound.server_port ? ":" + c.outbound.server_port : "") : "");
   const info = (S.status.subscriptions || {})[subKey(s, c)];
   return T("подписка · ") + (info && info.updated ? (info.nodes + T(" серв. · ") + fmtAgo(info.updated)) : T("ещё не загружена"));
 }
@@ -3408,7 +3469,7 @@ function serversGrid(g) {
         ? { type: "button", role: "radio", "aria-checked": String(cur), "data-focus-key": "srv:" + g.tag + ":" + m.tag, onclick: () => { if (!cur) selectMember(g, m.tag); } }
         : { role: "listitem" }),
         h("span", { class: "srv-name" }, name),
-        h("span", { class: "srv-meta" }, h("span", { class: "muted" }, typeLabel(m.type)), delayBadge(md.d, md.failed)));
+        h("span", { class: "srv-meta" }, h("span", { class: "muted srv-fmt", title: m.format || null }, m.format || typeLabel(m.type)), delayBadge(md.d, md.failed)));
       const canTest = m.tag !== "direct" && !/^(ut|fb):/.test(m.tag);
       return h("div", { class: "srv-tile" + (cur ? " now" : "") + (md.failed ? " down" : "") },
         main,
@@ -3827,8 +3888,8 @@ function routeStep(w, st, paint) {
   out.push(h("div", { class: "sub-h" }, T("Серверы")));
   out.push(h("div", { class: "list" }, w.connections.length ? w.connections.map((c, i) => h("div", { class: "item" },
     orderButtons(w.connections, i, paint, c.name),
-    h("div", { class: "grow" }, h("div", {}, c.name), h("div", { class: "muted mono", style: "font-size:12px" }, connSummary(w, c))),
-    h("span", { class: "chip hide-sm" }, T(CONN_TYPES[c.type])),
+    h("div", { class: "grow" }, h("div", {}, c.name),
+      h("div", { class: "conn-meta" }, connFormats(w, c).map((f) => h("span", { class: "chip fmt" }, f)), h("span", { class: "muted mono" }, connSummary(w, c)))),
     h("button", { class: "btn small", type: "button", "aria-label": T("Изменить") + ": " + c.name, "data-focus-key": "conn:" + i, onclick: () => editConnection(w, c, c.type, paint, st) }, T("Изменить"))))
     : h("div", { class: "empty" }, T("Серверов пока нет. Добавьте хотя бы один — или выберите «Напрямую»."))));
   out.push(h("div", { style: "margin:10px 0 14px" }, h("button", { class: "btn small" + (w.connections.length ? "" : " primary"), type: "button", "data-field": "add-conn", "data-focus-key": "add-conn",
@@ -4711,7 +4772,9 @@ function editConnection(w, orig, type, paint, st, keepName) {
         const r = await api("subscriptions/preview", { method: "POST", body: { connection: subPayload(Object.assign({}, c, { url })) } });
         if (!String(c.name || "").trim()) { c.name = nameFromUrl(url); nameInput.value = c.name; }
         const more = r.names.length < r.nodes ? r.nodes - r.names.length : 0;
+        const fm = Object.entries(r.formats || {});
         say(!!r.nodes, h("div", {}, T("Серверов после фильтров: ") + r.nodes + T(" из ") + r.links),
+          fm.length ? h("div", { class: "conn-meta" }, fm.slice(0, 6).map(([k, n]) => h("span", { class: "chip fmt" }, fm.length > 1 ? k + " ×" + n : k))) : null,
           r.names.length ? h("div", { class: "names" }, r.names.slice(0, 12).join(", ") + (r.names.length > 12 || more ? T(" и ещё ") + (r.nodes - Math.min(12, r.names.length)) : "")) : null,
           r.nodes ? null : h("div", {}, T("Ни один сервер не прошёл фильтр — проверьте «Фильтр серверов».")),
           r.warnings.length ? h("ul", { style: "margin:6px 0 0;padding-left:18px" }, r.warnings.slice(0, 5).map((x) => h("li", {}, x))) : null,
@@ -5032,11 +5095,11 @@ function uiCard() {
 }
 
 function coreCard() {
-  const cur = S.core.current || "sing-box";
+  const cur = S.core.current || "extended";
   const notes = {
-    "sing-box": T("Официальная сборка 1.13. Проверена на UDM-SE. AmneziaWG и xhttp идут через отдельный процесс sing-box-forkop."),
-    extended: T("sing-box 1.14 со встроенными AmneziaWG и xhttp — один процесс вместо двух. Работает в своём сетевом пространстве, UniFi VPN Client попадает в него через NAT. На устройстве ещё не проверено: если не запустится, панель вернёт прежнее ядро."),
-    forkop: T("Основным ядром на UniFi не работает (sing-box 1.14 не видит маршрут по умолчанию). Для AmneziaWG и xhttp запускается автоматически, отдельным процессом в своём сетевом пространстве."),
+    extended: T("По умолчанию. sing-box 1.14 со встроенными AmneziaWG и xhttp — один процесс. Работает в своём сетевом пространстве, UniFi VPN Client попадает в него через NAT. Работает на UDM-SE."),
+    "sing-box": T("Альтернатива: официальная сборка 1.13, работает прямо на шлюзе. AmneziaWG и xhttp идут через отдельный процесс sing-box-forkop, он скачивается сам, когда нужен."),
+    forkop: T("Основным ядром на UniFi не работает (sing-box 1.14 не видит маршрут по умолчанию). Нужно только при ядре sing-box 1.13 для AmneziaWG и xhttp — скачивается само."),
   };
   const sizes = { extended: 35 };
   const blocked = { forkop: true };
@@ -5057,7 +5120,7 @@ function coreCard() {
     catch (e) { toast(plainError(e.message).text, "err"); }
     render();
   } }, T("Переключить ядро"));
-  return card(T("Ядро"), T("Перезапускает sing-box. При ошибке запуска панель вернёт прежнее ядро."), btn, h("div", { class: "card-body" }, list), { level: 3, help: helpLink("cores", T("Ядро")) });
+  return card(T("Ядро"), T("Перезапускает sing-box. При ошибке запуска панель вернёт прежнее ядро. Другие ядра не хранятся на роутере: выбранное скачивается при переключении."), btn, h("div", { class: "card-body" }, list), { level: 3, help: helpLink("cores", T("Ядро")) });
 }
 
 // ------------------------------------------------------------------ traffic: shared words
