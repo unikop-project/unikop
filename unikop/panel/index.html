@@ -603,6 +603,7 @@ table.connlog col.c-route{width:22%}
   .srv-state{flex-wrap:wrap}
 }
 table.devices td.num{white-space:nowrap}
+.warn-text{color:var(--red-text)}
 </style>
 </head>
 <body>
@@ -644,6 +645,7 @@ const EN = /*EN-BEGIN*/{
 " · через sing-box-forkop": " · via sing-box-forkop",
 " Будет скачано (~12 МБ).": " Will be downloaded (~12 MB).",
 " в ": " at ",
+" включён IPv6. Туннель unikop только IPv4, поэтому IPv6-трафик устройств идёт мимо секций и блокировок: YouTube, Google и сайты за Cloudflare часто открываются по IPv6 напрямую. Выключите IPv6 для сетей, которые направлены в unikop (Settings → Networks → сеть → IPv6 → Off).": " have IPv6 on. The unikop tunnel is IPv4 only, so devices' IPv6 traffic goes past sections and blocks: YouTube, Google and Cloudflare-fronted sites often open over IPv6 directly. Turn IPv6 off for the networks routed to unikop (Settings → Networks → network → IPv6 → Off).",
 " встала перед ": " was placed above ",
 " выше.": " above.",
 " д назад": " d ago",
@@ -697,9 +699,11 @@ const EN = /*EN-BEGIN*/{
 "; возможно: ": "; possibly: ",
 "BitTorrent всегда напрямую": "BitTorrent always direct",
 "Bootstrap DNS (для имён DNS-серверов)": "Bootstrap DNS (for DNS server names)",
+"DNS UniFi — как без unikop": "UniFi DNS — as without unikop",
 "DNS не ответил": "DNS did not answer",
 "DNS не ответил, или такого адреса нет. Если так со всеми сайтами — проверьте DNS роутера.": "DNS did not answer, or the address does not exist. If every site fails this way, check the router's DNS.",
 "DNS не отвечает": "DNS is not answering",
+"DNS устройств": "Devices' DNS",
 "DNS через секцию": "DNS through section",
 "DNS-серверы": "DNS servers",
 "ID не меняется: к нему привязаны ключи WireGuard.": "The ID can't be changed: WireGuard keys are tied to it.",
@@ -752,6 +756,7 @@ const EN = /*EN-BEGIN*/{
 "В названии не может быть «/» и «:»": "The name can't contain \"/\" or \":\"",
 "В объекте нет поля type": "The object has no type field",
 "В секции уже есть сервер ": "The section already has a server ",
+"В сетях ": "The networks ",
 "Вернуть": "Undo",
 "Вернуть работающую, правки — в черновик": "Restore the running one, keep edits as a draft",
 "Вернуться к правке": "Back to editing",
@@ -805,7 +810,6 @@ const EN = /*EN-BEGIN*/{
 "Группы по порядку: пока работает первая, трафик идёт через неё, иначе через следующую. Проверка каждые 30 секунд.": "Groups in order: traffic goes through the first group while it works, otherwise through the next. Checked every 30 seconds.",
 "Действие": "Action",
 "Длительность": "Duration",
-"Для запросов, которые устройства шлют через туннель к внешним DNS. Обычный DNS устройствам раздаёт UniFi, поэтому домены секций узнаются из самих соединений: по имени сайта в начале TLS- и HTTP-соединения (SNI, Host).": "For queries devices send through the tunnel to external DNS. Regular DNS is handed out by UniFi, so section domains are recognized from the connections themselves: by the site name at the start of a TLS or HTTP connection (SNI, Host).",
 "Для отладки": "For debugging",
 "До четырёх": "Up to four",
 "Добавить": "Add",
@@ -818,6 +822,7 @@ const EN = /*EN-BEGIN*/{
 "Добавьте группу или выберите другой способ": "Add a group or choose another way",
 "Добавьте ещё сервер или временно отправьте секцию напрямую.": "Add another server, or send the section direct for now.",
 "Добавьте сервер: ссылку, подписку, WireGuard или JSON sing-box": "Add a server: a link, subscription, WireGuard, or sing-box JSON",
+"Домены секций узнаются из самих соединений: по имени сайта в начале TLS- и HTTP-соединения (SNI, Host). DNS решает другое: кто видит, какие сайты открывают устройства, и какой адрес сайта получит прокси.": "Section domains are taken from the connections themselves: the site name at the start of a TLS or HTTP connection (SNI, Host). DNS decides something else: who sees which sites the devices open, and which address of a site the proxy gets.",
 "Дополнительно": "Advanced",
 "Другое": "Other",
 "Дублировать": "Duplicate",
@@ -850,6 +855,7 @@ const EN = /*EN-BEGIN*/{
 "Закрыть без сохранения": "Close without saving",
 "Запас нужен, чтобы не переключаться между почти равными серверами. Во сне проверки не идут. Серые числа — значения по умолчанию.": "The margin keeps it from hopping between nearly equal servers. No checks run while asleep. Grey numbers are the defaults.",
 "Запрос слишком большой (HTTP 413)": "The request is too large (HTTP 413)",
+"Запросы устройств к роутеру (порт 53) уходят в sing-box и дальше на первый DNS-сервер ниже; с «DNS через секцию» — через прокси. На местные имена (DHCP, .lan, .local) по-прежнему отвечает UniFi. Если ядро остановлено, устройства сами вернутся на DNS UniFi.": "Devices' queries to the router (port 53) go to sing-box and on to the first DNS server below; with \"DNS through section\", through the proxy. Local names (DHCP, .lan, .local) are still answered by UniFi. If the core stops, devices go back to UniFi DNS by themselves.",
 "Запускается…": "Starting…",
 "Затронуты": "Affected",
 "Идентификатор устройства. Нужен, только если провайдер привязывает подписку к устройству.": "A device ID. Needed only if the provider ties the subscription to a device.",
@@ -870,6 +876,7 @@ const EN = /*EN-BEGIN*/{
 "Интерфейс UniFi": "UniFi UI",
 "Исключённые устройства": "Excluded devices",
 "Использовать IP-адреса и подсети из набора": "Use IP addresses and subnets from the rule set",
+"Используется первый (в sing-box 1.13 нет параллельного опроса).": "The first one is used (sing-box 1.13 has no parallel queries).",
 "Используется первый (в sing-box 1.13 нет параллельного опроса). Пусто — резолвер самого роутера: надёжнее, не зависит от внешнего DNS.": "The first one is used (sing-box 1.13 has no parallel queries). Empty means the router's own resolver: more reliable and independent of external DNS.",
 "Их трафик всегда идёт напрямую, мимо всех секций.": "Their traffic always goes direct, bypassing all sections.",
 "Их трафик всегда идёт напрямую, мимо всех секций. Работает только с «Сохранять IP устройств».": "Their traffic always goes direct, bypassing all sections. Works only with \"Keep device IPs\".",
@@ -1048,7 +1055,7 @@ const EN = /*EN-BEGIN*/{
 "Проверить все": "Check all",
 "Проверить задержку": "Test latency",
 "Проверить сейчас": "Check now",
-"Проверка каждые 30 секунд; переключение после двух неудачных проверок подряд.": "Checked every 30 seconds; switches after two failed checks in a row.",
+"Проверка каждые 30 секунд по адресу проверки задержки: напрямую — после двух неудачных проверок подряд, обратно — после трёх удачных. Если пропал весь интернет, ничего не переключается.": "Checked every 30 seconds against the latency test URL: direct after two failed checks in a row, back after three good ones. If the whole internet is gone, nothing switches.",
 "Проверка самого быстрого": "Fastest check",
 "Проверять каждые": "Check every",
 "Проверяю сбои за 15 минут…": "Checking for failures in the last 15 minutes…",
@@ -1063,8 +1070,8 @@ const EN = /*EN-BEGIN*/{
 "Работает": "Running",
 "Работает первый сервер; другой выбирается вручную, пока служба работает.": "The first server works; another one is picked by hand while the service runs.",
 "Разовый сбой": "One-off failure",
-"Разрешить без проверки сертификата (insecure)": "Allow without certificate verification (insecure)",
-"Разрешить серверы без проверки сертификата": "Allow servers without certificate verification",
+"Разрешить небезопасное: без проверки сертификата или без шифрования": "Allow unsafe: no certificate check or no encryption",
+"Разрешить небезопасные серверы: без проверки сертификата или без шифрования": "Allow unsafe servers: no certificate check or no encryption",
 "Раньше этот адрес открывался — скорее всего, сбой DNS, а не сайта. Если так со всеми сайтами — проверьте DNS роутера.": "This address opened before — most likely a DNS failure, not the site. If every site fails this way, check the router's DNS.",
 "Реклама": "Ads",
 "Российское": "Russian",
@@ -1205,6 +1212,7 @@ const EN = /*EN-BEGIN*/{
 "Трафик секции идёт мимо прокси, через провайдера.": "Section traffic bypasses the proxy and goes through your ISP.",
 "Трафик секции идёт через её серверы.": "The section's traffic goes through its servers.",
 "Трафик через unikop": "Traffic through unikop",
+"Туннель между UniFi и unikop несёт только IPv4. Если в сети включён IPv6, устройства открывают по нему YouTube, Google и сайты за Cloudflare напрямую — секции, блокировки и DNS через sing-box этот трафик не видят. Выключите IPv6 для сетей, которые направлены в unikop.": "The tunnel between UniFi and unikop carries IPv4 only. If a network has IPv6 on, devices open YouTube, Google and Cloudflare-fronted sites over it directly — sections, blocks and DNS through sing-box never see that traffic. Turn IPv6 off for the networks routed to unikop.",
 "У секции нет условий: она не поймает трафик. Без условий её оставляют, только если она нужна для «DNS через секцию» или «Скачивать через секцию».": "The section has no conditions, so it won't match any traffic. Keep it without conditions only if it serves \"DNS through section\" or \"Download through section\".",
 "У секции один сервер. Добавьте запасной: unikop будет переключаться на него сам, пока этот не отвечает. Или временно отправьте секцию напрямую.": "The section has one server. Add a backup: unikop will switch to it on its own while this one is not answering. Or send the section direct for now.",
 "Убирает NAT UniFi только для своего VPN Client. Перед включением проверьте на роутере:": "Removes UniFi NAT only for its own VPN Client. Before enabling, check on the router:",
@@ -1219,6 +1227,7 @@ const EN = /*EN-BEGIN*/{
 "Удалить набор правил": "Delete rule set",
 "Удалить черновик": "Delete draft",
 "Уже входят в выбранные": "Already in the chosen ones",
+"Укажите DNS-сервер ниже (лучше https:// или tls://): без него запросы всё равно уйдут резолверу роутера, а через него провайдеру.": "Set a DNS server below (https:// or tls:// is best): without one the queries still go to the router's resolver, and through it to the ISP.",
 "Укажите имя": "Enter a name",
 "Укажите название секции": "Enter a section name",
 "Укажите целое число больше нуля": "Enter a whole number greater than zero",
@@ -1230,6 +1239,7 @@ const EN = /*EN-BEGIN*/{
 "Условия по устройствам не сработают, пока выключено «Сохранять IP устройств». Перед включением проверьте роутер:": "Device conditions won't work while \"Keep device IPs\" is off. Before turning it on, check the router:",
 "Условия по устройствам не сработают: выключено «Сохранять IP устройств», и sing-box видит у всех один адрес туннеля. Перед включением проверьте роутер:": "Device conditions won't work: \"Keep device IPs\" is off, so sing-box sees one tunnel address for everyone. Before turning it on, check the router:",
 "Устройства": "Devices",
+"Устройства спрашивают DNS у UniFi, а он — у провайдера: провайдер видит имена всех сайтов, и прокси получает адрес, который выдал провайдер. Ниже — DNS для запросов, которые устройства сами шлют на внешние серверы (8.8.8.8 и т. п.).": "Devices ask UniFi for DNS, and UniFi asks the ISP: the ISP sees the names of all sites, and the proxy gets the address the ISP gave. Below is the DNS for queries devices send to outside servers themselves (8.8.8.8 and so on).",
 "Устройства → Policy Engine UniFi → ": "Devices → UniFi Policy Engine → ",
 "Устройство": "Device",
 "Устройство без имени: задайте ему имя в UniFi (Client Devices) — здесь оно появится само.": "A device has no name: name it in UniFi (Client Devices) and it shows here.",
@@ -1244,6 +1254,7 @@ const EN = /*EN-BEGIN*/{
 "Хостинги и CDN": "Hosting and CDN",
 "Цепочка": "Chain",
 "Цифры — нижняя граница: соединение, которое открылось и закрылось между двумя замерами (10 с), не учитывается. Трафик, который идёт мимо unikop, здесь не виден.": "The numbers are a lower bound: a connection that opens and closes between two reads (10 s) is not counted. Traffic that bypasses unikop is not seen here.",
+"Через sing-box — на DNS-серверы ниже": "Through sing-box — to the DNS servers below",
 "Через сервер": "Via server",
 "Черновик: ": "Draft: ",
 "Читать журнал по SSH:": "Read the log over SSH:",
@@ -1529,11 +1540,12 @@ const HELP = {
   traffic: ['панель', "panel"], journal: ['панель', "panel"], failures: ['если-интернет-или-прокси-отваливаются', "when-the-internet-or-a-proxy-goes-down"],
   setup: ['настройка', "setup"], how: ['как-работает', "how-it-works"], srcip: ['ip-устройств', "device-ips"],
   embed: ['встраивание-в-интерфейс-unifi', "embedding-into-the-unifi-interface"], cores: ['ядра', "cores"],
-  groups: ['urltest-и-fallback', "urltest-and-fallback"],
+  groups: ['urltest-и-fallback', "urltest-and-fallback"], ipv6: ['dns-и-ipv6', "dns-and-ipv6"],
 };
 const README = (key) => "https://github.com/adkhomukha/unikop/blob/HEAD/" + (LANG === "en" ? "README.en.md#" + HELP[key][1] : "README.md#" + HELP[key][0]);
 // The short answer, in place; the README chapter for the rest.
 const HELP_TEXT = {
+  ipv6: "Туннель между UniFi и unikop несёт только IPv4. Если в сети включён IPv6, устройства открывают по нему YouTube, Google и сайты за Cloudflare напрямую — секции, блокировки и DNS через sing-box этот трафик не видят. Выключите IPv6 для сетей, которые направлены в unikop.",
   traffic: "Роутер раз в 10 секунд смотрит открытые соединения и складывает их по устройствам и минутам; график — средняя скорость за 5 минут, «сейчас» — последний замер. Мини-графики в таблице в одном масштабе. Соединение короче 10 секунд может не попасть в цифры.",
   journal: "Открытые соединения — от sing-box сейчас, закрытые — замеченные роутером (последние 1000), ошибки — из журнала sing-box (последние 300). Строка раскрывается: время, сообщение, куда отправлено. Устройство у ошибки сервера определяется по соединениям к тому же адресу.",
   failures: "Ошибки за 15 минут, собранные по причине: ошибки одного сервера — одна проблема, сбои DNS — одна, остальные — по адресу. Красное — повторяется или задевает несколько сайтов и устройств, жёлтое — разовый сбой.",
@@ -1754,7 +1766,7 @@ function discard() {
 
 // ------------------------------------------------------------------ what changed since the last save
 const SETTING_LABELS = {
-  dns_servers: "DNS-серверы", bootstrap_dns: "Bootstrap DNS", dns_strategy: "Стратегия DNS", dns_detour_section: "DNS через секцию",
+  dns_mode: "DNS устройств", dns_servers: "DNS-серверы", bootstrap_dns: "Bootstrap DNS", dns_strategy: "Стратегия DNS", dns_detour_section: "DNS через секцию",
   static_hosts: "Статические записи", on_failure: "Если сервер не отвечает", disable_quic: "QUIC", bittorrent_direct: "BitTorrent",
   private_direct: "Локальные адреса", preserve_source_ip: "Сохранять IP устройств", excluded_devices: "Исключённые устройства",
   update_interval: "Обновление списков", lists_via_section: "Скачивать через секцию", latency_test_url: "Адрес проверки задержки", log_level: "Уровень журнала",
@@ -2431,6 +2443,11 @@ VIEWS.overview = () => {
   const out = [];
   for (const [target, f] of Object.entries(st.failover || {})) {
     out.push(h("div", { class: "banner warn" }, h("span", {}, T("Секция "), h("b", {}, tagSection(target) || target), T(": сервер не отвечает с ") + fmtTime(f.since) + T(" — её трафик временно идёт напрямую. Вернётся сам, когда сервер ответит."))));
+  }
+  if ((st.ipv6_lan || []).length) {
+    out.push(h("div", { class: "banner warn" }, h("span", {},
+      T("В сетях ") + st.ipv6_lan.join(", ") + T(" включён IPv6. Туннель unikop только IPv4, поэтому IPv6-трафик устройств идёт мимо секций и блокировок: YouTube, Google и сайты за Cloudflare часто открываются по IPv6 напрямую. Выключите IPv6 для сетей, которые направлены в unikop (Settings → Networks → сеть → IPv6 → Off)."), " ",
+      helpLink("ipv6", T("IPv6")))));
   }
   out.push(serviceCard());
   out.push(flowCard());
@@ -3144,7 +3161,7 @@ function editConnection(w, orig, type, paint, st, keepName) {
     } }, T(t)))));
   if (c.type === "link") {
     body.push(nameField, field(T("Ссылка"), bArea(c, "link", { "data-field": "link", placeholder: "vless://…  trojan://…  ss://…  hysteria2://…  tuic://…  vmess://…" })),
-      bCheck(c, "allow_insecure", T("Разрешить без проверки сертификата (insecure)")),
+      bCheck(c, "allow_insecure", T("Разрешить небезопасное: без проверки сертификата или без шифрования")),
       h("div", { class: "hint", style: "margin:-6px 0 12px" }, T("Только для своего сервера с самоподписанным сертификатом: без проверки трафик можно перехватить.")));
   } else if (c.type === "wireguard") {
     body.push(nameField, field(T("Конфиг WireGuard или AmneziaWG (.conf)"), bArea(c, "conf", { "data-field": "conf", style: "min-height:220px", placeholder: "[Interface]\nPrivateKey = …\nAddress = 10.8.0.2/32\nJc = 4\n…\n\n[Peer]\nPublicKey = …\nEndpoint = vpn.example.com:51820\nAllowedIPs = 0.0.0.0/0" }), T("Как в AmneziaVPN или WireGuard. DNS из файла не используется.")));
@@ -3171,7 +3188,7 @@ function editConnection(w, orig, type, paint, st, keepName) {
         h("div", { class: "row" }, field(T("Префикс имён"), bText(c, "prefix")), field(T("Суффикс имён"), bText(c, "suffix"))),
         field(T("Переименование"), bArea(c, "rename", { style: "min-height:56px", placeholder: T("^HK-(.*)$ => Гонконг $1\n🇩🇪 => DE") }), T("«шаблон => замена» по строке, регулярные выражения.")),
         field(T("JSON-правка серверов"), bArea(c, "patch_text", { "data-field": "patch", style: "min-height:70px", placeholder: '{"tls": {"utls": {"enabled": true, "fingerprint": "chrome"}}}' }), T("Сливается с каждым сервером; null удаляет поле.")),
-        bCheck(c, "allow_insecure", T("Разрешить серверы без проверки сертификата"))),
+        bCheck(c, "allow_insecure", T("Разрешить небезопасные серверы: без проверки сертификата или без шифрования"))),
       known && known.updated ? h("div", { class: "toolbar wrap", style: "margin-top:12px" }, h("span", { class: "muted" }, T("Загружено: ") + known.nodes + T(" серв. · ") + fmtAgo(known.updated)),
         h("button", { class: "btn small", type: "button", onclick: async (e) => {
           const b = e.currentTarget; b.disabled = true;
@@ -3282,8 +3299,15 @@ VIEWS.settings = () => {
   return [
     h("h2", { class: "group-h" }, T("Маршрутизация")),
     h("p", { class: "group-p" }, T("Вступает в силу после «Применить», вместе с секциями.")),
-    card("DNS", T("Для запросов, которые устройства шлют через туннель к внешним DNS. Обычный DNS устройствам раздаёт UniFi, поэтому домены секций узнаются из самих соединений: по имени сайта в начале TLS- и HTTP-соединения (SNI, Host)."), null, h("div", { class: "card-body" },
-      field(T("DNS-серверы"), onBlur(bList(st, "dns_servers", { style: "min-height:56px", placeholder: "https://1.1.1.1/dns-query\ntls://dns.google\n8.8.8.8" })), T("Используется первый (в sing-box 1.13 нет параллельного опроса). Пусто — резолвер самого роутера: надёжнее, не зависит от внешнего DNS.")),
+    card("DNS", T("Домены секций узнаются из самих соединений: по имени сайта в начале TLS- и HTTP-соединения (SNI, Host). DNS решает другое: кто видит, какие сайты открывают устройства, и какой адрес сайта получит прокси."), null, h("div", { class: "card-body" },
+      field(T("DNS устройств"), bSelect(st, "dns_mode", [
+        { v: "unifi", t: T("DNS UniFi — как без unikop") },
+        { v: "singbox", t: T("Через sing-box — на DNS-серверы ниже") }], rerender),
+        st.dns_mode === "singbox"
+          ? h("span", null, T("Запросы устройств к роутеру (порт 53) уходят в sing-box и дальше на первый DNS-сервер ниже; с «DNS через секцию» — через прокси. На местные имена (DHCP, .lan, .local) по-прежнему отвечает UniFi. Если ядро остановлено, устройства сами вернутся на DNS UniFi."),
+            (st.dns_servers || []).some((x) => String(x).trim()) ? null : [" ", h("span", { class: "warn-text" }, T("Укажите DNS-сервер ниже (лучше https:// или tls://): без него запросы всё равно уйдут резолверу роутера, а через него провайдеру."))])
+          : T("Устройства спрашивают DNS у UniFi, а он — у провайдера: провайдер видит имена всех сайтов, и прокси получает адрес, который выдал провайдер. Ниже — DNS для запросов, которые устройства сами шлют на внешние серверы (8.8.8.8 и т. п.).")),
+      field(T("DNS-серверы"), onBlur(bList(st, "dns_servers", { style: "min-height:76px", placeholder: "https://1.1.1.1/dns-query\ntls://dns.google\n8.8.8.8" })), st.dns_mode === "singbox" ? T("Используется первый (в sing-box 1.13 нет параллельного опроса).") : T("Используется первый (в sing-box 1.13 нет параллельного опроса). Пусто — резолвер самого роутера: надёжнее, не зависит от внешнего DNS.")),
       field(T("Bootstrap DNS (для имён DNS-серверов)"), onBlur(bList(st, "bootstrap_dns", { style: "min-height:40px", placeholder: T("напр. 77.88.8.8") })), T("Только IP. Через него роутер узнаёт адрес DNS-сервера, заданного именем, например dns.google.")),
       h("div", { class: "row" },
         field(T("Стратегия"), bSelect(st, "dns_strategy", [{ v: "prefer_ipv4", t: T("Сначала IPv4") }, { v: "prefer_ipv6", t: T("Сначала IPv6") }, { v: "ipv4_only", t: T("Только IPv4") }, { v: "ipv6_only", t: T("Только IPv6") }], rerender)),
@@ -3292,7 +3316,7 @@ VIEWS.settings = () => {
     card(T("Трафик"), null, null, h("div", { class: "card-body" },
       field(T("Если сервер секции не отвечает"), bSelect(st, "on_failure", [
         { v: "direct", t: T("Пускать трафик секции напрямую, пока не восстановится (сеть не пропадает)") },
-        { v: "block", t: T("Блокировать трафик секции (ничего не уходит мимо прокси)") }], rerender), T("Проверка каждые 30 секунд; переключение после двух неудачных проверок подряд.")),
+        { v: "block", t: T("Блокировать трафик секции (ничего не уходит мимо прокси)") }], rerender), T("Проверка каждые 30 секунд по адресу проверки задержки: напрямую — после двух неудачных проверок подряд, обратно — после трёх удачных. Если пропал весь интернет, ничего не переключается.")),
       bCheck(st, "disable_quic", T("Отключить QUIC (HTTP/3) — сайты перейдут на TCP, это часто ускоряет YouTube через прокси"), rerender),
       bCheck(st, "bittorrent_direct", T("BitTorrent всегда напрямую"), rerender),
       bCheck(st, "private_direct", T("Локальные адреса (10.x, 192.168.x и т. п.) всегда напрямую"), rerender),

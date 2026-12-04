@@ -44,9 +44,13 @@ CONNECTION_TYPES = ("link", "wireguard", "subscription", "json")
 FILTER_MODES = ("all", "except", "only")
 FALLBACK_MODES = ("only", "except", "rest", "direct")
 DNS_STRATEGIES = ("prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only")
+# unifi: devices ask UniFi's resolver (the ISP sees every name); singbox: their queries to the gateway
+# are redirected into sing-box and resolved by the DNS servers below (DoH, through a section).
+DNS_MODES = ("unifi", "singbox")
 TEST_URL = "https://www.gstatic.com/generate_204"
 
 DEFAULT_SETTINGS = {
+    "dns_mode": "unifi",
     "dns_servers": [],            # empty: the gateway's own resolver
     "bootstrap_dns": [],          # empty: the gateway's own resolver
     "dns_strategy": "prefer_ipv4",
@@ -444,6 +448,8 @@ def normalize(cfg):
         parse_devices(s.get("devices"), tr("секция %r, «Только для устройств»") % name)
         parse_devices(s.get("all_traffic_devices"), tr("секция %r, «Весь трафик устройств»") % name)
     st = cfg["settings"]
+    if st["dns_mode"] not in DNS_MODES:
+        raise ModelError(tr("Режим DNS: %r") % st["dns_mode"])
     if st["dns_strategy"] not in DNS_STRATEGIES:
         raise ModelError(tr("Стратегия DNS: %r") % st["dns_strategy"])
     if st["on_failure"] not in ("direct", "block"):

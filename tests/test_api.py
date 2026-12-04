@@ -267,7 +267,7 @@ class Api(unittest.TestCase):
     def test_parse_link(self):
         code, body, _ = self.req("POST", "/api/parse-link", {"link": "hy2://pw@hy.example:8443#Хельсинки"})
         self.assertEqual((code, body["type"], body["server_port"], body["name"]), (200, "hysteria2", 8443, "Хельсинки"))
-        code, body, _ = self.req("POST", "/api/parse-link", {"link": "vless://u@h.example:443?type=xhttp&security=reality#X"})
+        code, body, _ = self.req("POST", "/api/parse-link", {"link": "vless://u@h.example:443?type=xhttp&security=reality&sni=www.example.com&pbk=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8#X"})
         self.assertEqual((code, body["type"], body["sidecar"]), (200, "vless/xhttp", True))
         code, body, _ = self.req("POST", "/api/parse-link", {"link": "vless://u@h.example:443?type=kcp"})
         self.assertEqual(code, 400)

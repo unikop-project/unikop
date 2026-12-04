@@ -436,7 +436,7 @@ class C8RealityAndFlow(unittest.TestCase):
         return "vless://11111111-2222-3333-4444-555555555555@h.example:443?" + query + "#n"
 
     def test_vision_udp443_maps_to_vision(self):
-        _, ob = links.parse_link(self.vless("security=reality&pbk=%s&sid=ab&flow=xtls-rprx-vision-udp443" % PBK))
+        _, ob = links.parse_link(self.vless("security=reality&sni=www.example.com&pbk=%s&sid=ab&flow=xtls-rprx-vision-udp443" % PBK))
         self.assertEqual(ob["flow"], "xtls-rprx-vision")
 
     def test_bad_values_are_link_errors(self):
@@ -640,7 +640,7 @@ class Low8to11Links(unittest.TestCase):
             links.parse_link("vless://11111111-2222-3333-4444-555555555555@v.example:443"
                              "?security=tls&type=tcp&headerType=http#n")
         _, ob = links.parse_link("vless://11111111-2222-3333-4444-555555555555@v.example:80"
-                                 "?type=tcp&headerType=http&host=a.example#n")
+                                 "?type=tcp&headerType=http&host=a.example#n", True)
         self.assertEqual(ob["transport"]["type"], "http")
 
 

@@ -114,7 +114,7 @@ class WgConf(unittest.TestCase):
 
 
 class GeneratorTunnels(unittest.TestCase):
-    X = "vless://00000000-0000-4000-8000-000000000000@x.example:443?security=reality&type=xhttp&pbk=k#XH"
+    X = "vless://00000000-0000-4000-8000-000000000000@x.example:443?security=reality&type=xhttp&sni=www.example.com&pbk=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8#XH"
 
     def cfg(self, core_name="sing-box"):
         return {"version": 2, "core": core_name, "entries": [{"id": "main", "port": 51821}], "sections": [
@@ -139,7 +139,9 @@ class GeneratorTunnels(unittest.TestCase):
         self.assertEqual(side["inbounds"][0], {"type": "mixed", "tag": "socks-0", "listen": "169.254.77.2",
                                                "listen_port": 52080})
         self.assertEqual(side["endpoints"][0]["type"], "amneziawg")
-        self.assertEqual(side["route"]["rules"][0], {"inbound": ["socks-0"], "action": "route", "outbound": "awg-0"})
+        self.assertEqual(side["route"]["rules"][0], {"inbound": ["socks-0"], "invert": True, "action": "reject"})
+        self.assertEqual(side["route"]["rules"][1], {"ip_is_private": True, "action": "reject"})
+        self.assertEqual(side["route"]["rules"][2], {"inbound": ["socks-0"], "action": "route", "outbound": "awg-0"})
 
     def test_xhttp_links_share_the_sidecar_with_awg(self):
         cfg = self.cfg()
@@ -154,7 +156,7 @@ class GeneratorTunnels(unittest.TestCase):
         side = sidecar_config(items)
         self.assertEqual(side["outbounds"][1], {"type": "parser", "tag": "link-0", "link": self.X})
         self.assertEqual(side["endpoints"][0]["tag"], "awg-1")
-        self.assertEqual([r["outbound"] for r in side["route"]["rules"]], ["link-0", "awg-1", "link-2"])
+        self.assertEqual([r["outbound"] for r in side["route"]["rules"][2:]], ["link-0", "awg-1", "link-2"])
         self.assertEqual([i["listen_port"] for i in side["inbounds"]], [52080, 52081, 52082])
 
     def test_several_awg_get_their_own_ports(self):

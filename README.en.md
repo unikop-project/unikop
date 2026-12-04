@@ -38,11 +38,11 @@ A **section** is a rule with an action:
 
 **Settings**:
 
-- **DNS**: servers, bootstrap, strategy, "DNS through section", static records.
+- **DNS**: devices' DNS (UniFi or through sing-box), servers, bootstrap, strategy, "DNS through section", static records.
 - **Traffic**: excluded devices, turning off QUIC, BitTorrent direct, behaviour when a server is down.
 - **Updates**: interval, "download lists through section", latency test URL.
 
-Domains are recognized from the connections themselves (TLS SNI, HTTP Host, QUIC): UniFi still hands out DNS to devices. That is why Forkop's "DNS" action and FakeIP are not here.
+Domains are recognized from the connections themselves (TLS SNI, HTTP Host, QUIC), not from DNS. That is why Forkop's "DNS" action and FakeIP are not here. Who answers devices' DNS queries is chosen in the settings, see [DNS and IPv6](#dns-and-ipv6).
 
 Configs of the earlier format (global servers and groups) are turned into sections automatically on load and saved in the new form on the first save.
 
@@ -146,6 +146,19 @@ Keys are created once and don't change on `apply`, so the VPN Client in UniFi is
 
 ## Checking links and subscriptions
 
+Links are checked on save, by the same rules for sing-box and for xhttp in sing-box-forkop:
+
+- REALITY: SNI is required, and the `pbk` key must be exactly 43 base64url characters;
+- `flow=xtls-rprx-vision` only with raw TCP and TLS or REALITY;
+- without `fp`, TLS looks like Chrome; `fp=none` turns that off;
+- TUIC and Hysteria2 fields are checked for allowed values.
+
+Unsafe connections are refused until the connection or subscription has "Allow unsafe" on (`"allow_insecure": true`):
+
+- TLS without a certificate check (`allowInsecure=1`);
+- connections without encryption (`security=none`, VMess `scy=none`);
+- Shadowsocks without encryption or with old ciphers without authentication (`rc4-md5`, `aes-*-cfb`/`ctr`, `chacha20-ietf`).
+
 ```sh
 python3 unikop/tools/diag-sub.py
 ```
@@ -192,6 +205,7 @@ python3 unikop/tools/diag-awg-netns.py /tmp/my-awg.conf # a real server: externa
 | `unikop wg-conf <entry> [-o file]` | WireGuard .conf for UniFi |
 | `unikop status` | service, ports, servers chosen by groups |
 | `unikop guard [--remove]` | iptables: WireGuard ports reachable only from loopback |
+| `unikop dns-redirect [--off]` | redirect devices' DNS to sing-box ("through sing-box" mode); the service calls it itself |
 | `unikop srcip status\|check\|enable\|disable` | keeping device IPs for device conditions |
 | `unikop core [list\|install\|use NAME]` | the sing-box and forkop cores |
 | `unikop ui enable\|disable\|status` | the "Sections" card in Settings → VPN |
@@ -206,18 +220,41 @@ The `unikop-maint` timer checks the outbounds every 30 seconds and switches them
 
 | What happened | What follows |
 |---|---|
-| A section's server doesn't respond | Fallback moves to the next working group. If nothing responds, after two failed checks in a row (every 30 s) the section's traffic goes direct, and back when the server responds. The panel shows a warning. "Block" in the settings drops such traffic instead. |
+| A section's server doesn't respond | Fallback moves to the next working group at once, and to the "Direct" step after two failed checks in a row. If nothing responds, after two failed checks in a row (every 30 s) the section's traffic goes direct, and back after three good ones. Checks use the "Latency test URL" from the settings. The panel shows a warning. "Block" in the settings drops such traffic instead. |
+| The whole internet is gone | If neither the servers nor the direct path respond, nothing switches: sections stay on their servers and work as soon as the internet is back. |
 | Reboot without internet | The core starts: rule sets are kept as local files (the official sing-box 1.13 doesn't start if a remote rule set was never downloaded). A rule set that wasn't downloaded is skipped; the section works on its other conditions. |
 | A rule set or subscription didn't download | The previous copy stays. |
-| A new config didn't start | The previous one comes back; the failed one is kept in `run/config.json.failed`. |
+| A new config didn't start | The previous one comes back; the failed one is kept in `run/config.json.failed`. With no previous one (first start), the core is stopped rather than restarted forever. |
+| Applying after a switch to direct | Sections get their servers back at once: the "direct" choice in sing-box's cache is reset. |
 | sing-box crashes | systemd restarts it with no limit on attempts. |
-| The AmneziaWG/xhttp process doesn't start | The main core is applied anyway; those nodes go to the fallback. |
+| The AmneziaWG/xhttp process doesn't start | The main core is applied anyway; those nodes go to the fallback. If sing-box-forkop refuses the new config, the old process is stopped: its ports no longer match the sections. |
 | UniFi rewrote iptables | The timer puts our rules back within 30 s. |
-| DNS | By default the router's own resolver is used; no external DoH is needed. |
+| DNS | In "UniFi DNS" mode nothing changes. In "through sing-box" mode, when the core stops or crashes the port 53 redirect is removed and devices get answers from UniFi again. |
 
 What exactly broke shows on the "Traffic" page: the "What's not working" summary groups the last 15 minutes of errors by server, DNS or address, and the server card checks the server right now and offers a backup server or sending the section direct for now.
 
 If you stop the service completely (`systemctl stop unikop`), the UniFi VPN Client loses its tunnel. For devices to go out directly rather than lose the network in that case, **turn off Kill Switch** in the Policy Engine rules for this VPN Client.
+
+## DNS and IPv6
+
+### DNS mode
+
+The **"Devices' DNS"** setting (`settings.dns_mode`) decides who answers devices' DNS queries.
+
+- **UniFi DNS** (`unifi`, the default). Everything as without unikop: devices ask UniFi, and UniFi asks the ISP's DNS (or DNS Shield, if it is on in UniFi). The ISP sees the names of all sites, including those that go through a proxy. The proxy server gets the IP the ISP gave, not the name: sing-box 1.13 cannot replace the address with the name from SNI. If the ISP answers a blocked site with a stub address, it will not open through the proxy either.
+- **Through sing-box** (`singbox`). Devices' queries to port 53 of the gateway from the `br*` networks are redirected to sing-box (port 5399) and go to the first of the "DNS servers". With "DNS through section", through the proxy. The ISP no longer sees the names, and the proxy gets the real address. Local names (`.lan`, `.local`, `home.arpa`, names without a dot, reverse zones) are still resolved by UniFi.
+
+In "through sing-box" mode set an encrypted DNS: `https://1.1.1.1/dns-query` or `tls://dns.google`. Without a server of its own, queries go to the router's resolver and on to the ISP; `apply` warns about it too.
+
+The redirect is on only while the core runs and listens on the DNS port. If the core stops or crashes, the rule is removed (`ExecStopPost`, the timer every 30 s), and devices get answers from UniFi again. Port 5399 is closed to direct access from the network: it is reachable only through the redirect.
+
+Only IPv4 is redirected, and only queries to the gateway itself. Devices with a DNS set by hand (say, 8.8.8.8) go around it. If such devices are routed to unikop as a whole, sing-box intercepts their DNS queries (`hijack-dns`).
+
+### IPv6
+
+The tunnel between UniFi and unikop carries IPv4 only. If a network has IPv6 on, devices open YouTube, Google and Cloudflare-fronted sites over it directly: sections, blocks and DNS through sing-box never see that traffic. The panel ("Overview") and `preflight.py` warn when the `br*` networks have a global IPv6 address.
+
+Turn IPv6 off for the networks routed to unikop: **Settings → Networks → network → IPv6 → Off**. Devices then use IPv4 only, and all their traffic goes through the sections.
 
 ## Teleport and the UniFi VPN server
 
@@ -230,7 +267,10 @@ If you stop the service completely (`systemctl stop unikop`), the UniFi VPN Clie
 
 ## Limitations
 
-- IPv4 only inside the tunnel.
+- IPv4 only inside the tunnel, see [IPv6](#ipv6).
+- For grpc, `authority` is dropped: sing-box 1.13 cannot set it.
+- Rule sets downloaded through a section with WireGuard look up their server's address through the gateway's DNS.
+- "Local addresses direct" (`private_direct`) lets a device in the tunnel open an address in another VLAN on behalf of the gateway, past UniFi's inter-network rules. If that matters, turn `private_direct` off.
 - After a UniFi OS firmware update run `/data/unikop/app/bin/unikop boot`, or install unifi-common so the units are restored by themselves.
 - The Clash API listens on `127.0.0.1:9090`; its secret is in `/data/unikop/clash.secret`.
 

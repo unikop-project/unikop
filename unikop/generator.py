@@ -17,7 +17,7 @@ import hashlib
 import re
 from urllib.parse import urlsplit
 
-from .links import LinkError, link_summary, needs_forkop, parse_link
+from .links import LinkError, check_forkop_link, link_summary, needs_forkop, parse_link
 from .model import (COMMUNITY_LISTS, ModelError, name_filter, normalize, parse_destinations, parse_devices,
                     parse_hosts, parse_ports, parse_rename)
 from .wgconf import WgConfError, needs_forkop_core, parse_conf
@@ -28,8 +28,16 @@ ENTRY_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,15}$")
 WG_MTU = 1340
 WG_KEEPALIVE = 25
 LISTS_PROXY_PORT = 9091
+DNS_PORT = 5399  # dns_mode "singbox": devices' port 53 to the gateway is redirected here
+# Names only the gateway's own resolver knows: DHCP hostnames, local zones, reverse lookups.
+LOCAL_DNS = {"domain_suffix": ["lan", "local", "localdomain", "home.arpa", "internal", "in-addr.arpa", "ip6.arpa"],
+             "domain_regex": ["^[^.]+$"]}
 FAILOVER_PREFIX = "fo:"
 CORES = ("sing-box", "forkop")
+# Addresses a routed connection must never be dialled to from the gateway itself: its loopback (0.0.0.0
+# dials it too), our entry and sidecar subnets. sing-box rewrites a connection to an endpoint's own
+# address to 127.0.0.1, so without this a peer could reach the gateway's local-only services.
+GATEWAY_ONLY = ["0.0.0.0/8", "127.0.0.0/8", "10.77.0.0/16", "169.254.77.0/30", "::/128", "::1/128"]
 
 
 class ConfigError(ValueError):
@@ -174,7 +182,7 @@ def subscription_nodes(conn, links, warnings):
             forkop = needs_forkop(link)
             if forkop:
                 name = link_summary(link)[0]
-                payload = link
+                payload = check_forkop_link(link, allow)
             else:
                 name, payload = parse_link(link, allow)
         except LinkError as exc:
@@ -278,6 +286,7 @@ def build_members(s, b, subscription_links):
                 forkop = needs_forkop(link)
                 if forkop:
                     _, _, server, port = link_summary(link)
+                    link = check_forkop_link(link, bool(c.get("allow_insecure")))
                 else:
                     _, ob = parse_link(link, bool(c.get("allow_insecure")))
             except LinkError as exc:
@@ -446,6 +455,9 @@ def build_dns(settings, section_targets):
     if hosts:
         servers.append({"type": "hosts", "tag": "hosts", "predefined": hosts})
         rules.append({"domain": sorted(hosts), "action": "route", "server": "hosts"})
+    if settings.get("dns_mode") == "singbox":
+        # devices' own queries now come here: local names still go to UniFi's resolver
+        rules.append(dict(LOCAL_DNS, action="route", server="local"))
     out = {"servers": servers, "final": final, "strategy": settings.get("dns_strategy", "prefer_ipv4")}
     if rules:
         out["rules"] = rules
@@ -535,11 +547,25 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         rule["outbound"] = failover_tag(settings, target)
         return rule
 
-    rules = [{"action": "sniff"}, {"protocol": "dns", "action": "hijack-dns"}]
+    # Only our own inbounds route: a WireGuard endpoint of a section is an inbound too, and whatever its
+    # server (or another client of that server) opens towards us must not leave through the gateway.
+    dns_in = settings.get("dns_mode") == "singbox"
+    own = [inbound_tag(e) for e in entry_ids] + (["lists-in"] if settings.get("lists_via_section") else []) + \
+        (["dns-in"] if dns_in else [])
+    rules = [{"inbound": own, "invert": True, "action": "reject"}]
+    inbounds = []
+    if dns_in:
+        # IPv4 only, like the tunnel: "::" would stop the core on a kernel without IPv6
+        inbounds.append({"type": "direct", "tag": "dns-in", "listen": "0.0.0.0", "listen_port": DNS_PORT})
+        rules.append({"inbound": ["dns-in"], "action": "hijack-dns"})
+        if not [x for x in settings.get("dns_servers") or [] if str(x).strip()]:
+            b.warnings.append(tr("DNS через sing-box без своих DNS-серверов: запросы всё равно уходят резолверу "
+                                 "роутера, а через него провайдеру. Укажите DNS-сервер (например, https://1.1.1.1/dns-query)."))
+    rules += [{"ip_cidr": GATEWAY_ONLY, "action": "reject"}, {"action": "sniff"},
+              {"protocol": "dns", "action": "hijack-dns"}]
     excluded = parse_devices(settings.get("excluded_devices"))
     if excluded:
         rules.append({"source_ip_cidr": excluded, "action": "route", "outbound": "direct"})
-    inbounds = []
     via = settings.get("lists_via_section")
     if via:
         inbounds.append({"type": "mixed", "tag": "lists-in", "listen": "127.0.0.1", "listen_port": LISTS_PROXY_PORT})

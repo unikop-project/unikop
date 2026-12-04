@@ -32,6 +32,9 @@ StartLimitIntervalSec=0
 # "+": the firewall guard runs outside the sandbox below (it needs iptables), the core inside it.
 ExecStartPre=+{app} guard
 ExecStart={singbox} run -c {run_config} -D {run}
+# dns_mode "singbox": devices' DNS goes to the core only while it runs (and back to UniFi's after)
+ExecStartPost=+{app} dns-redirect --up --wait 15
+ExecStopPost=+{app} dns-redirect --off
 Restart=on-failure
 RestartSec=3
 LimitNOFILE=65535
@@ -89,7 +92,7 @@ MAINT_TIMER = """[Unit]
 Description=unikop maintenance timer
 
 [Timer]
-OnBootSec=60s
+OnBootSec=20s
 OnUnitActiveSec=30s
 AccuracySec=5s
 
@@ -126,7 +129,10 @@ def install_units():
     if os.path.isdir(ON_BOOT_DIR):
         write_atomic(os.path.join(ON_BOOT_DIR, "20-unikop.sh"), ON_BOOT.format(app=P.app_bin), 0o755)
     run("systemctl", "daemon-reload")
-    run("systemctl", "enable", core.SERVICE + ".service", core.SERVICE + "-maint.timer")
+    run("systemctl", "enable", core.SERVICE + ".service")
+    # --now: until the next reboot nothing else starts the timer — no fail-open, no firewall repair
+    # after UniFi re-provisions, no subscription updates
+    run("systemctl", "enable", "--now", core.SERVICE + "-maint.timer")
 
 
 # ---------------------------------------------------------------- nginx

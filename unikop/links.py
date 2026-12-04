@@ -20,6 +20,13 @@ SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]{0,19}://")
 CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 # uTLS fingerprints sing-box knows; anything else fails `sing-box check` and with it the whole apply.
 UTLS = {"chrome", "firefox", "edge", "safari", "360", "qq", "ios", "android", "random", "randomized"}
+# Shadowsocks: AEAD and 2022 methods are safe; "none" and the stream ciphers (no authentication,
+# known redirect attacks) sing-box still accepts, so they need the same explicit opt-in as insecure TLS.
+SS_AEAD = {"aes-128-gcm", "aes-192-gcm", "aes-256-gcm", "chacha20-ietf-poly1305", "xchacha20-ietf-poly1305"}
+SS_WEAK = {"none", "plain", "rc4-md5", "aes-128-ctr", "aes-192-ctr", "aes-256-ctr", "aes-128-cfb", "aes-192-cfb",
+           "aes-256-cfb", "chacha20-ietf", "xchacha20"}
+VMESS_SECURITY = {"auto", "none", "zero", "aes-128-gcm", "chacha20-poly1305", "aes-128-ctr"}
+REALITY_KEY = re.compile(r"^[A-Za-z0-9_-]{43}$")
 SS2022_KEY_BYTES = {"2022-blake3-aes-128-gcm": 16, "2022-blake3-aes-256-gcm": 32,
                     "2022-blake3-chacha20-poly1305": 32}
 
@@ -99,7 +106,14 @@ def _check_insecure(q, allow_insecure, scheme):
     return flag
 
 
-def _tls(q, host, insecure, default_alpn=None):
+def _check_plain(allow_insecure, scheme, what):
+    """No encryption at all: the server credentials and the traffic itself cross the ISP in the clear."""
+    if not allow_insecure:
+        raise LinkError(tr("%s: %s — соединение без шифрования; разрешите явно через \"allow_insecure\": true")
+                        % (scheme, what))
+
+
+def _tls(q, host, insecure, default_alpn=None, utls_default=True):
     tls = {"enabled": True}
     sni = _first(q, "sni", "peer", "host_sni")
     tls["server_name"] = sni or host
@@ -110,7 +124,8 @@ def _tls(q, host, insecure, default_alpn=None):
         tls["alpn"] = list(default_alpn)
     if insecure:
         tls["insecure"] = True
-    fp = _first(q, "fp", "fingerprint").lower()
+    # A link without fp means Chrome (share-link standard): Go's own TLS hello is easy to fingerprint.
+    fp = _first(q, "fp", "fingerprint").lower() or ("chrome" if utls_default else "")
     if fp and fp != "none":
         if fp not in UTLS:
             raise LinkError(tr("отпечаток fp=%s не поддерживается sing-box") % fp[:20])
@@ -151,11 +166,20 @@ def _transport(q, scheme):
         return None
     if net == "ws":
         t = {"type": "ws", "path": path or "/"}
-        if "?ed=" in t["path"]:
-            base, _, ed = t["path"].partition("?ed=")
-            t["path"] = base or "/"
+        base, sep, pq = t["path"].partition("?")
+        ed = _first(q, "ed")
+        if sep:
+            rest = []
+            for item in pq.split("&"):
+                k, _, val = item.partition("=")
+                if k == "ed" and not ed:
+                    ed = val
+                elif item:
+                    rest.append(item)
+            t["path"] = (base or "/") + ("?" + "&".join(rest) if rest else "")
+        if ed:
             try:
-                t["max_early_data"] = int(ed.split("&")[0])
+                t["max_early_data"] = int(ed)
                 t["early_data_header_name"] = "Sec-WebSocket-Protocol"
             except ValueError:
                 pass
@@ -180,10 +204,13 @@ def _transport(q, scheme):
 
 
 def _reality_key(pbk, scheme):
-    try:
-        raw = base64.urlsafe_b64decode(pbk + "=" * (-len(pbk) % 4))
-    except (ValueError, binascii.Error):
-        raw = b""
+    # sing-box decodes it with strict RawURLEncoding: 43 characters of the URL alphabet, no padding
+    raw = b""
+    if REALITY_KEY.match(pbk):
+        try:
+            raw = base64.urlsafe_b64decode(pbk + "=")
+        except (ValueError, binascii.Error):
+            pass
     if len(raw) != 32:
         raise LinkError(tr("%s: REALITY публичный ключ (pbk) — 32 байта в base64url") % scheme)
 
@@ -201,6 +228,9 @@ def _apply_security(out, q, host, insecure, scheme):
         if not pbk:
             raise LinkError(scheme + tr(": REALITY без публичного ключа (pbk)"))
         _reality_key(pbk, scheme)
+        if not _first(q, "sni", "peer", "host_sni"):
+            # the server address (often an IP) never matches the REALITY server's serverNames
+            raise LinkError(scheme + tr(": REALITY без имени сайта (sni)"))
         sid = _first(q, "sid", "shortId", "short_id")
         # sing-box decodes these at start-up and would refuse the whole config over one node
         if len(sid) > 16 or len(sid) % 2 or not re.fullmatch(r"[0-9a-fA-F]*", sid):
@@ -211,6 +241,7 @@ def _apply_security(out, q, host, insecure, scheme):
         out["tls"] = tls
     elif security not in ("none", ""):
         raise LinkError(tr("%s: security=%s не поддерживается") % (scheme, security))
+    return security if security not in ("", "xtls") else ("none" if not security else "tls")
 
 
 def parse_vless(link, allow_insecure=False):
@@ -222,14 +253,25 @@ def parse_vless(link, allow_insecure=False):
         raise LinkError(tr("vless: не указан UUID"))
     insecure = _check_insecure(q, allow_insecure, "vless")
     _refuse_unsupported_security(q, "vless")
-    out = {"type": "vless", "server": host, "server_port": port, "uuid": uuid, "packet_encoding": "xudp"}
+    out = {"type": "vless", "server": host, "server_port": port, "uuid": uuid}
+    pe = _first(q, "packetEncoding", "packet_encoding").lower()
+    if pe in ("", "xudp", "packetaddr"):
+        out["packet_encoding"] = pe or "xudp"
+    elif pe != "none":
+        raise LinkError(tr("vless: packetEncoding=%s не поддерживается") % pe[:20])
     flow = _first(q, "flow")
-    if flow:
-        if flow.lower() not in VLESS_FLOWS:
-            raise LinkError(tr("vless: flow %r не поддерживается sing-box") % flow[:40])
-        out["flow"] = VLESS_FLOWS[flow.lower()]
-    _apply_security(out, q, host, insecure, "vless")
+    if flow and flow.lower() not in VLESS_FLOWS:
+        raise LinkError(tr("vless: flow %r не поддерживается sing-box") % flow[:40])
+    security = _apply_security(out, q, host, insecure, "vless")
+    if security == "none":
+        _check_plain(allow_insecure, "vless", "security=none")
     transport = _transport(q, "vless")
+    if flow:
+        # Vision works only on a raw TCP stream inside TLS or REALITY; anywhere else every
+        # connection fails with "not a valid supported TLS connection"
+        if transport or security == "none":
+            raise LinkError(tr("vless: flow=%s работает только с type=tcp и TLS или REALITY") % flow[:40])
+        out["flow"] = VLESS_FLOWS[flow.lower()]
     if transport:
         out["transport"] = transport
     return _name(parts, host), out
@@ -250,7 +292,8 @@ def parse_trojan(link, allow_insecure=False):
     out = {"type": "trojan", "server": host, "server_port": port, "password": password}
     if not q.get("security"):
         q["security"] = "tls"  # an empty security= must not send the password in the clear
-    _apply_security(out, q, host, insecure, "trojan")
+    if _apply_security(out, q, host, insecure, "trojan") == "none":
+        _check_plain(allow_insecure, "trojan", "security=none")
     transport = _transport(q, "trojan")
     if transport:
         out["transport"] = transport
@@ -280,12 +323,16 @@ def parse_vmess(link, allow_insecure=False):
     if q["type"] == "grpc":
         q["serviceName"] = q["path"]
     insecure = _check_insecure(q, allow_insecure, "vmess")
+    scy = str(v.get("scy", "") or "auto").lower()
+    if scy not in VMESS_SECURITY:
+        raise LinkError(tr("vmess: шифрование scy=%s не поддерживается sing-box") % scy[:24])
     out = {"type": "vmess", "server": host, "server_port": port, "uuid": str(v.get("id", "")),
-           "security": str(v.get("scy", "") or "auto"), "alter_id": _int(v.get("aid", 0) or 0, "vmess aid"),
+           "security": scy, "alter_id": _int(v.get("aid", 0) or 0, "vmess aid"),
            "packet_encoding": "xudp"}
     if not out["uuid"]:
         raise LinkError(tr("vmess: не указан UUID"))
-    _apply_security(out, q, host, insecure, "vmess")
+    if _apply_security(out, q, host, insecure, "vmess") == "none" and scy in ("none", "zero"):
+        _check_plain(allow_insecure, "vmess", tr("scy=%s без TLS") % scy)
     transport = _transport(q, "vmess")
     if transport:
         out["transport"] = transport
@@ -336,6 +383,10 @@ def parse_ss(link, allow_insecure=False):
         raise LinkError(tr("ss: не удалось разобрать метод и пароль"))
     if method.lower().startswith("2022-"):
         password = _ss2022_key(method.lower(), password)
+    elif method.lower() in SS_WEAK:
+        _check_plain(allow_insecure, "ss", tr("метод %s без аутентификации") % method.lower())
+    elif method.lower() not in SS_AEAD:
+        raise LinkError(tr("ss: метод %s не поддерживается") % method[:40])
     parts = urlsplit("ss://x@" + rest)
     q = _query(parts)
     host, port = _host_port(parts, "ss")
@@ -410,8 +461,10 @@ def parse_hysteria2(link, allow_insecure=False):
     if ranges:
         out["server_ports"] = ranges
         hop = _first(q, "hop-interval", "hop_interval", "hopInterval")
-        if hop:
-            out["hop_interval"] = hop if hop[-1].isalpha() else hop + "s"
+        # sing-box takes one interval; Xray's "10-30" range becomes its lower bound
+        m = re.match(r"^\s*(\d+)\s*([smh]?)", hop)
+        if m:
+            out["hop_interval"] = m.group(1) + (m.group(2) or "s")
     obfs = _first(q, "obfs").lower()
     if obfs and obfs != "none":
         if obfs != "salamander":
@@ -428,7 +481,7 @@ def parse_hysteria2(link, allow_insecure=False):
             except ValueError:
                 pass
     q.pop("fp", None)  # uTLS does not apply over QUIC
-    out["tls"] = _tls(q, host, insecure, default_alpn=None)
+    out["tls"] = _tls(q, host, insecure, default_alpn=None, utls_default=False)
     return _name(parts, host), out
 
 
@@ -441,11 +494,16 @@ def parse_tuic(link, allow_insecure=False):
     if not uuid or not password:
         raise LinkError(tr("tuic: нужны UUID и пароль (tuic://uuid:password@host:port)"))
     insecure = _check_insecure(q, allow_insecure, "tuic")
+    cc = _first(q, "congestion_control", "congestion-control", default="bbr").lower()
+    relay = _first(q, "udp_relay_mode", "udp-relay-mode", default="native").lower()
+    if cc not in ("bbr", "cubic", "new_reno"):
+        raise LinkError(tr("tuic: congestion_control=%s не поддерживается") % cc[:20])
+    if relay not in ("native", "quic"):
+        raise LinkError(tr("tuic: udp_relay_mode=%s не поддерживается") % relay[:20])
     out = {"type": "tuic", "server": host, "server_port": port, "uuid": uuid, "password": password,
-           "congestion_control": _first(q, "congestion_control", "congestion-control", default="bbr"),
-           "udp_relay_mode": _first(q, "udp_relay_mode", "udp-relay-mode", default="native")}
+           "congestion_control": cc, "udp_relay_mode": relay}
     q.pop("fp", None)
-    tls = _tls(q, host, insecure, default_alpn=["h3"])
+    tls = _tls(q, host, insecure, default_alpn=["h3"], utls_default=False)
     if _truthy(_first(q, "disable_sni", "disable-sni")):
         tls["disable_sni"] = True
     out["tls"] = tls
@@ -510,6 +568,50 @@ def needs_forkop(link):
             return False
         return isinstance(v, dict) and str(v.get("net", "")).lower() in FORKOP_TRANSPORTS
     return False
+
+
+def _with_query(link, key, value):
+    base, hsep, frag = link.partition("#")
+    return base + ("&" if "?" in base else "?") + key + "=" + value + hsep + frag
+
+
+@_guarded
+def check_forkop_link(link, allow_insecure=False):
+    """An xhttp link goes to sing-box-forkop's own parser as it is, so it passes the same checks a
+    link for sing-box does first (insecure TLS, REALITY key and id, no encryption, refused hardening
+    options). Returns the link to hand on: Trojan without security= gets security=tls."""
+    link = link.strip()
+    scheme = link.split("://", 1)[0].lower()
+    if scheme == "vmess":
+        v = json.loads(_b64decode(link[len("vmess://"):]))
+        q = {"security": "tls" if str(v.get("tls", "")) == "tls" else "none", "sni": str(v.get("sni", "")),
+             "alpn": str(v.get("alpn", "")), "fp": str(v.get("fp", "")),
+             "allowInsecure": str(v.get("allowInsecure", v.get("skip-cert-verify", "")))}
+        host = str(v.get("add", "")).strip()
+        if not host:
+            raise LinkError(tr("vmess: не указан адрес сервера"))
+        scy = str(v.get("scy", "") or "auto").lower()
+        if scy not in VMESS_SECURITY:
+            raise LinkError(tr("vmess: шифрование scy=%s не поддерживается sing-box") % scy[:24])
+        insecure = _check_insecure(q, allow_insecure, "vmess")
+        if _apply_security({}, q, host, insecure, "vmess") == "none" and scy in ("none", "zero"):
+            _check_plain(allow_insecure, "vmess", tr("scy=%s без TLS") % scy)
+        return link
+    parts = urlsplit(link)
+    q = _query(parts)
+    host, _ = _host_port(parts, scheme)
+    if not (parts.username if scheme == "vless" else parts.netloc.rpartition("@")[0]):
+        raise LinkError(tr("%s: не указан UUID или пароль") % scheme)
+    insecure = _check_insecure(q, allow_insecure, scheme)
+    _refuse_unsupported_security(q, scheme)
+    if _first(q, "flow"):
+        raise LinkError(tr("%s: flow не работает с xhttp") % scheme)
+    if scheme == "trojan" and not q.get("security"):
+        q["security"] = "tls"
+        link = _with_query(link, "security", "tls")
+    if _apply_security({}, q, host, insecure, scheme) == "none":
+        _check_plain(allow_insecure, scheme, "security=none")
+    return link
 
 
 @_guarded

@@ -139,6 +139,8 @@ def parse_conf(text):
                         raise WgConfError(tr("%s: 0 или 1") % key)
                     if value == "1":
                         amnezia[jkey] = True
+                    else:
+                        continue  # "= 0" is the default: a plain WireGuard config stays plain
                 seen.add(jkey)
             elif k in ("privatekey", "address", "mtu", "dns", "listenport", "table", "fwmark",
                        "preup", "postup", "predown", "postdown", "saveconfig"):
@@ -169,6 +171,9 @@ def parse_conf(text):
           "private_key": _key(iface["privatekey"], "PrivateKey"), "peers": []}
     if iface.get("mtu"):
         ep["mtu"] = _uint(iface["mtu"], 9000, "MTU")
+        low = 1280 if any(":" in a for a in addresses) else 576  # IPv6 needs 1280 on every link
+        if ep["mtu"] < low:
+            raise WgConfError(tr("MTU: не меньше %d") % low)
     for p in peers:
         if "publickey" not in p or "endpoint" not in p:
             raise WgConfError(tr("у [Peer] нужны PublicKey и Endpoint"))
@@ -215,6 +220,12 @@ def _check_set(a):
                     raise WgConfError(tr("заголовки %s и %s пересекаются") % (hs[i].upper(), hs[j].upper()))
     if "jmin" in a and a["jmin"] > a.get("jmax", 0):  # no Jmax means 0 (Forkop refuses this too)
         raise WgConfError(tr("Jmin больше Jmax"))
+    # amneziawg-go's own limits: junk packets and paddings have to fit a 1280-byte path
+    for key, top in (("jc", 128), ("jmin", 1280), ("jmax", 1280), ("s1", 1132), ("s2", 1188)):
+        if a.get(key, 0) > top:
+            raise WgConfError(tr("%s: не больше %d") % (key.capitalize() if key[0] == "j" else key.upper(), top))
+    if ("s1" in a or "s2" in a) and a.get("s1", 0) + 56 == a.get("s2", 0):
+        raise WgConfError(tr("S1 + 56 не должно равняться S2: пакеты рукопожатия станут одного размера"))
 
 
 def needs_forkop_core(endpoint):

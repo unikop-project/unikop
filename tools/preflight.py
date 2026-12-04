@@ -9,7 +9,7 @@ Everything happens in a temporary folder that is removed at the end:
   3. generated configs validated by the real cores (`sing-box check`);
   4. each core started for a few seconds with a WireGuard entry on 127.0.0.1-guarded port
      51999: does the UDP port open? (sing-box 1.14 was seen not to on UniFi kernels);
-  5. UniFi nginx files the panel needs: present? (read only)
+  5. UniFi nginx files the panel needs: present? IPv6 on the LAN? (read only)
 """
 import io
 import json
@@ -209,6 +209,15 @@ def check_system():
     for port in (51821, 9090):
         busy = core.udp_listening(port) if port == 51821 else _tcp_busy(port)
         report(tr("порт %d свободен") % port, not busy)
+    from unikop.generator import DNS_PORT
+    report(tr("порт %d свободен") % DNS_PORT, not core.udp_listening(DNS_PORT))
+    try:
+        v6 = core.ipv6_lan() if shutil.which("ip") else []
+    except Exception:
+        v6 = []
+    report(tr("IPv6 в сетях UniFi"), None if v6 else True,
+           tr("включён в %s: туннель только IPv4, IPv6-трафик устройств пойдёт мимо секций и блокировок. "
+              "Выключите IPv6 для сетей, направленных в unikop") % ", ".join(v6) if v6 else tr("выключен"))
 
 
 def _tcp_busy(port):

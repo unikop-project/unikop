@@ -36,7 +36,7 @@ WG_CONF = ("[Interface]\nPrivateKey = %s\nAddress = 10.9.0.2/32\n\n[Peer]\nPubli
 SUB = ["trojan://pw@a.example:443#🇩🇪 Германия",
        "trojan://pw@b.example:443#🇷🇺 Россия",
        "trojan://pw@c.example:443#🇩🇪 Германия",
-       "vless://00000000-0000-4000-8000-000000000000@x.example:443?security=reality&type=xhttp&pbk=k#Финляндия XH"]
+       "vless://00000000-0000-4000-8000-000000000000@x.example:443?security=reality&type=xhttp&sni=www.example.com&pbk=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8#Финляндия XH"]
 
 
 class Fields(unittest.TestCase):
@@ -154,7 +154,9 @@ class Generate(unittest.TestCase):
 
     def test_rules_in_forkop_order(self):
         sb, warnings, items = self.gen()
-        rules = sb["route"]["rules"]
+        guard, rules = sb["route"]["rules"][:2], sb["route"]["rules"][2:]
+        self.assertEqual(guard[0], {"inbound": ["in-main", "in-tv"], "invert": True, "action": "reject"})
+        self.assertIn("127.0.0.0/8", guard[1]["ip_cidr"])
         self.assertEqual(rules[0], {"action": "sniff"})
         self.assertEqual(rules[1]["action"], "hijack-dns")
         self.assertEqual(rules[2], {"source_ip_cidr": ["192.168.0.250/32"], "action": "route", "outbound": "direct"})
@@ -242,7 +244,7 @@ class Generate(unittest.TestCase):
 
     def test_missing_lists_do_not_match_everything(self):
         sb, warnings, _ = self.gen(files={})
-        rules = sb["route"]["rules"]
+        rules = sb["route"]["rules"][2:]  # after the two guard rules
         self.assertFalse(any(r.get("action") == "reject" for r in rules))  # Реклама: only a list -> skipped
         blocked = next(r for r in rules if r.get("domain_keyword") == ["openai"])
         self.assertNotIn("rule_set", blocked)
@@ -256,7 +258,7 @@ class Generate(unittest.TestCase):
         ads = next(x for x in cfg["sections"] if x["name"] == "Реклама")
         ads["ports"] = "443"
         sb, warnings, _ = self.gen(cfg, files={})
-        self.assertFalse(any(r.get("action") == "reject" for r in sb["route"]["rules"]))
+        self.assertFalse(any(r.get("action") == "reject" for r in sb["route"]["rules"][2:]))
         self.assertTrue(any("Реклама" in w and "пропущена" in w for w in warnings))
 
     def test_dns_hosts_and_detour(self):

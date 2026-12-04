@@ -73,7 +73,27 @@ def cmd_status(args):
 
 
 def cmd_guard(args):
-    core.unguard() if args.remove else core.guard()
+    if args.remove:
+        return core.unguard()
+    core.guard()
+    # Before the core starts (ExecStartPre): device IPs kept from the first connection, or sections
+    # with device conditions would see the VPN Client's address and fall to direct until the timer.
+    from . import srcip
+    try:
+        if core.load_config()["settings"].get("preserve_source_ip"):
+            srcip.apply(True)
+    except Exception as exc:  # the guard itself is done; a start must not fail over this
+        print(tr("предупреждение: IP устройств не сохраняются: %s") % exc)
+
+
+def cmd_dns_redirect(args):
+    """systemd hooks of the core: ExecStartPost turns the redirect on once sing-box listens,
+    ExecStopPost takes it off, so a stopped core never leaves the LAN without DNS. Never fails the unit."""
+    try:
+        on = core.dns_redirect(wait=args.wait, assume_up=args.up) if not args.off else core.dns_redirect(off=True)
+        print(tr("DNS устройств: через sing-box") if on else tr("DNS устройств: UniFi"))
+    except Exception as exc:
+        print(tr("предупреждение: перенаправление DNS: %s") % exc)
 
 
 def cmd_srcip(args):
@@ -145,6 +165,7 @@ def cmd_maint(args):
     _maint_step(lambda: system.maint_web() and tr("маршрут панели в nginx восстановлен"))
     for step in (uipatch.maint, sidecar.maint, srcip.maint):
         _maint_step(step)
+    _maint_step(lambda: core.dns_redirect() and None)
     if core.service_state() == "active":
         _maint_step(lambda: core.health_tick() and None)
     # Rebuild from what is running, not from config.json: that may hold saved changes that failed
@@ -311,6 +332,11 @@ def main(argv=None):
     p = sp.add_parser("guard", help=tr("закрыть порты WireGuard от сети (iptables)"))
     p.add_argument("--remove", action="store_true")
     p.set_defaults(fn=cmd_guard)
+    p = sp.add_parser("dns-redirect", help=tr("перенаправить DNS устройств в sing-box (режим DNS «через sing-box»)"))
+    p.add_argument("--wait", type=float, default=0)
+    p.add_argument("--up", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--off", action="store_true")
+    p.set_defaults(fn=cmd_dns_redirect)
     p = sp.add_parser("srcip", help=tr("сохранение IP устройств для условий «Только для устройств»"))
     p.add_argument("action", choices=["status", "check", "enable", "disable"])
     p.add_argument("--wait", type=int, default=30)

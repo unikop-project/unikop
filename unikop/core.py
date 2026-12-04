@@ -27,6 +27,7 @@ from .i18n import tr
 
 SERVICE = "unikop"
 GUARD_CHAIN = "UNIKOP_GUARD"
+DNS_CHAIN = "UNIKOP_DNS"  # nat: devices' port 53 to the gateway -> sing-box (dns_mode "singbox")
 SUB_MAX_BYTES = 5 * 1024 * 1024
 CLASH = os.environ.get("UNIKOP_CLASH", "http://127.0.0.1:9090")
 
@@ -742,6 +743,11 @@ def _guard():
             want.append(["-i", "unikop-awg0", "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"])
         for port in ports:
             want.append(["!", "-i", "lo", "-p", "udp", "-m", "udp", "--dport", str(port), "-j", "DROP"])
+        dns = run_dns_port() if tool == "iptables" else None
+        if dns:  # sing-box's DNS listens on all addresses: reachable only through our redirect
+            for proto in ("udp", "tcp"):
+                want.append(["-p", proto, "-m", proto, "--dport", str(dns), "-m", "conntrack", "!", "--ctstate",
+                             "DNAT", "-j", "DROP"])
         # The timer runs this every 30 s: touch the chain only when it differs, so the ports are never
         # open for the moment between a flush and the new rules (proxy-unifi checks before it edits).
         listed = run(tool, "-w", "-S", GUARD_CHAIN, check=False)
@@ -755,6 +761,69 @@ def _guard():
                 run(tool, "-w", "-D", GUARD_CHAIN, str(len(want) + 1))
         # UniFi re-provisions INPUT; keep our jump first.
         ensure_first_jump(tool, "filter", "INPUT", GUARD_CHAIN)
+
+
+def run_dns_port():
+    """The port of sing-box's DNS inbound in the running config, or None (dns_mode "unifi")."""
+    try:
+        sb = read_json(P.run_config) if os.path.exists(P.run_config) else {}
+        return next((i.get("listen_port") for i in sb.get("inbounds") or [] if i.get("tag") == "dns-in"), None)
+    except (UnikopError, AttributeError):
+        return None
+
+
+def _dns_rules(port):
+    return [["-i", "br+", "-p", proto, "-m", proto, "--dport", "53", "-m", "addrtype", "--dst-type", "LOCAL",
+             "-j", "REDIRECT", "--to-ports", str(port)] for proto in ("udp", "tcp")]
+
+
+def dns_redirect(wait=0, assume_up=False, off=False):
+    """Point devices' DNS (port 53 on the gateway, from the LAN bridges) at sing-box — only while
+    dns_mode is "singbox" and the core is up and listening. Anything else removes the redirect, so
+    a stopped or crashed core leaves the LAN with UniFi's own resolver, never without DNS.
+    Returns True when the redirect is on."""
+    port = run_dns_port()
+    want = bool(port) and not off and (assume_up or service_state() == "active")
+    deadline = time.time() + wait
+    while want and not udp_listening(port):
+        if time.time() >= deadline:
+            want = False
+            break
+        time.sleep(0.5)
+    with iptables_lock():
+        for tool in ("iptables",):  # IPv4 only, like the tunnel and the DNS inbound
+            if not shutil.which(tool):
+                continue
+            listed = run(tool, "-w", "-t", "nat", "-S", DNS_CHAIN, check=False)
+            have = [l.strip() for l in (listed.stdout or "").splitlines() if l.startswith("-A %s " % DNS_CHAIN)]
+            if not want:
+                if listed.returncode == 0:
+                    while run(tool, "-w", "-t", "nat", "-D", "PREROUTING", "-j", DNS_CHAIN, check=False).returncode == 0:
+                        pass
+                    run(tool, "-w", "-t", "nat", "-F", DNS_CHAIN, check=False)
+                    run(tool, "-w", "-t", "nat", "-X", DNS_CHAIN, check=False)
+                continue
+            rules = _dns_rules(port)
+            if listed.returncode != 0:
+                run(tool, "-w", "-t", "nat", "-N", DNS_CHAIN)
+            if have != ["-A %s %s" % (DNS_CHAIN, " ".join(r)) for r in rules]:
+                run(tool, "-w", "-t", "nat", "-F", DNS_CHAIN)
+                for r in rules:
+                    run(tool, "-w", "-t", "nat", "-A", DNS_CHAIN, *r)
+            ensure_first_jump(tool, "nat", "PREROUTING", DNS_CHAIN)
+    return want
+
+
+def ipv6_lan():
+    """LAN bridges with a global IPv6 address: devices there reach IPv6 sites past the tunnel, which
+    carries IPv4 only — sections and blocks do not apply to that traffic."""
+    out = run("ip", "-6", "-o", "addr", "show", "scope", "global", check=False).stdout or ""
+    found = []
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) > 3 and parts[1].startswith("br") and parts[1] not in found:
+            found.append(parts[1])
+    return found
 
 
 def unguard():
@@ -890,7 +959,16 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None):
                                % (", ".join(map(str, missing)), hint))
         except (UnikopError, OSError) as exc:
             if not had_prev:
-                raise
+                # Nothing to go back to: stop rather than let Restart= retry a broken config forever.
+                run("systemctl", "stop", SERVICE + ".service", check=False)
+                if os.path.exists(P.run_config):
+                    os.replace(P.run_config, P.run_config + ".failed")
+                if sidecar.touched():
+                    try:
+                        sidecar.rollback()
+                    except UnikopError:
+                        pass
+                raise UnikopError(tr("%s. Неудачный конфиг сохранён в %s") % (exc, P.run_config + ".failed"))
             # The new config passed `check` but the core would not run it: bring the old one back,
             # with the sidecar and the firewall guard that go with it.
             if os.path.exists(P.run_config):
@@ -909,6 +987,13 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None):
             raise UnikopError(tr("%s. Прежний конфиг восстановлен, неудачный сохранён в %s")
                            % (exc, P.run_config + ".failed"))
         write_atomic(applied_path(), json.dumps(cfg, ensure_ascii=False))
+        reset_failover()
+        try:
+            if dns_redirect(wait=10) is False and run_dns_port():
+                warnings.append(tr("DNS через sing-box не включён: ядро не открыло порт DNS — устройства "
+                                   "пользуются DNS UniFi"))
+        except UnikopError as exc:
+            warnings.append(tr("DNS через sing-box не включён: %s") % exc)
         try:
             prune_caches(cfg)
         except OSError:
@@ -1008,14 +1093,14 @@ def select(group, name):
     clash("/proxies/" + urllib.parse.quote(group, safe=""), "PUT", {"name": name})
 
 
-def test_group(group, url="https://www.gstatic.com/generate_204"):
-    q = urllib.parse.urlencode({"url": url, "timeout": 5000})
+def test_group(group, url=None):
+    q = urllib.parse.urlencode({"url": url or health_url(), "timeout": 5000})
     return clash("/group/%s/delay?%s" % (urllib.parse.quote(group, safe=""), q), timeout=15)
 
 
-def test_proxy(tag, url="https://www.gstatic.com/generate_204"):
+def test_proxy(tag, url=None):
     """One server's delay now, in ms, or None when it did not answer."""
-    q = urllib.parse.urlencode({"url": url, "timeout": 5000})
+    q = urllib.parse.urlencode({"url": url or health_url(), "timeout": 5000})
     try:
         return {"delay": clash("/proxies/%s/delay?%s" % (urllib.parse.quote(tag, safe=""), q), timeout=8).get("delay")}
     except UnikopError:
@@ -1041,6 +1126,11 @@ def status():
     if state != "active":
         out["unit"] = service_detail()
     out["failover"] = failover_state()
+    try:
+        out["ipv6_lan"] = ipv6_lan()
+    except Exception:  # no `ip` (tests): nothing to warn about
+        out["ipv6_lan"] = []
+    out["dns_redirect"] = bool(run_dns_port())
     return out
 
 
@@ -1230,8 +1320,15 @@ def health_path():
     return os.path.join(P.run, "health.json")
 
 
-def _probe(tag, timeout_ms=5000):
-    q = urllib.parse.urlencode({"url": HEALTH_URL, "timeout": timeout_ms})
+def health_url():
+    """The latency test URL of the running config: URLTest uses it, so must the checks — servers that
+    cannot reach gstatic would otherwise look dead forever and their sections stay direct."""
+    cfg = applied_config()
+    return ((cfg or {}).get("settings") or {}).get("latency_test_url") or HEALTH_URL
+
+
+def _probe(tag, timeout_ms=5000, url=None):
+    q = urllib.parse.urlencode({"url": url or HEALTH_URL, "timeout": timeout_ms})
     try:
         return bool(clash("/proxies/%s/delay?%s" % (urllib.parse.quote(tag, safe=""), q),
                           timeout=timeout_ms / 1000.0 + 3).get("delay"))
@@ -1252,11 +1349,18 @@ def _parallel(fn, items):
         return dict(zip(items, pool.map(fn, items)))
 
 
-def health_tick(now=None, probe=None, log=print):
+def health_tick(now=None, probe=None, log=print, url=None):
     """Flip each failover selector fo:<target> to direct after FAILS_TO_SWITCH failed checks of the
-    target, and back as soon as it answers. An urltest target gets a full group test before it is
-    declared down, so a single dead member that urltest has not yet replaced does not count."""
-    probe = probe or _probe
+    target, and back after OKS_TO_RETURN good ones. An urltest target gets a full group test before it
+    is declared down, so a single dead member that urltest has not yet replaced does not count.
+
+    When the internet itself is gone (direct fails too, and so does every server) nothing is counted
+    or switched: no server failed, and sending everything direct would only delay the way back."""
+    if probe is None:
+        url = url or health_url()
+        probe, direct_ok = (lambda t: _probe(t, url=url)), (lambda: _probe("direct"))
+    else:
+        direct_ok = lambda: probe("direct")  # noqa: E731
     now = int(now if now is not None else time.time())
     try:
         proxies = clash("/proxies").get("proxies", {})
@@ -1281,6 +1385,8 @@ def health_tick(now=None, probe=None, log=print):
         return alive
 
     targets = _parallel(target_alive, [tag[3:] for tag in proxies if tag.startswith("fo:")])
+    if (seen or targets) and not any(seen.values()) and not any(targets.values()) and not direct_ok():
+        return []
     # Fallback groups first: keep each on its first working member, in the order the user set.
     for tag, p in proxies.items():
         if not tag.startswith("fb:"):
@@ -1288,14 +1394,17 @@ def health_tick(now=None, probe=None, log=print):
         order = p.get("all") or []
         now_tag = p.get("now")
         oks = state.setdefault(tag, {}).setdefault("ok", {})
-        for m in list(oks):
-            if m not in order:
-                del oks[m]
+        fails = state[tag].setdefault("fails", {})
+        for book in (oks, fails):
+            for m in list(book):
+                if m not in order:
+                    del book[m]
         cur = order.index(now_tag) if now_tag in order else len(order)
         choice, preferred, any_alive_above = None, None, None
         for i, m in enumerate(order):
             alive = m == "direct" or seen[m]
             oks[m] = oks.get(m, 0) + 1 if alive else 0
+            fails[m] = 0 if alive else fails.get(m, 0) + 1
             if i < cur:
                 if alive and any_alive_above is None:
                     any_alive_above = m
@@ -1311,6 +1420,9 @@ def health_tick(now=None, probe=None, log=print):
         if choice is None:
             choice = any_alive_above
         choice = choice or (order[0] if order else None)
+        if choice == "direct" and now_tag in order and now_tag != "direct" and \
+                fails.get(now_tag, 0) < FAILS_TO_SWITCH:
+            choice = None  # the "Direct" step, like fail-open: only after FAILS_TO_SWITCH failed checks
         if choice and choice != p.get("now") and _try_select(tag, choice, events):
             events.append(tr("%s: переключение %s → %s") % (tag[3:], p.get("now"), choice))
             p["now"] = choice
@@ -1341,6 +1453,26 @@ def health_tick(now=None, probe=None, log=print):
     for e in events:
         log(e)
     return events
+
+
+def reset_failover():
+    """After an apply, give every section its server again. sing-box's cache brings back the last
+    choice of each selector, so a section the health check had sent direct would stay direct with a
+    fixed server for three more checks; a server that is still dead goes direct after two."""
+    try:
+        proxies = clash("/proxies").get("proxies", {})
+    except UnikopError:
+        return
+    state = read_json(health_path(), {}) if os.path.exists(health_path()) else {}
+    for tag, p in proxies.items():
+        if tag.startswith("fo:"):
+            if p.get("now") == "direct":
+                _try_select(tag, tag[3:], [])
+            state.pop(tag, None)
+    try:
+        write_atomic(health_path(), json.dumps(state), 0o600)
+    except OSError:
+        pass
 
 
 def _try_select(group, name, events):

@@ -311,12 +311,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def h_post_parse_link(self, rest):
         body = self.body()
-        from .links import link_summary, needs_forkop
+        from .links import check_forkop_link, link_summary, needs_forkop
         link = str(body.get("link", ""))
         try:
             forkop = needs_forkop(link)
             if forkop:
                 name, scheme, server, port = link_summary(link)
+                check_forkop_link(link, bool(body.get("allow_insecure")))
         except LinkError as exc:
             raise UnikopError(str(exc))
         if forkop:

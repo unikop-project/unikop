@@ -131,7 +131,8 @@ class Health(Root):
         def select(group, name):
             self.proxies[group]["now"] = name
         core.clash, core.select = clash, select
-        self.probe = lambda tag: self.alive[tag]
+        self.probe = lambda tag: self.alive.get(tag, tag == "direct" and self.internet)
+        self.internet = True
 
     def tearDown(self):
         core.clash, core.select = self.saved
@@ -169,6 +170,8 @@ class Health(Root):
         self.tick(2)
         self.assertEqual(self.proxies["fb:S"]["now"], "S/b")
         self.alive["S/b"] = False
+        self.tick(3)
+        self.assertEqual(self.proxies["fb:S"]["now"], "S/b")  # the Direct step waits for a second failure
         self.tick(3)
         self.assertEqual(self.proxies["fb:S"]["now"], "direct")
         self.alive["S/a"] = True

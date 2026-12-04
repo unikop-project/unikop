@@ -69,6 +69,10 @@ def sidecar_config(items, log_level="warn"):
             target = "link-%d" % i
             outbounds.append({"type": "parser", "tag": target, "link": payload})
         rules.append({"inbound": [itag], "action": "route", "outbound": target})
+    # Only the SOCKS bridges route (an AmneziaWG endpoint is an inbound too: its peer must not get out
+    # through here), and only to public addresses: private ones go direct in the main core already.
+    rules[:0] = [{"inbound": ["socks-%d" % i for i in range(len(items))], "invert": True, "action": "reject"},
+                 {"ip_is_private": True, "action": "reject"}]
     return {
         "log": {"level": log_level, "timestamp": True},
         "dns": {"servers": [{"type": "udp", "tag": "dns", "server": DNS}], "final": "dns"},
@@ -263,15 +267,26 @@ def apply(tunnels, log_level="warn", log=print):
         if _exists_ns() or firewall_present():
             ns_down()  # no forwarding or NAT left behind for a namespace nobody uses
         return warnings
-    if not os.access(core.core_path("forkop"), os.X_OK):
-        core.install_core("forkop", log=log)
-    os.makedirs(run_dir(), mode=0o700, exist_ok=True)
-    cfg = sidecar_config(tunnels, log_level)
-    staged = config_path() + ".new"
-    core.write_atomic(staged, json.dumps(cfg, ensure_ascii=False, indent=2))
-    p = run(core.core_path("forkop"), "check", "-c", staged, "-D", run_dir(), check=False)
-    if p.returncode != 0:
-        raise UnikopError(tr("sing-box-forkop отклонил конфиг AmneziaWG:\n") + p.stdout.strip())
+    try:
+        if not os.access(core.core_path("forkop"), os.X_OK):
+            core.install_core("forkop", log=log)
+        os.makedirs(run_dir(), mode=0o700, exist_ok=True)
+        cfg = sidecar_config(tunnels, log_level)
+        staged = config_path() + ".new"
+        core.write_atomic(staged, json.dumps(cfg, ensure_ascii=False, indent=2))
+        p = run(core.core_path("forkop"), "check", "-c", staged, "-D", run_dir(), check=False)
+        if p.returncode != 0:
+            raise UnikopError(tr("sing-box-forkop отклонил конфиг AmneziaWG:\n") + p.stdout.strip())
+    except UnikopError:
+        # The main core is about to number its SOCKS ports for the new list: the old sidecar left
+        # running would carry one section's traffic through another section's tunnel. Stop it (the
+        # sections fail their checks and follow on_failure); rollback() restarts it with the main core.
+        if run("systemctl", "is-active", SERVICE, check=False).stdout.strip() == "active":
+            if os.path.exists(config_path()):
+                shutil.copy2(config_path(), prev_path())
+            _touched = True
+            run("systemctl", "disable", "--now", SERVICE, check=False)
+        raise
     if os.path.exists(config_path()):
         shutil.copy2(config_path(), prev_path())
     _touched = True

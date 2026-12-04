@@ -228,7 +228,7 @@ class HealthSurvivesClashErrors(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_tick_completes(self):
-        down = lambda tag: False  # noqa: E731
+        down = lambda tag: tag == "direct"  # noqa: E731  (the internet works, the server does not)
         core.health_tick(now=1, probe=down, log=lambda *_: None)
         events = core.health_tick(now=2, probe=down, log=lambda *_: None)
         self.assertTrue(any("не удалось переключить" in e for e in events))
