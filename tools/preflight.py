@@ -10,6 +10,8 @@ Everything happens in a temporary folder that is removed at the end:
   4. each core started for a few seconds with a WireGuard entry on 127.0.0.1-guarded port
      51999: does the UDP port open? (sing-box 1.14 was seen not to on UniFi kernels);
   5. UniFi nginx files the panel needs: present? IPv6 on the LAN? (read only)
+  6. an existing /data/unikop/config.json (and the last applied one) built by this version and
+     checked by sing-box: do the stricter link rules refuse anything you use? (read only)
 """
 import io
 import json
@@ -71,7 +73,7 @@ def sample_config(core_name):
         "settings": {"dns_servers": ["https://1.1.1.1/dns-query"], "bootstrap_dns": ["77.88.8.8"],
                      "static_hosts": "192.168.1.20 nas.home", "excluded_devices": ["192.168.1.250"],
                      "disable_quic": True, "bittorrent_direct": True, "dns_detour_section": "a",
-                     "lists_via_section": "a"},
+                     "lists_via_section": "a", "dns_mode": "singbox"},
         "sections": [
             {"name": "c", "action": "block", "destinations": "keyword:ads", "lists": ["ads"]},
             {"name": "a", "lists": ["ru_blocked_all"], "destinations": "youtube.com\n.io\nfull:api.x.com\n91.108.4.0/22",
@@ -87,13 +89,16 @@ def sample_config(core_name):
                  link("H", "hysteria2://pw@203.0.113.3:443,20000-30000/?sni=example.com&obfs=salamander&obfs-password=x#H"),
                  link("S", "ss://2022-blake3-aes-128-gcm:QUJDREVGR0hJSktMTU5PUA%3D%3D@203.0.113.4:443#S"),
                  link("U", "tuic://00000000-0000-4000-8000-000000000000:pw@203.0.113.5:443?sni=example.com#U"),
+                 link("V", "vless://00000000-0000-4000-8000-000000000000@203.0.113.6:443?security=tls&sni=example.com"
+                           "&type=ws&host=example.com&path=%2Fws%3Fed%3D2048#V"),
+                 link("G", "trojan://pw@203.0.113.7:443?sni=example.com&type=grpc&serviceName=svc#G"),
                  {"type": "wireguard", "name": "W", "conf": wg}]},
             {"name": "b", "action": "bypass", "ports": "443, 8000-9000", "lists": ["ru_only"]},
             {"name": "d", "all_traffic_devices": ["192.168.1.60"], "connections": [link("T", "trojan://pw@203.0.113.1:443#T")]},
         ],
     }
     if core_name == "forkop":
-        awg = wg.replace("Address = 10.8.0.2/32", "Address = 10.8.0.2/32\nJc = 4\nJmin = 10\nJmax = 50\n"
+        awg = wg.replace(wg_priv, wgkeys.generate_private()).replace("Address = 10.8.0.2/32", "Address = 10.8.0.2/32\nJc = 4\nJmin = 10\nJmax = 50\n"
                          "S1 = 20\nS2 = 30\nH1 = 1000-2000\nH2 = 3000\nH3 = 4000\nH4 = 5000")
         cfg["sections"][1]["connections"].append({"type": "wireguard", "name": "A", "conf": awg})
     return cfg
@@ -137,7 +142,7 @@ def check_core(name, work):
         json.dump(sb, f)
     p = subprocess.run([binary, "check", "-c", path, "-D", rundir],
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
-    report(tr("sing-box check полного конфига (VLESS/REALITY, Trojan, HY2, SS2022, TUIC, WG%s, URLTest, Fallback, списки, DNS)")
+    report(tr("sing-box check полного конфига (VLESS/REALITY, VLESS/ws, Trojan/grpc, HY2, SS2022, TUIC, WG%s, URLTest, Fallback, списки, DNS через sing-box)")
            % (", AmneziaWG" if name == "forkop" else ""), p.returncode == 0, p.stdout.strip()[-600:])
 
     # Live: only the WireGuard entry and direct, no rule-set downloads, a few seconds.
@@ -171,6 +176,44 @@ def check_core(name, work):
     detail = tr("UDP %d открылся") % TEST_PORT if opened else (
         tr("процесс завершился: ") + out.strip()[-400:] if not alive else tr("процесс работает, но порт не открылся"))
     report(tr("WireGuard-вход открывает порт"), opened, detail)
+
+
+def check_existing(work, live="/data/unikop"):
+    """The config already on this gateway, built by this version: new link rules must not refuse it.
+    Read only: keys and cached subscriptions are read, nothing is written under /data/unikop."""
+    if not os.path.exists(os.path.join(live, "config.json")):
+        return
+    section(tr("6. Ваш конфиг на этой версии (только чтение)"))
+    binary = core.core_path("sing-box")
+    rundir = os.path.join(work, "run-existing")
+    os.makedirs(rundir, exist_ok=True)
+    from unikop.generator import ConfigError, validate_entries
+    from unikop.model import ModelError, normalize
+    core.set_root(live)
+    try:
+        for label, path in (("config.json", core.P.config), (tr("последний применённый конфиг"), core.applied_path())):
+            if not os.path.exists(path):
+                continue
+            try:
+                cfg = normalize(core.read_json(path, None))
+                stored = core.read_json(core.P.keys, {})
+                probe = {e["id"]: stored.get(e["id"]) or keys()["main"] for e in validate_entries(cfg)}
+                subs = {key: core._cached_links(key) for key, _ in core.section_subscriptions(cfg)}
+                sb, warnings = generate(cfg, probe, subs, "x", os.path.join(rundir, "cache.db"))
+            except (core.UnikopError, ModelError, ConfigError, OSError, ValueError) as exc:
+                report(tr("%s собирается") % label, False, str(exc)[:600])
+                continue
+            report(tr("%s собирается") % label, None if warnings else True, "; ".join(warnings)[:800])
+            if not os.access(binary, os.X_OK):
+                continue
+            out = os.path.join(rundir, "config.json")
+            with open(out, "w") as f:
+                json.dump(sb, f)
+            p = subprocess.run([binary, "check", "-c", out, "-D", rundir],
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+            report(tr("%s: sing-box check") % label, p.returncode == 0, p.stdout.strip()[-600:])
+    finally:
+        core.set_root(work)
 
 
 def check_system():
@@ -241,6 +284,7 @@ def main():
             for name in ("sing-box", "forkop"):
                 check_core(name, work)
         check_system()
+        check_existing(work)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     fails = [r for r in results if r[0] == "FAIL"]

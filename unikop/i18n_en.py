@@ -408,7 +408,6 @@ EN = {
     "unit-тесты: %d": "unit tests: %d",
     "2–4. Ядро %s": "2–4. Core %s",
     "скачано, SHA-256 совпал, запускается": "downloaded, SHA-256 matches, runs",
-    "sing-box check полного конфига (VLESS/REALITY, Trojan, HY2, SS2022, TUIC, WG%s, URLTest, Fallback, списки, DNS)": "sing-box check of the full config (VLESS/REALITY, Trojan, HY2, SS2022, TUIC, WG%s, URLTest, Fallback, lists, DNS)",
     "тест порта": "port test",
     "UDP %d открылся": "UDP %d opened",
     "процесс работает, но порт не открылся": "process is running but the port did not open",
@@ -479,4 +478,9 @@ EN = {
     "IPv6 в сетях UniFi": "IPv6 on UniFi networks",
     "включён в %s: туннель только IPv4, IPv6-трафик устройств пойдёт мимо секций и блокировок. Выключите IPv6 для сетей, направленных в unikop": "on in %s: the tunnel is IPv4 only, so devices' IPv6 traffic goes past sections and blocks. Turn IPv6 off for the networks routed to unikop",
     "выключен": "off",
+    "%s собирается": "%s builds",
+    "%s: sing-box check": "%s: sing-box check",
+    "6. Ваш конфиг на этой версии (только чтение)": "6. Your config on this version (read only)",
+    "последний применённый конфиг": "the last applied config",
+    "sing-box check полного конфига (VLESS/REALITY, VLESS/ws, Trojan/grpc, HY2, SS2022, TUIC, WG%s, URLTest, Fallback, списки, DNS через sing-box)": "sing-box check of the full config (VLESS/REALITY, VLESS/ws, Trojan/grpc, HY2, SS2022, TUIC, WG%s, URLTest, Fallback, lists, DNS through sing-box)",
 }
