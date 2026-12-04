@@ -38,11 +38,9 @@ fi
 
 # Language: UNIKOP_LANG, else settings.language of an existing install, else Russian.
 if [ -z "${UNIKOP_LANG:-}" ]; then
-    for f in "$ROOT/config.json" /data/unifi-forkop/config.json; do
-        [ -f "$f" ] || continue
-        UNIKOP_LANG="$(sed -n 's/.*"language"[[:space:]]*:[[:space:]]*"\([a-z]*\)".*/\1/p' "$f" | head -n 1)"
-        break
-    done
+    if [ -f "$ROOT/config.json" ]; then
+        UNIKOP_LANG="$(sed -n 's/.*"language"[[:space:]]*:[[:space:]]*"\([a-z]*\)".*/\1/p' "$ROOT/config.json" | head -n 1)"
+    fi
     LANG_GIVEN=0
 else
     LANG_GIVEN=1
@@ -104,31 +102,7 @@ else
     [ -f "$SRC_DIR/unikop/cli.py" ] || die "$(t "в архиве нет" "not in the archive:") unikop/cli.py"
 fi
 
-# --- unifi-forkop (the name up to 0.8) -> unikop ------------------------------
-# Same keys, so the VPN Client in UniFi keeps working; the old units go first so the ports are free.
-OLD_ROOT="/data/unifi-forkop"
-MIGRATED=0
-if [ -d "$OLD_ROOT" ] && [ ! -e "$ROOT" ]; then
-    say "$(t перенос moving): $OLD_ROOT -> $ROOT ($(t "ключи и настройки сохраняются" "keys and settings are kept"))"
-    # the timer and a run of it that may be going on right now, then the rest
-    for u in unifi-forkop-maint.timer unifi-forkop-maint.service unifi-forkop.service unifi-forkop-api.service \
-             unifi-forkop-awg.service; do
-        systemctl disable --now "$u" >/dev/null 2>&1 || true
-    done
-    mv "$OLD_ROOT" "$ROOT"
-    MIGRATED=1
-elif [ -d "$OLD_ROOT" ]; then
-    say "$(t "внимание: есть и $OLD_ROOT, и $ROOT — переносить нечего, старую папку удалите сами" "warning: both $OLD_ROOT and $ROOT exist — nothing is moved, remove the old folder yourself")"
-fi
-# The running configs name files by absolute path. Rewrite the old root in them (also on a re-run
-# after an install that stopped half-way), so they work even if the rebuild below does not.
-if [ -d "$ROOT/run" ] && grep -rqs "$OLD_ROOT/" "$ROOT/run"; then
-    grep -rls "$OLD_ROOT/" "$ROOT/run" | while IFS= read -r f; do
-        sed -i "s#$OLD_ROOT/#$ROOT/#g" "$f"
-    done
-    MIGRATED=1
-fi
-
+# --- application files ------------------------------------------------------
 mkdir -p "$ROOT" "$BIN"
 chmod 700 "$ROOT"
 rm -rf "$APP.new"
@@ -165,16 +139,11 @@ fi
 [ -L "$BIN/core" ] || ln -sfn sing-box "$BIN/core"
 
 # --- units, config, keys ----------------------------------------------------
-"$APP/bin/unikop" migrate-legacy || true
 "$APP/bin/unikop" install-units
 "$APP/bin/unikop" init
 [ "$LANG_GIVEN" = 1 ] && "$APP/bin/unikop" language "$UNIKOP_LANG"
 # An update: the running panel API still has the old code loaded; give it the new one.
 systemctl try-restart unikop-api.service >/dev/null 2>&1 || true
-if [ "$MIGRATED" = 1 ] && [ -f "$ROOT/run/config.json" ]; then
-    # the old runtime config points at /data/unifi-forkop: rebuild it under the new paths
-    "$APP/bin/unikop" apply || say "$(t "предупреждение: unikop apply не прошёл, повторите после установки" "warning: unikop apply failed, run it again after the install")"
-fi
 
 PANEL_NOTE=""
 if [ "${UNIKOP_WEB:-1}" = 1 ]; then

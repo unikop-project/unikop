@@ -1,4 +1,4 @@
-"""Second audit (0.9): one test per fixed finding, named after it (В1, С4, ...)."""
+"""Second code audit: one test per fixed finding, named after it (В1, С4, ...)."""
 import base64
 import contextlib
 import http.server

@@ -150,13 +150,6 @@ class Enable(unittest.TestCase):
         finally:
             uipatch._readable_by_others = saved
 
-    def test_legacy_copies_inside_root_removed(self):
-        legacy = os.path.join(core.P.root, "ui")
-        os.makedirs(legacy)
-        open(os.path.join(legacy, "old.js"), "w").close()
-        uipatch.enable(self.js)
-        self.assertFalse(os.path.exists(legacy))
-
     def test_failed_nginx_rolls_back(self):
         self.nginx_ok = False
         with self.assertRaises(uipatch.UiPatchError):

@@ -153,10 +153,6 @@ def build(js_dir=None, check_js=True):
     out_dir = ui_dir()
     os.makedirs(out_dir, exist_ok=True)
     os.chmod(out_dir, 0o755)
-    legacy = os.path.join(core.P.root, "ui")  # 0.5–0.7 kept them inside the private root
-    if os.path.isdir(legacy):
-        import shutil
-        shutil.rmtree(legacy, ignore_errors=True)
     manifest = {}
     patched = {}
     for key, path in chunks.items():

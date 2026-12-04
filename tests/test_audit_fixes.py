@@ -1,4 +1,4 @@
-"""Regression tests for the issues found in AUDIT.md."""
+"""Regression tests for the issues found in the first code audit."""
 import json
 import os
 import sys

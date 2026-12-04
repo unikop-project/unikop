@@ -1,4 +1,4 @@
-"""Regression tests for audit 3 (AUDIT.md): tunnels, VLESS/REALITY/xhttp, DNS, runtime."""
+"""Regression tests for the third code audit: tunnels, VLESS/REALITY/xhttp, DNS, runtime."""
 import json
 import os
 import shutil

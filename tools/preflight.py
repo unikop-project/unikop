@@ -283,7 +283,7 @@ def check_system():
 
 
 OUR_CORES = ("sing-box", "core", "sing-box-forkop")
-LIVE_ROOTS = ("/data/unikop", "/data/unifi-forkop")  # unifi-forkop: the name up to 0.8, migrated by install.sh
+LIVE_ROOTS = ("/data/unikop",)
 
 
 def installed_root():

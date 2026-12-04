@@ -261,12 +261,6 @@ def cmd_language(args):
     print(core.configured_language())
 
 
-def cmd_migrate_legacy(args):
-    from . import legacy
-    if not legacy.cleanup():
-        print(tr("от unifi-forkop ничего не осталось"))
-
-
 def cmd_web(args):
     if args.action == "enable":
         system.web_enable()
@@ -369,8 +363,6 @@ def main(argv=None):
     p = sp.add_parser("language", help=tr("язык панели и сообщений: ru или en"))
     p.add_argument("lang", nargs="?", choices=["ru", "en"])
     p.set_defaults(fn=cmd_language)
-    sp.add_parser("migrate-legacy", help=tr("(установщик) убрать службы и правила unifi-forkop")).set_defaults(
-        fn=cmd_migrate_legacy)
     args = ap.parse_args(argv)
     try:
         args.fn(args)

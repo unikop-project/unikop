@@ -1,6 +1,5 @@
 """systemd units, persistence hook and the UniFi nginx route for the panel."""
 import os
-import re
 
 from . import core
 from .core import UnikopError, run, write_atomic
@@ -18,7 +17,6 @@ NGINX_INCLUDES = os.environ.get("UNIKOP_NGINX_INCLUDES", "/usr/share/unifi-core/
 SOCKET = os.environ.get("UNIKOP_SOCKET", "/run/unikop/api.sock")
 PANEL_PATH = "/proxy/network/unikop/"
 BEGIN, END = "# UNIKOP-BEGIN", "# UNIKOP-END"
-BLOCK_RE = re.compile(r"\n?# UNIKOP-BEGIN.*?# UNIKOP-END\n?", re.S)
 
 UNIT = """[Unit]
 Description=unikop (sing-box sections behind UniFi WireGuard VPN Client)
@@ -141,10 +139,6 @@ def install_units():
 # so the panel route lives in a file of its own. UniFi Network rewrites its own
 # shared-runnable-network.conf on every restart; ours it never touches. Nothing of UniFi's is edited.
 
-def _legacy_conf():
-    return os.path.join(os.path.dirname(NGINX_CONF), "shared-runnable-network.conf")
-
-
 def nginx_block():
     """Location for the panel. UniFi's own auth.conf gates it: no UniFi admin session, no panel."""
     auth = os.path.join(NGINX_INCLUDES, "auth.conf")
@@ -168,21 +162,11 @@ def _reload_or_restore(path, previous):
     run("nginx", "-s", "reload")
 
 
-def _drop_legacy_block():
-    """0.2–0.3 wrote into UniFi's network file; take that out if it is still there."""
-    legacy = _legacy_conf()
-    if legacy != NGINX_CONF and os.path.exists(legacy):
-        text = _read(legacy)
-        if BEGIN in text:
-            write_atomic(legacy, BLOCK_RE.sub("\n", text).rstrip("\n") + "\n", 0o644)
-
-
 def nginx_enable():
     if not os.path.isdir(os.path.dirname(NGINX_CONF)):
         raise UnikopError(tr("нет %s — UniFi OS ещё не запущена?") % os.path.dirname(NGINX_CONF))
     text = nginx_block()
     previous = _read(NGINX_CONF) if os.path.exists(NGINX_CONF) else None
-    _drop_legacy_block()
     if previous != text:
         write_atomic(NGINX_CONF, text, 0o644)
         _reload_or_restore(NGINX_CONF, previous)
@@ -194,7 +178,6 @@ def nginx_enable():
 def nginx_disable():
     if os.path.exists(web_marker()):
         os.unlink(web_marker())
-    _drop_legacy_block()
     if os.path.exists(NGINX_CONF):
         os.unlink(NGINX_CONF)
         run("nginx", "-s", "reload", check=False)

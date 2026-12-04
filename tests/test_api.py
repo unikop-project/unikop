@@ -224,7 +224,7 @@ class Api(unittest.TestCase):
         self.assertEqual(self.req("GET", "/api/state", headers={"X-UserId": ""})[0], 403)
         for role in ("owner", "SUPER_ADMIN", "admin"):
             self.assertEqual(self.req("GET", "/api/state", headers={"X-UserRole": role})[0], 200, role)
-        self.assertEqual(self.req("GET", "/", admin=False)[0], 403)  # the page too, since audit 0.9
+        self.assertEqual(self.req("GET", "/", admin=False)[0], 403)  # the page too
         self.assertEqual(self.req("GET", "/")[0], 200)
         self.assertEqual(self.req("GET", "/refresh", headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
         self.assertEqual(self.req("GET", "/refresh", headers={"Sec-Fetch-Site": "same-origin"})[0], 200)
@@ -412,12 +412,11 @@ class Nginx(unittest.TestCase):
             system.nginx_enable()
         self.assertEqual(self.read(self.conf), "# old\n")
 
-    def test_legacy_block_in_unifi_file_removed(self):
-        with open(self.network, "a") as f:
-            f.write("\n# UNIKOP-BEGIN\nlocation /proxy/network/unikop/ {}\n# UNIKOP-END\n")
+    def test_unifi_file_untouched(self):
+        before = self.read(self.network)
         system.nginx_enable()
-        self.assertNotIn("UNIKOP-BEGIN", self.read(self.network))
-        self.assertIn("network_api_backend", self.read(self.network))
+        system.nginx_disable()
+        self.assertEqual(self.read(self.network), before)
 
     def test_disable_and_maint_restore(self):
         system.nginx_enable()

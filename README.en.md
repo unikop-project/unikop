@@ -48,8 +48,6 @@ A **section** is a rule with an action:
 
 Domains are recognized from the connections themselves (TLS SNI, HTTP Host, QUIC), not from DNS. That is why Forkop's "DNS" action and FakeIP are not here. Who answers devices' DNS queries is chosen in the settings, see [DNS and IPv6](#dns-and-ipv6).
 
-Configs of the earlier format (global servers and groups) are turned into sections automatically on load and saved in the new form on the first save.
-
 ### URLTest and Fallback
 
 When a section has several servers, the server for a connection is chosen in one of three ways.
@@ -110,16 +108,6 @@ Other ways:
 Versions follow [SemVer](https://semver.org/): `0.x` is beta, and the settings format may change between them (migrated automatically, listed in [CHANGELOG.md](CHANGELOG.md)).
 
 The installer turns on the panel: `https://<gateway IP>/proxy/network/unikop/`. The route lives in its own file `/data/unifi-core/config/http/shared-runnable-unikop.conf`: UniFi's nginx includes such files by mask. UniFi's files are not changed. Open it at the gateway's local address; it is not reachable through unifi.ui.com. Without the panel: `UNIKOP_WEB=0 sh install.sh`.
-
-### Upgrading from unifi-forkop
-
-The project used to be called unifi-forkop (command `ufk`, internal versions up to 0.8). The installer moves such an installation itself:
-
-- stops the old `unifi-forkop*` services and moves `/data/unifi-forkop` to `/data/unikop`. The WireGuard keys move with the folder, so the VPN Client in UniFi needs no changes;
-- removes the old units, nginx routes `shared-runnable-ufk*.conf`, iptables chains `UFK_*`, the `ufk-awg` namespace, the `20-unifi-forkop.sh` hook and the `ufk` command;
-- rebuilds the sing-box config for the new paths and starts the `unikop*` services.
-
-If the gateway already has both folders, the installer moves nothing and only warns: move the files you need by hand. Leftovers of the old version can be removed with `unikop migrate-legacy`. The panel now opens at `/proxy/network/unikop/`.
 
 ## Panel
 
@@ -226,7 +214,6 @@ python3 unikop/tools/diag-awg-netns.py /tmp/my-awg.conf # a real server: externa
 | `unikop web enable\|disable` | turn the panel on or off in UniFi's nginx |
 | `unikop boot` | restores units after a firmware update |
 | `unikop language [ru\|en]` | language of the panel and messages |
-| `unikop migrate-legacy` | removes what is left of unifi-forkop |
 
 The `unikop-maint` timer checks the outbounds every 30 seconds and switches them to the fallback when needed. It also repeats `guard`, restores the AmneziaWG rules and the panel route, and updates subscriptions and rule sets. Subscriptions update on their own interval, lists on the common one. If the set of servers or downloaded lists changed, the config is rebuilt.
 
