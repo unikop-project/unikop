@@ -169,6 +169,106 @@ function field(label, control, hint) {
 function select(value, options, attrs = {}) {
   return h("select", attrs, options.map((o) => h("option", { value: o.v, selected: o.v === value ? "selected" : null }, o.t)));
 }
+// Selects open a list in UniFi's style instead of the browser's menu: the native element stays where it is
+// (labels, values, change events and focus keep working) and only its menu is replaced. Phones keep their picker.
+const DD = { sel: null, pop: null, i: -1, raf: 0, n: 0 };
+const ddFine = () => !matchMedia("(pointer: coarse)").matches;
+function ddClose(refocus) {
+  if (!DD.pop) return;
+  cancelAnimationFrame(DD.raf);
+  const s = DD.sel, pop = DD.pop;
+  DD.pop = DD.sel = null;  // before remove(): removing the focused list fires its focusout, which closes again
+  pop.remove();
+  if (s) { s.removeAttribute("aria-expanded"); if (refocus && s.isConnected) s.focus({ preventScroll: true }); }
+}
+function ddPick(i) {
+  const s = DD.sel, o = s && s.options[i];
+  ddClose(true);
+  if (!o || o.disabled || s.selectedIndex === i) return;
+  s.selectedIndex = i;
+  s.dispatchEvent(new Event("input", { bubbles: true }));
+  s.dispatchEvent(new Event("change", { bubbles: true }));
+}
+function ddMove(i) {
+  const items = DD.pop.children;
+  if (!items[i]) return;
+  if (items[DD.i]) items[DD.i].classList.remove("active");
+  DD.i = i;
+  items[i].classList.add("active");
+  DD.pop.setAttribute("aria-activedescendant", items[i].id);
+  items[i].scrollIntoView({ block: "nearest" });
+}
+function ddStep(d) {  // the next option that can be chosen, from the active one
+  const items = DD.pop.children;
+  for (let i = DD.i + d; i >= 0 && i < items.length; i += d) if (!items[i].classList.contains("off")) return ddMove(i);
+}
+function ddPlace() {
+  let s = DD.sel;
+  if (!s.isConnected) {  // the page was painted again: follow the same select, or close
+    const key = s.getAttribute("data-focus-key"), lab = s.getAttribute("aria-label");
+    const next = key ? document.querySelector('select[data-focus-key="' + CSS.escape(key) + '"]')
+      : lab ? document.querySelector('select[aria-label="' + CSS.escape(lab) + '"]') : null;
+    if (!next) return ddClose(false);
+    DD.sel = s = next;
+    s.setAttribute("aria-expanded", "true");
+  }
+  const r = s.getBoundingClientRect(), p = DD.pop;
+  const below = innerHeight - r.bottom - 12, above = r.top - 12;
+  const up = below < Math.min(p.scrollHeight, 200) && above > below;
+  p.style.minWidth = r.width + "px";
+  p.style.maxHeight = Math.max(120, Math.min(320, up ? above : below)) + "px";
+  p.style.left = Math.max(8, Math.min(r.left, innerWidth - p.offsetWidth - 8)) + "px";
+  p.style.top = (up ? r.top - 4 - p.offsetHeight : r.bottom + 4) + "px";
+  DD.raf = requestAnimationFrame(ddPlace);
+}
+function ddOpen(s) {
+  ddClose(false);
+  const id = "dd-" + (++DD.n);
+  const name = s.getAttribute("aria-label") || (s.labels && s.labels[0] ? s.labels[0].textContent : null);
+  const pop = h("div", { class: "dd-pop", role: "listbox", tabindex: "-1", id, "aria-label": name },
+    [...s.options].map((o, i) => h("div", { class: "dd-opt" + (o.disabled ? " off" : ""), role: "option", id: id + "-" + i,
+      "aria-selected": String(i === s.selectedIndex), "aria-disabled": o.disabled ? "true" : null,
+      onmousedown: (e) => e.preventDefault(), onclick: () => { if (!o.disabled) ddPick(i); },
+      onmousemove: () => { if (DD.i !== i && !o.disabled) ddMove(i); } }, icon("check"), h("span", {}, o.textContent))));
+  pop.addEventListener("keydown", (e) => {
+    const k = e.key, items = pop.children;
+    if (k === "ArrowDown" || k === "ArrowUp") ddStep(k === "ArrowDown" ? 1 : -1);
+    else if (k === "Home" || k === "End") { DD.i = k === "Home" ? -1 : items.length; ddStep(k === "Home" ? 1 : -1); }
+    else if (k === "PageDown" || k === "PageUp") { for (let n = 0; n < 8; n++) ddStep(k === "PageDown" ? 1 : -1); }
+    else if (k === "Enter" || k === " ") ddPick(DD.i);
+    else if (k === "Escape" || k === "Tab") ddClose(true);
+    else if (k.length === 1 && !e.ctrlKey && !e.metaKey) {  // jump to the next option starting with the letter
+      const c = k.toLowerCase(), n = items.length;
+      for (let j = 1; j <= n; j++) {
+        const i = (DD.i + j) % n;
+        if (!items[i].classList.contains("off") && items[i].textContent.trim().toLowerCase().startsWith(c)) { ddMove(i); break; }
+      }
+    } else return;
+    e.preventDefault(); e.stopPropagation();
+  });
+  pop.addEventListener("focusout", (e) => { if (!pop.contains(e.relatedTarget)) ddClose(false); });
+  document.body.append(pop);
+  DD.sel = s; DD.pop = pop; DD.i = -1;
+  s.setAttribute("aria-expanded", "true");
+  ddPlace();
+  ddMove(Math.max(0, s.selectedIndex));
+  pop.focus({ preventScroll: true });
+}
+document.addEventListener("mousedown", (e) => {
+  const s = e.target.closest && e.target.closest("select");
+  if (!s || s.multiple || s.size > 1 || s.disabled || e.button !== 0 || !ddFine()) return;
+  e.preventDefault();
+  if (DD.sel === s) return ddClose(true);
+  s.focus({ preventScroll: true });
+  ddOpen(s);
+}, true);
+document.addEventListener("keydown", (e) => {
+  const s = e.target;
+  if (s.tagName !== "SELECT" || s.multiple || DD.sel || !ddFine() || e.ctrlKey || e.metaKey) return;
+  if (e.key === " " || e.key === "Enter" || e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "F4") {
+    e.preventDefault(); e.stopPropagation(); ddOpen(s);
+  }
+}, true);
 function toggle(checked, onchange, { name = null, inLabel = false } = {}) {
   return h(inLabel ? "span" : "label", { class: "switch", onclick: inLabel ? null : (e) => e.stopPropagation() },
     h("input", { type: "checkbox", checked, "aria-label": name, onchange: (e) => onchange(e.target.checked) }), h("span", { "aria-hidden": "true" }));
