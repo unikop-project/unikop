@@ -221,6 +221,10 @@ class History:
     RE_FROM = re.compile(r"\bfrom \[?([0-9a-fA-F.:]+?)\]?:\d+")
     RE_DEST = re.compile(r"\b(?:dial (?:tcp|udp)\d? |connection to |connect to |lookup )\[?([\w.\-:]+?)\]?(?::(\d+))?(?=[:\s]|$)")
     RE_OUT = re.compile(r"\boutbound/[\w-]+\[([^\]]+)\]")
+    RE_DNS = re.compile(r"\bprocess DNS packet: ([\w.\-]+?)\.?:")
+    # Lines that name no destination and need nothing from anyone: a device closing its own connection
+    # first, or sending something that is not a DNS question to port 53. Kept out of the journal.
+    RE_NOISE = re.compile(r"endpoint not connected|bad question (name|size)|bad rdata|buffer size too small")
 
     def record_log(self, entry, now=None):
         level = str(entry.get("type") or entry.get("level") or "").lower()
@@ -229,10 +233,14 @@ class History:
         text = self.RE_CTX.sub("", str(entry.get("payload") or "")).strip()
         if not text:
             return
+        if self.RE_NOISE.search(text):
+            return
         src, dst, out = self.RE_FROM.search(text), self.RE_DEST.search(text), self.RE_OUT.search(text)
+        dns = None if dst else self.RE_DNS.search(text)
         item = {"ts": round(now if now is not None else time.time(), 3), "level": "warning" if level.startswith("warn") else "error",
-                "text": text[:600], "source": src.group(1) if src else "", "host": dst.group(1) if dst else "",
-                "port": (dst.group(2) or "") if dst else "", "outbound": out.group(1) if out else ""}
+                "text": text[:600], "source": src.group(1) if src else "",
+                "host": dst.group(1) if dst else dns.group(1) if dns else "",
+                "port": (dst.group(2) or "") if dst else "53" if dns else "", "outbound": out.group(1) if out else ""}
         item["first"] = item["ts"]
         with self.lock:
             last = self.errors[-1] if self.errors else None

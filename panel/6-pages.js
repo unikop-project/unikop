@@ -503,25 +503,31 @@ function serverDrawer(secName, tag) {
 
 // sing-box's error text in plain words: what happened and the usual cause. The original stays in «Подробности».
 function errDiagnosis(e) {
-  const t = e.text || "", srv = e.outbound ? tagLabel(e.outbound) : "";
+  const t = e.text || "", direct = e.outbound === "direct", srv = e.outbound && !direct ? tagLabel(e.outbound) : "";
   const via = srv ? T(" через сервер «") + srv + T("»") : "";
+  // Straight to the address, no server: what fails is the provider's path to it, most often a block.
+  const blocked = T("Прямое соединение не прошло — скорее всего, провайдер блокирует этот адрес. Если он нужен, добавьте его в секцию «через сервер».");
   // A name that opened before failing now points at DNS rather than at the site.
   const dnsCause = seenHosts().has(String(e.host || "").toLowerCase())
     ? T("Раньше этот адрес открывался — скорее всего, сбой DNS, а не сайта. Если так со всеми сайтами — проверьте DNS роутера.")
     : T("DNS не ответил, или такого адреса нет. Если так со всеми сайтами — проверьте DNS роутера.");
   const R = [
     [/no such host|server misbehaving|lookup .*(no answer|timeout)/i, "dns", T("DNS не ответил"), dnsCause],
+    [/process DNS packet|exchange[46]?:/i, "dns", T("DNS-сервер не ответил"), T("Ядро не получило ответ от DNS-сервера. Если так со многими адресами — проверьте настройку DNS и связь роутера.")],
+    [/canceled/i, "site", T("Устройство не дождалось соединения"), T("Приложение само отменило попытку — обычно вслед за медленным или заблокированным адресом рядом в журнале.")],
     [/tls|handshake|certificate|x509|reality/i, "server", T("Ошибка шифрования") + via, T("Обычно это неверные настройки сервера (SNI, ключ, Reality) или подмена трафика по пути.")],
     [/authenticat|unauthori[sz]ed|invalid user|bad password|uuid/i, "server", T("Сервер не принял ключ") + via, T("Неверный пароль или UUID, либо подписка истекла.")],
     [/refused/i, srv ? "server" : "site", srv ? T("Сервер «") + srv + T("» отказал в соединении") : T("Адрес отказал в соединении"), T("Сервер перегружен, не пускает к этому сайту или не работает на этом порту.")],
-    [/i\/o timeout|timed out|deadline exceeded|timeout/i, srv ? "server" : "site", srv ? T("Сервер «") + srv + T("» не ответил вовремя") : T("Адрес не ответил вовремя"), T("Сервер недоступен или перегружен, либо связь с ним блокируется.")],
-    [/reset by peer|connection reset/i, srv ? "server" : "net", T("Соединение оборвано") + via, T("Обычно его обрывает провайдер или фильтрация по пути к серверу.")],
+    [/i\/o timeout|timed out|deadline exceeded|timeout/i, srv ? "server" : "site", srv ? T("Сервер «") + srv + T("» не ответил вовремя") : direct ? T("Адрес не ответил напрямую") : T("Адрес не ответил вовремя"),
+      direct ? blocked : T("Сервер недоступен или перегружен, либо связь с ним блокируется.")],
+    [/reset by peer|connection reset/i, srv ? "server" : "net", T("Соединение оборвано") + via, direct ? blocked : T("Обычно его обрывает провайдер или фильтрация по пути к серверу.")],
     [/no route|network is unreachable|host is unreachable/i, "net", T("Нет маршрута до адреса"), T("Нет связи с этой сетью: проверьте подключение роутера или IPv6.")],
     [/EOF|broken pipe|use of closed/i, srv ? "server" : "site", T("Соединение закрыто раньше времени") + via, T("Сервер закрыл соединение: часто неверный ключ или лимит подписки.")],
   ];
   const m = R.find(([rx]) => rx.test(t));
   return m ? { kind: m[1], title: m[2], cause: m[3] }
-    : { kind: srv ? "server" : "site", title: T("Ошибка соединения") + via, cause: T("Причина — в исходном сообщении sing-box.") };
+    : { kind: srv ? "server" : e.host ? "site" : "net", title: srv || e.host ? T("Ошибка соединения") + via : T("Ошибка ядра"),
+      cause: T("Сообщение ядра: ") + (t.length > 160 ? t.slice(0, 160) + "…" : t) };
 }
 // What failed, in one word, for the status column: the kind of failure, not sing-box's log level.
 const KIND_LABEL = { dns: "DNS", server: "сбой сервера", site: "адрес", net: "сеть" };
@@ -1242,8 +1248,11 @@ function problems() {
   const recent = recentErrors(), by = new Map();
   for (const c of recent) {
     const dg = errDiagnosis(c);
-    const key = c.outbound ? "srv:" + c.outbound : dg.kind === "dns" ? "dns" : "host:" + (c.host || "");
-    const p = by.get(key) || { key, rows: [], hosts: new Set(), devs: new Set(), maybe: new Set(), last: 0, first: Infinity, outbound: c.outbound, kind: dg.kind, host: c.host };
+    // Straight-out failures are one problem: the provider's blocks, however many addresses they hit.
+    const direct = c.outbound === "direct" && dg.kind !== "dns";
+    const key = direct ? "direct" : c.outbound ? "srv:" + c.outbound : dg.kind === "dns" ? "dns" : "host:" + (c.host || "");
+    const p = by.get(key) || { key, rows: [], hosts: new Set(), devs: new Set(), maybe: new Set(), last: 0, first: Infinity,
+      outbound: direct ? "" : c.outbound, kind: dg.kind, host: c.host };
     p.rows.push(c); if (c.host) p.hosts.add(c.host);
     if (c.source && !c.guess) p.devs.add(c.source); else (c.source ? [c.source] : c.maybe || []).forEach((ip) => p.maybe.add(ip));
     p.last = Math.max(p.last, c.start || 0); p.first = Math.min(p.first, c.first || c.start || 0);
@@ -1259,7 +1268,13 @@ function problemTitle(p) {
     return T("Сервер «") + tagLabel(p.outbound) + T("»") + (r.sec ? T(" (секция «") + r.sec.name + T("»)") : "") + ": " + errDiagnosis(p.latest).title.replace(/^Сервер «[^»]*» /, "").replace(/^Server "[^"]*" /, "");
   }
   if (p.key === "dns") return T("DNS не отвечает") + (p.hosts.size === 1 ? ": " + p.host : T(" для ") + plural(p.hosts.size, "адреса", "адресов", "адресов"));
-  return errDiagnosis(p.latest).title + ": " + (p.host || "—");
+  if (p.key === "direct") {
+    const hosts = [...p.hosts];
+    return hosts.length === 1 ? T("Не открывается напрямую: ") + hosts[0]
+      : T("Напрямую не открываются ") + plural(hosts.length, "адрес", "адреса", "адресов") + ": " + hosts.slice(0, 2).join(", ") + (hosts.length > 2 ? T(" и ещё ") + (hosts.length - 2) : "");
+  }
+  const title = errDiagnosis(p.latest).title;
+  return p.host ? title + ": " + p.host : title;
 }
 let showAllProblems = false;
 function failuresCard() {
@@ -1279,11 +1294,11 @@ function failuresCard() {
     const who = sure.length ? T("устройства: ") + sure.join(", ") + (maybe.length ? T("; возможно: ") + maybe.join(", ") : "")
       : maybe.length ? T("возможно: ") + maybe.join(", ") : T("устройство не определено");
     const act = (label, fn, key) => h("button", { class: "btn small", type: "button", "data-focus-key": key, onclick: fn }, label);
-    const show = () => { Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connWindow: "15", connDev: "", connSrv: p.outbound || "", filter: p.outbound ? "" : p.key === "dns" ? T("DNS не ответил").toLowerCase() : p.host || "" }); connAnnounce = true; render(); focusKey("conn-filter"); };
+    const show = () => { Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connWindow: "15", connDev: "", connSrv: p.key === "direct" ? "direct" : p.outbound || "", filter: p.outbound || p.key === "direct" ? "" : p.key === "dns" ? T("DNS не ответил").toLowerCase() : p.host || "" }); connAnnounce = true; render(); focusKey("conn-filter"); };
     return h("li", { class: "problem sev-" + p.sev },
       h("div", { class: "grow" }, h("div", { class: "p-title" }, problemTitle(p)),
         h("div", { class: "muted p-meta" }, [plural(p.rows.length, "ошибка", "ошибки", "ошибок") + (p.last - p.first < 1 ? T(" в ") + fmtStamp(p.last) : T(" с ") + fmtStamp(p.first) + T(" по ") + fmtStamp(p.last)),
-          plural(p.hosts.size, "сайт", "сайта", "сайтов"), who].join(" · ")),
+          p.hosts.size ? plural(p.hosts.size, "сайт", "сайта", "сайтов") : null, who].filter(Boolean).join(" · ")),
         h("div", { class: "muted p-cause" }, errDiagnosis(p.latest).cause)),
       h("div", { class: "toolbar" }, p.outbound ? act(T("Сервер"), () => { const r = connRoute(p.latest); serverDrawer(r.sec ? r.sec.name : tagSection(p.outbound), p.outbound); }, "prob-srv:" + p.key) : null,
         act(T("Показать"), show, "prob:" + p.key)));

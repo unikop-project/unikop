@@ -96,6 +96,19 @@ class ConnLog(unittest.TestCase):
         self.assertEqual((errs[1]["host"], errs[1]["outbound"], errs[1]["repeat"], errs[1]["ts"]), ("rr4.googlevideo.com", "Видео/NL", 3, 100))
         self.assertEqual(errs[1]["first"], 52)
 
+    def test_noise_is_left_out_and_dns_errors_name_the_query(self):
+        h = History()
+        for i, text in enumerate([
+                "connection: connection download closed: close tcp 169.254.77.2:443->192.168.77.142:51000: endpoint not connected",
+                "router: process DNS packet: unpack request: bad question name: dns: buffer size too small",
+                "router: process DNS packet: unpack request: bad question name: dns: bad rdata"]):
+            h.record_log({"type": "error", "payload": text}, now=10 + i)
+        self.assertEqual(h.connlog()["errors"], [])
+        h.record_log({"type": "error", "payload": "[2603595166 1.33s] router: process DNS packet: clck.yandex.net.: "
+                                                  "read udp 169.254.77.2:54405->169.254.77.1:53: read: connection refused"}, now=20)
+        (e,) = h.connlog()["errors"]
+        self.assertEqual((e["host"], e["port"]), ("clck.yandex.net", "53"))
+
     def test_outbound_error_is_attributed_to_the_device_that_went_there(self):
         h = History()
         h.record_traffic([conn("a", "10.0.0.31", 0, 0, host="rr4.googlevideo.com")], now=100)
