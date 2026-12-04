@@ -175,7 +175,6 @@ EN = {
     "tuic: нужны UUID и пароль (tuic://uuid:password@host:port)": "tuic: UUID and password required (tuic://uuid:password@host:port)",
     ": не указан адрес сервера": ": server address not specified",
     ": ссылка отключает проверку сертификата (insecure); разрешите явно через \"allow_insecure\": true": ": the link disables certificate verification (insecure); allow it explicitly with \"allow_insecure\": true",
-    "%s: encryption=%s (VLESS Encryption) не поддерживается sing-box": "%s: encryption=%s (VLESS Encryption) is not supported by sing-box",
     "vmess: поддерживается только формат v2rayN (base64 JSON)": "vmess: only the v2rayN format (base64 JSON) is supported",
     "ss: метод %s не поддерживается": "ss: method %s is not supported",
     "%s: диапазон портов %d-%d перевёрнут": "%s: port range %d-%d is reversed",
@@ -575,4 +574,9 @@ EN = {
         "list %s: FakeIP goes without it — could not pick out its domains: %s",
     "DNS, «Только для устройств»": "DNS, «Only for devices»",
     "sing-box не найден": "sing-box not found",
+    "%s: encryption — не похоже на VLESS Encryption (mlkem768x25519plus.…)":
+        "%s: encryption does not look like VLESS Encryption (mlkem768x25519plus.…)",
+    "%s: encryption=%s (VLESS Encryption) работает только с ядром sing-box-extended":
+        "%s: encryption=%s (VLESS Encryption) works only with the sing-box-extended core",
+    "%s: ws early data ed=%s вне допустимого диапазона": "%s: ws early data ed=%s is out of range",
 }

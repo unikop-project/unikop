@@ -115,7 +115,9 @@ class WgConf(unittest.TestCase):
 
 class GeneratorTunnels(unittest.TestCase):
     X = "vless://00000000-0000-4000-8000-000000000000@x.example:443?security=reality&type=xhttp&sni=www.example.com&pbk=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8#XH"
-    X_FP = X.replace("#XH", "&fp=chrome#XH")  # as handed to the core: no fingerprint means Chrome
+    # as handed to the core: canonical names, and no fingerprint means Chrome
+    X_FP = ("vless://00000000-0000-4000-8000-000000000000@x.example:443?type=xhttp&security=reality&sni=www.example.com"
+            "&fp=chrome&pbk=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8#XH")
 
     def cfg(self, core_name="sing-box"):
         return {"version": 2, "core": core_name, "entries": [{"id": "main", "port": 51821}], "sections": [

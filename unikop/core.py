@@ -422,7 +422,7 @@ def preview_subscription(conn, cached_key=None, fetch=None):
             raise UnikopError("; ".join(errs[:3]) or tr("пустая подписка"))
     try:
         warnings = []
-        nodes = subscription_nodes(conn, links, warnings)
+        nodes = subscription_nodes(conn, links, warnings, current_core())
     except Exception as exc:  # a bad rename or filter regex the model did not catch
         raise UnikopError(str(exc))
     return {"links": len(links), "nodes": len(nodes), "cached": cached,

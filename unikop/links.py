@@ -120,16 +120,21 @@ def _check_plain(allow_insecure, scheme, what):
 def _tls(q, host, insecure, default_alpn=None, utls_default=True):
     tls = {"enabled": True}
     sni = _first(q, "sni", "peer", "host_sni")
+    if not sni and _is_ip(host):
+        # a CDN link names the site only in Host; Go sends no SNI for an IP (v2rayN falls back the same way)
+        front = _first(q, "host").split(",")[0].strip()
+        sni = front if front and not _is_ip(front) else ""
     tls["server_name"] = sni or host
     alpn = _first(q, "alpn")
     if alpn:
-        tls["alpn"] = [a for a in alpn.split(",") if a]
+        tls["alpn"] = [a.strip() for a in alpn.split(",") if a.strip()]
     elif default_alpn:
         tls["alpn"] = list(default_alpn)
     if insecure:
         tls["insecure"] = True
     # A link without fp means Chrome (share-link standard): Go's own TLS hello is easy to fingerprint.
     fp = _first(q, "fp", "fingerprint").lower() or ("chrome" if utls_default else "")
+    fp = {"randomizednoalpn": "randomized"}.get(fp, fp)  # Xray's name; sing-box has the one
     if fp and fp != "none":
         if fp not in UTLS:
             raise LinkError(tr("отпечаток fp=%s не поддерживается sing-box") % fp[:20])
@@ -137,16 +142,51 @@ def _tls(q, host, insecure, default_alpn=None, utls_default=True):
     return tls
 
 
-def _refuse_unsupported_security(q, scheme):
-    """Options that harden a connection and that sing-box 1.13 cannot express. Dropping them would
-    leave a dead node (VLESS Encryption) or a quietly weaker one (pinning, ECH, post-quantum check)."""
-    enc = _first(q, "encryption").lower()
-    if enc and enc != "none":
-        raise LinkError(tr("%s: encryption=%s (VLESS Encryption) не поддерживается sing-box") % (scheme, enc[:24]))
+def _vless_encryption(enc, scheme):
+    """Xray's VLESS Encryption as sing-box-extended parses it (protocol/vless parseClientEncryption):
+    mlkem768x25519plus.<native|xorpub|random>.<0rtt|1rtt>[.<padding>...].<key>[.<key>...], keys in
+    raw base64url of 32 or 1184 bytes. Checked here: the core would refuse the whole config over one node."""
+    bad = LinkError(tr("%s: encryption — не похоже на VLESS Encryption (mlkem768x25519plus.…)") % scheme)
+    parts = enc.split(".")
+    if len(parts) < 4 or parts[0] != "mlkem768x25519plus" or parts[1] not in ("native", "xorpub", "random") \
+            or parts[2] not in ("0rtt", "1rtt"):
+        raise bad
+    keys, padding = 0, True
+    for seg in parts[3:]:
+        if padding and len(seg) < 20 and re.fullmatch(r"[0-9]+-[0-9]+-[0-9]+", seg):
+            continue
+        padding = False
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", seg):
+            raise bad
+        try:
+            raw = base64.urlsafe_b64decode(seg + "=" * (-len(seg) % 4))
+        except (ValueError, binascii.Error):
+            raise bad
+        if len(raw) not in (32, 1184):
+            raise bad
+        keys += 1
+    if not keys:
+        raise bad
+    return enc
+
+
+def _refuse_unsupported_security(q, scheme, encryption_ok=False):
+    """Options that harden a connection and that the core cannot express. Dropping them would leave a
+    dead node (VLESS Encryption) or a quietly weaker one (pinning, ECH, post-quantum check).
+    encryption_ok: the core is sing-box-extended, which speaks VLESS Encryption; returns it then."""
+    enc = _first(q, "encryption")
+    if enc and enc.lower() != "none":
+        if not encryption_ok:
+            raise LinkError(tr("%s: encryption=%s (VLESS Encryption) работает только с ядром sing-box-extended")
+                            % (scheme, enc[:24]))
+        enc = _vless_encryption(enc.strip(), scheme)
+    else:
+        enc = ""
     for key, what in (("pcs", tr("закрепление сертификата (pcs)")), ("vcn", tr("проверка сертификата по имени (vcn)")),
                       ("ech", "ECH"), ("pqv", tr("постквантовая проверка REALITY (pqv)"))):
         if _first(q, key):
             raise LinkError(tr("%s: %s не поддерживается sing-box — без него соединение было бы слабее") % (scheme, what))
+    return enc
 
 
 def _transport(q, scheme):
@@ -183,10 +223,14 @@ def _transport(q, scheme):
             t["path"] = (base or "/") + ("?" + "&".join(rest) if rest else "")
         if ed:
             try:
-                t["max_early_data"] = int(ed)
-                t["early_data_header_name"] = "Sec-WebSocket-Protocol"
+                n = int(ed)
             except ValueError:
-                pass
+                n = 0
+            if not 0 <= n <= 0xFFFFFFFF:  # sing-box reads it as uint32 and would refuse the whole config
+                raise LinkError(tr("%s: ws early data ed=%s вне допустимого диапазона") % (scheme, ed[:12]))
+            if n:
+                t["max_early_data"] = n
+                t["early_data_header_name"] = "Sec-WebSocket-Protocol"
         if host:
             t["headers"] = {"Host": host}
         return t
@@ -224,6 +268,9 @@ def _set_transport(out, transport):
     tls = out.get("tls") or {}
     if transport["type"] in ("ws", "httpupgrade") and tls.get("alpn"):
         tls["alpn"] = [a for a in tls["alpn"] if a not in ("h2", "h3")] or ["http/1.1"]
+    elif transport["type"] in ("grpc", "http") and tls.get("alpn") and "h2" not in tls["alpn"]:
+        # gRPC and the http transport are HTTP/2: sing-box adds h2 only when alpn is empty
+        tls["alpn"] = ["h2"] + [a for a in tls["alpn"] if a != "http/1.1"]
 
 
 def _reality_key(pbk, scheme):
@@ -267,7 +314,16 @@ def _apply_security(out, q, host, insecure, scheme):
     return security if security not in ("", "xtls") else ("none" if not security else "tls")
 
 
-def parse_vless(link, allow_insecure=False):
+def _is_ip(value):
+    import ipaddress
+    try:
+        ipaddress.ip_address(str(value).strip("[]"))
+        return True
+    except ValueError:
+        return False
+
+
+def parse_vless(link, allow_insecure=False, core=None):
     parts = urlsplit(link)
     q = _query(parts)
     host, port = _host_port(parts, "vless")
@@ -275,8 +331,10 @@ def parse_vless(link, allow_insecure=False):
     if not uuid:
         raise LinkError(tr("vless: не указан UUID"))
     insecure = _check_insecure(q, allow_insecure, "vless")
-    _refuse_unsupported_security(q, "vless")
+    enc = _refuse_unsupported_security(q, "vless", encryption_ok=core == "extended")
     out = {"type": "vless", "server": host, "server_port": port, "uuid": uuid}
+    if enc:
+        out["encryption"] = enc
     pe = _first(q, "packetEncoding", "packet_encoding").lower()
     if pe in ("", "xudp", "packetaddr"):
         out["packet_encoding"] = pe or "xudp"
@@ -286,13 +344,13 @@ def parse_vless(link, allow_insecure=False):
     if flow and flow.lower() not in VLESS_FLOWS:
         raise LinkError(tr("vless: flow %r не поддерживается sing-box") % flow[:40])
     security = _apply_security(out, q, host, insecure, "vless")
-    if security == "none":
+    if security == "none" and not enc:  # VLESS Encryption is made to run without TLS
         _check_plain(allow_insecure, "vless", "security=none")
     transport = _transport(q, "vless")
     if flow:
         # Vision works only on a raw TCP stream inside TLS or REALITY; anywhere else every
         # connection fails with "not a valid supported TLS connection"
-        if transport or security == "none":
+        if transport or (security == "none" and not enc):
             raise LinkError(tr("vless: flow=%s работает только с type=tcp и TLS или REALITY") % flow[:40])
         out["flow"] = VLESS_FLOWS[flow.lower()]
     _set_transport(out, transport)
@@ -558,15 +616,16 @@ def _guarded(fn):
 
 
 @_guarded
-def parse_link(link, allow_insecure=False):
-    """Return (display_name, outbound_without_tag)."""
+def parse_link(link, allow_insecure=False, core=None):
+    """Return (display_name, outbound_without_tag). core: the configured core ("extended" allows VLESS
+    Encryption)."""
     link = link.strip()
     scheme = link.split("://", 1)[0].lower() if "://" in link else ""
     parser = PARSERS.get(scheme)
     if not parser:
         # Only a scheme-shaped prefix is echoed: these errors end up in the panel's warnings.
         raise LinkError(tr("протокол %r не поддерживается") % (scheme if SCHEME_RE.match(link) else "?"))
-    return parser(link, allow_insecure)
+    return parser(link, allow_insecure, core) if scheme == "vless" else parser(link, allow_insecure)
 
 
 FORKOP_TRANSPORTS = ("xhttp", "splithttp")
@@ -588,6 +647,35 @@ def needs_forkop(link):
             return False
         return isinstance(v, dict) and str(v.get("net", "")).lower() in FORKOP_TRANSPORTS
     return False
+
+
+# What the cores' own link parsers read for security and transport. They match these names exactly and
+# case-sensitively (extended: parser/link/vless.go), so a link is handed on with them rewritten from what
+# was checked: TLS=, type=XHTTP, publicKey= or a serviceName= that overrides the SNI would otherwise be
+# read differently from how it was checked, down to a plaintext connection.
+_CANON = {"type", "net", "security", "insecure", "allowinsecure", "allow_insecure", "skip-cert-verify",
+          "servicename", "service_name", "sni", "peer", "host_sni", "alpn", "fp", "fingerprint", "pbk",
+          "publickey", "public_key", "sid", "shortid", "short_id", "flow", "encryption"}
+
+
+def _canonical_link(link, security, tls):
+    from urllib.parse import quote
+    base, hsep, frag = link.partition("#")
+    head, _, query = base.partition("?")
+    keep = [item for item in query.split("&") if item and unquote(item.partition("=")[0]).lower() not in _CANON]
+    fields = [("type", "xhttp"), ("security", security)]
+    if tls:
+        fields.append(("sni", tls.get("server_name", "")))
+        if tls.get("alpn"):
+            fields.append(("alpn", ",".join(tls["alpn"])))
+        if tls.get("insecure"):
+            fields.append(("insecure", "1"))
+        fields.append(("fp", (tls.get("utls") or {}).get("fingerprint") or "chrome"))
+        reality = tls.get("reality") or {}
+        if reality:
+            fields += [("pbk", reality["public_key"]), ("sid", reality.get("short_id", ""))]
+    keep += ["%s=%s" % (k, quote(v, safe=",")) for k, v in fields if v]
+    return head + "?" + "&".join(keep) + hsep + frag
 
 
 def _with_query(link, key, value):
@@ -630,13 +718,11 @@ def check_forkop_link(link, allow_insecure=False):
         raise LinkError(tr("%s: flow не работает с xhttp") % scheme)
     if scheme == "trojan" and not q.get("security"):
         q["security"] = "tls"
-        link = _with_query(link, "security", "tls")
-    security = _apply_security({}, q, host, insecure, scheme)
+    out = {}
+    security = _apply_security(out, q, host, insecure, scheme)
     if security == "none":
         _check_plain(allow_insecure, scheme, "security=none")
-    elif not _first(q, "fp", "fingerprint"):
-        link = _with_query(link, "fp", "chrome")
-    return link
+    return _canonical_link(link, security, out.get("tls"))
 
 
 @_guarded
@@ -659,7 +745,7 @@ def with_fragment(link, name):
 
 def parse_subscription(body):
     """Split a subscription body into share links. Returns (links, errors)."""
-    text = body.strip()
+    text = body.lstrip("\ufeff").strip()
     if "://" not in text:
         try:
             text = _b64decode(text)

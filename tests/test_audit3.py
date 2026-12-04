@@ -74,10 +74,31 @@ class ForkopLinks(unittest.TestCase):
     X = "vless://%s@x.example:443?type=xhttp&security=reality&sni=www.example.com&pbk=%s#X" % (UUID, PBK)
 
     def test_good_link_passes_unchanged(self):
+        from urllib.parse import parse_qsl, urlsplit
+
+        def params(link):
+            return sorted(parse_qsl(urlsplit(link).query))
         with_fp = self.X.replace("#X", "&fp=firefox#X")
-        self.assertEqual(check_forkop_link(with_fp), with_fp)
+        self.assertEqual(params(check_forkop_link(with_fp)), params(with_fp))
+        self.assertTrue(check_forkop_link(with_fp).endswith("#X"))
         # no fingerprint: Chrome, as for every other link (REALITY needs uTLS in sing-box-extended)
-        self.assertEqual(check_forkop_link(self.X), self.X.replace("#X", "&fp=chrome#X"))
+        self.assertEqual(params(check_forkop_link(self.X)), params(self.X.replace("#X", "&fp=chrome#X")))
+
+    def test_handed_on_as_checked(self):
+        # the cores' parsers match names and values exactly: what was checked is what they read
+        from urllib.parse import parse_qs, urlsplit
+
+        def params(link):
+            return {k: v[0] for k, v in parse_qs(urlsplit(check_forkop_link(link)).query).items()}
+        tls = "vless://%s@127.0.0.1:443?security=TLS&sni=a.example&type=XHTTP&path=/x&mode=auto#T" % UUID
+        p = params(tls)
+        self.assertEqual((p["security"], p["type"], p["fp"], p["path"], p["mode"]), ("tls", "xhttp", "chrome", "/x", "auto"))
+        p = params("vless://%s@h.example:443?security=reality&sni=www.example.com&publicKey=%s&shortId=ab"
+                   "&fingerprint=Firefox&net=splithttp&serviceName=evil.example#R" % (UUID, PBK))
+        self.assertEqual((p["pbk"], p["sid"], p["fp"], p["type"], p["sni"]), (PBK, "ab", "firefox", "xhttp", "www.example.com"))
+        self.assertNotIn("serviceName", p)  # it would override the SNI in extended's parser
+        p = params("vless://%s@h.example:443?security=xtls&sni=a.example&type=xhttp&fp=none#N" % UUID)
+        self.assertEqual((p["security"], p["fp"]), ("tls", "chrome"))
 
     def test_refused(self):
         bad = {

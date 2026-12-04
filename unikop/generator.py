@@ -181,7 +181,7 @@ def patch_outbound(ob, patch):
     return ob
 
 
-def subscription_nodes(conn, links, warnings):
+def subscription_nodes(conn, links, warnings, core=None):
     """Raw links -> [(display name, kind, payload)] after rename, prefix/suffix and filter.
     kind "outbound" (payload: sing-box outbound) or "sidecar" (payload: a link for sing-box-forkop)."""
     rules = parse_rename(conn.get("rename", ""))
@@ -200,7 +200,7 @@ def subscription_nodes(conn, links, warnings):
                 name = link_summary(link)[0]
                 payload = check_forkop_link(link, allow)
             else:
-                name, payload = parse_link(link, allow)
+                name, payload = parse_link(link, allow, core)
         except LinkError as exc:
             skip(exc, exc.kind)
             continue
@@ -292,7 +292,7 @@ def build_members(s, b, subscription_links):
             links = subscription_links.get(subscription_key(s["name"], cname), [])
             if not links:
                 b.warnings.append(tr("%s: подписка ещё не загружена или пуста") % where)
-            for name, kind, payload in subscription_nodes(c, links, b.warnings):
+            for name, kind, payload in subscription_nodes(c, links, b.warnings, b.core):
                 name = unique(name)
                 tag = "%s/%s" % (s["name"], name)
                 if kind == "sidecar":
@@ -311,7 +311,7 @@ def build_members(s, b, subscription_links):
                     _, _, server, port = link_summary(link)
                     link = check_forkop_link(link, bool(c.get("allow_insecure")))
                 else:
-                    _, ob = parse_link(link, bool(c.get("allow_insecure")))
+                    _, ob = parse_link(link, bool(c.get("allow_insecure")), b.core)
             except LinkError as exc:
                 raise ConfigError("%s: %s" % (where, exc))
             if forkop:

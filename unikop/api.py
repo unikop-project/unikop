@@ -428,7 +428,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, {"name": name, "type": scheme + "/xhttp", "server": server, "server_port": port,
                                    "sidecar": not core.native_core()})
         try:
-            name, ob = parse_link(str(body.get("link", "")), bool(body.get("allow_insecure")))
+            name, ob = parse_link(str(body.get("link", "")), bool(body.get("allow_insecure")), core.current_core())
         except LinkError as exc:
             raise UnikopError(str(exc))
         self.send(200, {"name": name, "type": ob["type"], "server": ob.get("server"),
