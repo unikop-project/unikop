@@ -80,8 +80,8 @@ unikop srcip enable     # if the result is "sing-box sees device addresses"
 The check runs on the gateway, installs nothing and changes no system files:
 
 ```sh
-cd /tmp && curl -fsSLO https://github.com/adkhomukha/unikop/releases/download/v0.1.0-beta.1/unikop-0.1.0-beta.1.tar.gz
-tar -xzf unikop-0.1.0-beta.1.tar.gz && python3 unikop/tools/preflight.py
+cd /tmp && curl -fsSLO https://github.com/adkhomukha/unikop/releases/download/v0.1.0-beta.2/unikop-0.1.0-beta.2.tar.gz
+tar -xzf unikop-0.1.0-beta.2.tar.gz && python3 unikop/tools/preflight.py
 ```
 
 What it does:
@@ -98,12 +98,22 @@ It ends with a summary. On errors the script exits with code 1. The temporary fo
 On the gateway over SSH, as root, run the installer from a [release](https://github.com/adkhomukha/unikop/releases):
 
 ```sh
-curl -fsSL https://github.com/adkhomukha/unikop/releases/download/v0.1.0-beta.1/install.sh | UNIKOP_LANG=en sh
+curl -fsSL https://github.com/adkhomukha/unikop/releases/download/v0.1.0-beta.2/install.sh | UNIKOP_LANG=en sh
 ```
 
 A release's `install.sh` knows its version and the archive's SHA-256: it downloads that release's `unikop-<version>.tar.gz` and checks the hash. Everything goes into `/data/unikop`. sing-box is pinned to 1.13.21 and verified by SHA-256 as well.
 
-**Updating** is the same command with the new release's address. WireGuard keys, sections and settings stay, the VPN Client in UniFi needs no changes. The installed version: `unikop --version` or the "Log" card in the panel's settings.
+**Updating** is the same command with the new release's address. WireGuard keys, sections and settings stay, the VPN Client in UniFi needs no changes. The installed version: `unikop --version` or the bottom of any panel page.
+
+**Updating from the panel**: Settings → "Updates":
+
+- **Check for updates**: the router asks GitHub for releases itself (and once a day from the maintenance timer); a new version shows in the card and at the bottom of every page ("available: 0.1.0-beta.3") with "What's new" from the CHANGELOG. Betas are offered only while a beta is installed.
+- **Update to …**: the router downloads the release archive, checks its SHA-256 against the release's `SHA256SUMS` and runs the same `install.sh` as a unit of its own (`unikop-update`), since the installer restarts the panel API. The panel shows the progress and reloads itself on the new version.
+- **Install from a file…**: a release archive (`.tar.gz`) or a test build (`.zip`) straight from the browser, no scp. The panel shows the version in the file before installing.
+- **Going back**: the previous version stays in `/data/unikop/app.prev`. If an install fails after the new code was put in place, the previous one comes back by itself. "Go back" in the card switches to the previous version and back.
+- **Private repository**: while the repository is private the router needs a read-only GitHub token. On GitHub: Settings → Developer settings → [Fine-grained tokens](https://github.com/settings/personal-access-tokens/new) → Repository access: Only select repositories → `adkhomukha/unikop` → Permissions: Contents — Read-only. The token is entered in the "Updates" card, kept in `/data/unikop/github.token` (root only) and never sent back to the panel. "Install from a file" works without it.
+
+Install log: `/data/unikop/update/log`. To turn off the daily check: `UNIKOP_UPDATE_CHECK=0` in the timer's environment.
 
 Other ways:
 

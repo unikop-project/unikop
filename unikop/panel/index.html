@@ -739,6 +739,19 @@ ol.logs li.log-debug{color:var(--muted)}
 @media (min-width:601px){.mon-tools{flex-wrap:nowrap}.mon-tools input[type=search]{flex:1;min-width:200px}.mon-tools .btn{flex:none;white-space:nowrap}}
 .conn-ask .checks{margin:10px 0}
 /* version */
+/* updates (5-logs.js) */
+.upd-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+.upd-row input[type=password]{flex:1;min-width:200px;font-family:var(--mono);font-size:13px}
+.upd-token{border-top:1px solid var(--border);margin-top:14px;padding-top:10px}
+.upd-new,.upd-staged{border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px}
+.upd-new{border-color:var(--blue);background:var(--blue-soft)}
+.upd-new p,.upd-staged p{margin:0 0 10px}
+.upd-notes{margin:0 0 10px}
+.upd-notes summary{cursor:pointer;color:var(--blue)}
+.upd-notes-body{white-space:pre-wrap;font-size:13px;max-height:280px;overflow:auto;margin-top:8px;padding:10px 12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius)}
+.upd-log{font-family:var(--mono);font-size:12px;white-space:pre-wrap;max-height:240px;overflow:auto;margin:8px 0 10px;padding:10px 12px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius)}
+.upd-run p{margin:0}
+.upd-link{color:var(--blue);font-weight:600}
 .page-foot{margin:28px 2px 0;font-size:12px;color:var(--faint)}
 .page-foot .link-btn{font-size:12px}
 table.about th{text-align:left;font-weight:normal;color:var(--muted);padding:6px 24px 6px 0;white-space:nowrap;vertical-align:top}
@@ -783,6 +796,7 @@ const EN = /*EN-BEGIN*/{
 " · последняя ошибка ": " · last error ",
 " · с ": " · since ",
 " · с их начала ↓ ": " · since they opened ↓ ",
+" · сейчас ": " · now ",
 " · сейчас ↓ ": " · now ↓ ",
 " · часть — возможно, это устройство": " · some may be from this device",
 " · через sing-box-forkop": " · via sing-box-forkop",
@@ -808,6 +822,8 @@ const EN = /*EN-BEGIN*/{
 " перед применением": " before applying",
 " по ": " to ",
 " пока не виден. Проверяю каждые 3 секунды…": " is not visible yet. Checking every 3 seconds…",
+" прервалась. Посмотрите журнал ниже или повторите.": " stopped halfway. See the log below or try again.",
+" приватный: чтобы роутер видел релизы, нужен токен GitHub только на чтение. На GitHub: ": " is private: for the router to see its releases it needs a read-only GitHub token. On GitHub: ",
 " с ": " from ",
 " серв. · ": " servers · ",
 " теперь «Напрямую».": " now \"Direct\".",
@@ -822,6 +838,7 @@ const EN = /*EN-BEGIN*/{
 " — её трафик временно идёт напрямую. Вернётся сам, когда сервер ответит.": " — its traffic goes direct for now. It switches back automatically when the server responds.",
 " — первой": " — first",
 " — тогда журнал очищали.": " (the log was cleared then).",
+" → Permissions: Contents — Read-only. Токен хранится на роутере, в панель не возвращается.": " → Permissions: Contents — Read-only. The token stays on the router and is never sent back to the panel.",
 "). Перезапустите её по SSH: systemctl restart unikop-api": "). Restart it over SSH: systemctl restart unikop-api",
 "+ Группа": "+ Group",
 "+ Набор": "+ Rule set",
@@ -931,9 +948,12 @@ const EN = /*EN-BEGIN*/{
 "В файле — закрытый ключ туннеля. Он работает только внутри роутера, но пересылать файл всё равно не нужно. Ключ не меняется при «Применить», так что VPN Client настраивается один раз.": "The file holds the tunnel's private key. It only works inside the router, but there is still no need to pass the file around. Apply does not change the key, so the VPN Client is set up once.",
 "Ваш сервер": "Your server",
 "Вернуть": "Undo",
+"Вернуть unikop ": "Go back to unikop ",
 "Вернуть работающую, правки — в черновик": "Restore the running one, keep edits as a draft",
 "Вернуться к правке": "Back to editing",
+"Вернётся код прошлой версии; настройки, ключи и секции останутся. Панель перезапустится, страница обновится сама.": "The code of the previous version comes back; settings, keys and sections stay. The panel restarts and the page reloads by itself.",
 "Версия": "Version",
+"Версия по SSH:": "Version over SSH:",
 "Весь трафик устройств": "All traffic of devices",
 "Весь трафик этих точек входа (без условий)": "All traffic of these entry points (no conditions)",
 "Вид": "View",
@@ -943,6 +963,8 @@ const EN = /*EN-BEGIN*/{
 "Включить «Сохранять IP устройств»": "Turn on \"Keep device IPs\"",
 "Включить найденные": "Enable found",
 "Внутри группы — самый быстрый": "Fastest within the group",
+"Возвращаю unikop ": "Going back to unikop ",
+"Возвращена версия ": "Back on version ",
 "Возможно": "Possibly",
 "Восстановить": "Restore",
 "Временно напрямую": "Go direct for now",
@@ -982,6 +1004,7 @@ const EN = /*EN-BEGIN*/{
 "ГБ": "GB",
 "Гбит/с": "Gbit/s",
 "Готово": "Done",
+"Готово к установке: ": "Ready to install: ",
 "Группа": "Group",
 "Группа с таким именем уже есть": "A group with this name already exists",
 "Группировать": "Group",
@@ -1003,6 +1026,7 @@ const EN = /*EN-BEGIN*/{
 "Добавьте сервер: ссылку, подписку, WireGuard или JSON sing-box": "Add a server: a link, subscription, WireGuard, or sing-box JSON",
 "Домены секций узнаются из самих соединений: по имени сайта в начале TLS- и HTTP-соединения (SNI, Host). DNS решает другое: кто видит, какие сайты открывают устройства, и какой адрес сайта получит прокси.": "Section domains are taken from the connections themselves: the site name at the start of a TLS or HTTP connection (SNI, Host). DNS decides something else: who sees which sites the devices open, and which address of a site the proxy gets.",
 "Дополнительно": "Advanced",
+"Доступна unikop ": "unikop available: ",
 "Другое": "Other",
 "Дублировать": "Duplicate",
 "Единица": "Unit",
@@ -1038,6 +1062,7 @@ const EN = /*EN-BEGIN*/{
 "Закрытые соединения роутер замечает при замере раз в 10 секунд, поэтому время конца — время замера. Ошибки — из журнала sing-box; устройство у ошибки сервера определяется по соединениям к тому же адресу и может быть неточным. Клавиши: ↑/↓ — по строкам, E — к следующей ошибке, D и C — виды.": "The router notices closed connections when it samples every 10 seconds, so the end time is the sample time. Errors come from the sing-box log; the device for a server error is inferred from connections to the same address and may be inaccurate. Keys: ↑/↓ move between rows, E jumps to the next error, D and C switch views.",
 "Закрыть": "Close",
 "Закрыть без сохранения": "Close without saving",
+"Заменить": "Replace",
 "Запас нужен, чтобы не переключаться между почти равными серверами. Во сне проверки не идут. Серые числа — значения по умолчанию.": "The margin keeps it from hopping between nearly equal servers. No checks run while asleep. Grey numbers are the defaults.",
 "Записей нет.": "No entries.",
 "Записи журнала, новые сверху": "Log entries, newest first",
@@ -1052,6 +1077,7 @@ const EN = /*EN-BEGIN*/{
 "Идёт": "Running for",
 "Из forkop-lists, обновляются сами. Чтобы YouTube или Telegram шли иначе, чем остальной RU Blocked, вынесите их в отдельную секцию выше.": "From forkop-lists, updated automatically. To route YouTube or Telegram differently from the rest of RU Blocked, move them to a separate section above.",
 "Из адреса, если пусто": "From the URL if empty",
+"Из файла — архив релиза (.tar.gz) или тестовая сборка (.zip). Ключи, секции и настройки при обновлении сохраняются.": "From a file: a release archive (.tar.gz) or a test build (.zip). Keys, sections and settings are kept by an update.",
 "Изменена секция ": "Changed section ",
 "Изменений нет": "No changes",
 "Изменения в этой панели не сохранятся.": "Changes in this panel will be lost.",
@@ -1128,7 +1154,9 @@ const EN = /*EN-BEGIN*/{
 "Не сохранено: конфигурация не прошла проверку": "Not saved: the configuration failed validation",
 "Не удалось получить данные с роутера": "Could not get data from the router",
 "Не удалось проверить сбои: журнал не загрузился": "Could not check for failures: the log did not load",
+"Не удалось проверить: ": "Could not check: ",
 "Не удалось скопировать: выделите текст вручную": "Could not copy: select the text by hand",
+"Не удалось установить ": "Could not install ",
 "Не удаётся узнать состояние службы — цифры ниже могут быть устаревшими.": "Cannot tell the service state — the numbers below may be out of date.",
 "Неверный пароль или UUID, либо подписка истекла.": "Wrong password or UUID, or the subscription has expired.",
 "Нет": "None",
@@ -1152,9 +1180,9 @@ const EN = /*EN-BEGIN*/{
 "О программе": "About",
 "Обзор": "Overview",
 "Обновить": "Refresh",
+"Обновить до ": "Update to ",
 "Обновить сейчас": "Update now",
 "Обновление списков": "List updates",
-"Обновление — командой установки из нового релиза: ключи, секции и настройки сохраняются. Версия по SSH:": "To update, run the install command of the new release: keys, sections and settings are kept. The version over SSH:",
 "Обновления": "Updates",
 "Обновлять": "Update",
 "Обрывать текущие соединения при переключении": "Close existing connections when switching",
@@ -1211,6 +1239,7 @@ const EN = /*EN-BEGIN*/{
 "Панель": "Panel",
 "Панель встроена: Settings → VPN → «Unikop».": "The panel is embedded: Settings → VPN → “Unikop”.",
 "Панель не загрузилась": "The panel didn't load",
+"Панель перезапустится — страница обновится сама.": "The panel restarts; the page reloads by itself.",
 "Панель, сообщения об ошибках и карточка в Settings → VPN.": "The panel, error messages and the card in Settings → VPN.",
 "Пауза": "Pause",
 "Первая секция": "First section",
@@ -1273,6 +1302,7 @@ const EN = /*EN-BEGIN*/{
 "Правки остались в черновике: исправьте и примените снова или сбросьте их.": "Your edits stay in the draft: fix them and apply again, or discard them.",
 "Предупреждение": "Warning",
 "Предупреждения и ошибки": "Warnings and errors",
+"Предыдущая версия: ": "Previous version: ",
 "Префикс имён": "Name prefix",
 "Применено в ": "Applied at ",
 "Применить": "Apply",
@@ -1289,6 +1319,7 @@ const EN = /*EN-BEGIN*/{
 "Проверить все": "Check all",
 "Проверить задержку": "Test latency",
 "Проверить не получится: на роутере нет команды wg. Убедитесь сами, что VPN Client в UniFi в состоянии Connected.": "This cannot be checked: the router has no wg command. Make sure yourself that the UniFi VPN Client shows Connected.",
+"Проверить обновления": "Check for updates",
 "Проверить сейчас": "Check now",
 "Проверка каждые 30 секунд по адресу проверки задержки: напрямую — после двух неудачных проверок подряд, обратно — после трёх удачных. Если пропал весь интернет, ничего не переключается.": "Checked every 30 seconds against the latency test URL: direct after two failed checks in a row, back after three good ones. If the whole internet is gone, nothing switches.",
 "Проверка самого быстрого": "Fastest check",
@@ -1304,12 +1335,15 @@ const EN = /*EN-BEGIN*/{
 "Пусто — любые.": "Empty means any.",
 "Работает": "Running",
 "Работает первый сервер; другой выбирается вручную, пока служба работает.": "The first server works; another one is picked by hand while the service runs.",
+"Работает прежняя версия. Что написал установщик:": "The previous version is running. What the installer said:",
 "Разовый сбой": "One-off failure",
 "Разрешить небезопасное: без проверки сертификата или без шифрования": "Allow unsafe: no certificate check or no encryption",
 "Разрешить небезопасные серверы: без проверки сертификата или без шифрования": "Allow unsafe servers: no certificate check or no encryption",
 "Раньше этот адрес открывался — скорее всего, сбой DNS, а не сайта. Если так со всеми сайтами — проверьте DNS роутера.": "This address opened before — most likely a DNS failure, not the site. If every site fails this way, check the router's DNS.",
 "Реклама": "Ads",
+"Релиз на GitHub": "Release on GitHub",
 "Релизы и изменения": "Releases and changes",
+"Репозиторий ": "The repository ",
 "Российское": "Russian",
 "Роутер не достучался до сервера: адрес недоступен с роутера или закрыт сетью.": "The router couldn't reach the server: the address isn't reachable from the router or is blocked by the network.",
 "Роутер не знает адрес панели (HTTP 404). Включите её снова по SSH: unikop web enable": "The router doesn't know the panel's address (HTTP 404). Turn it on again over SSH: unikop web enable",
@@ -1373,6 +1407,7 @@ const EN = /*EN-BEGIN*/{
 "Скачать .conf": "Download .conf",
 "Скачивать через секцию": "Download through section",
 "Скачиваю подписку…": "Downloading the subscription…",
+"Скачиваю…": "Downloading…",
 "Сколько пишет sing-box: error — только ошибки, debug — всё подряд (для разбора проблем, журнал быстро растёт).": "How much sing-box writes: error is errors only, debug is everything (for troubleshooting; the log grows fast).",
 "Скопировано": "Copied",
 "Скопировать": "Copy",
@@ -1424,6 +1459,7 @@ const EN = /*EN-BEGIN*/{
 "Состояние службы неизвестно": "Service status unknown",
 "Сохранено в ": "Saved at ",
 "Сохраните. Через несколько секунд клиент станет Connected.": "Save it. In a few seconds the client turns Connected.",
+"Сохранить": "Save",
 "Сохранить без проверки": "Save without checking",
 "Сохранить без условий": "Save without conditions",
 "Сохранять IP устройств": "Keep device IPs",
@@ -1447,6 +1483,9 @@ const EN = /*EN-BEGIN*/{
 "Такой ID уже есть": "This ID already exists",
 "Тег sing-box: ": "sing-box tag: ",
 "Тип сервера": "Server type",
+"Токен GitHub": "GitHub token",
+"Токен GitHub: ": "GitHub token: ",
+"Токен сохранён": "Token saved",
 "Только": "Only",
 "Только IP. Через него роутер узнаёт адрес DNS-сервера, заданного именем, например dns.google.": "IP only. The router uses it to find the address of a DNS server given by name, such as dns.google.",
 "Только IPv4": "IPv4 only",
@@ -1493,6 +1532,13 @@ const EN = /*EN-BEGIN*/{
 "Условия выше действуют только для этих устройств.": "The conditions above apply only to these devices.",
 "Условия по устройствам не сработают, пока выключено «Сохранять IP устройств». Перед включением проверьте роутер:": "Device conditions won't work while \"Keep device IPs\" is off. Before turning it on, check the router:",
 "Условия по устройствам не сработают: выключено «Сохранять IP устройств», и sing-box видит у всех один адрес туннеля. Перед включением проверьте роутер:": "Device conditions won't work: \"Keep device IPs\" is off, so sing-box sees one tunnel address for everyone. Before turning it on, check the router:",
+"Устанавливаю unikop ": "Installing unikop ",
+"Установить": "Install",
+"Установить unikop ": "Install unikop ",
+"Установить из файла…": "Install from a file…",
+"Установка ": "The install of ",
+"Установлена версия ": "Installed version ",
+"Установлена последняя версия": "The latest version is installed",
 "Устройства": "Devices",
 "Устройства попадают в секции unikop через WireGuard VPN Client в UniFi Network. Четыре шага, около пяти минут; панель проверяет роутер сама и отмечает, что уже сделано.": "Devices reach unikop's sections through a WireGuard VPN Client in UniFi Network. Four steps, about five minutes; the panel checks the router itself and marks what is done.",
 "Устройства спрашивают DNS у UniFi, а он — у провайдера: провайдер видит имена всех сайтов, и прокси получает адрес, который выдал провайдер. Ниже — DNS для запросов, которые устройства сами шлют на внешние серверы (8.8.8.8 и т. п.).": "Devices ask UniFi for DNS, and UniFi asks the ISP: the ISP sees the names of all sites, and the proxy gets the address the ISP gave. Below is the DNS for queries devices send to outside servers themselves (8.8.8.8 and so on).",
@@ -1518,6 +1564,7 @@ const EN = /*EN-BEGIN*/{
 "Через точку входа пока ничего не идёт. Откройте любой сайт на устройстве из правила — проверяю каждые 3 секунды…": "Nothing goes through the entry point yet. Open any site on a device from the policy — checking every 3 seconds…",
 "Черновик: ": "Draft: ",
 "Что не работает": "What's not working",
+"Что нового": "What's new",
 "Что показывать на графике": "What the chart shows",
 "Что попадает": "What it catches",
 "Что случилось": "What happened",
@@ -1527,6 +1574,7 @@ const EN = /*EN-BEGIN*/{
 "Эти настройки не ждут «Применить».": "These settings don't wait for \"Apply\".",
 "Ядро": "Core",
 "Ядро переключено": "Core switched",
+"Ядро продолжит работать, панель перезапустится на несколько секунд, страница обновится сама. Если установка не удастся, вернётся текущая версия.": "The core keeps running; the panel restarts for a few seconds and the page reloads by itself. If the install fails, the current version comes back.",
 "Ядро — программа sing-box, которая ведёт трафик. Официальная сборка проверена на UniFi; sing-box-forkop нужен только для AmneziaWG и xhttp и запускается для них сам.": "The core is the sing-box program that carries traffic. The official build is tested on UniFi; sing-box-forkop is only needed for AmneziaWG and xhttp and starts for them by itself.",
 "Язык": "Language",
 "Язык интерфейса": "Interface language",
@@ -1546,6 +1594,7 @@ const EN = /*EN-BEGIN*/{
 "выключена — пропускается": "disabled — skipped",
 "готово": "done",
 "д": "d",
+"доступна ": "available: ",
 "ещё не было": "none yet",
 "ещё не загружена": "not loaded yet",
 "за ": "in ",
@@ -1556,6 +1605,7 @@ const EN = /*EN-BEGIN*/{
 "записи": "entries",
 "запись": "entry",
 "и куда они ушли": "and where they went",
+"из ": "from ",
 "изменена": "changed",
 "изменение": "change",
 "изменений": "changes",
@@ -1619,6 +1669,7 @@ const EN = /*EN-BEGIN*/{
 "проблем": "problems",
 "проблема": "problem",
 "проблемы": "problems",
+"проверено ": "checked ",
 "работает ": "running for ",
 "раз": "times",
 "раз в ": "Every ",
@@ -1760,6 +1811,11 @@ async function api(path, opts = {}) {
     init.body = JSON.stringify(opts.body);
     init.headers["Content-Type"] = "application/json";
   }
+  if (opts.raw !== undefined) {  // a file as it is (update/upload)
+    init.body = opts.raw;
+    init.headers["Content-Type"] = "application/octet-stream";
+  }
+  Object.assign(init.headers, opts.headers || {});
   let res;
   try {
     if (init.method !== "GET") {
@@ -2400,6 +2456,7 @@ function go(page) {
       }, 3000);
     } else loadRuntime().then(render);
   }
+  if (page === "settings") loadUpdate().then(() => S.page === "settings" && render());
   if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); loadLogs().then(() => S.page === "logs" && render()); }
   if (page === "setup") { S.setupStep = null; monitorTimer = setupPoll(); loadRuntime().then(() => S.page === "setup" && render()); }
   history.replaceState(null, "", page === "monitor" ? monHash() : "#" + page);
@@ -3476,7 +3533,7 @@ Object.assign(ICONS, {
   gear: "M12.82 6.67L14.52 7.01L14.52 8.99L12.82 9.33L12.35 10.46L13.32 11.91L11.91 13.32L10.46 12.35L9.33 12.82L8.99 14.52L7.01 14.52L6.67 12.82L5.54 12.35L4.09 13.32L2.68 11.91L3.65 10.46L3.18 9.33L1.48 8.99L1.48 7.01L3.18 6.67L3.65 5.54L2.68 4.09L4.09 2.68L5.54 3.65L6.67 3.18L7.01 1.48L8.99 1.48L9.33 3.18L10.46 3.65L11.91 2.68L13.32 4.09L12.35 5.54ZM10.2 8a2.2 2.2 0 1 1-4.4 0 2.2 2.2 0 0 1 4.4 0z",
   plug: "M5.5 1.5v3M10.5 1.5v3M3.5 4.5h9v2.5a4.5 4.5 0 0 1-9 0zM8 11.5v3",
   plus: "M8 3v10M3 8h10",
-  download: "M8 2.5v7.5M4.5 7l3.5 3.5L11.5 7M3 13.5h10",
+  download: "M8 2.5v7.5M4.5 7l3.5 3.5L11.5 7M3 13.5h10", upload: "M8 10.5V3M4.5 6.5L8 3l3.5 3.5M3 13.5h10",
   play: "M5 3l8 5-8 5z",
   stop: "M4 4h8v8H4z",
   restart: "M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3",
@@ -3915,8 +3972,11 @@ const REPO_URL = "https://github.com/adkhomukha/unikop";
 const isBeta = () => /-/.test(S.version || "");
 function pageFoot() {
   if (!S.version) return null;
+  const nv = updNewer();
   return h("footer", { class: "page-foot" }, "unikop " + S.version + (isBeta() ? " · " + T("бета") : ""), " · ",
-    h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings"); focusKey("about"); } }, T("О программе")));
+    h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings"); focusKey("about"); } }, T("О программе")),
+    nv ? [" · ", h("button", { class: "btn link-btn upd-link", type: "button", onclick: () => { go("settings"); focusKey("update"); } },
+      T("доступна ") + nv)] : null);
 }
 function aboutCard() {
   const core = ((S.core && S.core.available) || []).find((c) => c.name === (S.core && S.core.current));
@@ -3929,7 +3989,166 @@ function aboutCard() {
     h("div", { class: "toolbar wrap", style: "margin-top:12px" },
       h("a", { class: "btn", href: REPO_URL + "/releases", target: "_blank", rel: "noopener" }, T("Релизы и изменения")),
       h("a", { class: "btn", href: REPO_URL + "/issues/new/choose", target: "_blank", rel: "noopener" }, T("Сообщить об ошибке"))),
-    h("p", { class: "hint muted" }, T("Обновление — командой установки из нового релиза: ключи, секции и настройки сохраняются. Версия по SSH:"), " ", cmd("unikop --version"))));
+    h("p", { class: "hint muted" }, T("Версия по SSH:"), " ", cmd("unikop --version"))));
+}
+
+// ------------------------------------------------------------------ updates
+// The router asks GitHub itself (update.py); the panel only shows it and starts the install. While
+// install.sh runs, the panel API restarts: the status calls fail for a few seconds, and the page
+// reloads once the new version answers.
+S.upd = { data: null, busy: null, ask: null, tokenEdit: false, waiting: false, seen: null };
+let updTimer = null;
+const updNewer = () => { const c = S.upd.data && S.upd.data.check; return c && c.newer && c.latest ? c.latest.version : null; };
+async function loadUpdate() {
+  try { S.upd.data = await api("update"); } catch (_) { return false; }
+  const j = S.upd.data.job || {};
+  if (j.running && !updTimer) updWatch();
+  return true;
+}
+function updRepaint() { if (S.page === "settings") render(); }
+async function updAction(action, opts = {}, busy = action) {
+  const U = S.upd;
+  U.busy = busy; updRepaint();
+  try {
+    U.data = await api("update/" + action, Object.assign({ method: "POST", body: {} }, opts));
+    U.busy = null;
+    return true;
+  } catch (e) {
+    U.busy = null; updRepaint();
+    toast(plainError(e.message).text, "err");
+    return false;
+  }
+}
+// Polls while the installer runs; the API is gone for a moment when install.sh restarts it.
+function updWatch() {
+  const U = S.upd;
+  U.waiting = true;
+  clearInterval(updTimer);
+  updTimer = setInterval(async () => {
+    const ok = await loadUpdate();
+    const j = (U.data && U.data.job) || {};
+    if (ok && !j.running && j.rc != null) {
+      clearInterval(updTimer); updTimer = null; U.waiting = false;
+      if (j.rc === 0) {
+        toast(j.kind === "rollback" ? T("Возвращена версия ") + j.version : T("Установлена версия ") + j.version);
+        setTimeout(() => location.reload(), 1500);  // the panel itself is new
+      } else updRepaint();
+      return;
+    }
+    if (ok && j.lost) { clearInterval(updTimer); updTimer = null; U.waiting = false; }
+    updRepaint();
+  }, 2000);
+  updRepaint();
+}
+async function updInstall() {
+  S.upd.ask = null;
+  if (await updAction("apply", {}, "apply")) updWatch();
+}
+async function updUpdate() {  // the newest release: download, check, install
+  S.upd.ask = null;
+  if (await updAction("download", {}, "download")) await updInstall();
+}
+async function updUpload(file) {
+  if (!file) return;
+  if (await updAction("upload", { raw: file, body: undefined, headers: { "X-Unikop-Filename": encodeURIComponent(file.name) } }, "upload")) {
+    S.upd.ask = "apply"; updRepaint(); focusKey("upd-apply-yes");
+  }
+}
+function updAsk(kind, text, yes, run) {
+  return h("div", { class: "svc-ask", role: "group", "aria-label": text },
+    h("p", {}, h("b", {}, text), " ", kind === "rollback"
+      ? T("Вернётся код прошлой версии; настройки, ключи и секции останутся. Панель перезапустится, страница обновится сама.")
+      : T("Ядро продолжит работать, панель перезапустится на несколько секунд, страница обновится сама. Если установка не удастся, вернётся текущая версия.")),
+    h("div", { class: "toolbar" },
+      h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-" + kind + "-yes", onclick: run }, yes),
+      h("button", { class: "btn", type: "button", onclick: () => { S.upd.ask = null; updRepaint(); } }, T("Отмена"))));
+}
+function updTokenBlock(d) {
+  const U = S.upd, t = d.token || {};
+  if (t.set && !U.tokenEdit) {
+    return h("div", { class: "upd-row" }, h("span", {}, T("Токен GitHub: "), h("code", {}, t.hint)),
+      h("button", { class: "btn small", type: "button", onclick: () => { U.tokenEdit = true; updRepaint(); focusKey("upd-token"); } }, T("Заменить")),
+      h("button", { class: "btn small danger", type: "button", disabled: !!U.busy, onclick: () => updAction("token", { body: { token: "" } }, "token").then(updRepaint) }, T("Удалить")));
+  }
+  const input = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "github_pat_…", "data-focus-key": "upd-token", "aria-label": T("Токен GitHub") });
+  const save = async () => {
+    if (await updAction("token", { body: { token: input.value } }, "token")) {
+      U.tokenEdit = false; updRepaint();
+      const c = U.data.check;
+      toast(c && c.error ? c.error : T("Токен сохранён"), c && c.error ? "warn" : "ok");
+    }
+  };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
+  return h("div", { class: "upd-token" },
+    h("p", { class: "hint" }, T("Репозиторий "), h("code", {}, d.repo), T(" приватный: чтобы роутер видел релизы, нужен токен GitHub только на чтение. На GitHub: "),
+      h("a", { href: "https://github.com/settings/personal-access-tokens/new", target: "_blank", rel: "noopener" }, T("Fine-grained token")),
+      T(" → Repository access: Only select repositories → "), h("code", {}, d.repo), T(" → Permissions: Contents — Read-only. Токен хранится на роутере, в панель не возвращается.")),
+    h("div", { class: "upd-row" }, input,
+      h("button", { class: "btn primary", type: "button", disabled: !!U.busy, onclick: save }, U.busy === "token" ? T("Проверяю…") : T("Сохранить")),
+      t.set ? h("button", { class: "btn", type: "button", onclick: () => { U.tokenEdit = false; updRepaint(); } }, T("Отмена")) : null));
+}
+function updateCard() {
+  const U = S.upd, d = U.data;
+  const body = h("div", { class: "card-body", "data-focus-key": "update", tabindex: "-1" });
+  if (!d) {
+    body.append(h("p", { class: "muted" }, T("Загрузка…")));
+    return card(T("Обновления"), null, null, body, { level: 3 });
+  }
+  const j = d.job || {}, c = d.check, st = d.staged, busy = U.busy;
+  const tail = (log) => h("pre", { class: "upd-log" }, String(log || "").trim().split("\n").slice(-14).join("\n") || "…");
+  if (j.running || U.waiting) {
+    body.append(h("div", { class: "upd-run", role: "status" },
+      h("p", {}, h("b", {}, (j.kind === "rollback" ? T("Возвращаю unikop ") : T("Устанавливаю unikop ")) + (j.version || "")),
+        " ", T("Панель перезапустится — страница обновится сама.")), tail(j.log)));
+    return card(T("Обновления"), null, null, body, { level: 3 });
+  }
+  if (j.rc != null && j.rc !== 0 && U.seen !== j.started_at) {
+    body.append(h("div", { class: "svc-ask upd-failed", role: "alert" },
+      h("p", {}, h("b", {}, T("Не удалось установить ") + (j.version || "")), " ", T("Работает прежняя версия. Что написал установщик:")),
+      tail(j.log), h("div", { class: "toolbar" }, h("button", { class: "btn", type: "button", onclick: () => { U.seen = j.started_at; updRepaint(); } }, T("Скрыть")))));
+  } else if (j.lost && U.seen !== j.started_at) {
+    body.append(h("p", { class: "field-error" }, T("Установка ") + (j.version || "") + T(" прервалась. Посмотрите журнал ниже или повторите.")), tail(j.log));
+  }
+  // what GitHub has
+  const nv = updNewer();
+  if (nv) {
+    const rel = c.latest;
+    body.append(h("div", { class: "upd-new" },
+      h("p", {}, h("b", {}, T("Доступна unikop ") + nv), rel.prerelease ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null,
+        rel.published_at ? h("span", { class: "muted" }, " · " + new Date(rel.published_at).toLocaleDateString(locale())) : null),
+      rel.notes ? h("details", { class: "upd-notes" }, h("summary", {}, T("Что нового")), h("div", { class: "upd-notes-body" }, rel.notes)) : null,
+      U.ask === "update" ? updAsk("update", T("Обновить до ") + nv + "?", T("Обновить"), updUpdate)
+        : h("div", { class: "toolbar wrap" },
+          h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-update", disabled: !!busy || !!st, onclick: () => { U.ask = "update"; updRepaint(); focusKey("upd-update-yes"); } },
+            busy === "download" ? T("Скачиваю…") : busy === "apply" ? T("Запускаю…") : T("Обновить до ") + nv),
+          h("a", { class: "btn", href: rel.url, target: "_blank", rel: "noopener" }, T("Релиз на GitHub")))));
+  } else if (c && !c.error) {
+    body.append(h("p", {}, h("span", { class: "dot ok", "aria-hidden": "true" }), " ", T("Установлена последняя версия"),
+      h("span", { class: "muted" }, " · " + T("проверено ") + fmtClock(c.checked_at))));
+  } else if (c && c.error) {
+    body.append(h("p", { class: "field-error" }, T("Не удалось проверить: ") + c.error));
+  }
+  // an archive waiting to be installed (uploaded, or downloaded and not installed)
+  if (st) {
+    body.append(h("div", { class: "upd-staged" },
+      h("p", {}, T("Готово к установке: "), h("b", {}, "unikop " + st.version), " ", h("span", { class: "muted" }, T("из ") + st.name + T(" · сейчас ") + d.current)),
+      U.ask === "apply" ? updAsk("apply", T("Установить unikop ") + st.version + "?", T("Установить"), updInstall)
+        : h("div", { class: "toolbar" },
+          h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-apply", disabled: !!busy, onclick: () => { U.ask = "apply"; updRepaint(); focusKey("upd-apply-yes"); } }, busy === "apply" ? T("Запускаю…") : T("Установить")),
+          h("button", { class: "btn", type: "button", disabled: !!busy, onclick: () => updAction("discard").then(updRepaint) }, T("Убрать")))));
+  }
+  const file = h("input", { type: "file", accept: ".tar.gz,.tgz,.zip,application/gzip,application/zip", hidden: true, onchange: (e) => updUpload(e.target.files[0]) });
+  body.append(h("div", { class: "toolbar wrap" },
+    h("button", { class: "btn", type: "button", disabled: !!busy, onclick: () => updAction("check").then(updRepaint) }, icon("restart"), busy === "check" ? T("Проверяю…") : T("Проверить обновления")),
+    h("button", { class: "btn", type: "button", disabled: !!busy, onclick: () => file.click() }, icon("upload"), busy === "upload" ? T("Загружаю…") : T("Установить из файла…")), file),
+    h("p", { class: "hint" }, T("Из файла — архив релиза (.tar.gz) или тестовая сборка (.zip). Ключи, секции и настройки при обновлении сохраняются.")));
+  if (d.previous) {
+    body.append(U.ask === "rollback" ? updAsk("rollback", T("Вернуть unikop ") + d.previous + "?", T("Вернуть"), async () => { U.ask = null; if (await updAction("rollback")) updWatch(); })
+      : h("p", { class: "upd-row" }, h("span", { class: "muted" }, T("Предыдущая версия: ") + d.previous),
+        h("button", { class: "btn small", type: "button", "data-focus-key": "upd-rollback", disabled: !!busy, onclick: () => { U.ask = "rollback"; updRepaint(); focusKey("upd-rollback-yes"); } }, T("Вернуть"))));
+  }
+  body.append(updTokenBlock(d));
+  return card(T("Обновления"), null, null, body, { level: 3 });
 }
 
 // ------------------------------------------------------------------ connection editor (inside a section)
@@ -4186,6 +4405,7 @@ VIEWS.settings = () => {
     uiCard(),
     coreCard(),
     aboutCard(),
+    updateCard(),
   ];
 };
 
@@ -5422,6 +5642,7 @@ function boot() {
     // First open, UniFi not connected yet: the guide instead of an empty overview.
     const hash = (location.hash || "").slice(1);
     go(!hash && !d && !setupDone() && needsSetup() ? "setup" : hash || "overview");
+    loadUpdate().then((ok) => { if (ok && (updNewer() || S.page === "settings")) render(); });  // «доступна …» under every page
   }).catch((e) => {
     $("title").textContent = T("Панель не загрузилась");
     fill($("content"), card(T("Панель не загрузилась"), null, null, h("div", { class: "empty", role: "alert" },

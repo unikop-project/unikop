@@ -127,6 +127,29 @@ class Api(unittest.TestCase):
         self.assertEqual(code, 400)
         self.assertIn("https", body["error"])
 
+    def test_update_upload_takes_a_raw_body(self):
+        from unikop import update
+        from tests.test_update import project, tar_gz
+        data = tar_gz(project("9.9.9"))
+
+        def send(ctype, body=data, length=None):
+            conn = UnixConn(self.sock)
+            conn.request("POST", "/api/update/upload", body=body, headers={
+                "Host": "192.168.1.1", "X-UserId": "u1", "X-UserRole": "admin", "X-Expected-Csrf-Token": "tok",
+                "X-Provided-Csrf-Token": "tok", "X-UNIKOP-Request": "1", "Content-Type": ctype,
+                "X-Unikop-Filename": "unikop%20dev.zip", "Content-Length": str(length or len(body))})
+            resp = conn.getresponse()
+            out = (resp.status, json.loads(resp.read()))
+            conn.close()
+            return out
+        self.assertEqual(send("application/json")[0], 403)  # only an archive goes this way
+        code, body = send("application/octet-stream")
+        self.assertEqual((code, body["staged"]["version"], body["staged"]["name"]), (200, "9.9.9", "unikop dev.zip"))
+        self.assertNotIn("github_pat", json.dumps(body))
+        self.assertEqual(self.req("POST", "/api/update/discard", {})[0], 200)
+        self.assertIsNone(update.staged())
+        self.assertEqual(self.req("POST", "/api/update/nope", {})[0], 404)
+
     def test_logs_over_the_api(self):
         from unikop import logs
         saved = core.run

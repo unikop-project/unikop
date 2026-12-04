@@ -51,3 +51,5 @@ if not getattr(core.run, "sandboxed", False):
 def restore():
     for (mod, name), value in _SAVED.items():
         setattr(mod, name, value)
+
+os.environ.setdefault("UNIKOP_UPDATE_CHECK", "0")  # the maintenance timer's daily check: no GitHub from tests

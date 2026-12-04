@@ -82,6 +82,11 @@ async function api(path, opts = {}) {
     init.body = JSON.stringify(opts.body);
     init.headers["Content-Type"] = "application/json";
   }
+  if (opts.raw !== undefined) {  // a file as it is (update/upload)
+    init.body = opts.raw;
+    init.headers["Content-Type"] = "application/octet-stream";
+  }
+  Object.assign(init.headers, opts.headers || {});
   let res;
   try {
     if (init.method !== "GET") {
@@ -722,6 +727,7 @@ function go(page) {
       }, 3000);
     } else loadRuntime().then(render);
   }
+  if (page === "settings") loadUpdate().then(() => S.page === "settings" && render());
   if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); loadLogs().then(() => S.page === "logs" && render()); }
   if (page === "setup") { S.setupStep = null; monitorTimer = setupPoll(); loadRuntime().then(() => S.page === "setup" && render()); }
   history.replaceState(null, "", page === "monitor" ? monHash() : "#" + page);

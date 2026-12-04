@@ -25,6 +25,7 @@ from .wgconf import WgConfError, needs_forkop_core, parse_conf
 from .i18n import LANGUAGES, set_language, tr
 
 MAX_BODY = 512 * 1024
+UPLOAD_PATH = "/api/update/upload"  # the one call with a raw body: an archive for update.upload()
 ADMIN_ROLES = ("owner", "super_admin", "admin")
 PANEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "panel", "index.html")
 
@@ -70,7 +71,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = -1
-        if length < 0 or length > MAX_BODY or self.headers.get("Transfer-Encoding"):
+        from .update import MAX_ARCHIVE
+        limit = MAX_ARCHIVE if self.route()[0] == UPLOAD_PATH else MAX_BODY
+        if length < 0 or length > limit or self.headers.get("Transfer-Encoding"):
             self.close_connection = True
             return None
         self._raw = self.rfile.read(length) if length else b""
@@ -90,7 +93,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def mutation_allowed(self):
         if self.headers.get("X-UNIKOP-Request") != "1":
             return False
-        if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+        ctype = "application/octet-stream" if self.route()[0] == UPLOAD_PATH else "application/json"
+        if not (self.headers.get("Content-Type") or "").startswith(ctype):
             return False
         # Browsers set Sec-Fetch-Site themselves; unlike Host it survives UniFi's proxy unchanged.
         if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
@@ -254,6 +258,35 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if rest != ["clear"]:
             return self.fail(404, tr("не найдено"))
         self.send(200, {"cleared_at": logs.clear()})
+
+    def h_get_update(self, rest):
+        """Version, token, the last check, a staged archive, the running or last install."""
+        from . import update
+        self.send(200, update.status())
+
+    def h_post_update(self, rest):
+        """check | token {"token"} | download | upload (raw body) | discard | apply | rollback"""
+        from . import update
+        action = rest[0] if rest else ""
+        if action == "check":
+            update.check()
+        elif action == "token":
+            update.set_token(self.body().get("token", ""))
+            if update.token():
+                update.check()
+        elif action == "download":
+            update.download()
+        elif action == "upload":
+            update.upload(getattr(self, "_raw", b""), urllib.parse.unquote(self.headers.get("X-Unikop-Filename") or ""))
+        elif action == "discard":
+            update.discard()
+        elif action == "apply":
+            update.apply()
+        elif action == "rollback":
+            update.rollback()
+        else:
+            return self.fail(404, tr("не найдено"))
+        self.send(200, update.status())
 
     def h_get_status(self, rest):
         """Service state, entries and their VPN Client tunnels: what the setup guide polls."""

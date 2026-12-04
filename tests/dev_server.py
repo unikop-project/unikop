@@ -161,6 +161,52 @@ def demo_journal(run):
     return wrapped
 
 
+def demo_updates(run):
+    """GitHub has a newer release; «installing» it writes a log and finishes after a few seconds."""
+    import hashlib
+    import time as _t
+    from unikop import update
+    from test_update import project, release, tar_gz
+    nv = "0.1.0-beta.9"
+    data = tar_gz(project(nv))
+    rel = release(nv, pre=True)
+    rel["body"] = "### Добавлено\n- Обновление из панели\n\n### Исправлено\n- Меню в стиле UniFi"
+    real_fetch = core.fetch_bytes
+
+    def fetch(req, limit, timeout, deadline, via_proxy=False):
+        url = req.full_url
+        if "api.github.com" not in url:
+            return real_fetch(req, limit, timeout, deadline, via_proxy)
+        if "releases?" in url:
+            return json.dumps([rel]).encode()
+        if url.endswith("/2"):
+            return ("%s  unikop-%s.tar.gz\n" % (hashlib.sha256(data).hexdigest(), nv)).encode()
+        return data
+    core.fetch_bytes = fetch
+    update.set_token("github_pat_" + "demo" * 10)
+
+    class R:
+        returncode, stdout = 0, ""
+
+    def wrapped(*args, check=True, timeout=None):
+        if args and args[0] == "systemd-run":
+            def work():
+                for line in ("== установка unikop " + nv, "код: из локальной копии", "sing-box: 1.13.21 уже установлен"):
+                    _t.sleep(1.5)
+                    with open(update._p("log"), "a") as f:
+                        f.write(line + "\n")
+                with open(update._p("rc"), "w") as f:
+                    f.write("0\n")
+            threading.Thread(target=work, daemon=True).start()
+            return R()
+        if args[:2] == ("systemctl", "is-active"):
+            r = R()
+            r.stdout = "inactive\n" if os.path.exists(update._p("rc")) else "active\n"
+            return r
+        return run(*args, check=check, timeout=timeout)
+    return wrapped
+
+
 def main(port):
     root = tempfile.mkdtemp(prefix="unikop-dev-")
     core.set_root(root)
@@ -177,7 +223,7 @@ def main(port):
     core.guard = lambda: None
     core.restart = lambda: None
     core.check_ports = lambda: []
-    core.run = demo_journal(core.run)
+    core.run = demo_updates(demo_journal(core.run))
     from unikop.history import History
     hist = History()
     import random

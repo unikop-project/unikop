@@ -122,10 +122,10 @@ cp -R "$SRC_DIR/unikop" "$SRC_DIR/bin" "$APP.new/"
 [ -d "$SRC_DIR/examples" ] && cp -R "$SRC_DIR/examples" "$APP.new/"
 find "$APP.new" -name '__pycache__' -type d -prune -exec rm -rf {} +
 chmod 755 "$APP.new/bin/unikop"
-rm -rf "$APP.old"
-[ -d "$APP" ] && mv "$APP" "$APP.old"
+# The version from before stays as app.prev: the panel's «Вернуть предыдущую версию» goes back to it.
+rm -rf "$APP.prev"
+[ -d "$APP" ] && mv "$APP" "$APP.prev"
 mv "$APP.new" "$APP"
-rm -rf "$APP.old"
 
 # --- sing-box ---------------------------------------------------------------
 want_ver="$SB_VERSION"

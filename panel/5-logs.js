@@ -110,8 +110,11 @@ const REPO_URL = "https://github.com/adkhomukha/unikop";
 const isBeta = () => /-/.test(S.version || "");
 function pageFoot() {
   if (!S.version) return null;
+  const nv = updNewer();
   return h("footer", { class: "page-foot" }, "unikop " + S.version + (isBeta() ? " · " + T("бета") : ""), " · ",
-    h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings"); focusKey("about"); } }, T("О программе")));
+    h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings"); focusKey("about"); } }, T("О программе")),
+    nv ? [" · ", h("button", { class: "btn link-btn upd-link", type: "button", onclick: () => { go("settings"); focusKey("update"); } },
+      T("доступна ") + nv)] : null);
 }
 function aboutCard() {
   const core = ((S.core && S.core.available) || []).find((c) => c.name === (S.core && S.core.current));
@@ -124,5 +127,164 @@ function aboutCard() {
     h("div", { class: "toolbar wrap", style: "margin-top:12px" },
       h("a", { class: "btn", href: REPO_URL + "/releases", target: "_blank", rel: "noopener" }, T("Релизы и изменения")),
       h("a", { class: "btn", href: REPO_URL + "/issues/new/choose", target: "_blank", rel: "noopener" }, T("Сообщить об ошибке"))),
-    h("p", { class: "hint muted" }, T("Обновление — командой установки из нового релиза: ключи, секции и настройки сохраняются. Версия по SSH:"), " ", cmd("unikop --version"))));
+    h("p", { class: "hint muted" }, T("Версия по SSH:"), " ", cmd("unikop --version"))));
+}
+
+// ------------------------------------------------------------------ updates
+// The router asks GitHub itself (update.py); the panel only shows it and starts the install. While
+// install.sh runs, the panel API restarts: the status calls fail for a few seconds, and the page
+// reloads once the new version answers.
+S.upd = { data: null, busy: null, ask: null, tokenEdit: false, waiting: false, seen: null };
+let updTimer = null;
+const updNewer = () => { const c = S.upd.data && S.upd.data.check; return c && c.newer && c.latest ? c.latest.version : null; };
+async function loadUpdate() {
+  try { S.upd.data = await api("update"); } catch (_) { return false; }
+  const j = S.upd.data.job || {};
+  if (j.running && !updTimer) updWatch();
+  return true;
+}
+function updRepaint() { if (S.page === "settings") render(); }
+async function updAction(action, opts = {}, busy = action) {
+  const U = S.upd;
+  U.busy = busy; updRepaint();
+  try {
+    U.data = await api("update/" + action, Object.assign({ method: "POST", body: {} }, opts));
+    U.busy = null;
+    return true;
+  } catch (e) {
+    U.busy = null; updRepaint();
+    toast(plainError(e.message).text, "err");
+    return false;
+  }
+}
+// Polls while the installer runs; the API is gone for a moment when install.sh restarts it.
+function updWatch() {
+  const U = S.upd;
+  U.waiting = true;
+  clearInterval(updTimer);
+  updTimer = setInterval(async () => {
+    const ok = await loadUpdate();
+    const j = (U.data && U.data.job) || {};
+    if (ok && !j.running && j.rc != null) {
+      clearInterval(updTimer); updTimer = null; U.waiting = false;
+      if (j.rc === 0) {
+        toast(j.kind === "rollback" ? T("Возвращена версия ") + j.version : T("Установлена версия ") + j.version);
+        setTimeout(() => location.reload(), 1500);  // the panel itself is new
+      } else updRepaint();
+      return;
+    }
+    if (ok && j.lost) { clearInterval(updTimer); updTimer = null; U.waiting = false; }
+    updRepaint();
+  }, 2000);
+  updRepaint();
+}
+async function updInstall() {
+  S.upd.ask = null;
+  if (await updAction("apply", {}, "apply")) updWatch();
+}
+async function updUpdate() {  // the newest release: download, check, install
+  S.upd.ask = null;
+  if (await updAction("download", {}, "download")) await updInstall();
+}
+async function updUpload(file) {
+  if (!file) return;
+  if (await updAction("upload", { raw: file, body: undefined, headers: { "X-Unikop-Filename": encodeURIComponent(file.name) } }, "upload")) {
+    S.upd.ask = "apply"; updRepaint(); focusKey("upd-apply-yes");
+  }
+}
+function updAsk(kind, text, yes, run) {
+  return h("div", { class: "svc-ask", role: "group", "aria-label": text },
+    h("p", {}, h("b", {}, text), " ", kind === "rollback"
+      ? T("Вернётся код прошлой версии; настройки, ключи и секции останутся. Панель перезапустится, страница обновится сама.")
+      : T("Ядро продолжит работать, панель перезапустится на несколько секунд, страница обновится сама. Если установка не удастся, вернётся текущая версия.")),
+    h("div", { class: "toolbar" },
+      h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-" + kind + "-yes", onclick: run }, yes),
+      h("button", { class: "btn", type: "button", onclick: () => { S.upd.ask = null; updRepaint(); } }, T("Отмена"))));
+}
+function updTokenBlock(d) {
+  const U = S.upd, t = d.token || {};
+  if (t.set && !U.tokenEdit) {
+    return h("div", { class: "upd-row" }, h("span", {}, T("Токен GitHub: "), h("code", {}, t.hint)),
+      h("button", { class: "btn small", type: "button", onclick: () => { U.tokenEdit = true; updRepaint(); focusKey("upd-token"); } }, T("Заменить")),
+      h("button", { class: "btn small danger", type: "button", disabled: !!U.busy, onclick: () => updAction("token", { body: { token: "" } }, "token").then(updRepaint) }, T("Удалить")));
+  }
+  const input = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "github_pat_…", "data-focus-key": "upd-token", "aria-label": T("Токен GitHub") });
+  const save = async () => {
+    if (await updAction("token", { body: { token: input.value } }, "token")) {
+      U.tokenEdit = false; updRepaint();
+      const c = U.data.check;
+      toast(c && c.error ? c.error : T("Токен сохранён"), c && c.error ? "warn" : "ok");
+    }
+  };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
+  return h("div", { class: "upd-token" },
+    h("p", { class: "hint" }, T("Репозиторий "), h("code", {}, d.repo), T(" приватный: чтобы роутер видел релизы, нужен токен GitHub только на чтение. На GitHub: "),
+      h("a", { href: "https://github.com/settings/personal-access-tokens/new", target: "_blank", rel: "noopener" }, T("Fine-grained token")),
+      T(" → Repository access: Only select repositories → "), h("code", {}, d.repo), T(" → Permissions: Contents — Read-only. Токен хранится на роутере, в панель не возвращается.")),
+    h("div", { class: "upd-row" }, input,
+      h("button", { class: "btn primary", type: "button", disabled: !!U.busy, onclick: save }, U.busy === "token" ? T("Проверяю…") : T("Сохранить")),
+      t.set ? h("button", { class: "btn", type: "button", onclick: () => { U.tokenEdit = false; updRepaint(); } }, T("Отмена")) : null));
+}
+function updateCard() {
+  const U = S.upd, d = U.data;
+  const body = h("div", { class: "card-body", "data-focus-key": "update", tabindex: "-1" });
+  if (!d) {
+    body.append(h("p", { class: "muted" }, T("Загрузка…")));
+    return card(T("Обновления"), null, null, body, { level: 3 });
+  }
+  const j = d.job || {}, c = d.check, st = d.staged, busy = U.busy;
+  const tail = (log) => h("pre", { class: "upd-log" }, String(log || "").trim().split("\n").slice(-14).join("\n") || "…");
+  if (j.running || U.waiting) {
+    body.append(h("div", { class: "upd-run", role: "status" },
+      h("p", {}, h("b", {}, (j.kind === "rollback" ? T("Возвращаю unikop ") : T("Устанавливаю unikop ")) + (j.version || "")),
+        " ", T("Панель перезапустится — страница обновится сама.")), tail(j.log)));
+    return card(T("Обновления"), null, null, body, { level: 3 });
+  }
+  if (j.rc != null && j.rc !== 0 && U.seen !== j.started_at) {
+    body.append(h("div", { class: "svc-ask upd-failed", role: "alert" },
+      h("p", {}, h("b", {}, T("Не удалось установить ") + (j.version || "")), " ", T("Работает прежняя версия. Что написал установщик:")),
+      tail(j.log), h("div", { class: "toolbar" }, h("button", { class: "btn", type: "button", onclick: () => { U.seen = j.started_at; updRepaint(); } }, T("Скрыть")))));
+  } else if (j.lost && U.seen !== j.started_at) {
+    body.append(h("p", { class: "field-error" }, T("Установка ") + (j.version || "") + T(" прервалась. Посмотрите журнал ниже или повторите.")), tail(j.log));
+  }
+  // what GitHub has
+  const nv = updNewer();
+  if (nv) {
+    const rel = c.latest;
+    body.append(h("div", { class: "upd-new" },
+      h("p", {}, h("b", {}, T("Доступна unikop ") + nv), rel.prerelease ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null,
+        rel.published_at ? h("span", { class: "muted" }, " · " + new Date(rel.published_at).toLocaleDateString(locale())) : null),
+      rel.notes ? h("details", { class: "upd-notes" }, h("summary", {}, T("Что нового")), h("div", { class: "upd-notes-body" }, rel.notes)) : null,
+      U.ask === "update" ? updAsk("update", T("Обновить до ") + nv + "?", T("Обновить"), updUpdate)
+        : h("div", { class: "toolbar wrap" },
+          h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-update", disabled: !!busy || !!st, onclick: () => { U.ask = "update"; updRepaint(); focusKey("upd-update-yes"); } },
+            busy === "download" ? T("Скачиваю…") : busy === "apply" ? T("Запускаю…") : T("Обновить до ") + nv),
+          h("a", { class: "btn", href: rel.url, target: "_blank", rel: "noopener" }, T("Релиз на GitHub")))));
+  } else if (c && !c.error) {
+    body.append(h("p", {}, h("span", { class: "dot ok", "aria-hidden": "true" }), " ", T("Установлена последняя версия"),
+      h("span", { class: "muted" }, " · " + T("проверено ") + fmtClock(c.checked_at))));
+  } else if (c && c.error) {
+    body.append(h("p", { class: "field-error" }, T("Не удалось проверить: ") + c.error));
+  }
+  // an archive waiting to be installed (uploaded, or downloaded and not installed)
+  if (st) {
+    body.append(h("div", { class: "upd-staged" },
+      h("p", {}, T("Готово к установке: "), h("b", {}, "unikop " + st.version), " ", h("span", { class: "muted" }, T("из ") + st.name + T(" · сейчас ") + d.current)),
+      U.ask === "apply" ? updAsk("apply", T("Установить unikop ") + st.version + "?", T("Установить"), updInstall)
+        : h("div", { class: "toolbar" },
+          h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-apply", disabled: !!busy, onclick: () => { U.ask = "apply"; updRepaint(); focusKey("upd-apply-yes"); } }, busy === "apply" ? T("Запускаю…") : T("Установить")),
+          h("button", { class: "btn", type: "button", disabled: !!busy, onclick: () => updAction("discard").then(updRepaint) }, T("Убрать")))));
+  }
+  const file = h("input", { type: "file", accept: ".tar.gz,.tgz,.zip,application/gzip,application/zip", hidden: true, onchange: (e) => updUpload(e.target.files[0]) });
+  body.append(h("div", { class: "toolbar wrap" },
+    h("button", { class: "btn", type: "button", disabled: !!busy, onclick: () => updAction("check").then(updRepaint) }, icon("restart"), busy === "check" ? T("Проверяю…") : T("Проверить обновления")),
+    h("button", { class: "btn", type: "button", disabled: !!busy, onclick: () => file.click() }, icon("upload"), busy === "upload" ? T("Загружаю…") : T("Установить из файла…")), file),
+    h("p", { class: "hint" }, T("Из файла — архив релиза (.tar.gz) или тестовая сборка (.zip). Ключи, секции и настройки при обновлении сохраняются.")));
+  if (d.previous) {
+    body.append(U.ask === "rollback" ? updAsk("rollback", T("Вернуть unikop ") + d.previous + "?", T("Вернуть"), async () => { U.ask = null; if (await updAction("rollback")) updWatch(); })
+      : h("p", { class: "upd-row" }, h("span", { class: "muted" }, T("Предыдущая версия: ") + d.previous),
+        h("button", { class: "btn small", type: "button", "data-focus-key": "upd-rollback", disabled: !!busy, onclick: () => { U.ask = "rollback"; updRepaint(); focusKey("upd-rollback-yes"); } }, T("Вернуть"))));
+  }
+  body.append(updTokenBlock(d));
+  return card(T("Обновления"), null, null, body, { level: 3 });
 }

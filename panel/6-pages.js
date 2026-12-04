@@ -253,6 +253,7 @@ VIEWS.settings = () => {
     uiCard(),
     coreCard(),
     aboutCard(),
+    updateCard(),
   ];
 };
 
@@ -1489,6 +1490,7 @@ function boot() {
     // First open, UniFi not connected yet: the guide instead of an empty overview.
     const hash = (location.hash || "").slice(1);
     go(!hash && !d && !setupDone() && needsSetup() ? "setup" : hash || "overview");
+    loadUpdate().then((ok) => { if (ok && (updNewer() || S.page === "settings")) render(); });  // «доступна …» under every page
   }).catch((e) => {
     $("title").textContent = T("Панель не загрузилась");
     fill($("content"), card(T("Панель не загрузилась"), null, null, h("div", { class: "empty", role: "alert" },

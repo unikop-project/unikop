@@ -166,6 +166,8 @@ def cmd_maint(args):
     for step in (uipatch.maint, sidecar.maint, srcip.maint):
         _maint_step(step)
     _maint_step(lambda: core.dns_redirect() and None)
+    from . import update
+    _maint_step(update.maint)  # once a day: is there a newer release (the panel shows it)
     if core.service_state() == "active":
         _maint_step(lambda: core.health_tick() and None)
     if os.path.exists(core.stopped_path()):
