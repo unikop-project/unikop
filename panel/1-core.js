@@ -41,6 +41,7 @@ const ICONS = {
   up: "M4 10l4-4 4 4", down: "M4 6l4 4 4-4", top: "M4 3h8M4 11l4-4 4 4", close: "M4 4l8 8M12 4l-8 8",
   copy: "M6 6h7v7H6zM3 10V3h7", check: "M3.5 8.5l3 3 6-7",
   trash: "M2.5 4.5h11M6.5 4.5V2.5h3v2M4 4.5l.7 9h6.6l.7-9M6.8 7v4.5M9.2 7v4.5",
+  refresh: "M13 8a5 5 0 1 1-1.6-3.7M13.2 2.3v2.6h-2.6",
   help: "M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM6.2 6.3a1.9 1.9 0 1 1 2.7 1.7c-.6.3-.9.7-.9 1.3v.2M8 11.4v.1",
 };
 function icon(name) {
@@ -197,7 +198,7 @@ function errorText(msg, extra) {
 }
 
 // ------------------------------------------------------------------ state
-const S = { saved: null, cfg: null, status: null, runtime: null, lists: [], page: "overview", busy: false, filter: "", secFilter: "", notice: null, connSort: { k: "start", dir: -1 }, connState: "all", connWindow: "all", connGroup: "none", connDev: "", connSrv: "", chartMode: "dir", connlog: null, monPaused: false, monView: "devices", devSort: { k: "total", dir: -1 }, devFilter: "", clients: null };
+const S = { saved: null, cfg: null, status: null, runtime: null, lists: [], page: "overview", busy: false, filter: "", secFilter: "", notice: null, connSort: { k: "start", dir: -1 }, connState: "all", connWindow: "all", connGroup: "none", connDev: "", connSrv: "", chartMode: "dir", connlog: null, monPaused: false, monView: "devices", devSort: { k: "total", dir: -1 }, devFilter: "", devShow: "all", devForget: { ask: false, busy: false }, clients: null };
 const dirty = () => S.cfg && JSON.stringify(S.cfg) !== S.saved;
 const ST = () => S.cfg.settings;
 // Sections carry a hidden id from the last load, so the change list can tell a renamed section from a new one.

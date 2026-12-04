@@ -256,6 +256,22 @@ class Api(unittest.TestCase):
         code, body, _ = self.req("GET", "/api/clients?hours=1")
         self.assertEqual((code, body["clients"]), (200, {}))
 
+    def test_forget_devices_and_idle_time(self):
+        from unikop.history import History
+        self.server.history = History()
+        try:
+            self.assertEqual(self.req("POST", "/api/clients/forget", {})[0], 400)
+            self.assertEqual(self.req("POST", "/api/clients/forget", {"ip": 5})[0], 400)
+            code, body, _ = self.req("POST", "/api/clients/forget", {"inactive": True})
+            self.assertEqual((code, body), (200, {"forgotten": []}))
+            self.assertEqual(self.req("POST", "/api/clients/idle", {"minutes": 7})[0], 400)
+            self.assertEqual(self.req("POST", "/api/clients/idle", {"minutes": True})[0], 400)
+            self.assertEqual(self.req("POST", "/api/clients/idle", {"minutes": 60})[:2], (200, {"idle_minutes": 60}))
+            self.assertEqual(self.server.history.idle_minutes, 60)
+            self.assertEqual(self.req("POST", "/api/clients/nope", {})[0], 404)
+        finally:
+            self.server.history = None
+
     def test_local_paths_outside_data_refused(self):
         cfg = self.req("GET", "/api/state")[1]["config"]
         for url in ("/etc/shadow", "/data/../etc/shadow", "/data/unikop/keys.json"):
@@ -355,7 +371,8 @@ class Api(unittest.TestCase):
         code, rt, _ = self.req("GET", "/api/runtime")
         self.assertEqual(code, 200)
         auto = next(g for g in rt["groups"] if g["tag"] == "auto")
-        self.assertEqual(auto["members"][0], {"tag": "nl", "delay": 87})
+        self.assertEqual({k: auto["members"][0][k] for k in ("tag", "delay")}, {"tag": "nl", "delay": 87})
+        self.assertIn("type", auto["members"][0])  # the protocol, for the servers grid
         self.assertEqual(rt["connections"][0]["chain"], ["auto", "nl"])
         self.assertEqual(rt["total"]["down"], 2048)
         self.assertTrue(any(c[2] == "Bearer " + core.clash_secret() for c in FakeClash.calls if c[0] == "GET"))

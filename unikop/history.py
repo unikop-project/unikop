@@ -26,6 +26,10 @@ INTERVAL = 60
 TRAFFIC_EVERY = 10
 KEEP_POINTS = 24 * 60
 KEEP_CLIENT_SECONDS = 6 * 3600
+# A device with no traffic and no open connection for this long leaves the list (the panel chooses).
+IDLE_CHOICES = (30, 60, 180, 360)  # minutes
+IDLE_DEFAULT = 360
+ACTIVE_SECONDS = 600  # traffic in the last 10 minutes, or an open connection: the device is active
 KEEP_HOSTS = 100
 KEEP_EVENTS = 200
 KEEP_CLOSED = 1000
@@ -53,6 +57,7 @@ class History:
         self.closed = []   # panel items plus "end", oldest first
         self.errors = []   # {"ts", "level", "text", "source", "host", "port", "outbound"}, oldest first
         self.cleared_at = None  # when the journal was last cleared from the panel
+        self.idle_minutes = IDLE_DEFAULT
         self.load()
 
     def load(self):
@@ -66,14 +71,17 @@ class History:
             self.last_now = {g: pts[-1][1] for g, pts in self.series.items() if pts}
             clients = data.get("clients", {})
             self.clients = clients if isinstance(clients, dict) else {}
-        except (OSError, ValueError, IndexError, TypeError):
+            idle = data.get("idle_minutes", IDLE_DEFAULT)
+            self.idle_minutes = idle if idle in IDLE_CHOICES else IDLE_DEFAULT
+        except (OSError, ValueError, IndexError, TypeError, AttributeError):
             self.series, self.events, self.last_now, self.clients = {}, [], {}, {}
 
     def save(self):
         if not self.path:
             return
         with self.lock:
-            data = json.dumps({"series": self.series, "events": self.events, "clients": self.clients}, ensure_ascii=False)
+            data = json.dumps({"series": self.series, "events": self.events, "clients": self.clients,
+                               "idle_minutes": self.idle_minutes}, ensure_ascii=False)
         core.write_atomic(self.path, data, 0o600)
 
     def record(self, proxies, now=None):
@@ -169,13 +177,38 @@ class History:
                 h[0] += n
                 h[1] = minute
         self.bucket = {}
+        idle_from = minute - min(self.idle_minutes * 60, KEEP_CLIENT_SECONDS)
         for ip in list(self.clients):
             cl = self.clients[ip]
             cl["series"] = [p for p in cl["series"] if p[0] >= keep_from]
             hosts = {k: v for k, v in cl["hosts"].items() if v[1] >= keep_from}
             cl["hosts"] = dict(sorted(hosts.items(), key=lambda kv: -kv[1][0])[:KEEP_HOSTS])
-            if not cl["series"]:
+            if not cl["series"] or (cl["series"][-1][0] < idle_from and ip not in self.live):
                 del self.clients[ip]
+
+    def _idle(self, ip, now):
+        cl = self.clients.get(ip)
+        last = cl["series"][-1][0] + INTERVAL if cl and cl["series"] else 0
+        return ip not in self.live and last < now - ACTIVE_SECONDS
+
+    def forget_clients(self, ip=None, now=None):
+        """Drop devices from the list: one (by IP) or every inactive one. A device that is still
+        active comes back with its next traffic; its earlier points are gone. Returns the IPs dropped."""
+        now = int(now if now is not None else time.time())
+        with self.lock:
+            gone = [k for k in self.clients if (k == ip if ip else self._idle(k, now))]
+            for k in gone:
+                del self.clients[k]
+                self.bucket.pop(k, None)
+        self.save()
+        return gone
+
+    def set_idle_minutes(self, minutes):
+        if minutes not in IDLE_CHOICES:
+            raise ValueError(minutes)
+        with self.lock:
+            self.idle_minutes = minutes
+        self.save()
 
     def clients_snapshot(self, since=None):
         with self.lock:
@@ -190,7 +223,8 @@ class History:
                         targets[k] = targets.get(k, 0) + n
                 hosts = sorted(([k, v[0]] for k, v in cl["hosts"].items() if since is None or v[1] >= since), key=lambda x: -x[1])[:20]
                 out[ip] = {"series": pts, "targets": targets, "hosts": hosts}
-            return {"interval": INTERVAL, "clients": out, "live": dict(self.live), "live_at": self.last_read}
+            return {"interval": INTERVAL, "clients": out, "live": dict(self.live), "live_at": self.last_read,
+                    "idle_minutes": self.idle_minutes, "idle_choices": list(IDLE_CHOICES), "active_seconds": ACTIVE_SECONDS}
 
     def tick_traffic(self):
         try:

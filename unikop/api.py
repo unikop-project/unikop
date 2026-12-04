@@ -230,6 +230,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, {"interval": 60, "clients": {}})
         self.send(200, hist.clients_snapshot(since=int(time.time() - hours * 3600)))
 
+    def h_post_clients(self, rest):
+        """POST /api/clients/forget {"ip": "..."} or {"inactive": true}: drop devices from the list.
+        POST /api/clients/idle {"minutes": 30|60|180|360}: how long an idle device stays listed."""
+        hist = getattr(self.server, "history", None)
+        body = self.body()
+        if rest == ["forget"]:
+            ip = body.get("ip")
+            if ip is not None and not isinstance(ip, str):
+                raise UnikopError(tr("ip: нужна строка"))
+            if not ip and not body.get("inactive"):
+                raise UnikopError(tr("укажите ip или inactive"))
+            return self.send(200, {"forgotten": hist.forget_clients(ip=ip or None) if hist is not None else []})
+        if rest == ["idle"]:
+            from .history import IDLE_CHOICES
+            minutes = body.get("minutes")
+            if isinstance(minutes, bool) or minutes not in IDLE_CHOICES:
+                raise UnikopError(tr("minutes: одно из ") + ", ".join(str(m) for m in IDLE_CHOICES))
+            if hist is not None:
+                hist.set_idle_minutes(minutes)
+            return self.send(200, {"idle_minutes": minutes})
+        self.fail(404, tr("не найдено"))
+
     def h_get_connlog(self, rest):
         """Recently closed connections and the core's recent errors, oldest first."""
         hist = getattr(self.server, "history", None)

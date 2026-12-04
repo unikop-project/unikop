@@ -64,6 +64,53 @@ class Traffic(unittest.TestCase):
             self.assertEqual(History(p).clients_snapshot()["clients"]["10.0.0.5"]["series"], [[0, 0, 100, {"ut:Видео": 100}]])
 
 
+class ForgetDevices(unittest.TestCase):
+    def two_devices(self):
+        h = History()
+        h.record_traffic([conn("a", "10.0.0.5", 0, 0), conn("b", "10.0.0.7", 0, 0)], now=0)
+        h.record_traffic([conn("a", "10.0.0.5", 0, 100), conn("b", "10.0.0.7", 0, 100)], now=10)
+        h.record_traffic([conn("a", "10.0.0.5", 0, 100)], now=60)  # .7 closed its connection
+        return h
+
+    def test_forget_inactive_keeps_the_active(self):
+        h = self.two_devices()
+        h.record_traffic([conn("a", "10.0.0.5", 0, 100)], now=900)  # .5 has an open connection still
+        self.assertEqual(h.forget_clients(now=900), ["10.0.0.7"])
+        self.assertEqual(sorted(h.clients), ["10.0.0.5"])
+
+    def test_recent_traffic_is_active_without_an_open_connection(self):
+        h = self.two_devices()
+        h.record_traffic([], now=120)
+        self.assertEqual(h.forget_clients(now=300), [])
+        self.assertEqual(sorted(h.forget_clients(now=1300)), ["10.0.0.5", "10.0.0.7"])
+
+    def test_forget_one(self):
+        h = self.two_devices()
+        self.assertEqual(h.forget_clients(ip="10.0.0.5", now=70), ["10.0.0.5"])
+        self.assertEqual(h.forget_clients(ip="10.0.0.9", now=70), [])
+        self.assertEqual(sorted(h.clients), ["10.0.0.7"])
+
+    def test_idle_devices_leave_after_the_chosen_time(self):
+        h = self.two_devices()
+        h.set_idle_minutes(30)
+        with self.assertRaises(ValueError):
+            h.set_idle_minutes(7)
+        h.record_traffic([conn("a", "10.0.0.5", 0, 100)], now=29 * 60)
+        h.record_traffic([conn("a", "10.0.0.5", 0, 100)], now=30 * 60)
+        self.assertEqual(sorted(h.clients), ["10.0.0.5", "10.0.0.7"])
+        for m in (31, 32):
+            h.record_traffic([conn("a", "10.0.0.5", 0, 100)], now=m * 60)
+        self.assertEqual(sorted(h.clients), ["10.0.0.5"])  # idle but connected: stays
+        snap = h.clients_snapshot()
+        self.assertEqual((snap["idle_minutes"], snap["active_seconds"]), (30, 600))
+
+    def test_idle_time_is_persisted(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "h.json")
+            History(p).set_idle_minutes(60)
+            self.assertEqual(History(p).idle_minutes, 60)
+
+
 class ConnLog(unittest.TestCase):
     def test_closed_connection_is_logged_with_times_and_addresses(self):
         h = History()

@@ -270,9 +270,9 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault(); e.stopPropagation(); ddOpen(s);
   }
 }, true);
-function toggle(checked, onchange, { name = null, inLabel = false } = {}) {
+function toggle(checked, onchange, { name = null, inLabel = false, disabled = false } = {}) {
   return h(inLabel ? "span" : "label", { class: "switch", onclick: inLabel ? null : (e) => e.stopPropagation() },
-    h("input", { type: "checkbox", checked, "aria-label": name, onchange: (e) => onchange(e.target.checked) }), h("span", { "aria-hidden": "true" }));
+    h("input", { type: "checkbox", checked, disabled, "aria-label": name, onchange: (e) => onchange(e.target.checked) }), h("span", { "aria-hidden": "true" }));
 }
 const bText = (o, k, attrs = {}) => h("input", Object.assign({ type: "text", value: o[k] ?? "", oninput: (e) => { o[k] = e.target.value; } }, attrs));
 const bArea = (o, k, attrs = {}) => h("textarea", Object.assign({ spellcheck: "false", oninput: (e) => { o[k] = e.target.value; } }, attrs), o[k] || "");

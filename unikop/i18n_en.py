@@ -597,4 +597,7 @@ EN = {
     "DNS через sing-box не отвечает — устройства остаются на нём без ответов (при сбое DNS: не переключать)": "DNS through sing-box does not answer — devices stay on it without answers (on DNS failure: do not switch)",
     "DNS через sing-box снова отвечает": "DNS through sing-box answers again",
     "ядро не запущено, а списки скачиваются только через секцию — загрузка подождёт": "the core is not running, and lists are downloaded only through a section — the download will wait",
+    "ip: нужна строка": "ip: a string is required",
+    "minutes: одно из ": "minutes: one of ",
+    "укажите ip или inactive": "give ip or inactive",
 }

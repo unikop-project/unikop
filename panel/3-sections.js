@@ -84,22 +84,97 @@ function flowCard() {
     h("ol", { class: "flow" }, steps), { help: helpLink("how", T("Как идёт трафик")) });
 }
 
+// A server's delay as a word and a dot: the dot carries the speed, the number stays in text colour.
+// tested: this page's own check just now ({delay} or {delay: null} for no answer); else the core's last.
+const DELAY_SLOW = 300, DELAY_BAD = 800;
+function delayBadge(d, failed) {
+  if (failed) return h("span", { class: "srv-delay bad" }, h("span", { class: "dot err", "aria-hidden": "true" }), T("нет ответа"));
+  if (!d) return h("span", { class: "srv-delay none muted" }, T("н/д"));
+  const cls = d <= DELAY_SLOW ? "ok" : d <= DELAY_BAD ? "warn" : "err";
+  return h("span", { class: "srv-delay " + cls }, h("span", { class: "dot " + cls, "aria-hidden": "true" }), d + T(" мс"));
+}
+// Servers checked from this page: {tag: {delay, at}}; the core's history catches up on the next refresh.
+S.tested = S.tested || {};
+S.openGroups = S.openGroups || {};
+const memberDelay = (m) => {
+  const t = S.tested[m.tag];
+  return t && t.at > Date.now() - 60000 ? { d: t.delay, failed: !t.delay } : { d: m.delay, failed: false };
+};
+const typeLabel = (t) => ({ URLTest: T(MODES.urltest), Selector: T("Группа"), Direct: T("Напрямую") })[t] || t || "";
+
+async function selectMember(g, tag) {
+  try {
+    await api("groups/" + encodeURIComponent(g.tag) + "/select", { method: "POST", body: { name: tag } });
+    await loadRuntime(); render(); focusKey("srv:" + g.tag + ":" + tag);
+  } catch (er) { toast(plainError(er.message).text, "err"); }
+}
+async function testMember(g, tag, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api("proxies/test", { method: "POST", body: { tag } });
+    S.tested[tag] = { delay: r.delay || null, at: Date.now() };
+  } catch (er) { toast(plainError(er.message).text, "err"); }
+  await loadRuntime(); render(); focusKey("srv-test:" + tag);
+}
+async function testGroup(g, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    // sing-box answers with the servers that answered: the others get «нет ответа»
+    const r = await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} }) || {};
+    const now = Date.now();
+    g.members.forEach((m) => { if (!m.tag.includes(":") || m.tag.includes("/")) S.tested[m.tag] = { delay: r[m.tag] || null, at: now }; });
+  } catch (er) { toast(plainError(er.message).text, "err"); }
+  await loadRuntime(); render(); focusKey("grp-test:" + g.tag);
+}
+
+// Every server of a group as a tile: name, protocol, delay; the current one framed. In «Вручную» a
+// tile is the choice itself; in the automatic modes it only shows, and each can be checked alone.
+function serversGrid(g) {
+  const pickable = g.type === "selector";
+  return h("div", { class: "srv-grid", role: pickable ? "radiogroup" : "list", "aria-label": T("Серверы секции ") + g.section },
+    g.members.map((m) => {
+      const cur = m.tag === g.now, md = memberDelay(m), name = memberLabel(g, m.tag);
+      const main = h(pickable ? "button" : "div", Object.assign({ class: "srv-main" }, pickable
+        ? { type: "button", role: "radio", "aria-checked": String(cur), "data-focus-key": "srv:" + g.tag + ":" + m.tag, onclick: () => { if (!cur) selectMember(g, m.tag); } }
+        : { role: "listitem" }),
+        h("span", { class: "srv-name" }, name),
+        h("span", { class: "srv-meta" }, h("span", { class: "muted" }, typeLabel(m.type)), delayBadge(md.d, md.failed)));
+      const canTest = m.tag !== "direct" && !/^(ut|fb):/.test(m.tag);
+      return h("div", { class: "srv-tile" + (cur ? " now" : "") + (md.failed ? " down" : "") },
+        main,
+        canTest ? h("button", { class: "btn small ghost srv-test", type: "button", title: T("Проверить сервер"), "aria-label": T("Проверить сервер") + ": " + name,
+          "data-focus-key": "srv-test:" + m.tag, onclick: (ev) => testMember(g, m.tag, ev.currentTarget) }, icon("refresh")) : null);
+    }));
+}
+
 function groupsRuntimeCard() {
   const rt = S.runtime;
-  const body = h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Секция")), h("th", {}, T("Сейчас")), h("th", { class: "num" }, T("Задержка")), h("th", { class: "hide-sm" }, T("6 часов")), h("th", {}))),
-    h("tbody", {}, rt.groups.map((g) => {
-      const now = g.members.find((m) => m.tag === g.now) || {};
-      const pick = g.type === "selector"
-        ? select(g.now, g.members.map((m) => ({ v: m.tag, t: memberLabel(g, m.tag) + (m.delay ? " · " + m.delay + T(" мс") : "") })), { "aria-label": T("Сервер секции") + " " + g.section, onchange: async (e) => { try { await api("groups/" + encodeURIComponent(g.tag) + "/select", { method: "POST", body: { name: e.target.value } }); await loadRuntime(); render(); } catch (er) { toast(plainError(er.message).text, "err"); } } })
-        : h("span", {}, memberLabel(g, g.now || ""));
-      return h("tr", {},
-        h("td", {}, g.section, " ", h("span", { class: "chip" }, T(MODES[g.type]))),
-        h("td", {}, pick),
-        h("td", { class: "num" }, now.delay ? now.delay + T(" мс") : "—"),
-        h("td", { class: "hide-sm" }, sparkline(S.history && S.history.series ? S.history.series[g.tag] : null)),
-        h("td", { class: "actions" }, h("button", { class: "btn small", "aria-label": T("Проверить задержку") + ": " + g.section, onclick: async (ev) => { const b = ev.currentTarget; b.disabled = true; try { await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} }); await loadRuntime(); render(); } catch (er) { toast(plainError(er.message).text, "err"); b.disabled = false; } } }, T("Проверить"))));
-    })));
-  return card(T("Выбор серверов"), T("Секции с несколькими серверами: какой работает сейчас и с какой задержкой. «Вручную» выбирается здесь."), null, body, { help: helpLink("groups", T("Выбор серверов")) });
+  // Rows, not a table: on a phone the row wraps under its name and the servers' tiles take the full width.
+  const head = h("div", { class: "grp-row grp-head", "aria-hidden": "true" },
+    h("span", {}, T("Секция")), h("span", {}, T("Сейчас")), h("span", { class: "num" }, T("Задержка")), h("span", { class: "hide-sm" }, T("6 часов")), h("span", {}));
+  const rows = rt.groups.map((g, i) => {
+    const now = g.members.find((m) => m.tag === g.now) || {};
+    const open = !!S.openGroups[g.tag];
+    const nd = memberDelay(now);
+    const pick = g.type === "selector"
+      ? select(g.now, g.members.map((m) => ({ v: m.tag, t: memberLabel(g, m.tag) + (m.delay ? " · " + m.delay + T(" мс") : "") })), { "aria-label": T("Сервер секции") + " " + g.section, onchange: (e) => selectMember(g, e.target.value) })
+      : h("span", { class: "grp-now" }, memberLabel(g, g.now || ""));
+    const gridId = "srv-grid-" + i;
+    return h("div", { class: "grp" + (open ? " open" : "") },
+      h("div", { class: "grp-row" },
+        h("span", { class: "grp-name" }, g.section, " ", h("span", { class: "chip" }, T(MODES[g.type]))),
+        h("span", { class: "grp-pick" }, pick),
+        h("span", { class: "num grp-delay" }, now.tag ? delayBadge(nd.d, nd.failed) : "—"),
+        h("span", { class: "hide-sm" }, sparkline(S.history && S.history.series ? S.history.series[g.tag] : null)),
+        h("span", { class: "toolbar grp-act" },
+          h("button", { class: "btn small", type: "button", "aria-expanded": String(open), "aria-controls": gridId, "data-focus-key": "grp-open:" + g.tag,
+            onclick: () => { S.openGroups[g.tag] = !open; render(); focusKey("grp-open:" + g.tag); } },
+            (open ? T("Скрыть") : T("Серверы")) + " · " + g.members.length),
+          h("button", { class: "btn small", type: "button", "data-focus-key": "grp-test:" + g.tag, "aria-label": T("Проверить задержку") + ": " + g.section, onclick: (ev) => testGroup(g, ev.currentTarget) }, T("Проверить")))),
+      open ? h("div", { class: "grp-grid", id: gridId }, serversGrid(g)) : null);
+  });
+  return card(T("Выбор серверов"), T("Секции с несколькими серверами: какой работает сейчас и с какой задержкой. «Серверы» — все серверы секции с задержкой каждого; в режиме «Вручную» сервер выбирается нажатием."), null,
+    h("div", { class: "groups-rt" }, head, rows), { help: helpLink("groups", T("Выбор серверов")) });
 }
 
 function eventsCard() {

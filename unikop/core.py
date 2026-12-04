@@ -1533,7 +1533,8 @@ def runtime():
             kind = "urltest" if p["type"] == "URLTest" else "fallback" if tag.startswith("fb:") else "selector"
             groups.append({"tag": tag, "type": kind, "section": tag.split(":", 1)[1] if ":" in tag else tag,
                            "now": p.get("now"),
-                           "members": [{"tag": m, "delay": delay(m)} for m in p.get("all", [])]})
+                           "members": [{"tag": m, "delay": delay(m), "type": (proxies.get(m) or {}).get("type") or ""}
+                                       for m in p.get("all", [])]})
     conns = clash("/connections")
     items = []
     for c in (conns.get("connections") or [])[:200]:
