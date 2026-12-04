@@ -21,7 +21,9 @@ from test_api import FakeClash  # noqa: E402
 
 class DemoClash(FakeClash):
     def do_GET(self):
+        import time as _time
         B = "Заблокированное/"
+        st = lambda ago: _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime(_time.time() - ago))
         if self.path == "/proxies":
             return self.reply({"proxies": {
                 "ut:Заблокированное": {"type": "URLTest", "now": B + "NL", "all": [B + "NL", B + "DE", B + "P 🇩🇪 Германия"]},
@@ -32,10 +34,21 @@ class DemoClash(FakeClash):
             }})
         if self.path == "/connections":
             return self.reply({"uploadTotal": 10, "downloadTotal": 2048, "connections": [
-                {"metadata": {"host": "www.youtube.com", "destinationPort": "443", "network": "tcp",
+                {"id": "live1", "metadata": {"host": "www.youtube.com", "destinationPort": "443", "network": "tcp",
                               "type": "wireguard/in-main", "sourceIP": "192.168.0.31"},
                  "rule": "rule_set=list-ru_blocked_all => route(fo:ut:Заблокированное)",
-                 "chains": [B + "NL", "ut:Заблокированное", "fo:ut:Заблокированное"], "upload": 5, "download": 900}]})
+                 "chains": [B + "NL", "ut:Заблокированное", "fo:ut:Заблокированное"], "upload": 5, "download": 900, "start": st(754)},
+                {"id": "live2", "metadata": {"host": "github.com", "destinationIP": "140.82.121.4", "destinationPort": "443", "network": "tcp",
+                              "type": "wireguard/in-main", "sourceIP": "192.168.0.20"},
+                 "rule": "final", "chains": ["direct"], "upload": 700, "download": 1200, "start": st(12)},
+                {"id": "live3", "metadata": {"host": "ya.ru", "destinationIP": "77.88.55.242", "destinationPort": "443", "network": "tcp",
+                              "type": "wireguard/in-main", "sourceIP": "192.168.0.20"},
+                 "rule": "rule_set=list-ru_only => route(direct)", "chains": ["direct"], "upload": 300, "download": 5600, "start": st(95)}]})
+        if self.path.startswith("/proxies/") and "/delay" in self.path:
+            # The demo story: NL stopped answering, the others are fine.
+            if "NL" in self.path:
+                return self.reply({"message": "timeout"}, 504)
+            return self.reply({"delay": 118})
         return FakeClash.do_GET(self)
 
 
@@ -45,12 +58,12 @@ def demo_clients(hist, now):
     import random
     rnd = random.Random(7)
     ru, blocked = "direct|rule_set=list-ru_only => route(direct)", "fo:ut:Заблокированное"
-    devices = {  # ip: (peak bytes per minute down, hour of the peak, targets with weights, hosts)
-        "192.168.0.31": (900e6, 20, {blocked: 7, "ut:ТВ": 3}, ["rr4.googlevideo.com", "www.youtube.com", "i.ytimg.com"]),
-        "192.168.0.20": (120e6, 15, {blocked: 4, ru: 5, "block|rule_set=list-ads => reject": 0.1, "direct|": 1},
+    devices = {  # ip: (peak bytes per minute down, hours before now of the peak, targets with weights, hosts)
+        "192.168.0.31": (900e6, 0.7, {blocked: 7, "ut:ТВ": 3}, ["rr4.googlevideo.com", "www.youtube.com", "i.ytimg.com"]),
+        "192.168.0.20": (120e6, 2.5, {blocked: 4, ru: 5, "block|rule_set=list-ads => reject": 0.1, "direct|": 1},
                          ["github.com", "ya.ru", "objects.githubusercontent.com", "mail.ru", "api.telegram.org", "doubleclick.net"]),
-        "192.168.0.45": (30e6, 12, {ru: 6, blocked: 3, "direct|": 1}, ["vk.com", "instagram.com", "gosuslugi.ru"]),
-        "192.168.0.60": (60e6, 21, {"ut:ТВ": 8, ru: 2}, ["kinopoisk.ru", "tv.example"]),
+        "192.168.0.45": (30e6, 5.5, {ru: 6, blocked: 3, "direct|": 1}, ["vk.com", "instagram.com", "gosuslugi.ru"]),
+        "192.168.0.60": (60e6, 4, {"ut:ТВ": 8, ru: 2}, ["kinopoisk.ru", "tv.example"]),
     }
     end = now - now % 60
     for ip, (peak, hour, targets, hosts) in devices.items():
@@ -58,9 +71,9 @@ def demo_clients(hist, now):
         wsum = sum(targets.values())
         for i in range(359, 0, -1):
             t = end - i * 60
-            hh = (t % 86400) / 3600.0
-            shape = max(0.0, math.cos((hh - hour) / 24 * 2 * math.pi)) ** 3
-            down = int(peak * shape * rnd.uniform(0.3, 1.0)) if rnd.random() > 0.15 else 0
+            ago = (end - t) / 3600.0
+            shape = max(0.0, math.cos((ago - hour) / 12 * 2 * math.pi)) ** 3
+            down = int(peak * shape * rnd.uniform(0.3, 1.0)) if rnd.random() > 0.15 or i < 3 else 0
             if not down:
                 continue
             up = int(down * rnd.uniform(0.03, 0.12))
@@ -70,8 +83,11 @@ def demo_clients(hist, now):
                 hb = cl["hosts"].setdefault(host, [0, t])
                 hb[0] += int((up + down) * 0.9 * hw[j] / sum(hw))
                 hb[1] = t
-    hist.live = {"192.168.0.31": {"up": 210000, "down": 5400000, "count": 14}, "192.168.0.20": {"up": 52000, "down": 880000, "count": 37},
-                 "192.168.0.45": {"up": 0, "down": 0, "count": 3}}
+    # «Now» agrees with the chart: the last minute's average, on the devices that have open connections.
+    def last(ip):
+        p = hist.clients[ip]["series"][-1] if hist.clients[ip]["series"] else [0, 0, 0]
+        return {"up": p[1] // 60, "down": p[2] // 60}
+    hist.live = {"192.168.0.31": dict(last("192.168.0.31"), count=1), "192.168.0.20": dict(last("192.168.0.20"), count=2)}
     hist.last_read = now
     blk = ["fo:ut:Заблокированное", "ut:Заблокированное", "Заблокированное/NL"]
     blk_rule = "rule_set=list-ru_blocked_all => route(fo:ut:Заблокированное)"
@@ -87,7 +103,8 @@ def demo_clients(hist, now):
         blocked = chain == ["block"]
         hist.closed.append({"id": "demo%d" % i, "host": host, "ip": dip, "source": ip, "port": "443", "network": "udp" if i % 7 == 0 else "tcp",
                             "inbound": "wireguard/in-main", "rule": rule, "chain": chain, "up": 0 if blocked else rnd.randint(500, 90000),
-                            "down": 0 if blocked else rnd.randint(1000, 40000000), "start": start, "end": start + (0 if blocked else rnd.randint(1, 900))})
+                            "down": 0 if blocked else rnd.randint(1000, 40000000), "start": start,
+                            "end": min(now - 10, start + (0 if blocked else rnd.randint(1, 900)))})
     hist.errors = [
         {"ts": now - 1500, "first": now - 1500, "level": "error", "rule": blk_rule, "chain": blk, "text": "inbound/tun[in-main]: process connection from 192.168.0.45:51234: open outbound connection: dial tcp 157.240.205.174:443: i/o timeout",
          "source": "192.168.0.45", "host": "157.240.205.174", "port": "443", "outbound": ""},

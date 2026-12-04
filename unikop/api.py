@@ -302,6 +302,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, core.test_group(group))
         self.fail(404, tr("не найдено"))
 
+    def h_post_proxies(self, rest):
+        # The tag goes in the body: server tags carry "/" ("Видео/NL"), which a proxy may unescape.
+        tag = str(self.body().get("tag", ""))
+        if rest != ["test"] or not tag:
+            return self.fail(404, tr("не найдено"))
+        self.send(200, core.test_proxy(tag))
+
     def h_post_parse_link(self, rest):
         body = self.body()
         from .links import link_summary, needs_forkop

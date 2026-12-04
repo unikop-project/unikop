@@ -509,6 +509,100 @@ tr.err-mini.warnlvl .st-error{color:var(--text)}
   .conn-dl dd{margin-bottom:6px}
   .chart-tools{justify-content:flex-start}
 }
+/* traffic, round 3 */
+kbd{opacity:1}.btn.primary kbd{border-color:rgba(255,255,255,.55)}
+.fine{max-width:75ch}
+.nav .count.bad{color:var(--red-text);font-weight:600}
+.mon-switch .seg .count{margin-left:6px;font-size:12px;font-variant-numeric:tabular-nums}
+.mon-switch .seg .count.bad{color:var(--red-text);font-weight:600}
+/* what is broken now */
+.fail-ok{display:flex;align-items:center;gap:2px;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);margin-bottom:18px;font-size:13px}
+.problems{list-style:none;margin:0;padding:0}
+.problem{display:flex;gap:14px;align-items:flex-start;padding:12px 18px;border-top:1px solid var(--border);box-shadow:inset 3px 0 0 var(--orange)}
+.problem:first-child{border-top:0}
+.problem.sev-high{box-shadow:inset 3px 0 0 var(--red)}
+.problem .grow{flex:1;min-width:0}
+.p-title{font-weight:600;overflow-wrap:anywhere}
+.p-meta,.p-cause{font-size:12px;margin-top:2px}
+.problem .toolbar{flex:none}
+/* chart: «now», captions */
+.rc-now-dot{position:absolute;left:100%;width:8px;height:8px;border-radius:50%;background:var(--surface);border:2px solid var(--dir-down);transform:translate(-50%,-50%);pointer-events:none;box-sizing:border-box}
+.rc-now{position:absolute;right:0;top:-2px;transform:translateY(-100%);font-size:11px;color:var(--muted);white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}
+.rc-cap{font-size:12px;margin:0 0 4px}
+.spark-peak{font-size:11px;margin-top:2px;white-space:nowrap}
+.th-sub{font-size:11px;font-weight:400;color:var(--faint)}
+/* devices: errors beside the name */
+.err-badge{display:inline-flex;align-items:center;gap:5px;margin-top:4px;padding:1px 8px;border-radius:10px;border:0;background:var(--red-soft);color:var(--red-text);font:inherit;font-size:12px;cursor:pointer}
+.err-badge{text-align:left}
+.err-badge::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--red)}
+.err-badge.maybe{background:var(--surface-2);color:var(--muted)}
+.err-badge.maybe::before{background:var(--orange)}
+.err-badge:hover{text-decoration:underline}
+/* loading shapes */
+.skel{display:inline-block;height:10px;border-radius:4px;background:var(--surface-2)}
+.skel-chart{display:block;height:182px}
+.skel-row{display:flex;gap:24px;padding:12px 0;border-bottom:1px solid var(--border)}
+/* cards */
+.srv-state{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:12px}
+.srv-help{margin-top:16px}
+.hb-sub{color:var(--faint)}
+.order-hint,.dev-errs{margin-bottom:12px}
+.dev-list{display:flex;flex-wrap:wrap;gap:4px 14px}
+/* journal: status by impact, errors as two rows, chips */
+.st-error.sev-low{color:var(--text)}
+.st-error.sev-low::before{background:var(--orange)!important}
+.st-error.sev-high::before{background:var(--red)!important}
+tr.err-mini.sev-low .st-error{color:var(--text)}
+tr.err-row td,tr.err-row.warnlvl td{background:none}
+tr.err-row td{border-bottom:0}
+tr.err-row td:first-child,tr.err-diag td:first-child{box-shadow:inset 3px 0 0 var(--orange)}
+tr.err-row.sev-high td:first-child,tr.err-diag.sev-high td:first-child{box-shadow:inset 3px 0 0 var(--red)}
+tr.err-diag td{padding-top:0;font-size:13px;cursor:pointer}
+tr.err-diag .muted{font-size:12px}
+td.rep{font-size:12px;white-space:nowrap}
+.route-line{overflow-wrap:anywhere}
+.debug{margin:0 0 10px;font-size:13px}
+.debug summary{cursor:pointer;color:var(--muted);font-size:12px;width:max-content}
+.debug .conn-dl{margin-top:6px}
+tr.detail .toolbar{flex-wrap:wrap}
+.chips-row{display:flex;flex-wrap:wrap;gap:6px;padding:10px 18px 0}
+.filter-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 10px;background:var(--blue-soft);border-color:transparent;color:var(--blue);font-size:13px}
+.chip-x{border:0;background:none;color:inherit;font:inherit;font-size:15px;line-height:1;padding:0 6px;cursor:pointer;border-radius:8px}
+.chip-x:hover{background:var(--surface)}
+.filters-toggle .caret{margin-left:4px;font-size:10px}
+.sort-pair{gap:6px}
+/* one scroll: the page scrolls, the journal's heading sticks under the header */
+.conn-scroll{max-height:none;overflow:visible}
+.conn-scroll thead th{top:var(--top-h,0)}
+th button.sort{white-space:nowrap}
+table.connlog col.c-dur{width:124px}
+table.connlog col.c-bytes{width:112px}
+table.connlog col.c-route{width:22%}
+@media (pointer:coarse){
+  .seg button,.seg.small button{min-height:44px}
+  .link-btn{min-height:44px;min-width:44px;display:inline-flex;align-items:center}
+  .link-btn.dev{flex-direction:column;align-items:flex-start;justify-content:center}
+  .chip-x{min-width:44px;min-height:36px}
+  .err-badge{min-height:32px}
+}
+@media (max-width:600px){
+  .conn-bar.collapsed>:not(.filters-toggle){display:none}
+  .seg.small.states{display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .seg.small.states button+button{border-left:0}
+  .seg.small.states button:nth-child(even){border-left:1px solid var(--border)}
+  .seg.small.states button:nth-child(n+3){border-top:1px solid var(--border)}
+  .chips-row{padding:10px 12px 0}
+  .problem{flex-direction:column;gap:8px;padding:12px 14px}
+  table.connlog:not(.grouped) tr.err-row,table.connlog:not(.grouped) tr.err-row.warnlvl{background:none;border-bottom:0;padding-bottom:4px;box-shadow:inset 3px 0 0 var(--orange)}
+  table.connlog:not(.grouped) tr.err-row.sev-high{box-shadow:inset 3px 0 0 var(--red)}
+  table.connlog:not(.grouped) tr.err-diag{display:block;padding:0 14px 12px;box-shadow:inset 3px 0 0 var(--orange)}
+  table.connlog:not(.grouped) tr.err-diag.sev-high{box-shadow:inset 3px 0 0 var(--red)}
+  table.connlog:not(.grouped) tr.err-diag td:first-child{display:none}
+  table.connlog:not(.grouped) tr.err-row td:first-child,table.connlog:not(.grouped) tr.err-diag td{box-shadow:none}
+  table.connlog:not(.grouped) td.rep:empty{display:none}
+  .srv-state{flex-wrap:wrap}
+}
+table.devices td.num{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -530,27 +624,35 @@ tr.err-mini.warnlvl .st-error{color:var(--text)}
 <script>
 // English texts of the panel: Russian text (as written in the code below) -> English.
 const EN = /*EN-BEGIN*/{
-" (А→Я)": " (A→Z)",
-" (Я→А)": " (Z→A)",
+" (возможно)": " (possibly)",
+" (замер ": " (sampled ",
 " (замечено при замере)": " (seen at a read)",
+" (идёт сейчас)": " (flowing now)",
 " (код ": " (code ",
 " (копия)": " (copy)",
+" (повторов всего ": " (total repeats: ",
+" (секция «": " (section \"",
 " · возможно, это устройство": " · possibly this device",
 " · задержка проверяется": " · latency being checked",
+" · замер ": " · sampled ",
 " · отдельный процесс sing-box-forkop": " · separate sing-box-forkop process",
 " · пиров: ": " · peers: ",
+" · последняя ошибка ": " · last error ",
 " · с их начала ↓ ": " · since they opened ↓ ",
 " · сейчас ↓ ": " · now ↓ ",
+" · часть — возможно, это устройство": " · some may be from this device",
 " · через sing-box-forkop": " · via sing-box-forkop",
 " Будет скачано (~12 МБ).": " Will be downloaded (~12 MB).",
 " в ": " at ",
 " встала перед ": " was placed above ",
 " выше.": " above.",
 " д назад": " d ago",
+" для ": " for ",
+" за 15 мин": " in 15 min",
+" за 15 минут": " in 15 minutes",
 " и ещё ": " and ",
 " из ": " of ",
 " или ": " or ",
-" мин": " min",
 " мин назад": " min ago",
 " мс": " ms",
 " мс за 6 ч": " ms over 6 h",
@@ -558,31 +660,29 @@ const EN = /*EN-BEGIN*/{
 " не добавлена: ей нужен сервер.": " was not added: it needs a server.",
 " перед применением": " before applying",
 " по ": " to ",
-" по замеру": " at the last read",
-" с": " s",
 " с ": " from ",
-" сейчас": " now",
 " серв. · ": " servers · ",
 " теперь «Напрямую».": " now \"Direct\".",
 " удалена.": " deleted.",
 " удалён.": " deleted.",
 " уже входят в ": " are already in ",
 " уже есть": " already exists",
-" ч": " h",
 " ч назад": " h ago",
 " через сервер «": " via server \"",
-" через этот сервер за час. Последняя: ": " through this server in the last hour. Last: ",
+" — в подробностях": " more — see details",
 " — добавлять их не нужно.": " — no need to add them.",
 " — её трафик временно идёт напрямую. Вернётся сам, когда сервер ответит.": " — its traffic goes direct for now. It switches back automatically when the server responds.",
 " — первой": " — first",
 "). Перезапустите её по SSH: systemctl restart unikop-api": "). Restart it over SSH: systemctl restart unikop-api",
-"): трафик сейчас идёт мимо unikop. Ниже — то, что было до остановки.": "): traffic bypasses unikop now. Below is what was seen before it stopped.",
 "+ Группа": "+ Group",
 "+ Набор": "+ Rule set",
 "+ Сервер": "+ Server",
 "+ Список": "+ List",
-", отдача ": ", upload ",
+", отдано ": ", sent ",
 ", пик ": ", peak ",
+", последняя ": ", last at ",
+", сейчас ↓ ": ", now ↓ ",
+". Конфигурация изменилась после запуска? Примените её.": ". Did the configuration change since it started? Apply it.",
 ". Они хранятся только в этом браузере.": ". They are kept only in this browser.",
 ". Стрелки — по шагам.": ". Arrow keys step through.",
 "1 ч": "1 h",
@@ -593,8 +693,13 @@ const EN = /*EN-BEGIN*/{
 ": с ": ": from ",
 ": сервер не отвечает с ": ": the server hasn't responded since ",
 ": сюда не попадёт, раньше сработает ": ": won't land here, it is caught first by ",
+": трафик сейчас идёт мимо unikop. Ниже — то, что было до остановки.": ": traffic is bypassing unikop right now. Below is what happened before it stopped.",
+"; возможно: ": "; possibly: ",
 "BitTorrent всегда напрямую": "BitTorrent always direct",
 "Bootstrap DNS (для имён DNS-серверов)": "Bootstrap DNS (for DNS server names)",
+"DNS не ответил": "DNS did not answer",
+"DNS не ответил, или такого адреса нет. Если так со всеми сайтами — проверьте DNS роутера.": "DNS did not answer, or the address does not exist. If every site fails this way, check the router's DNS.",
+"DNS не отвечает": "DNS is not answering",
 "DNS через секцию": "DNS through section",
 "DNS-серверы": "DNS servers",
 "ID не меняется: к нему привязаны ключи WireGuard.": "The ID can't be changed: WireGuard keys are tied to it.",
@@ -621,9 +726,15 @@ const EN = /*EN-BEGIN*/{
 "«Сохранять IP устройств» включится после «Применить»": "\"Keep device IPs\" turns on after \"Apply\"",
 "«шаблон => замена» по строке, регулярные выражения.": "One \"pattern => replacement\" per line, regular expressions.",
 "»": "\"",
+"» (для этого устройства) стоит ниже «": "\" (for this device) is below \"",
+"» не из текущей конфигурации. Она менялась после запуска? Примените её.": "\" is not in the current configuration. Did it change since it started? Apply it.",
 "» не ответил вовремя": "\" did not answer in time",
 "» отказал в соединении": "\" refused the connection",
-"». Сервер: ": "\". Server: ",
+"» → напрямую, в черновике. Нажмите «Применить»; вернуть — в списке черновика.": "\" → direct, in the draft. Press \"Apply\"; undo it from the draft list.",
+"»)": "\")",
+"», поднимите её выше.": "\", move it higher.",
+"». Сайты, которые подходят под обе, уходят в «": "\". Sites that match both go to \"",
+"»: секции проверяются сверху вниз. Чтобы они шли через «": "\": sections are checked top to bottom. To send them through \"",
 "Адрес": "Address",
 "Адрес может смениться: закрепите его в UniFi (Fixed IP)": "The address may change: set a Fixed IP for it in UniFi",
 "Адрес набора правил": "Rule set address",
@@ -651,7 +762,9 @@ const EN = /*EN-BEGIN*/{
 "Включить «Сохранять IP устройств»": "Turn on \"Keep device IPs\"",
 "Включить найденные": "Enable found",
 "Внутри группы — самый быстрый": "Fastest within the group",
+"Возможно": "Possibly",
 "Восстановить": "Restore",
+"Временно напрямую": "Go direct for now",
 "Время": "Time",
 "Вручную": "Manual",
 "Вручную — работает выбранный сервер. Самый быстрый (URLTest) — раз в несколько минут меряет задержку и берёт лучший. По приоритету (Fallback) — группы по порядку: следующая, только если предыдущая не отвечает.": "Manual: the chosen server works. Fastest (URLTest): measures latency every few minutes and takes the best. By priority (Fallback): groups in order; the next one only if the previous doesn't answer.",
@@ -693,24 +806,32 @@ const EN = /*EN-BEGIN*/{
 "Действие": "Action",
 "Длительность": "Duration",
 "Для запросов, которые устройства шлют через туннель к внешним DNS. Обычный DNS устройствам раздаёт UniFi, поэтому домены секций узнаются из самих соединений: по имени сайта в начале TLS- и HTTP-соединения (SNI, Host).": "For queries devices send through the tunnel to external DNS. Regular DNS is handed out by UniFi, so section domains are recognized from the connections themselves: by the site name at the start of a TLS or HTTP connection (SNI, Host).",
+"Для отладки": "For debugging",
 "До четырёх": "Up to four",
 "Добавить": "Add",
+"Добавить запасной сервер": "Add a backup server",
 "Добавить карточку «Секции» в Settings → VPN интерфейса UniFi Network. Файлы UniFi не меняются: nginx отдаёт изменённые копии двух файлов интерфейса.": "Add a \"Sections\" card to Settings → VPN in the UniFi Network UI. UniFi files are not changed: nginx serves modified copies of two UI files.",
 "Добавить секцию": "Add section",
 "Добавить условия": "Add conditions",
 "Добавлены «Реклама» и «Российское». Осталось дать «Заблокированному» сервер.": "Added \"Ads\" and \"Russian\". Now give \"Blocked\" a server.",
 "Добавляет карточку «Секции» в Settings → VPN интерфейса UniFi. Файлы UniFi не меняются: nginx отдаёт изменённые копии. После обновления UniFi встраивание повторяется само.": "Adds a \"Sections\" card to Settings → VPN in the UniFi interface. UniFi's files are not changed: nginx serves modified copies. After a UniFi update, the embedding is redone automatically.",
 "Добавьте группу или выберите другой способ": "Add a group or choose another way",
+"Добавьте ещё сервер или временно отправьте секцию напрямую.": "Add another server, or send the section direct for now.",
 "Добавьте сервер: ссылку, подписку, WireGuard или JSON sing-box": "Add a server: a link, subscription, WireGuard, or sing-box JSON",
 "Дополнительно": "Advanced",
 "Другое": "Other",
 "Дублировать": "Duplicate",
 "Единица": "Unit",
 "Если ": "If ",
+"Если не проходит — журнал панели:": "If it keeps failing, the panel's log:",
 "Если сервер не отвечает": "If a server doesn't respond",
+"Если сервер не работает": "If the server is down",
 "Если сервер секции не отвечает": "If a section's server doesn't respond",
 "Есть черновик": "Unapplied draft found",
+"Ещё ": "More: ",
+"Ещё не проверялся": "Not checked yet",
 "Журнал": "Log",
+"Журнал ошибок и закрытых соединений не загрузился": "The log of errors and closed connections did not load",
 "Журнал хранит соединения с ": "The journal holds connections since ",
 "За 6 ч": "Last 6 h",
 "За 6 часов": "Last 6 hours",
@@ -719,20 +840,18 @@ const EN = /*EN-BEGIN*/{
 "Загружаю…": "Loading…",
 "Загружено: ": "Loaded: ",
 "Загрузите .conf в Settings → VPN → VPN Client → WireGuard, затем направьте устройства в него через Policy Engine.": "Upload the .conf in Settings → VPN → VPN Client → WireGuard, then route devices to it with Policy Engine.",
-"Загрузка": "Download",
-"Загрузка за 6 ч": "Download, 6 h",
-"Загрузка ↓": "Download ↓",
 "Загрузка…": "Loading…",
 "Задержка": "Latency",
 "Задержка проверена": "Latency checked",
 "Закрыто": "Closed",
 "Закрытые": "Closed",
-"Закрытые соединения роутер замечает при замере раз в 10 секунд, поэтому время конца — время замера. Ошибки — из журнала sing-box; устройство у ошибки сервера определяется по соединениям к тому же адресу и может быть неточным.": "The router notices closed connections at its read every 10 seconds, so the end time is the time of that read. Errors come from the sing-box log; for a server error the device is inferred from connections to the same address and may be wrong.",
+"Закрытые соединения роутер замечает при замере раз в 10 секунд, поэтому время конца — время замера. Ошибки — из журнала sing-box; устройство у ошибки сервера определяется по соединениям к тому же адресу и может быть неточным. Клавиши: ↑/↓ — по строкам, E — к следующей ошибке, D и C — виды.": "The router notices closed connections when it samples every 10 seconds, so the end time is the sample time. Errors come from the sing-box log; the device for a server error is inferred from connections to the same address and may be inaccurate. Keys: ↑/↓ move between rows, E jumps to the next error, D and C switch views.",
 "Закрыть": "Close",
 "Закрыть без сохранения": "Close without saving",
 "Запас нужен, чтобы не переключаться между почти равными серверами. Во сне проверки не идут. Серые числа — значения по умолчанию.": "The margin keeps it from hopping between nearly equal servers. No checks run while asleep. Grey numbers are the defaults.",
 "Запрос слишком большой (HTTP 413)": "The request is too large (HTTP 413)",
 "Запускается…": "Starting…",
+"Затронуты": "Affected",
 "Идентификатор устройства. Нужен, только если провайдер привязывает подписку к устройству.": "A device ID. Needed only if the provider ties the subscription to a device.",
 "Идёт": "Running for",
 "Из forkop-lists, обновляются сами. Чтобы YouTube или Telegram шли иначе, чем остальной RU Blocked, вынесите их в отдельную секцию выше.": "From forkop-lists, updated automatically. To route YouTube or Telegram differently from the rest of RU Blocked, move them to a separate section above.",
@@ -741,6 +860,7 @@ const EN = /*EN-BEGIN*/{
 "Изменений нет": "No changes",
 "Изменения в этой панели не сохранятся.": "Changes in this panel will be lost.",
 "Изменить": "Edit",
+"Изменить серверы": "Change servers",
 "Изменён порядок секций": "Section order changed",
 "Имена после переименования и фильтров подписки — так их видят URLTest и Fallback.": "Names after the subscription's renaming and filters, as URLTest and Fallback see them.",
 "Имена серверов": "Server names",
@@ -762,6 +882,7 @@ const EN = /*EN-BEGIN*/{
 "Какие серверы участвуют": "Servers to use",
 "Карточка устройства": "Device card",
 "Кбит/с": "kbit/s",
+"Клавиша ": "Key ",
 "Клавиша N": "Key N",
 "Клиенты UniFi": "UniFi clients",
 "Когда": "When",
@@ -790,7 +911,6 @@ const EN = /*EN-BEGIN*/{
 "Напрямую": "Direct",
 "Напрямую (правило)": "Direct (rule)",
 "Напрямую, без секции": "Direct, no section",
-"Напрямую: не подошло ни в одну": "Direct: matched no section",
 "Настройки": "Settings",
 "Настройки проверки": "Check settings",
 "Настройки: ": "Settings: ",
@@ -798,11 +918,13 @@ const EN = /*EN-BEGIN*/{
 "Начать с шаблона": "Start from a template",
 "Не JSON: ": "Not JSON: ",
 "Не занимайте порты VPN-сервера и Teleport UniFi.": "Don't use ports of the UniFi VPN Server or Teleport.",
+"Не определено": "Unknown",
 "Не применено: работает прежняя конфигурация": "Not applied: the previous configuration is still running",
 "Не сохранено: конфигурация не прошла проверку": "Not saved: the configuration failed validation",
+"Не удалось получить данные с роутера": "Could not get data from the router",
+"Не удалось проверить сбои: журнал не загрузился": "Could not check for failures: the log did not load",
 "Не удалось скопировать: выделите текст вручную": "Could not copy: select the text by hand",
-"Не удалось узнать адрес сайта (DNS)": "Could not resolve the site (DNS)",
-"Не удалось узнать состояние службы — данные ниже могут быть устаревшими.": "Could not read the service state — the data below may be stale.",
+"Не удаётся узнать состояние службы — цифры ниже могут быть устаревшими.": "Cannot tell the service state — the numbers below may be out of date.",
 "Неверный пароль или UUID, либо подписка истекла.": "Wrong password or UUID, or the subscription has expired.",
 "Нет": "None",
 "Нет данных": "No data",
@@ -824,7 +946,6 @@ const EN = /*EN-BEGIN*/{
 "Обновлять": "Update",
 "Обрывать текущие соединения при переключении": "Close existing connections when switching",
 "Обрывать текущие соединения при смене сервера": "Close existing connections when the server changes",
-"Общий масштаб для всех устройств": "One scale for all devices",
 "Объект outbound sing-box 1.13; тег подставится сам.": "A sing-box 1.13 outbound object; the tag is set automatically.",
 "Объём": "Volume",
 "Обычно его обрывает провайдер или фильтрация по пути к серверу.": "Usually cut by the ISP or by filtering on the way to the server.",
@@ -833,17 +954,16 @@ const EN = /*EN-BEGIN*/{
 "Остальные": "Remaining",
 "Останавливается…": "Stopping…",
 "От 0 до 10000 мс": "From 0 to 10000 ms",
-"Отдано, сортировать": "Sent, sort",
-"Отдача": "Upload",
-"Отдача ↑": "Upload ↑",
+"Отдано": "Sent",
 "Отключить QUIC (HTTP/3) — сайты перейдут на TCP, это часто ускоряет YouTube через прокси": "Disable QUIC (HTTP/3): sites fall back to TCP, which often speeds up YouTube over a proxy",
 "Открыто сейчас: ": "Open now: ",
 "Открытые": "Open",
+"Открытые соединения — от sing-box сейчас, закрытые — замеченные роутером (последние 1000), ошибки — из журнала sing-box (последние 300). Строка раскрывается: время, сообщение, куда отправлено. Устройство у ошибки сервера определяется по соединениям к тому же адресу.": "Open connections come from sing-box right now, closed ones are those the router noticed (last 1000), errors come from the sing-box log (last 300). A row expands to show the time, the message and where it was sent. The device for a server error is inferred from connections to the same address.",
 "Открыть": "Open",
 "Открыть «Обзор»": "Open \"Overview\"",
+"Открыть «Секции»": "Open \"Sections\"",
 "Открыть «Соединения»": "Open \"Connections\"",
 "Открыть «Трафик»": "Open \"Traffic\"",
-"Открыть секцию": "Open section",
 "Открыть секцию ": "Open section ",
 "Открыть секцию «": "Open section \"",
 "Открыть снова": "Open again",
@@ -854,6 +974,9 @@ const EN = /*EN-BEGIN*/{
 "Ошибка соединения": "Connection error",
 "Ошибка шифрования": "Encryption error",
 "Ошибки": "Errors",
+"Ошибки за 15 минут": "Errors in 15 minutes",
+"Ошибки за 15 минут, собранные по причине: ошибки одного сервера — одна проблема, сбои DNS — одна, остальные — по адресу. Красное — повторяется или задевает несколько сайтов и устройств, жёлтое — разовый сбой.": "Errors from the last 15 minutes, grouped by cause: one server's errors are one problem, DNS failures are one, the rest are grouped by address. Red means it repeats or hits several sites and devices, yellow is a one-off failure.",
+"Ошибки за час": "Errors in the last hour",
 "Ошибок": "Errors",
 "Панель встроена: Settings → VPN → «Секции».": "The panel is embedded: Settings → VPN → \"Sections\".",
 "Панель не загрузилась": "The panel didn't load",
@@ -870,11 +993,14 @@ const EN = /*EN-BEGIN*/{
 "Переключить ядро": "Switch core",
 "Переместить": "Move",
 "По адресу": "By address",
+"По возрастанию, сменить": "Ascending, change",
 "По одному на строку. Домен без приставки включает поддомены.": "One per line. A domain without a prefix includes its subdomains.",
 "По приоритету": "By priority",
 "По секциям": "By section",
+"По убыванию, сменить": "Descending, change",
 "По устройству": "By device",
 "Повторить": "Retry",
+"Повторяется или задевает несколько сайтов и устройств": "Repeats or hits several sites and devices",
 "Подписка": "Subscription",
 "Подписка обновлена — нажмите «Применить»": "Subscription updated. Click \"Apply\".",
 "Подробнее в README": "More in the README",
@@ -886,7 +1012,10 @@ const EN = /*EN-BEGIN*/{
 "Показать все": "Show all",
 "Показать ещё ": "Show ",
 "Показать ошибки": "Show errors",
-"Получено, сортировать": "Received, sort",
+"Показать ошибки устройства": "Show this device's errors",
+"Получено": "Received",
+"Получено + отдано, по секциям": "Received + sent, by section",
+"Получено за 6 ч": "Received in 6 h",
 "Порт": "Port",
 "Порт на 127.0.0.1": "Port on 127.0.0.1",
 "Порт уже занят другой точкой входа": "Port is already used by another entry point",
@@ -896,16 +1025,19 @@ const EN = /*EN-BEGIN*/{
 "Порядок": "Order",
 "Последнее": "Last",
 "Последние соединения": "Recent connections",
+"Последний трафик": "Last traffic",
+"Последняя проверка: ": "Last check: ",
+"Последняя проверка: не ответил": "Last check: no answer",
 "Поставить перед ": "Move above ",
 "Почему не запустилось — в журнале:": "Why it didn't start is in the log:",
 "Правило sing-box": "sing-box rule",
 "Правки из прошлого раза не применены: ": "Edits from last time weren't applied: ",
 "Правки остались в черновике: исправьте и примените снова или сбросьте их.": "Your edits stay in the draft: fix them and apply again, or discard them.",
-"Предупреждение": "Warning",
 "Префикс имён": "Name prefix",
 "Применено в ": "Applied at ",
 "Применить": "Apply",
 "Применить снова": "Apply again",
+"Применить сохранённое": "Apply saved",
 "Применить: sing-box перезапустится": "Apply: sing-box restarts",
 "Применяется сразу": "Applies immediately",
 "Применяю…": "Applying…",
@@ -913,10 +1045,13 @@ const EN = /*EN-BEGIN*/{
 "Причина — в журнале:": "The log has the reason:",
 "Причина — в исходном сообщении sing-box.": "The cause is in the original sing-box message.",
 "Проверить": "Test",
+"Проверить все": "Check all",
 "Проверить задержку": "Test latency",
+"Проверить сейчас": "Check now",
 "Проверка каждые 30 секунд; переключение после двух неудачных проверок подряд.": "Checked every 30 seconds; switches after two failed checks in a row.",
 "Проверка самого быстрого": "Fastest check",
 "Проверять каждые": "Check every",
+"Проверяю сбои за 15 минут…": "Checking for failures in the last 15 minutes…",
 "Проверяются сверху вниз, срабатывает первая подходящая. Переместить: стрелки или Alt+↑/↓ на названии.": "Checked from top to bottom; the first match wins. To move: the arrows, or Alt+↑/↓ on the name.",
 "Проверяю…": "Checking…",
 "Продолжить": "Resume",
@@ -927,27 +1062,36 @@ const EN = /*EN-BEGIN*/{
 "Пусто — любые.": "Empty means any.",
 "Работает": "Running",
 "Работает первый сервер; другой выбирается вручную, пока служба работает.": "The first server works; another one is picked by hand while the service runs.",
+"Разовый сбой": "One-off failure",
 "Разрешить без проверки сертификата (insecure)": "Allow without certificate verification (insecure)",
 "Разрешить серверы без проверки сертификата": "Allow servers without certificate verification",
+"Раньше этот адрес открывался — скорее всего, сбой DNS, а не сайта. Если так со всеми сайтами — проверьте DNS роутера.": "This address opened before — most likely a DNS failure, not the site. If every site fails this way, check the router's DNS.",
 "Реклама": "Ads",
 "Российское": "Russian",
 "Роутер не достучался до сервера: адрес недоступен с роутера или закрыт сетью.": "The router couldn't reach the server: the address isn't reachable from the router or is blocked by the network.",
 "Роутер не знает адрес панели (HTTP 404). Включите её снова по SSH: unikop web enable": "The router doesn't know the panel's address (HTTP 404). Turn it on again over SSH: unikop web enable",
+"Роутер раз в 10 секунд смотрит открытые соединения и складывает их по устройствам и минутам; график — средняя скорость за 5 минут, «сейчас» — последний замер. Мини-графики в таблице в одном масштабе. Соединение короче 10 секунд может не попасть в цифры.": "Every 10 seconds the router looks at open connections and adds them up by device and minute; the chart is the average speed over 5 minutes, \"now\" is the latest sample. The mini charts in the table share one scale. A connection shorter than 10 seconds may be missed.",
 "Сайт, IP, устройство": "Site, IP, device",
 "Сайт, IP, устройство, секция, сервер или сервис (youtube, telegram…)": "Site, IP, device, section, server or service (youtube, telegram…)",
+"Сайты": "Sites",
 "Сайты и адреса": "Sites and addresses",
 "Сам выбирает самый быстрый из работающих серверов секции.": "Automatically picks the fastest working server in the section.",
 "Самый быстрый": "Fastest",
+"Сбоев за 15 минут нет": "No failures in the last 15 minutes",
 "Сборные списки": "Combined lists",
 "Сбросить": "Discard",
 "Сбросить ": "Discard ",
 "Сбросить все": "Discard all",
 "Сбросить кеш и открыть": "Clear cache and open",
+"Сбросить фильтр": "Clear filter",
+"Сбросить фильтры": "Clear filters",
 "Сброшено: ": "Discarded: ",
 "Свернуть": "Collapse",
 "Свои домены и IP": "Own domains and IPs",
 "Свои списки: sing-box .srs или .json, или текст — по домену или подсети на строку.": "Your own lists: sing-box .srs or .json, or text with one domain or subnet per line.",
 "Сейчас": "Current",
+"Сейчас не ответил за 5 с": "No answer within 5 s just now",
+"Сейчас отвечает: ": "Answers now: ",
 "Сейчас работает": "Working now",
 "Секции": "Sections",
 "Секции проверяются сверху вниз, первая подходящая забирает соединение.": "Sections are checked from top to bottom; the first match takes the connection.",
@@ -955,10 +1099,10 @@ const EN = /*EN-BEGIN*/{
 "Секций пока нет. Секция — это правило: «такие сайты или устройства → через такой сервер / напрямую / блокировать».": "No sections yet. A section is a rule: \"these sites or devices → via this server / direct / block\".",
 "Секция": "Section",
 "Секция ": "Section ",
-"Секция «": "Section \"",
-"Секция · сервер": "Section · server",
 "Секция включена": "Section enabled",
 "Секция не ловит трафик: добавьте условия.": "The section matches no traffic: add conditions.",
+"Секция → сервер": "Section → server",
+"Секция: ": "Section: ",
 "Сервер": "Server",
 "Сервер ": "Server ",
 "Сервер «": "Server \"",
@@ -985,6 +1129,7 @@ const EN = /*EN-BEGIN*/{
 "Скопировано": "Copied",
 "Скопировать": "Copy",
 "Скопировать IP": "Copy IP",
+"Скопировать адрес": "Copy address",
 "Скопировать домен": "Copy domain",
 "Скопировать команду": "Copy command",
 "Скопировать сообщение": "Copy message",
@@ -994,9 +1139,9 @@ const EN = /*EN-BEGIN*/{
 "Скрыть сообщение": "Dismiss message",
 "Сливается с каждым сервером; null удаляет поле.": "Merged into each server; null removes a field.",
 "Служба ещё не запускалась": "Service hasn't run yet",
+"Служба запускается — свежие цифры появятся через несколько секунд.": "The service is starting — fresh numbers will appear in a few seconds.",
 "Служба не работает": "The service is not running",
-"Служба не работает (": "The service is not running (",
-"Служба не работает: состояние серверов появится, когда она запустится.": "The service is not running: server state appears once it starts.",
+"Служба не работает: проверить сервер можно, когда она запустится.": "The service is not running: you can check the server once it starts.",
 "Служба остановлена": "Service stopped",
 "Служба панели не отвечает (HTTP ": "The panel service isn't responding (HTTP ",
 "Служба упала": "Service crashed",
@@ -1039,8 +1184,8 @@ const EN = /*EN-BEGIN*/{
 "ТВ-приставки": "TV boxes",
 "Таблицей": "As a table",
 "Так сервер называется в секции, URLTest и Fallback.": "How the server is named in the section, URLTest and Fallback.",
-"Такого сайта нет, или DNS не ответил. Если так со всеми сайтами — проверьте DNS роутера.": "No such site, or DNS did not answer. If every site fails, check the router's DNS.",
 "Такой ID уже есть": "This ID already exists",
+"Тег sing-box: ": "sing-box tag: ",
 "Тип сервера": "Server type",
 "Только": "Only",
 "Только IP. Через него роутер узнаёт адрес DNS-сервера, заданного именем, например dns.google.": "IP only. The router uses it to find the address of a DNS server given by name, such as dns.google.",
@@ -1061,12 +1206,13 @@ const EN = /*EN-BEGIN*/{
 "Трафик секции идёт через её серверы.": "The section's traffic goes through its servers.",
 "Трафик через unikop": "Traffic through unikop",
 "У секции нет условий: она не поймает трафик. Без условий её оставляют, только если она нужна для «DNS через секцию» или «Скачивать через секцию».": "The section has no conditions, so it won't match any traffic. Keep it without conditions only if it serves \"DNS through section\" or \"Download through section\".",
-"У секции один сервер: выбирать не из чего. Задержку проверяет «Обзор».": "The section has one server: nothing to choose. Latency is checked on \"Overview\".",
+"У секции один сервер. Добавьте запасной: unikop будет переключаться на него сам, пока этот не отвечает. Или временно отправьте секцию напрямую.": "The section has one server. Add a backup: unikop will switch to it on its own while this one is not answering. Or send the section direct for now.",
 "Убирает NAT UniFi только для своего VPN Client. Перед включением проверьте на роутере:": "Removes UniFi NAT only for its own VPN Client. Before enabling, check on the router:",
 "Убрана из секций: ": "Removed from sections: ",
 "Убрать": "Remove",
 "Убрать из интерфейса UniFi": "Remove from UniFi UI",
 "Убрать список": "Remove list",
+"Убрать фильтр: ": "Remove filter: ",
 "Удалена секция ": "Deleted section ",
 "Удалить": "Delete",
 "Удалить группу": "Delete group",
@@ -1087,19 +1233,24 @@ const EN = /*EN-BEGIN*/{
 "Устройства → Policy Engine UniFi → ": "Devices → UniFi Policy Engine → ",
 "Устройство": "Device",
 "Устройство без имени: задайте ему имя в UniFi (Client Devices) — здесь оно появится само.": "A device has no name: name it in UniFi (Client Devices) and it shows here.",
+"Устройство: ": "Device: ",
 "Уточнить: порты, устройства": "Narrow down: ports, devices",
 "Уточнить: порты, устройства, точки входа": "Narrow down: ports, devices, entry points",
 "Фильтр серверов": "Server filter",
 "Фильтр соединений": "Filter connections",
 "Фильтр устройств": "Filter devices",
+"Фильтры": "Filters",
+"Фильтры: ": "Filters: ",
 "Хостинги и CDN": "Hosting and CDN",
 "Цепочка": "Chain",
 "Цифры — нижняя граница: соединение, которое открылось и закрылось между двумя замерами (10 с), не учитывается. Трафик, который идёт мимо unikop, здесь не виден.": "The numbers are a lower bound: a connection that opens and closes between two reads (10 s) is not counted. Traffic that bypasses unikop is not seen here.",
 "Через сервер": "Via server",
 "Черновик: ": "Draft: ",
 "Читать журнал по SSH:": "Read the log over SSH:",
+"Что не работает": "What's not working",
 "Что показывать на графике": "What the chart shows",
 "Что попадает": "What it catches",
+"Что случилось": "What happened",
 "Шаблон создаст три секции: «Реклама» блокируется, «Российское» идёт напрямую, «Заблокированное» — через ваш сервер.": "The template creates three sections: \"Ads\" is blocked, \"Russian\" goes direct, \"Blocked\" goes through your server.",
 "Эти настройки не ждут «Применить».": "These settings don't wait for \"Apply\".",
 "Ядро": "Core",
@@ -1113,22 +1264,26 @@ const EN = /*EN-BEGIN*/{
 "адресов": "addresses",
 "бит/с": "bit/s",
 "блокировать": "block",
-"в ошибке": "in the error",
 "весь трафик ": "all traffic of ",
 "весь трафик точек входа": "all entry point traffic",
 "возможно:": "possibly:",
+"возможно: ": "possibly: ",
+"вход «": "entry \"",
 "выключена": "off",
 "выключена — пропускается": "disabled — skipped",
 "д": "d",
 "ещё не загружена": "not loaded yet",
+"за ": "in ",
+"за 15 минут: ": "in 15 minutes: ",
 "за 6 ч ↓ ": "last 6 h ↓ ",
-"загрузка ": "download ",
 "закрыто": "closed",
+"и куда они ушли": "and where they went",
 "изменена": "changed",
 "изменение": "change",
 "изменений": "changes",
 "изменения": "changes",
 "изменены": "changed",
+"или ещё ": "or ",
 "или регулярное выражение": "or a regular expression",
 "мин": "min",
 "мин ": "min ",
@@ -1143,11 +1298,13 @@ const EN = /*EN-BEGIN*/{
 "напр. Заблокированное": "e.g. Blocked",
 "напр. Основные": "e.g. Main",
 "напрямую": "direct",
+"не видно в журнале": "not in the log",
 "не заданы — для всех": "not set — for all",
 "не отвечает": "not answering",
 "не подошло ни в одну секцию": "matched no section",
 "не позже ": "no later than ",
 "не установлено": "not installed",
+"неизвестно": "unknown",
 "нет данных": "no data",
 "нет серверов": "no servers",
 "нет трафика": "no traffic",
@@ -1155,6 +1312,7 @@ const EN = /*EN-BEGIN*/{
 "никогда": "never",
 "новая": "new",
 "обновлено ": "updated ",
+"общий масштаб": "shared scale",
 "определено по соединениям к этому адресу в то же время — возможно, не точно": "inferred from connections to this address at the same time — may be wrong",
 "открыто": "open",
 "ошибка": "error",
@@ -1162,16 +1320,12 @@ const EN = /*EN-BEGIN*/{
 "ошибок": "errors",
 "пауза": "paused",
 "перекрыта ": "shadowed by ",
+"пик ": "peak ",
 "пик ↓ ": "peak ↓ ",
-"по адресу": "by address",
 "по адресу и времени": "by address and time",
-"по времени": "by time",
-"по длительности": "by duration",
-"по загрузке": "by download",
-"по отдаче": "by upload",
 "по умолчанию: раз в 3 мин, запас 50 мс": "default: every 3 min, 50 ms margin",
-"по устройству": "by device",
 "подписка · ": "subscription · ",
+"получено ": "received ",
 "порт ": "port ",
 "порты ": "ports ",
 "после ": "after ",
@@ -1183,21 +1337,33 @@ const EN = /*EN-BEGIN*/{
 "предупреждений": "warnings",
 "предупреждения": "warnings",
 "применено ": "applied ",
+"проблем": "problems",
+"проблема": "problem",
+"проблемы": "problems",
 "раз": "times",
 "раз в ": "Every ",
 "раза": "times",
 "с": "s",
+"сайт": "site",
+"сайта": "sites",
+"сайтов": "sites",
+"сбой сервера": "server failure",
 "своих записей": "own entries",
 "своих записи": "own entries",
 "своя запись": "own entry",
 "сейчас": "current",
+"сейчас ": "now ",
 "секции включены": "sections enabled",
 "секций включено": "sections enabled",
 "секция включена": "section enabled",
+"секция не найдена": "section not found",
+"секция не найдена: тег «": "section not found: tag \"",
+"сервер ": "server ",
 "сервер из подписок": "server from subscriptions",
 "сервер не выбран": "no server chosen",
 "сервера из подписок": "servers from subscriptions",
 "серверов из подписок": "servers from subscriptions",
+"сеть": "network",
 "слишком много перезапусков подряд": "too many restarts in a row",
 "служба не работает": "service not running",
 "служба работает": "service running",
@@ -1219,12 +1385,13 @@ const EN = /*EN-BEGIN*/{
 "уже в ": "already in ",
 "устройств": "devices",
 "устройства": "device",
+"устройства: ": "devices: ",
 "устройство": "device",
+"устройство не определено": "device unknown",
 "ч": "h",
 "через сервер": "via server",
+"этот": "this one",
 "↑ Отдано": "↑ Sent",
-"↑ Отдача": "↑ Upload",
-"↓ Загрузка": "↓ Download",
 "↓ Получено": "↓ Received"
 }/*EN-END*/;
 </script>
@@ -1359,6 +1526,7 @@ function cmd(text) {
 }
 // The README chapter for a topic, in the panel's language: [Russian anchor, English anchor].
 const HELP = {
+  traffic: ['панель', "panel"], journal: ['панель', "panel"], failures: ['если-интернет-или-прокси-отваливаются', "when-the-internet-or-a-proxy-goes-down"],
   setup: ['настройка', "setup"], how: ['как-работает', "how-it-works"], srcip: ['ip-устройств', "device-ips"],
   embed: ['встраивание-в-интерфейс-unifi', "embedding-into-the-unifi-interface"], cores: ['ядра', "cores"],
   groups: ['urltest-и-fallback', "urltest-and-fallback"],
@@ -1366,6 +1534,9 @@ const HELP = {
 const README = (key) => "https://github.com/adkhomukha/unikop/blob/HEAD/" + (LANG === "en" ? "README.en.md#" + HELP[key][1] : "README.md#" + HELP[key][0]);
 // The short answer, in place; the README chapter for the rest.
 const HELP_TEXT = {
+  traffic: "Роутер раз в 10 секунд смотрит открытые соединения и складывает их по устройствам и минутам; график — средняя скорость за 5 минут, «сейчас» — последний замер. Мини-графики в таблице в одном масштабе. Соединение короче 10 секунд может не попасть в цифры.",
+  journal: "Открытые соединения — от sing-box сейчас, закрытые — замеченные роутером (последние 1000), ошибки — из журнала sing-box (последние 300). Строка раскрывается: время, сообщение, куда отправлено. Устройство у ошибки сервера определяется по соединениям к тому же адресу.",
+  failures: "Ошибки за 15 минут, собранные по причине: ошибки одного сервера — одна проблема, сбои DNS — одна, остальные — по адресу. Красное — повторяется или задевает несколько сайтов и устройств, жёлтое — разовый сбой.",
   setup: "Точка входа — WireGuard VPN Client в UniFi. Скачайте её .conf, загрузите в Settings → VPN → VPN Client и в Policy Engine направьте нужные устройства или сети в этот клиент.",
   how: "Каждое соединение проверяется по секциям сверху вниз; первая подходящая решает, куда его отправить. Что не подошло ни в одну — идёт напрямую. Поэтому частные случаи (YouTube) ставят выше общих (RU Blocked).",
   srcip: "Без «Сохранять IP устройств» UniFi подменяет адреса устройств адресом туннеля, и условия по устройствам не срабатывают. Перед включением проверьте роутер командой unikop srcip check.",
@@ -1416,7 +1587,7 @@ function errorText(msg, extra) {
 }
 
 // ------------------------------------------------------------------ state
-const S = { saved: null, cfg: null, status: null, runtime: null, lists: [], page: "overview", busy: false, filter: "", secFilter: "", notice: null, connSort: { k: "start", dir: -1 }, connState: "all", connWindow: "all", connGroup: "none", chartMode: "dir", connlog: null, monPaused: false, monView: "devices", devSort: { k: "total", dir: -1 }, devFilter: "", clients: null };
+const S = { saved: null, cfg: null, status: null, runtime: null, lists: [], page: "overview", busy: false, filter: "", secFilter: "", notice: null, connSort: { k: "start", dir: -1 }, connState: "all", connWindow: "all", connGroup: "none", connDev: "", connSrv: "", chartMode: "dir", connlog: null, monPaused: false, monView: "devices", devSort: { k: "total", dir: -1 }, devFilter: "", clients: null };
 const dirty = () => S.cfg && JSON.stringify(S.cfg) !== S.saved;
 const ST = () => S.cfg.settings;
 // Sections carry a hidden id from the last load, so the change list can tell a renamed section from a new one.
@@ -1767,7 +1938,7 @@ const fmtTime = (ts) => new Date(ts * 1000).toLocaleString(locale(), { day: "2-d
 const fmtClock = (ts) => new Date(ts * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 // One decimal in the reader's own format: «1,5 МБ» in Russian, «1.5 MB» in English.
 const fmtDec = (v) => new Intl.NumberFormat(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v);
-const fmtBytes = (b) => { b = +b || 0; const u = [T("Б"), T("КБ"), T("МБ"), T("ГБ"), T("ТБ")]; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return (i ? fmtDec(b) : Math.round(b)) + " " + u[i]; };
+const fmtBytes = (b) => { b = +b || 0; const u = [T("Б"), T("КБ"), T("МБ"), T("ГБ"), T("ТБ")]; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return (i ? fmtDec(b) : Math.round(b)) + "\u00a0" + u[i]; };
 const fmtAgo = (ts) => { if (!ts) return T("никогда"); const s = Math.max(0, Date.now() / 1000 - ts); if (s < 90) return T("только что"); if (s < 5400) return Math.round(s / 60) + T(" мин назад"); if (s < 129600) return Math.round(s / 3600) + T(" ч назад"); return Math.round(s / 86400) + T(" д назад"); };
 const entryName = (inb) => { const id = String(inb || "").replace(/^.*\bin-/, ""); const e = S.cfg.entries.find((x) => x.id === id); return e ? (e.name || e.id) : inb; };
 // sing-box tags back into the panel's words: "fo:ut:Секция" → the section, "Секция/NL" → NL.
@@ -1810,19 +1981,23 @@ function serviceInfo() {
 
 // ------------------------------------------------------------------ chrome
 const PAGES = [
-  ["overview", "Обзор"], ["sections", "Секции", () => S.cfg.sections.length],
-  "-", ["entries", "Точки входа", () => S.cfg.entries.length], ["settings", "Настройки"],
-  "-", ["monitor", "Трафик"],
+  ["overview", "Обзор"], ["monitor", "Трафик", () => (S.connlog && !S.connlog.error ? recentErrors().length : 0), "bad"],
+  "-", ["sections", "Секции", () => S.cfg.sections.length], ["entries", "Точки входа", () => S.cfg.entries.length], ["settings", "Настройки"],
 ];
 const pageTitle = () => T((PAGES.find((p) => p[0] === S.page) || [, ""])[1]);
 
 function renderNav() {
   fill($("nav"), ...PAGES.map((p) => p === "-" ? h("hr") :
-    h("button", { "aria-current": S.page === p[0] ? "page" : null, onclick: () => go(p[0]) },
-      h("span", {}, T(p[1])), p[2] ? h("span", { class: "count" }, p[2]()) : null)));
+    h("button", { "aria-current": S.page === p[0] ? "page" : null, "data-page": p[0], onclick: () => go(p[0]) },
+      h("span", {}, T(p[1])), p[2] ? navCount(p) : null)));
   const cur = $("nav").querySelector("[aria-current]");
   if (cur && document.querySelector(".side").scrollWidth > document.querySelector(".side").clientWidth) cur.scrollIntoView({ block: "nearest", inline: "nearest" });
   navEdge();
+}
+// A count beside a menu item; «Трафик» counts the errors of the last 15 minutes and hides at zero.
+function navCount(p) {
+  const n = p[2]();
+  return h("span", { class: "count" + (p[3] ? " " + p[3] : ""), hidden: p[3] && !n, title: p[3] ? T("Ошибки за 15 минут") : null }, n || (p[3] ? "" : n));
 }
 // On a phone the menu is a scrolling strip: fade its right edge while more items wait there.
 function navEdge() {
@@ -1835,7 +2010,7 @@ window.addEventListener("resize", navEdge);
 // One verb for the one action. The draft's count opens its list; discarding lives in that list.
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform || "");
 const kbd = (keys) => h("kbd", { class: "hide-sm", "aria-hidden": "true" }, keys);
-const applyButton = (cls, label) => h("button", { class: "btn primary " + cls, type: "button", onclick: () => saveAndApply(), disabled: S.busy, "data-focus-key": "apply",
+const applyButton = (cls, label, quiet) => h("button", { class: "btn " + (quiet ? "" : "primary ") + cls, type: "button", onclick: () => saveAndApply(), disabled: S.busy, "data-focus-key": "apply",
   title: T("Применить: sing-box перезапустится"), "aria-keyshortcuts": "Control+S" },
   S.busy ? T("Применяю…") : label || T("Применить"), S.busy ? null : kbd(MAC ? "⌘S" : "Ctrl+S"));
 const changesButton = (cls, n) => h("span", { class: "changes " + cls }, h("button", { class: "btn draft-btn", type: "button", "data-focus-key": "changes", "aria-expanded": "false", "aria-controls": "changes-pop",
@@ -1847,7 +2022,9 @@ function renderTop() {
   if (n) {
     kids.push(changesButton("on-bar", n), applyButton("on-bar"));
   } else if (S.status && (S.status.config_changed || !S.status.applied_at) && S.cfg.sections.length) {
-    kids.push(applyButton(""));
+    // Saved on the router but not running: offered, but on a page that only shows traffic it does not
+    // outshine the content.
+    kids.push(applyButton("", S.page === "monitor" ? T("Применить сохранённое") : null, S.page === "monitor"));
   }
   fill($("top-actions"), ...kids);
   // The same actions at the bottom, where the header scrolled away (UniFi frame, phone).
@@ -1858,6 +2035,9 @@ function renderTop() {
   // Toasts stand above the bar instead of covering it.
   document.body.style.setProperty("--savebar-h", n ? bar.offsetHeight + "px" : "0px");
   if (changesOpen && n) showChanges(true); else { changesOpen = false; askDiscard = false; }
+  // The sticky header's height, for tables whose heading sticks under it.
+  const top = $("title").parentElement;
+  document.body.style.setProperty("--top-h", getComputedStyle(top).position === "sticky" ? top.offsetHeight + "px" : "0px");
   $("title").textContent = pageTitle();
   document.title = "unikop · " + pageTitle();
 }
@@ -1918,6 +2098,9 @@ function render() {
 
 let monitorTimer = null;
 function go(page) {
+  const full = String(page || "");
+  page = full.split(/[/?]/)[0];
+  if (page === "monitor") applyMonHash(full);
   S.page = page; closeDrawer(true);
   if (monitorTimer) { clearInterval(monitorTimer); monitorTimer = null; }
   if (page === "monitor" || page === "overview") {
@@ -1928,11 +2111,12 @@ function go(page) {
       monitorTimer = setInterval(() => {
         if (document.hidden || S.monPaused) return;
         n++;
-        Promise.all([loadRuntime(), n % 3 === 0 ? (S.monView === "devices" ? loadClients() : loadConnlog()) : null]).then(() => S.page === "monitor" && paintMonitor());
+        // The journal on both views: the summary of failures stands above either.
+        Promise.all([loadRuntime(), n % 3 === 0 ? loadConnlog() : null, n % 3 === 0 && S.monView === "devices" ? loadClients() : null]).then(() => S.page === "monitor" && paintMonitor());
       }, 3000);
     } else loadRuntime().then(render);
   }
-  history.replaceState(null, "", "#" + page);
+  history.replaceState(null, "", page === "monitor" ? monHash() : "#" + page);
   render();
 }
 
@@ -2060,6 +2244,15 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
     h("header", {}, h("h3", { id: hid }, title), h("button", { class: "btn ghost", type: "button", onclick: () => askClose(el), "aria-label": T("Закрыть") }, icon("close"))),
     bodyEl, foot);
   el._opener = opener; el._shade = shade; el._dirty = isDirty; el._save = save; el._onCancel = onCancel;
+  // Tab stays inside the dialog: from the last control back to the first, and the other way.
+  el.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const all = [...el.querySelectorAll(FOCUSABLE)].filter((x) => !x.disabled && x.tabIndex >= 0 && x.offsetParent !== null && !x.closest("[inert]"));
+    if (!all.length) return;
+    const first = all[0], last = all[all.length - 1];
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === el)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
   document.body.append(shade, el);
   syncInert();
   // Callers fill the body after this returns: look for the first field on the next turn.
@@ -3201,53 +3394,113 @@ function connRoute(c) {
   if (target === "direct" || target === "" || target === "block") {
     const sec = /=>/.test(c.rule || "") ? ruleSection(c.rule) : null;
     const act = target === "block" ? T("блокировать") : T("напрямую");
-    return { label: sec ? sec.name + " → " + act : target === "block" ? T("Блокировать") : /=>/.test(c.rule || "") ? T("Напрямую (правило)") : T("Напрямую: не подошло ни в одну"), sec, server: null };
+    // Nothing caught it: the last line of the sections list, said the same way as there.
+    if (!sec && target !== "block" && !/=>/.test(c.rule || "")) return { label: T("Всё остальное"), act, rest: true, sec: null, server: null };
+    return { label: sec ? sec.name : target === "block" ? T("Блокировать") : T("Напрямую (правило)"), act: sec ? act : "", sec, server: null };
   }
-  const name = tagSection(target);
-  return { label: name || tagLabel(target), sec: S.cfg.sections.find((s) => s.name === name) || null,
-    server: chain.length ? chain[chain.length - 1] : null };
+  const name = tagSection(target), sec = S.cfg.sections.find((s) => s.name === name) || null;
+  // A tag the config no longer has (changed after the start, or a leftover of an old run).
+  if (!sec) return { label: T("секция не найдена"), lost: target, sec: null, server: chain.length ? chain[chain.length - 1] : null };
+  return { label: name, sec, server: chain.length ? chain[chain.length - 1] : null };
 }
-const connSection = (c) => connRoute(c).label;
+const routeText = (r) => r.label + (r.act ? " → " + r.act : r.server ? " → " + tagLabel(r.server) : "");
+const connSection = (c) => routeText(connRoute(c));
 const connServer = (c) => { const r = connRoute(c); return r.server ? tagLabel(r.server) : "—"; };
 
-// Section and server names lead somewhere: the section opens its editor, the server its state.
+// Section and server names lead somewhere: the section opens its editor (on «Куда отправлять», focus on
+// that step, not in the name field), the server its state.
+function openSectionRoute(sec) {
+  editSection(sec, null, null, "route");
+  setTimeout(() => focusKey("step:route"));
+}
 function secLink(sec, label) {
   if (!sec) return h("span", {}, label);
-  return h("button", { type: "button", class: "link-btn", title: T("Открыть секцию «") + sec.name + T("»"),
-    onclick: (e) => { e.stopPropagation(); editSection(sec, null, null, "route"); } }, label);
+  return h("button", { type: "button", class: "link-btn", tabindex: "-1", title: T("Открыть секцию «") + sec.name + T("»"),
+    onclick: (e) => { e.stopPropagation(); openSectionRoute(sec); } }, label);
 }
 function serverLink(sec, tag) {
   if (!tag) return null;
-  return h("button", { type: "button", class: "link-btn muted", title: T("Состояние сервера"),
+  return h("button", { type: "button", class: "link-btn muted", tabindex: "-1", title: T("Состояние сервера"),
     onclick: (e) => { e.stopPropagation(); serverDrawer(sec ? sec.name : tagSection(tag), tag); } }, tagLabel(tag));
+}
+// «Секция → сервер» on one line wherever a route is shown; «Всё остальное» leads to the sections list.
+function routeLine(r) {
+  const head = r.rest ? h("button", { type: "button", class: "link-btn", tabindex: "-1", title: T("Открыть «Секции»"), onclick: (e) => { e.stopPropagation(); go("sections"); } }, r.label)
+    : r.lost ? h("span", { class: "muted", title: T("Тег sing-box: ") + r.lost + T(". Конфигурация изменилась после запуска? Примените её.") }, r.label)
+    : secLink(r.sec, r.label);
+  return h("span", { class: "route-line" }, head, r.act ? [" → ", h("span", { class: "muted" }, r.act)] : r.server ? [" → ", serverLink(r.sec, r.server)] : null);
 }
 function serverDrawer(secName, tag) {
   const body = h("div", {});
+  let probe = null;  // the result of «Проверить сейчас»: {delay} or {busy} or {error}
   const paint = () => {
     const rt = S.runtime && !S.runtime.error ? S.runtime : null;
     const groups = rt ? rt.groups.filter((g) => g.section === secName) : [];
-    const errs = connEntries().filter((c) => c.state === "error" && c.outbound === tag && c.start > Date.now() / 1000 - 3600);
+    const now = Date.now() / 1000;
+    const all = connEntries();
+    const errs = all.filter((c) => c.state === "error" && c.outbound === tag && c.start > now - 3600);
     const sec = S.cfg.sections.find((s) => s.name === secName);
+    // Its last measured delay: the health check probes every server, a group also measures its members.
+    const member = groups.flatMap((g) => g.members).find((m) => m.tag === tag);
+    const last = rt && rt.delays && tag in rt.delays ? rt.delays[tag] : member ? member.delay : undefined;
+    const via = all.filter((c) => c.state !== "error" && (c.down || 0) > 0 && (c.chain || []).includes(tag));
+    const okAt = via.reduce((a, c) => Math.max(a, c.state === "open" ? now : Math.min(c.end || 0, now)), 0);
+    const devs = [...new Set(errs.flatMap((e) => (e.source ? [e.source] : e.maybe || [])))];
+    const hosts = [...new Set(errs.map((e) => e.host).filter(Boolean))];
+    const state = probe && probe.busy ? h("span", { class: "muted" }, T("Проверяю…"))
+      : probe && "delay" in probe ? (probe.delay ? h("span", {}, h("span", { class: "dot ok", "aria-hidden": "true" }), T("Сейчас отвечает: ") + probe.delay + T(" мс"))
+        : h("span", {}, h("span", { class: "dot err", "aria-hidden": "true" }), T("Сейчас не ответил за 5 с")))
+      : probe && probe.error ? h("span", { class: "st st-error" }, probe.error)
+      : last ? h("span", {}, h("span", { class: "dot ok", "aria-hidden": "true" }), T("Последняя проверка: ") + last + T(" мс"))
+      : last === 0 ? h("span", {}, h("span", { class: "dot err", "aria-hidden": "true" }), T("Последняя проверка: не ответил"))
+      : h("span", { class: "muted" }, T("Ещё не проверялся"));
+    const test = rt ? h("button", { class: "btn small", type: "button", "data-focus-key": "srv-test", disabled: !!(probe && probe.busy), onclick: async () => {
+      probe = { busy: true }; paint(); focusKey("srv-test");
+      try { probe = await api("proxies/test", { method: "POST", body: { tag } }); }
+      catch (er) { probe = { error: plainError(er.message).text }; }
+      paint(); focusKey("srv-test");
+    } }, T("Проверить сейчас")) : null;
+    const dl = [];
+    const item = (k, v) => { if (v) dl.push(h("dt", {}, k), h("dd", {}, v)); };
+    item(T("Секция"), sec ? h("button", { type: "button", class: "link-btn", onclick: () => openSectionRoute(sec) }, sec.name) : secName || "—");
+    item(T("Последний трафик"), okAt ? fmtStamp(okAt) + (okAt >= now - 30 ? T(" (идёт сейчас)") : "") : T("не видно в журнале"));
+    if (errs.length) {
+      const times = errs.reduce((a, e) => a + (e.repeat || 1), 0);
+      item(T("Ошибки за час"), plural(errs.length, "ошибка", "ошибки", "ошибок") + (times > errs.length ? T(" (повторов всего ") + times + ")" : "") + T(", последняя ") + fmtStamp(errs[0].start) + ": " + errDiagnosis(errs[0]).title);
+      item(T("Затронуты"), devs.length ? h("span", {}, devs.map((ip, i) => [i ? ", " : "", h("button", { type: "button", class: "link-btn", onclick: () => deviceDrawer(ip) }, deviceName(ip) || ip)])) : T("устройство не определено"));
+      item(T("Сайты"), hosts.slice(0, 5).join(", ") + (hosts.length > 5 ? T(" и ещё ") + (hosts.length - 5) : ""));
+    }
+    const single = !groups.length;
     fill(body,
-      h("p", { class: "muted", style: "margin-top:0" }, T("Секция «") + (secName || "—") + T("». Сервер: ") + tagLabel(tag) + "."),
-      errs.length ? h("div", { class: "banner warn" }, h("span", {}, plural(errs.reduce((a, e) => a + (e.repeat || 1), 0), "ошибка", "ошибки", "ошибок") + T(" через этот сервер за час. Последняя: ") + errDiagnosis(errs[0]).title + " (" + fmtStamp(errs[0].start) + ")."),
-        h("button", { class: "btn small", type: "button", onclick: () => { closeDrawer(true); S.monView = "conns"; S.connState = "error"; S.connGroup = "none"; S.filter = tagLabel(tag); render(); } }, T("Показать ошибки"))) : null,
-      !rt ? h("p", {}, T("Служба не работает: состояние серверов появится, когда она запустится.")) : !groups.length
-        ? h("p", {}, T("У секции один сервер: выбирать не из чего. Задержку проверяет «Обзор»."))
-        : groups.map((g) => h("div", { class: "srv-group" },
-          h("div", { class: "sub-h" }, h("span", {}, T(MODES[g.type])), h("button", { class: "btn small", type: "button", onclick: async (ev) => {
-            const b = ev.currentTarget; b.disabled = true; b.textContent = T("Проверяю…");
-            try { await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} }); await loadRuntime(); paint(); toast(T("Задержка проверена"), "ok"); }
-            catch (er) { toast(plainError(er.message).text, "err"); b.disabled = false; b.textContent = T("Проверить"); } } }, T("Проверить"))),
-          h("table", { class: "fit" }, h("thead", { class: "visually-hidden" }, h("tr", {}, h("th", {}, T("Сервер")), h("th", {}, T("Задержка")), h("th", {}, T("Действие")))),
-            h("tbody", {}, g.members.map((m) => h("tr", { class: m.tag === g.now ? "now" : null },
-              h("td", {}, memberLabel(g, m.tag), m.tag === g.now ? h("span", { class: "chip blue" }, T("сейчас")) : null, m.tag === tag ? h("span", { class: "chip" }, T("в ошибке")) : null),
-              h("td", { class: "num" }, m.delay ? m.delay + T(" мс") : h("span", { class: "st st-error" }, T("не отвечает"))),
-              h("td", { class: "actions" }, g.type === "selector" && m.tag !== g.now ? h("button", { class: "btn small", type: "button", onclick: async () => {
-                try { await api("groups/" + encodeURIComponent(g.tag) + "/select", { method: "POST", body: { name: m.tag } }); await loadRuntime(); paint(); toast(T("Сервер переключён"), "ok"); }
-                catch (er) { toast(plainError(er.message).text, "err"); } } }, T("Переключить")) : null))))),
-          g.type !== "selector" ? h("p", { class: "hint" }, g.type === "urltest" ? T("Сервер выбирается сам — самый быстрый из отвечающих. Чтобы выбирать вручную, смените режим в секции.") : T("Сервер выбирается по приоритету: следующий — когда предыдущий не отвечает.")) : null)),
-      sec ? h("div", { class: "toolbar", style: "margin-top:14px" }, h("button", { class: "btn", type: "button", onclick: () => editSection(sec, null, null, "route") }, T("Открыть секцию"))) : null);
+      h("div", { class: "srv-state" }, state, test),
+      !rt ? h("p", { class: "muted" }, T("Служба не работает: проверить сервер можно, когда она запустится.")) : null,
+      h("dl", { class: "conn-dl" }, dl),
+      errs.length ? h("div", { class: "toolbar" }, h("button", { class: "btn small", type: "button", onclick: () => {
+        closeDrawer(true); Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connSrv: tag, connDev: "", filter: "" }); connAnnounce = true; render(); focusKey("conn-filter"); } }, T("Показать ошибки"))) : null,
+      groups.map((g) => h("div", { class: "srv-group" },
+        h("div", { class: "sub-h" }, h("span", {}, T(MODES[g.type])), h("button", { class: "btn small", type: "button", onclick: async (ev) => {
+          const b = ev.currentTarget; b.disabled = true; b.textContent = T("Проверяю…");
+          try { await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} }); await loadRuntime(); paint(); toast(T("Задержка проверена"), "ok"); }
+          catch (er) { toast(plainError(er.message).text, "err"); b.disabled = false; b.textContent = T("Проверить все"); } } }, T("Проверить все"))),
+        h("table", { class: "fit" }, h("thead", { class: "visually-hidden" }, h("tr", {}, h("th", {}, T("Сервер")), h("th", {}, T("Задержка")), h("th", {}, T("Действие")))),
+          h("tbody", {}, g.members.map((m) => h("tr", { class: m.tag === g.now ? "now" : null },
+            h("td", {}, memberLabel(g, m.tag), m.tag === g.now ? h("span", { class: "chip blue" }, T("сейчас")) : null, m.tag === tag ? h("span", { class: "chip" }, T("этот")) : null),
+            h("td", { class: "num" }, m.delay ? m.delay + T(" мс") : h("span", { class: "st st-error" }, T("не отвечает"))),
+            h("td", { class: "actions" }, g.type === "selector" && m.tag !== g.now ? h("button", { class: "btn small", type: "button", onclick: async () => {
+              try { await api("groups/" + encodeURIComponent(g.tag) + "/select", { method: "POST", body: { name: m.tag } }); await loadRuntime(); paint(); toast(T("Сервер переключён"), "ok"); }
+              catch (er) { toast(plainError(er.message).text, "err"); } } }, T("Переключить")) : null))))),
+        g.type !== "selector" ? h("p", { class: "hint" }, g.type === "urltest" ? T("Сервер выбирается сам — самый быстрый из отвечающих. Чтобы выбирать вручную, смените режим в секции.") : T("Сервер выбирается по приоритету: следующий — когда предыдущий не отвечает.")) : null)),
+      // What to do when it fails: a spare server, or the section direct for now (a draft edit, applied as usual).
+      sec && sec.action === "connection" ? h("div", { class: "srv-help" },
+        h("div", { class: "sub-h" }, T("Если сервер не работает")),
+        h("p", { class: "hint" }, single ? T("У секции один сервер. Добавьте запасной: unikop будет переключаться на него сам, пока этот не отвечает. Или временно отправьте секцию напрямую.")
+          : T("Добавьте ещё сервер или временно отправьте секцию напрямую.")),
+        h("div", { class: "toolbar" },
+          h("button", { class: "btn", type: "button", onclick: () => { closeDrawer(true); openSectionRoute(sec); } }, single ? T("Добавить запасной сервер") : T("Изменить серверы")),
+          h("button", { class: "btn", type: "button", onclick: () => {
+            sec.action = "bypass"; closeDrawer(true); render();
+            toast(T("«") + sec.name + T("» → напрямую, в черновике. Нажмите «Применить»; вернуть — в списке черновика."), "ok");
+          } }, T("Временно напрямую")))) : null);
   };
   paint();
   drawer(T("Сервер ") + tagLabel(tag), body, { readOnly: true, level: (document.querySelectorAll(".drawer").length || 0) + 1 });
@@ -3257,19 +3510,49 @@ function serverDrawer(secName, tag) {
 function errDiagnosis(e) {
   const t = e.text || "", srv = e.outbound ? tagLabel(e.outbound) : "";
   const via = srv ? T(" через сервер «") + srv + T("»") : "";
+  // A name that opened before failing now points at DNS rather than at the site.
+  const dnsCause = seenHosts().has(String(e.host || "").toLowerCase())
+    ? T("Раньше этот адрес открывался — скорее всего, сбой DNS, а не сайта. Если так со всеми сайтами — проверьте DNS роутера.")
+    : T("DNS не ответил, или такого адреса нет. Если так со всеми сайтами — проверьте DNS роутера.");
   const R = [
-    [/no such host|server misbehaving|lookup .*(no answer|timeout)/i, T("Не удалось узнать адрес сайта (DNS)"), T("Такого сайта нет, или DNS не ответил. Если так со всеми сайтами — проверьте DNS роутера.")],
-    [/tls|handshake|certificate|x509|reality/i, T("Ошибка шифрования") + via, T("Обычно это неверные настройки сервера (SNI, ключ, Reality) или подмена трафика по пути.")],
-    [/authenticat|unauthori[sz]ed|invalid user|bad password|uuid/i, T("Сервер не принял ключ") + via, T("Неверный пароль или UUID, либо подписка истекла.")],
-    [/refused/i, srv ? T("Сервер «") + srv + T("» отказал в соединении") : T("Адрес отказал в соединении"), T("Сервер перегружен, не пускает к этому сайту или не работает на этом порту.")],
-    [/i\/o timeout|timed out|deadline exceeded|timeout/i, srv ? T("Сервер «") + srv + T("» не ответил вовремя") : T("Адрес не ответил вовремя"), T("Сервер недоступен или перегружен, либо связь с ним блокируется.")],
-    [/reset by peer|connection reset/i, T("Соединение оборвано") + via, T("Обычно его обрывает провайдер или фильтрация по пути к серверу.")],
-    [/no route|network is unreachable|host is unreachable/i, T("Нет маршрута до адреса"), T("Нет связи с этой сетью: проверьте подключение роутера или IPv6.")],
-    [/EOF|broken pipe|use of closed/i, T("Соединение закрыто раньше времени") + via, T("Сервер закрыл соединение: часто неверный ключ или лимит подписки.")],
+    [/no such host|server misbehaving|lookup .*(no answer|timeout)/i, "dns", T("DNS не ответил"), dnsCause],
+    [/tls|handshake|certificate|x509|reality/i, "server", T("Ошибка шифрования") + via, T("Обычно это неверные настройки сервера (SNI, ключ, Reality) или подмена трафика по пути.")],
+    [/authenticat|unauthori[sz]ed|invalid user|bad password|uuid/i, "server", T("Сервер не принял ключ") + via, T("Неверный пароль или UUID, либо подписка истекла.")],
+    [/refused/i, srv ? "server" : "site", srv ? T("Сервер «") + srv + T("» отказал в соединении") : T("Адрес отказал в соединении"), T("Сервер перегружен, не пускает к этому сайту или не работает на этом порту.")],
+    [/i\/o timeout|timed out|deadline exceeded|timeout/i, srv ? "server" : "site", srv ? T("Сервер «") + srv + T("» не ответил вовремя") : T("Адрес не ответил вовремя"), T("Сервер недоступен или перегружен, либо связь с ним блокируется.")],
+    [/reset by peer|connection reset/i, srv ? "server" : "net", T("Соединение оборвано") + via, T("Обычно его обрывает провайдер или фильтрация по пути к серверу.")],
+    [/no route|network is unreachable|host is unreachable/i, "net", T("Нет маршрута до адреса"), T("Нет связи с этой сетью: проверьте подключение роутера или IPv6.")],
+    [/EOF|broken pipe|use of closed/i, srv ? "server" : "site", T("Соединение закрыто раньше времени") + via, T("Сервер закрыл соединение: часто неверный ключ или лимит подписки.")],
   ];
   const m = R.find(([rx]) => rx.test(t));
-  return m ? { title: m[1], cause: m[2] } : { title: (e.level === "warning" ? T("Предупреждение") : T("Ошибка соединения")) + via, cause: T("Причина — в исходном сообщении sing-box.") };
+  return m ? { kind: m[1], title: m[2], cause: m[3] }
+    : { kind: srv ? "server" : "site", title: T("Ошибка соединения") + via, cause: T("Причина — в исходном сообщении sing-box.") };
 }
+// What failed, in one word, for the status column: the kind of failure, not sing-box's log level.
+const KIND_LABEL = { dns: "DNS", server: "сбой сервера", site: "адрес", net: "сеть" };
+const kindLabel = (k) => T(KIND_LABEL[k] || "ошибка");
+// Hosts that worked at some point (closed or open with bytes back): their DNS answered then.
+let seenMemo = { log: undefined, rt: undefined, set: new Set() };
+function seenHosts() {
+  if (seenMemo.log === S.connlog && seenMemo.rt === S.runtime) return seenMemo.set;
+  const set = new Set(), add = (c) => { if ((c.down || 0) > 0 && c.host) set.add(String(c.host).toLowerCase()); };
+  ((S.connlog && !S.connlog.error && S.connlog.closed) || []).forEach(add);
+  ((S.runtime && !S.runtime.error && S.runtime.connections) || []).forEach(add);
+  seenMemo = { log: S.connlog, rt: S.runtime, set };
+  return set;
+}
+// How bad it is, by what it did: repeats, or several sites or devices hit through the same server.
+// «high» is red, «low» (a single miss) amber.
+function errSeverity(c, recent) {
+  if ((c.repeat || 1) >= 3) return "high";
+  const same = recent.filter((x) => (c.outbound ? x.outbound === c.outbound : x.host === c.host));
+  const hosts = new Set(same.map((x) => x.host)), devs = new Set(same.map((x) => x.source).filter(Boolean));
+  return hosts.size >= 2 || devs.size >= 2 || same.reduce((a, x) => a + (x.repeat || 1), 0) >= 3 ? "high" : "low";
+}
+// The last 15 minutes are «now» on this page: the summary, the badges and the counters count them.
+const RECENT = 15 * 60;
+const recentErrors = () => { const since = Date.now() / 1000 - RECENT; return connEntries().filter((c) => c.state === "error" && (c.start || 0) >= since); };
+const touches = (c, ip) => c.source === ip || (!c.source && (c.maybe || []).includes(ip));
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); toast(T("Скопировано"), "ok"); }
   catch (_) { toast(T("Не удалось скопировать: выделите текст вручную"), "warn"); }
@@ -3294,29 +3577,36 @@ function fmtRate(bytesPerSec) {
   let v = (+bytesPerSec || 0) * 8, i = 0;
   const u = [T("бит/с"), T("Кбит/с"), T("Мбит/с"), T("Гбит/с")];
   while (v >= 1000 && i < 3) { v /= 1000; i++; }
-  return (i === 0 ? Math.round(v) : fmtNum(v, v < 10 ? 1 : 0)) + " " + u[i];
+  return (i === 0 ? Math.round(v) : fmtNum(v, v < 10 ? 1 : 0)) + " " + u[i];  // the unit never wraps away
 }
 const fmtDur = (s) => {
   s = Math.max(0, Math.round(s));
-  if (s < 60) return s + T(" с");
-  if (s < 3600) return Math.floor(s / 60) + T(" мин") + (s % 60 ? " " + (s % 60) + T(" с") : "");
-  return Math.floor(s / 3600) + T(" ч") + " " + (Math.floor(s / 60) % 60) + T(" мин");
+  const n = (v, u) => v + " " + T(u);
+  if (s < 60) return n(s, "с");
+  if (s < 3600) return n(Math.floor(s / 60), "мин") + (s % 60 ? " " + n(s % 60, "с") : "");
+  return n(Math.floor(s / 3600), "ч") + " " + n(Math.floor(s / 60) % 60, "мин");
 };
+// Dates: in English as 2026-12-04 (04/12 reads as April to half the readers).
+const pad2 = (v) => String(v).padStart(2, "0");
+const isoDay = (d) => d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+const clock = (d) => d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 const fmtStamp = (ts) => {
   const d = new Date(ts * 1000), today = new Date().toDateString() === d.toDateString();
-  return d.toLocaleString(locale(), today ? { hour: "2-digit", minute: "2-digit", second: "2-digit" } : { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  if (today) return clock(d);
+  return LANG === "en" ? isoDay(d).slice(5) + " " + clock(d) : d.toLocaleString(locale(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 };
-const fmtFull = (ts) => new Date(ts * 1000).toLocaleString(locale(), { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-const updatedText = () => S.monPaused ? T("пауза") : T("обновлено ") + new Date().toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const fmtFull = (ts) => { const d = new Date(ts * 1000); return LANG === "en" ? isoDay(d) + " " + clock(d) : d.toLocaleString(locale(), { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }); };
+const updatedText = () => S.monPaused ? T("пауза") : T("обновлено ") + clock(new Date());
 
-// The service state, said the same way on both views; the numbers below it may be old.
+// The service state, said the same way on both views; the numbers below it may be old. Not knowing
+// the state and knowing it is stopped are two different sentences.
 function serviceBanner() {
   const st = S.status || {};
   if (st.service === "active") return null;
   const si = serviceInfo();
-  const text = !st.service || st.service === "unknown"
-    ? T("Не удалось узнать состояние службы — данные ниже могут быть устаревшими.")
-    : T("Служба не работает (") + si.label.toLowerCase() + T("): трафик сейчас идёт мимо unikop. Ниже — то, что было до остановки.");
+  const text = !st.service || st.service === "unknown" ? T("Не удаётся узнать состояние службы — цифры ниже могут быть устаревшими.")
+    : st.service === "activating" || st.service === "reloading" ? T("Служба запускается — свежие цифры появятся через несколько секунд.")
+    : si.label + T(": трафик сейчас идёт мимо unikop. Ниже — то, что было до остановки.");
   return h("div", { class: "banner warn conn-down", role: "status" }, h("span", {}, text), h("button", { class: "btn small", type: "button", onclick: () => go("overview") }, T("Открыть «Обзор»")));
 }
 const serviceUp = () => S.status && S.status.service === "active";
@@ -3340,7 +3630,8 @@ function catInfo(cat) {
   if (cat === CAT.other) return { label: T("Другое"), color: "var(--cat-other)", cls: "", order: 101 };
   if (cat === CAT.block) return { label: T("Блокировать"), color: "var(--cat-block)", cls: "hatch", order: 102 };
   const i = S.cfg.sections.findIndex((s) => s.name === cat);
-  return { label: cat, color: "var(--cat-" + (i + 1) + ")", cls: "", order: i };
+  // A blocking section keeps its color and is hatched, like «Блокировать»: blocked bytes never left.
+  return { label: cat, color: "var(--cat-" + (i + 1) + ")", cls: S.cfg.sections[i] && S.cfg.sections[i].action === "block" ? "hatch" : "", order: i };
 }
 const catOrder = (cats) => Object.keys(cats).filter((k) => cats[k] > 0).sort((a, b) => catInfo(a).order - catInfo(b).order);
 const swatch = (k) => h("i", { class: "key " + catInfo(k).cls, style: "background-color:" + catInfo(k).color });
@@ -3370,27 +3661,34 @@ function niceMax(v) {  // in bytes per second, rounded so the axis reads in roun
 // the section colors keep one meaning. «Секции»: download+upload stacked by section in their colors.
 // A crosshair with a tooltip on hover; ←/→ from the keyboard, read out by a live region; Esc hides it.
 let chartSeq = 0;
-function rateChart(tl, { height = 160, label = "" } = {}) {
+function rateChart(tl, { height = 160, label = "", now = null } = {}) {
   const ns = "http://www.w3.org/2000/svg", { n, up, down, t0, cats } = tl, bySec = S.chartMode === "sec";
   const keys = bySec ? catOrder(cats.reduce((a, c) => { for (const k in c) a[k] = (a[k] || 0) + c[k]; return a; }, {})) : [];
   const stacks = bySec ? cats.map((c) => { let acc = 0; return keys.map((k) => (acc += c[k] || 0)); }) : null;
   const top = bySec ? stacks.map((s) => s[s.length - 1] || 0) : null;
-  const max = niceMax(Math.max(1, ...(bySec ? top : [...down, ...up])) * 1.04);
+  const nowV = now ? (bySec ? now.down + now.up : now.down) : 0;
+  const max = niceMax(Math.max(1, nowV, ...(bySec ? top : [...down, ...up])) * 1.04);
   const sv = (tag, attrs) => { const e = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
   const x = (i) => (n === 1 ? 0 : i);
   const y = (v) => (100 - (v / max) * 100).toFixed(2);
   const line = (arr) => arr.map((v, i) => (i ? "L" : "M") + x(i) + " " + y(v)).join("");
   const svg = sv("svg", { viewBox: "0 0 " + (n - 1) + " 100", preserveAspectRatio: "none", "aria-hidden": "true" });
-  const pid = "hatch" + (++chartSeq);
-  const defs = sv("defs", {}); const pat = sv("pattern", { id: pid, width: "6", height: "6", patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
-  pat.append(sv("rect", { width: "6", height: "6", class: "hatch-bg" }), sv("line", { x1: 0, y1: 0, x2: 0, y2: 6, class: "hatch-ln" })); defs.append(pat); svg.append(defs);
+  // Hatched layers (blocked traffic) keep their own color in the stripes, as in the legend.
+  const seq = ++chartSeq, defs = sv("defs", {});
+  const hatchFill = (k, j) => {
+    const id = "hatch" + seq + "-" + j, pat = sv("pattern", { id, width: "6", height: "6", patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
+    pat.append(sv("rect", { width: "6", height: "6", class: "hatch-bg" }), sv("line", { x1: 0, y1: 0, x2: 0, y2: 6, class: "hatch-ln", style: "stroke:" + catInfo(k).color }));
+    defs.append(pat);
+    return "url(#" + id + ")";
+  };
+  svg.append(defs);
   for (const f of [0, 0.5, 1]) svg.append(sv("line", { x1: 0, x2: n - 1, y1: f * 100, y2: f * 100, class: "grid" + (f === 1 ? " base" : ""), "vector-effect": "non-scaling-stroke" }));
   if (bySec) {
     keys.forEach((k, j) => {
       const upper = stacks.map((s) => s[j]), lower = stacks.map((s) => (j ? s[j - 1] : 0));
       const d = line(upper) + lower.map((v, i) => "L" + x(n - 1 - i) + " " + y(lower[n - 1 - i])).join("") + "Z";
       const ci = catInfo(k);
-      svg.append(sv("path", { d, class: "stack", style: "fill:" + (ci.cls === "hatch" ? "url(#" + pid + ")" : ci.color), "vector-effect": "non-scaling-stroke" }));
+      svg.append(sv("path", { d, class: "stack", style: "fill:" + (ci.cls === "hatch" ? hatchFill(k, j) : ci.color), "vector-effect": "non-scaling-stroke" }));
     });
   } else {
     svg.append(sv("path", { d: line(down) + "L" + (n - 1) + " 100L0 100Z", class: "area" }));
@@ -3403,8 +3701,9 @@ function rateChart(tl, { height = 160, label = "" } = {}) {
   const peak = total.reduce((b, v, i) => (v > total[b] ? i : b), 0);
   const sumD = down.reduce((a, v) => a + v * STEP, 0), sumU = up.reduce((a, v) => a + v * STEP, 0);
   const span = (i) => fmtClock(t0 + i * STEP) + "–" + fmtClock(t0 + (i + 1) * STEP);
-  const summary = (label ? label + ": " : "") + T("за 6 ч ↓ ") + fmtBytes(sumD) + " · ↑ " + fmtBytes(sumU) +
-    (total[peak] > 0 ? T(", пик ") + fmtRate(total[peak]) + T(" в ") + fmtClock(t0 + peak * STEP) : "") + T(". Стрелки — по шагам.");
+  const summary = (label ? label + ": " : "") + T("за 6 ч ↓ ") + fmtBytes(sumD) + " · ↑\u00a0" + fmtBytes(sumU) +
+    (total[peak] > 0 ? T(", пик ") + fmtRate(total[peak]) + T(" в ") + fmtClock(t0 + peak * STEP) : "") +
+    (now ? T(", сейчас ↓ ") + fmtRate(now.down) : "") + T(". Стрелки — по шагам.");
   const plot = h("div", { class: "rc-plot", style: "height:" + height + "px", tabindex: "0", role: "img", "aria-label": summary }, svg, hair, dotD, dotU, tip);
   let at = -1;
   const show = (i, speak) => {
@@ -3415,13 +3714,13 @@ function rateChart(tl, { height = 160, label = "" } = {}) {
     hair.style.left = dotD.style.left = dotU.style.left = xp + "%";
     dotD.style.top = y(down[at]) + "%"; dotU.style.top = y(up[at]) + "%";
     const rows = bySec
-      ? keys.slice().reverse().filter((k) => cats[at][k] > 0).map((k) => h("div", {}, swatch(k), catInfo(k).label, h("b", {}, fmtRate(cats[at][k]))))
-      : [h("div", {}, h("i", { class: "key ln-key down" }), T("Загрузка"), h("b", {}, fmtRate(down[at]))), h("div", {}, h("i", { class: "key ln-key up" }), T("Отдача"), h("b", {}, fmtRate(up[at])))];
+      ? keys.filter((k) => cats[at][k] > 0).map((k) => h("div", {}, swatch(k), catInfo(k).label, h("b", {}, fmtRate(cats[at][k]))))
+      : [h("div", {}, h("i", { class: "key ln-key down" }), T("Получено"), h("b", {}, fmtRate(down[at]))), h("div", {}, h("i", { class: "key ln-key up" }), T("Отдано"), h("b", {}, fmtRate(up[at])))];
     fill(tip, h("div", { class: "rc-time" }, span(at)), rows.length ? rows : h("div", { class: "muted" }, T("нет трафика")));
     tip.classList.toggle("left", xp > 60);
     tip.style.left = xp + "%";
     if (speak) live.textContent = span(at) + ": " + (bySec ? keys.filter((k) => cats[at][k] > 0).map((k) => catInfo(k).label + " " + fmtRate(cats[at][k])).join(", ") || T("нет трафика")
-      : T("загрузка ") + fmtRate(down[at]) + T(", отдача ") + fmtRate(up[at]));
+      : T("получено ") + fmtRate(down[at]) + T(", отдано ") + fmtRate(up[at]));
   };
   const hide = () => { at = -1; hair.hidden = dotD.hidden = dotU.hidden = tip.hidden = true; };
   plot.addEventListener("pointermove", (e) => { const r = plot.getBoundingClientRect(); show(Math.round(((e.clientX - r.left) / r.width) * (n - 1))); });
@@ -3436,12 +3735,23 @@ function rateChart(tl, { height = 160, label = "" } = {}) {
   const yAxis = h("div", { class: "rc-y", "aria-hidden": "true" }, [1, 0.5, 0].map((f) => h("span", { style: "top:" + (1 - f) * 100 + "%" }, f ? fmtRate(max * f) : "0")));
   const ticks = [];
   for (let t = Math.ceil(t0 / 3600) * 3600; t <= t0 + n * STEP; t += 3600) ticks.push(h("span", { style: "left:" + ((t - t0) / STEP / Math.max(1, n - 1)) * 100 + "%" }, fmtClock(t)));
-  // The same numbers as a table, for reading and for screen readers.
+  // «Сейчас» at the right edge: the last 10-second reading, so the 5-minute averages and the number
+  // in the table are seen side by side instead of disagreeing.
+  const nowMark = now ? [h("i", { class: "rc-now-dot", style: "top:" + y(nowV) + "%", "aria-hidden": "true" }),
+    h("div", { class: "rc-now", "aria-hidden": "true" }, T("сейчас ") + (bySec ? fmtRate(nowV) : "↓\u00a0" + fmtRate(now.down)))] : null;
+  if (nowMark) plot.append(...nowMark);
+  // The same numbers as a table, for reading and for screen readers: the columns follow the chart's mode.
   const rowsT = [];
-  for (let i = n - 1; i >= 0; i--) if (down[i] || up[i]) rowsT.push(h("tr", {}, h("td", {}, span(i)), h("td", { class: "num" }, fmtRate(down[i])), h("td", { class: "num" }, fmtRate(up[i]))));
+  for (let i = n - 1; i >= 0; i--) {
+    if (bySec ? !top[i] : !(down[i] || up[i])) continue;
+    rowsT.push(h("tr", {}, h("td", {}, span(i)), bySec ? keys.map((k) => h("td", { class: "num" }, cats[i][k] ? fmtRate(cats[i][k]) : "—"))
+      : [h("td", { class: "num" }, fmtRate(down[i])), h("td", { class: "num" }, fmtRate(up[i]))]));
+  }
+  const headT = bySec ? keys.map((k) => h("th", { class: "num" }, catInfo(k).label)) : [h("th", { class: "num" }, T("↓ Получено")), h("th", { class: "num" }, T("↑ Отдано"))];
   const table = h("details", { class: "rc-table" }, h("summary", {}, T("Таблицей")), rowsT.length ? h("div", { class: "table-wrap" }, h("table", { class: "fit" },
-    h("thead", {}, h("tr", {}, h("th", {}, T("Время")), h("th", { class: "num" }, T("↓ Загрузка")), h("th", { class: "num" }, T("↑ Отдача")))), h("tbody", {}, rowsT))) : h("p", { class: "muted" }, T("Нет данных")));
-  return h("div", {}, h("div", { class: "rchart" }, yAxis, plot, h("div", { class: "rc-x", "aria-hidden": "true" }, ticks), live), table);
+    h("thead", {}, h("tr", {}, h("th", {}, T("Время")), headT)), h("tbody", {}, rowsT))) : h("p", { class: "muted" }, T("Нет данных")));
+  const cap = bySec ? h("p", { class: "rc-cap muted" }, T("Получено + отдано, по секциям")) : null;
+  return h("div", {}, cap, h("div", { class: "rchart" }, yAxis, plot, h("div", { class: "rc-x", "aria-hidden": "true" }, ticks), live), table);
 }
 function chartLegend(tl) {
   if (S.chartMode === "sec") {
@@ -3449,7 +3759,7 @@ function chartLegend(tl) {
     tl.cats.forEach((c) => { for (const k in c) sums[k] = (sums[k] || 0) + c[k]; });
     return catLegend(catOrder(sums));
   }
-  return h("div", { class: "rc-legend" }, h("span", {}, h("i", { class: "key ln-key down" }), T("Загрузка ↓")), h("span", {}, h("i", { class: "key ln-key up" }), T("Отдача ↑")));
+  return h("div", { class: "rc-legend" }, h("span", {}, h("i", { class: "key ln-key down" }), T("↓ Получено")), h("span", {}, h("i", { class: "key ln-key up" }), T("↑ Отдано")));
 }
 function chartModeSeg(onChange) {
   const b = (k, label) => h("button", { type: "button", "aria-pressed": String(S.chartMode === k), "data-focus-key": "chart:" + k,
@@ -3471,6 +3781,12 @@ function rateSpark(series, max) {
   return svg;
 }
 const seriesPeak = (series) => Math.max(0, ...timeline([series]).down);
+// The sparkline with its peak written beside it: on the shared scale a quiet device is a flat line,
+// and the number says how quiet.
+function sparkCell(series, max) {
+  const pk = seriesPeak(series);
+  return [rateSpark(series, max), h("div", { class: "spark-peak muted", "aria-hidden": "true" }, pk > 0 ? T("пик ") + fmtRate(pk) : T("нет трафика"))];
+}
 // A floating tooltip for the bars: text in the UI's ink, the colored key beside it.
 let vizTip = null;
 function tipOn(el, content) {
@@ -3487,6 +3803,7 @@ const catTip = (cat, n, total) => () => [swatch(cat), catInfo(cat).label, h("b",
 // Where a device's traffic went, as one thin stacked bar; the legend above the table names the colors.
 function segBar(cats) {
   const keys = catOrder(cats), total = keys.reduce((a, k) => a + cats[k], 0);
+  if (!total) return h("span", { class: "muted" }, "—");  // an empty track would read as «loading»
   const bar = h("div", { class: "segbar", role: "img", "aria-label": keys.map((k) => catInfo(k).label + " " + pct(cats[k], total) + " (" + fmtBytes(cats[k]) + ")").join(", ") || T("нет данных") });
   for (const k of keys) {
     const seg = h("span", { class: catInfo(k).cls, style: "flex:" + cats[k] + " 1 0;background-color:" + catInfo(k).color });
@@ -3521,60 +3838,105 @@ function devicesTable(devs) {
   const qs = S.devFilter.trim().toLowerCase();
   let rows = devs.filter((d) => !qs || [d.ip, d.name].join(" ").toLowerCase().includes(qs));
   const { k, dir } = S.devSort;
-  const by = { total: (d) => d.up + d.down, now: (d) => d.live.up + d.live.down };
+  const recent = recentErrors();
+  const errsOf = (ip) => recent.filter((c) => touches(c, ip));
+  const by = { total: (d) => d.up + d.down, now: (d) => d.live.up + d.live.down, count: (d) => d.live.count, err: (d) => errsOf(d.ip).length };
   rows = rows.slice().sort((a, b) => k === "name" ? dir * String(a.name || "￿" + ipKey(a.ip)).localeCompare(String(b.name || "￿" + ipKey(b.ip)), locale())
     : (by[k](a) - by[k](b)) * dir || ipKey(a.ip).localeCompare(ipKey(b.ip)));
-  if (!rows.length) return h("div", { class: "empty" }, qs ? T("Ничего не найдено") : T("Нет данных"));
+  if (!rows.length) return h("div", { class: "empty" }, qs ? [h("p", {}, T("Ничего не найдено")), h("button", { class: "btn small", type: "button", onclick: () => { S.devFilter = ""; render(); } }, T("Сбросить фильтр"))] : T("Нет данных"));
   const max = Math.max(1, ...rows.map((d) => seriesPeak(d.series)));
   const onSort = (s) => { S.devSort = s; paintMonitor(true); focusKey("sort:" + s.k); };
   const up = serviceUp();
+  // Errors of the last 15 minutes beside the name: the device that has trouble does not look healthy.
+  const errBadge = (ip) => {
+    const e = errsOf(ip);
+    if (!e.length) return null;
+    const sure = e.filter((c) => c.source === ip && !c.guess).length;
+    return h("button", { type: "button", class: "err-badge" + (sure ? "" : " maybe"), "data-focus-key": "deverr:" + ip, title: T("Показать ошибки устройства"),
+      onclick: (ev) => { ev.stopPropagation(); Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connDev: ip, connSrv: "", filter: "", connWindow: "15" }); connAnnounce = true; render(); focusKey("conn-filter"); } },
+      plural(e.length, "ошибка", "ошибки", "ошибок") + T(" за 15 мин") + (sure ? "" : T(" (возможно)")));
+  };
   return h("table", { class: "devices fit" }, h("thead", {}, h("tr", {}, sortHead(S.devSort, "name", T("Устройство"), "", 1, onSort),
-      sortHead(S.devSort, "now", T("Сейчас"), "num", -1, onSort), h("th", { class: "num hide-sm" }, T("Соединений")), sortHead(S.devSort, "total", T("За 6 ч"), "num", -1, onSort),
-      h("th", { class: "hide-sm", title: T("Общий масштаб для всех устройств") }, T("Загрузка за 6 ч")), h("th", { class: "hide-sm" }, T("По секциям"))),
+      sortHead(S.devSort, "now", T("Сейчас"), "num", -1, onSort), sortHead(S.devSort, "count", T("Соединений"), "num hide-sm", -1, onSort), sortHead(S.devSort, "total", T("За 6 ч"), "num", -1, onSort),
+      h("th", { class: "hide-sm" }, T("Получено за 6 ч"), h("div", { class: "th-sub" }, T("общий масштаб"))), h("th", { class: "hide-sm" }, T("По секциям"))),
     ),
     h("tbody", {}, rows.map((d) => h("tr", { class: "clickable", onclick: (e) => { if (!e.target.closest("button")) deviceDrawer(d.ip); } },
       h("td", {}, h("button", { type: "button", class: "row-link", "data-focus-key": "dev:" + d.ip, onclick: () => deviceDrawer(d.ip) }, d.name || d.ip),
-        d.name ? h("div", { class: "dev-ip mono" }, d.ip) : null, h("div", { class: "show-sm" }, segBar(d.cats))),
-      h("td", { class: "num" }, !up ? h("span", { class: "muted", title: T("Служба не работает") }, "—") : d.live.down || d.live.up ? ["↓ " + fmtRate(d.live.down), h("div", { class: "muted" }, "↑ " + fmtRate(d.live.up))] : h("span", { class: "muted" }, "—")),
+        d.name ? h("div", { class: "dev-ip mono" }, d.ip) : null, errBadge(d.ip), h("div", { class: "show-sm" }, segBar(d.cats))),
+      h("td", { class: "num" }, !up ? h("span", { class: "muted", title: T("Служба не работает") }, "—") : d.live.down || d.live.up ? ["↓\u00a0" + fmtRate(d.live.down), h("div", { class: "muted" }, "↑\u00a0" + fmtRate(d.live.up))] : h("span", { class: "muted" }, "—")),
       h("td", { class: "num muted hide-sm" }, up && d.live.count ? d.live.count : "—"),
-      h("td", { class: "num" }, "↓ " + fmtBytes(d.down), h("div", { class: "muted" }, "↑ " + fmtBytes(d.up))),
-      h("td", { class: "hide-sm spark-cell" }, rateSpark(d.series, max)),
+      h("td", { class: "num" }, "↓\u00a0" + fmtBytes(d.down), h("div", { class: "muted" }, "↑\u00a0" + fmtBytes(d.up))),
+      h("td", { class: "hide-sm spark-cell" }, sparkCell(d.series, max)),
       h("td", { class: "seg-cell hide-sm" }, segBar(d.cats))))));
 }
 function devicesSummary(devs) {
   const now = devs.reduce((a, d) => [a[0] + d.live.down, a[1] + d.live.up], [0, 0]);
-  return plural(devs.length, "устройство", "устройства", "устройств") + (serviceUp() ? T(" · сейчас ↓ ") + fmtRate(now[0]) + " · ↑ " + fmtRate(now[1]) : "") + " · " + updatedText();
+  const at = S.clients && S.clients.live_at;
+  return plural(devs.length, "устройство", "устройства", "устройств") + (serviceUp() ? T(" · сейчас ↓ ") + fmtRate(now[0]) + " · ↑\u00a0" + fmtRate(now[1]) + (at ? T(" (замер ") + clock(new Date(at * 1000)) + ")" : "") : "") + " · " + updatedText();
 }
 function namesNote(devs) {
   if (clientsFailed) return T("Имена устройств берутся из клиентов UniFi, но список сейчас недоступен (панель открыта не внутри UniFi?) — показаны IP-адреса.");
   if (clientsCache && devs.some((d) => !d.name)) return T("Устройство без имени: задайте ему имя в UniFi (Client Devices) — здесь оно появится само.");
   return null;
 }
+// While the first answer is on its way: the shapes of what will be there, so nothing jumps.
+function skeleton(kind) {
+  const bar = (w) => h("span", { class: "skel", style: "width:" + w });
+  if (kind === "chart") return h("div", { class: "card-body", "aria-hidden": "true" }, h("div", { class: "skel skel-chart" }));
+  return h("div", { class: "card-body skel-rows", "aria-hidden": "true" }, [0, 1, 2].map(() => h("div", { class: "skel-row" }, bar("22%"), bar("14%"), bar("10%"), bar("30%"))));
+}
+// The router did not answer: what failed, a retry, and where to look next.
+function loadFailed(what, err, retry) {
+  return h("div", { class: "banner err", role: "alert" }, h("div", { class: "grow" },
+    h("div", { class: "title" }, what), h("div", {}, errorText(err)),
+    h("div", { class: "hint" }, T("Если не проходит — журнал панели:"), " ", cmd("journalctl -u unikop-api -n 50"))),
+    h("button", { class: "btn small", type: "button", "data-focus-key": "retry", onclick: async (ev) => { ev.currentTarget.disabled = true; await retry(); render(); focusKey("retry"); } }, T("Повторить")));
+}
+const liveTotal = (devs) => devs.reduce((a, d) => ({ down: a.down + d.live.down, up: a.up + d.live.up }), { down: 0, up: 0 });
 function devicesView() {
   const c = S.clients;
-  if (!c) return h("div", { class: "loading" }, T("Загрузка…"));
-  if (c.error) return card(T("Трафик через unikop"), null, null, h("div", { class: "empty" }, errorText(c.error)));
+  const help = { help: helpLink("traffic", T("Трафик через unikop")) };
+  if (!c) return [card(T("Трафик через unikop"), T("Все устройства за 6 часов, шаг 5 минут"), null, skeleton("chart"), help), card(T("Устройства"), T("Загрузка…"), null, skeleton("rows"))];
+  if (c.error) return [serviceBanner(), loadFailed(T("Не удалось получить данные с роутера"), c.error, () => loadClients())];
   const devs = deviceList();
   if (!devs.length) return [serviceBanner(), card(T("Трафик через unikop"), null, null, h("div", { class: "empty" },
     h("p", {}, T("Пока нечего показать. Роутер смотрит активные соединения каждые 10 секунд и складывает их по устройствам — первые точки появятся через минуту.")),
-    h("div", { class: "toolbar" }, h("button", { class: "btn", type: "button", onclick: () => { S.monView = "conns"; render(); } }, T("Открыть «Соединения»")))))];
-  const total = timeline(devs.map((d) => d.series));
+    h("div", { class: "toolbar" }, h("button", { class: "btn", type: "button", onclick: () => { S.monView = "conns"; render(); } }, T("Открыть «Соединения»")))), help)];
   const cats = {};
   devs.forEach((d) => { for (const [k, v] of Object.entries(d.cats)) cats[k] = (cats[k] || 0) + v; });
   const filterInput = h("input", { type: "search", value: S.devFilter, "aria-label": T("Фильтр устройств"), placeholder: T("Имя или IP"),
-    oninput: (e) => { S.devFilter = e.target.value; paintMonitor(true); } });
+    oninput: (e) => { S.devFilter = e.target.value; paintMonitor(true); syncMonHash(); } });
   const chartBox = h("div", { class: "card-body", id: "devices-chart" });
   const head = h("div", { class: "chart-tools" });
-  const paintChart = () => { const tl = timeline(deviceList().map((d) => d.series)); fill(chartBox, rateChart(tl, { label: T("Все устройства") })); fill(head, chartLegend(tl), chartModeSeg(paintChart)); };
+  const paintChart = () => { const ds = deviceList(), tl = timeline(ds.map((d) => d.series)); fill(chartBox, rateChart(tl, { label: T("Все устройства"), now: serviceUp() ? liveTotal(ds) : null })); fill(head, chartLegend(tl), chartModeSeg(paintChart)); };
   paintChart();
   const note = namesNote(devs);
   return [serviceBanner(),
-    card(T("Трафик через unikop"), T("Все устройства за 6 часов, шаг 5 минут"), head, chartBox),
+    card(T("Трафик через unikop"), T("Все устройства за 6 часов, шаг 5 минут"), head, chartBox, help),
     card(T("Устройства"), h("span", { id: "devices-total" }, devicesSummary(devs)), h("div", { class: "mon-tools" }, filterInput),
       [h("div", { class: "card-body legend-row", id: "devices-legend" }, catLegend(catOrder(cats))), h("div", { id: "devices-body", class: "table-wrap" }, devicesTable(devs)),
         note ? h("div", { class: "card-body names-note muted", id: "names-note" }, note) : null]),
     h("p", { class: "muted fine" }, T("Цифры — нижняя граница: соединение, которое открылось и закрылось между двумя замерами (10 с), не учитывается. Трафик, который идёт мимо unikop, здесь не виден.")),
   ];
+}
+// Sections that name this device in their conditions (devices, or all traffic of devices).
+function sectionsForDevice(ip) {
+  return S.cfg.sections.filter((s) => s.enabled !== false && [...condLines(s.devices), ...condLines(s.all_traffic_devices)].some((l) => l.split(/[\s#]/)[0] === ip));
+}
+// A section meant for this device sits below one that takes its traffic first: say so, it is the
+// usual answer to «why does it go there».
+function orderHint(ip, cats) {
+  const own = sectionsForDevice(ip);
+  if (!own.length) return null;
+  const idx = (name) => S.cfg.sections.findIndex((s) => s.name === name);
+  const taken = Object.keys(cats).filter((k) => cats[k] > 0 && idx(k) >= 0).sort((x, y) => cats[y] - cats[x]);
+  for (const mine of own) {
+    const before = taken.find((k) => k !== mine.name && idx(k) < idx(mine.name));
+    if (before) return h("div", { class: "banner warn order-hint" }, h("div", { class: "grow" },
+      T("«") + mine.name + T("» (для этого устройства) стоит ниже «") + before + T("». Сайты, которые подходят под обе, уходят в «") + before + T("»: секции проверяются сверху вниз. Чтобы они шли через «") + mine.name + T("», поднимите её выше.")),
+      h("button", { class: "btn small", type: "button", onclick: () => { closeDrawer(true); go("sections"); } }, T("Открыть «Секции»")));
+  }
+  return null;
 }
 function deviceDrawer(ip) {
   const d = deviceList().find((x) => x.ip === ip) || { ip, name: deviceName(ip), series: [], cats: {}, hosts: [], up: 0, down: 0, live: { up: 0, down: 0, count: 0 } };
@@ -3582,41 +3944,54 @@ function deviceDrawer(ip) {
   const keys = catOrder(d.cats), totalCat = keys.reduce((a, k) => a + d.cats[k], 0);
   const sorted = keys.slice().sort((a, b) => d.cats[b] - d.cats[a]);
   const hostTotal = d.hosts.reduce((a, x) => a + x[1], 0) || 1;
-  const hbar = (label, n, max, color, cls, share, tip) => {
-    const row = h("div", { class: "hbar" }, h("div", { class: "hb-label", title: label }, label),
+  const conns = connEntries().filter((c) => touches(c, ip)).sort((a, b) => (b.start || 0) - (a.start || 0));
+  // Each site with the section that took it (from the journal), so «why there» has an answer.
+  const hostRoute = {};
+  for (const c of conns) if (c.host && !hostRoute[c.host] && c.state !== "error") hostRoute[c.host] = routeText(connRoute(c));
+  const hbar = (label, n, max, color, cls, share, tip, sub) => {
+    const row = h("div", { class: "hbar" }, h("div", { class: "hb-label", title: label + (sub ? " → " + sub : "") }, label, sub ? h("span", { class: "hb-sub" }, " → " + sub) : null),
       h("div", { class: "hb-track" }, h("span", { class: cls || "", style: "width:" + Math.max(1, (n / max) * 100) + "%;background-color:" + color })),
       h("div", { class: "hb-val" }, fmtBytes(n), h("span", { class: "muted" }, " · " + share)));
     if (tip) tipOn(row.querySelector(".hb-track"), tip);
     return row;
   };
-  const conns = connEntries().filter((c) => c.source === ip || (c.maybe || []).includes(ip)).sort((a, b) => (b.start || 0) - (a.start || 0));
-  const nOpen = conns.filter((c) => c.state === "open").length, nErr = conns.filter((c) => c.state === "error").length;
+  const errs = recentErrors().filter((c) => touches(c, ip));
   const up = serviceUp();
+  const at = S.clients && S.clients.live_at;
   const chartBox = h("div", {}), legend = h("div", { class: "chart-tools" });
-  const paintChart = () => { const tl = timeline([d.series]); fill(chartBox, rateChart(tl, { height: 140, label: d.name || ip })); fill(legend, chartLegend(tl), chartModeSeg(paintChart)); };
+  const paintChart = () => { const tl = timeline([d.series]); fill(chartBox, rateChart(tl, { height: 140, label: d.name || ip, now: up ? d.live : null })); fill(legend, chartLegend(tl), chartModeSeg(paintChart)); };
   paintChart();
+  const showAll = (state) => { closeDrawer(true); Object.assign(S, { monView: "conns", connState: state, connGroup: "none", connDev: ip, connSrv: "", filter: "" }); connAnnounce = true; loadConnlog().then(render); render(); focusKey("conn-filter"); };
   const body = [
     info && (info.mac || info.vendor) ? h("p", { class: "muted dev-meta" }, [info.vendor, info.mac ? "MAC " + info.mac : ""].filter(Boolean).join(" · ")) : null,
+    errs.length ? h("div", { class: "banner err dev-errs" }, h("div", { class: "grow" },
+      h("div", { class: "title" }, plural(errs.length, "ошибка", "ошибки", "ошибок") + T(" за 15 минут")),
+      h("div", {}, errDiagnosis(errs[0]).title + " · " + fmtStamp(errs[0].start) + (errs.some((c) => c.source !== ip || c.guess) ? T(" · часть — возможно, это устройство") : ""))),
+      h("button", { class: "btn small", type: "button", onclick: () => showAll("error") }, T("Показать ошибки"))) : null,
+    orderHint(ip, d.cats),
     h("div", { class: "stats dev-stats" },
-      h("div", { class: "stat" }, h("div", { class: "label" }, T("Сейчас")), h("div", { class: "value" }, up ? "↓ " + fmtRate(d.live.down) : "—"),
-        h("div", { class: "sub" }, up ? "↑ " + fmtRate(d.live.up) + " · " + plural(d.live.count, "соединение", "соединения", "соединений") + T(" по замеру") : T("служба не работает"))),
-      h("div", { class: "stat" }, h("div", { class: "label" }, T("За 6 часов")), h("div", { class: "value" }, "↓ " + fmtBytes(d.down)), h("div", { class: "sub" }, "↑ " + fmtBytes(d.up)))),
+      h("div", { class: "stat" }, h("div", { class: "label" }, T("Сейчас")), h("div", { class: "value" }, up ? "↓\u00a0" + fmtRate(d.live.down) : "—"),
+        h("div", { class: "sub" }, up ? "↑\u00a0" + fmtRate(d.live.up) + " · " + plural(d.live.count, "соединение", "соединения", "соединений") + (at ? T(" · замер ") + clock(new Date(at * 1000)) : "") : T("служба не работает"))),
+      h("div", { class: "stat" }, h("div", { class: "label" }, T("За 6 часов")), h("div", { class: "value" }, "↓\u00a0" + fmtBytes(d.down)), h("div", { class: "sub" }, "↑\u00a0" + fmtBytes(d.up)))),
     h("div", { class: "sub-h row-h" }, T("Скорость"), legend),
     chartBox,
     h("div", { class: "sub-h" }, T("По секциям")),
     sorted.length ? h("div", { class: "hbars" }, sorted.map((k) => hbar(catInfo(k).label, d.cats[k], d.cats[sorted[0]], catInfo(k).color, catInfo(k).cls, pct(d.cats[k], totalCat), catTip(k, d.cats[k], totalCat)))) : h("p", { class: "muted" }, T("Нет данных")),
-    h("div", { class: "sub-h" }, T("Сайты и адреса")),
-    d.hosts.length ? h("div", { class: "hbars" }, d.hosts.slice(0, 10).map(([host, n]) => hbar(host, n, d.hosts[0][1], "var(--faint)", "", pct(n, hostTotal)))) : h("p", { class: "muted" }, T("Нет данных")),
-    h("div", { class: "sub-h row-h" }, h("span", {}, T("Последние соединения"), h("small", {}, plural(nOpen, "открыто", "открыто", "открыто") + T(" сейчас") + (nErr ? " · " + plural(nErr, "ошибка", "ошибки", "ошибок") : ""))),
-      conns.length ? h("button", { class: "btn small", type: "button", onclick: () => { closeDrawer(true); S.monView = "conns"; S.connState = "all"; S.connGroup = "none"; S.filter = ip; loadConnlog().then(render); render(); } }, T("Показать все")) : null),
+    h("div", { class: "sub-h" }, T("Сайты и адреса"), h("small", {}, T("и куда они ушли"))),
+    d.hosts.length ? h("div", { class: "hbars" }, d.hosts.slice(0, 10).map(([host, n]) => hbar(host, n, d.hosts[0][1], "var(--faint)", "", pct(n, hostTotal), null, hostRoute[host]))) : h("p", { class: "muted" }, T("Нет данных")),
+    h("div", { class: "sub-h row-h" }, h("span", {}, T("Последние соединения")),
+      conns.length ? h("button", { class: "btn small", type: "button", onclick: () => showAll("all") }, T("Показать все")) : null),
     conns.length ? h("table", { class: "fit dev-conns" }, h("thead", { class: "visually-hidden" }, h("tr", {}, h("th", {}, T("Начало")), h("th", {}, T("Назначение")), h("th", {}, T("Длительность")))),
       h("tbody", {}, conns.slice(0, 10).map((c) => {
         const r = connRoute(c), dg = c.state === "error" ? errDiagnosis(c) : null;
-        return h("tr", { class: c.state === "error" ? "err-mini" + (c.level === "warning" ? " warnlvl" : "") : null },
+        const sev = dg ? errSeverity(c, recentErrors()) : "";
+        return h("tr", { class: dg ? "err-mini sev-" + sev : null },
           h("td", { class: "mono muted when-s" }, fmtStamp(c.start)),
           h("td", {}, h("div", { class: "host" }, c.host || "—", c.port ? h("span", { class: "muted" }, ":" + c.port) : null),
-            h("div", { class: "muted", style: "font-size:12px" }, dg ? [h("span", { class: "st st-error" + (c.level === "warning" ? " warnlvl" : "") }, dg.title), c.guess || (c.maybe || []).length ? T(" · возможно, это устройство") : "", c.repeat > 1 ? " · ×" + c.repeat : ""]
-              : [c.ip && c.ip !== c.host ? c.ip + " · " : "", r.label, r.server ? " · " + tagLabel(r.server) : ""])),
+            h("div", { class: "muted", style: "font-size:12px" }, dg ? [h("span", { class: "st st-error sev-" + sev }, dg.title),
+                c.outbound ? [" · ", h("button", { type: "button", class: "link-btn muted", onclick: () => serverDrawer(r.sec ? r.sec.name : tagSection(c.outbound), c.outbound) }, T("сервер ") + tagLabel(c.outbound))] : null,
+                c.guess || !c.source ? T(" · возможно, это устройство") : "", c.repeat > 1 ? " · ×" + c.repeat : ""]
+              : [c.ip && c.ip !== c.host ? c.ip + " · " : "", routeText(r)])),
           h("td", { class: "num muted" }, c.state === "open" ? h("span", { class: "st st-open" }, T("открыто")) : c.dur != null ? fmtDur(c.dur) : ""));
       }))) : h("p", { class: "muted" }, T("Соединений пока нет")),
   ];
@@ -3627,14 +4002,16 @@ function deviceDrawer(ip) {
 // One journal: connections open now (from the core), recently closed ones and the core's errors
 // (both kept by the router). Each row says who, where to (name and address), through what, when
 // and for how long; it opens for the rule, the chain and the exact times.
-const STATES = { all: "Все", open: "Открытые", closed: "Закрытые", error: "Ошибки" };
+const STATES = { all: "Все", error: "Ошибки", open: "Открытые", closed: "Закрытые" };
 const WINDOWS = { 15: "15 мин", 60: "1 ч", all: "Всё" };
 const GROUPS = { none: "Нет", host: "По адресу", device: "По устройству" };
 function connEntries() {
   const now = Date.now() / 1000, rt = S.runtime && !S.runtime.error ? S.runtime : null, log = (S.connlog && !S.connlog.error && S.connlog) || { closed: [], errors: [] };
+  // The router notices a closed connection at its next reading: never later than now.
+  const seen = Math.min(now, (S.clients && S.clients.live_at) || now);
   const out = [];
-  for (const c of rt ? rt.connections : []) out.push(Object.assign({}, c, { key: "o" + c.id, state: "open", dur: c.start ? now - c.start : null }));
-  for (const c of log.closed) out.push(Object.assign({}, c, { key: "c" + c.id, state: "closed", dur: c.start != null ? c.end - c.start : null }));
+  (rt ? rt.connections : []).forEach((c, i) => out.push(Object.assign({}, c, { key: "o" + (c.id || [c.source, c.host, c.port, c.start, i].join("|")), state: "open", dur: c.start ? now - c.start : null })));
+  for (const c of log.closed) { const end = Math.min(c.end, Math.max(seen, c.start || 0)); out.push(Object.assign({}, c, { key: "c" + c.id, state: "closed", end, dur: c.start != null ? end - c.start : null })); }
   for (const e of log.errors) {
     const isIp = /^[\d.]+$|:/.test(e.host || "");
     out.push({ key: "e" + (e.first || e.ts) + e.host + e.level, state: "error", level: e.level, text: e.text, repeat: e.repeat || 1, start: e.ts, first: e.first || e.ts, dur: null,
@@ -3660,21 +4037,27 @@ function connMatches(c, qs) {
   const alias = SERVICE_ALIASES[qs.replace(/\s+/g, "")];
   return !!alias && alias.some((a) => String(c.host || "").toLowerCase().includes(a));
 }
+// Filters that are not text: a device or a server picked elsewhere (a card, the summary), shown as chips.
+const viaServer = (c, tag) => c.outbound === tag || (c.chain || []).includes(tag);
 function connFiltered(all) {
   const qs = S.filter.trim().toLowerCase(), since = S.connWindow === "all" ? 0 : Date.now() / 1000 - (+S.connWindow) * 60;
-  return all.filter((c) => connMatches(c, qs) && (!since || c.state === "open" || (c.start || 0) >= since || (c.end || 0) >= since));
+  return all.filter((c) => connMatches(c, qs) && (!S.connDev || touches(c, S.connDev)) && (!S.connSrv || viaServer(c, S.connSrv)) &&
+    (!since || c.state === "open" || (c.start || 0) >= since || (c.end || 0) >= since));
 }
-const monitorTotal = (rt) => (rt && !rt.error ? T("Открыто сейчас: ") + rt.total.count + T(" · с их начала ↓ ") + fmtBytes(rt.total.down) + " · ↑ " + fmtBytes(rt.total.up) + " · " : "") + updatedText();
-let connLimit = 200;
+const filtersOn = () => !!(S.filter.trim() || S.connDev || S.connSrv || S.connState !== "all" || S.connWindow !== "all");
+function resetFilters() { Object.assign(S, { filter: "", connDev: "", connSrv: "", connState: "all", connWindow: "all" }); connLimit = 200; }
+const monitorTotal = (rt) => (rt && !rt.error ? T("Открыто сейчас: ") + rt.total.count + T(" · с их начала ↓ ") + fmtBytes(rt.total.down) + " · ↑\u00a0" + fmtBytes(rt.total.up) + " · " : "") + updatedText();
+let connLimit = 200, connAnnounce = false, connFiltersOpen = false;
 const connOpen = new Set();
 function whoCell(c) {
-  if (!c.source && (c.maybe || []).length) return h("td", { class: "who" }, h("div", { class: "muted" }, T("возможно:")), c.maybe.map((ip) => h("div", {}, devButton(ip))));
-  if (!c.source) return h("td", { class: "who" }, h("span", { class: "muted" }, c.inbound ? entryName(c.inbound) : "—"));
+  if (!c.source && (c.maybe || []).length) return h("td", { class: "who" }, h("div", { class: "muted" }, T("возможно:")), devButton(c.maybe[0]),
+    c.maybe.length > 1 ? h("div", { class: "muted guess" }, T("или ещё ") + (c.maybe.length - 1) + T(" — в подробностях")) : null);
+  if (!c.source) return h("td", { class: "who" }, h("span", { class: "muted" }, T("неизвестно")), c.inbound ? h("div", { class: "muted guess" }, T("вход «") + entryName(c.inbound) + T("»")) : null);
   return h("td", { class: "who" }, devButton(c.source), c.guess ? h("div", { class: "muted guess" }, T("по адресу и времени")) : null);
 }
-function devButton(ip) {
+function devButton(ip, focusable) {
   const name = deviceName(ip);
-  return h("button", { type: "button", class: "link-btn dev", title: T("Карточка устройства"), onclick: (e) => { e.stopPropagation(); deviceDrawer(ip); } },
+  return h("button", { type: "button", class: "link-btn dev", tabindex: focusable ? null : "-1", title: T("Карточка устройства"), onclick: (e) => { e.stopPropagation(); deviceDrawer(ip); } },
     name ? [h("span", {}, name), h("span", { class: "dev-ip mono" }, ip)] : h("span", { class: "mono" }, ip));
 }
 function destCell(c) {
@@ -3682,16 +4065,19 @@ function destCell(c) {
   return h("td", { class: "dest" }, h("div", { class: "host" }, c.host || h("span", { class: "muted" }, "—")),
     h("div", { class: "muted mono addr" }, [addr ? addr + (c.port ? ":" + c.port : "") : c.port ? T("порт ") + c.port : "", c.network].filter(Boolean).join(" · ")));
 }
-function routeCell(c) {
-  const r = connRoute(c);
-  return h("td", { class: "route" }, h("div", {}, r.sec ? secLink(r.sec, r.label) : r.label), r.server ? h("div", {}, serverLink(r.sec, r.server)) : null);
+const routeCell = (c) => h("td", { class: "route" }, routeLine(connRoute(c)));
+// The status says what failed (DNS, the server, the address), colored by how much it hurt.
+function statusOf(c, recent) {
+  if (c.state === "open") return h("div", { class: "st st-open" }, T("открыто"));
+  if (c.state === "closed") return h("div", { class: "st st-closed" }, T("закрыто"));
+  const sev = errSeverity(c, recent);
+  return h("div", { class: "st st-error sev-" + sev, title: sev === "high" ? T("Повторяется или задевает несколько сайтов и устройств") : T("Разовый сбой") }, kindLabel(errDiagnosis(c).kind));
 }
-function whenCell(c) {
+function whenCell(c, recent) {
   const open = connOpen.has(c.key);
   return h("td", { class: "when" }, h("button", { type: "button", class: "row-toggle", "aria-expanded": String(open), "data-focus-key": "row:" + c.key,
       "aria-label": T("Подробности: ") + (c.host || "") + " " + fmtStamp(c.start || 0), onclick: (e) => { e.stopPropagation(); toggleRow(c.key); } },
-    h("span", { class: "chev", "aria-hidden": "true" }, open ? "▾" : "▸"), h("span", { class: "mono" }, c.start ? fmtStamp(c.start) : "—")),
-    h("div", { class: "st st-" + c.state + (c.level === "warning" ? " warnlvl" : "") }, c.state === "open" ? T("открыто") : c.state === "closed" ? T("закрыто") : c.level === "warning" ? T("предупреждение") : T("ошибка")));
+    h("span", { class: "chev", "aria-hidden": "true" }, open ? "▾" : "▸"), h("span", { class: "mono" }, c.start ? fmtStamp(c.start) : "—")), statusOf(c, recent));
 }
 function toggleRow(key) { if (connOpen.has(key)) connOpen.delete(key); else connOpen.add(key); paintMonitor(true); focusKey("row:" + key); }
 function detailRow(c) {
@@ -3699,94 +4085,145 @@ function detailRow(c) {
   const item = (k, v) => { if (v !== null && v !== undefined && v !== "") dl.push(h("dt", {}, k), h("dd", {}, v)); };
   if (c.state === "error") {
     item(T("Когда"), c.repeat > 1 ? plural(c.repeat, "раз", "раза", "раз") + T(": с ") + fmtFull(c.first) + T(" по ") + fmtFull(c.start) : fmtFull(c.start));
+    item(T("Что случилось"), errDiagnosis(c).title);
     item(T("Сообщение sing-box"), h("code", { class: "raw" }, c.text));
     if (c.guess) item(T("Устройство"), T("определено по соединениям к этому адресу в то же время — возможно, не точно"));
+    if (!c.source && (c.maybe || []).length) item(T("Возможно"), h("span", { class: "dev-list" }, c.maybe.map((ip) => devButton(ip, true))));
   } else {
     item(T("Начало"), c.start ? fmtFull(c.start) : "—");
     item(c.state === "open" ? T("Идёт") : T("Закрыто"), c.state === "open" ? (c.dur != null ? fmtDur(c.dur) : "—") : T("не позже ") + fmtFull(c.end) + T(" (замечено при замере)"));
-    item(T("Объём"), "↓ " + fmtBytes(c.down) + " · ↑ " + fmtBytes(c.up));
+    item(T("Объём"), "↓\u00a0" + fmtBytes(c.down) + " · ↑\u00a0" + fmtBytes(c.up));
     item(T("Точка входа"), c.inbound ? entryName(c.inbound) : null);
   }
-  item(T("Куда отправлено"), r.label + (r.server ? " → " + tagLabel(r.server) : ""));
-  if ((c.chain || []).length) item(T("Цепочка"), h("span", { class: "mono" }, c.chain.join(" → ")));
-  if (c.rule) item(T("Правило sing-box"), h("code", { class: "raw" }, c.rule));
+  item(T("Куда отправлено"), r.lost ? T("секция не найдена: тег «") + r.lost + T("» не из текущей конфигурации. Она менялась после запуска? Примените её.") : routeText(r));
+  // sing-box's own words, for a bug report or a forum: folded away from the plain answer above.
+  const debug = (c.chain || []).length || c.rule ? h("details", { class: "debug" }, h("summary", {}, T("Для отладки")), h("dl", { class: "conn-dl" },
+    (c.chain || []).length ? [h("dt", {}, T("Цепочка")), h("dd", {}, h("span", { class: "mono" }, c.chain.join(" → ")))] : null,
+    c.rule ? [h("dt", {}, T("Правило sing-box")), h("dd", {}, h("code", { class: "raw" }, c.rule))] : null)) : null;
   const copy = (label, text) => text ? h("button", { class: "btn small", type: "button", onclick: () => copyText(text) }, label) : null;
-  return h("tr", { class: "detail" }, h("td", { colspan: "7" }, h("dl", { class: "conn-dl" }, dl),
-    h("div", { class: "toolbar" }, copy(T("Скопировать домен"), c.host), copy(T("Скопировать IP"), c.ip && c.ip !== c.host ? c.ip : ""),
-      c.state === "error" ? copy(T("Скопировать сообщение"), c.text) : null,
-      r.sec ? h("button", { class: "btn small", type: "button", onclick: () => editSection(r.sec, null, null, "route") }, T("Открыть секцию")) : null,
-      r.server ? h("button", { class: "btn small", type: "button", onclick: () => serverDrawer(r.sec ? r.sec.name : tagSection(r.server), r.server) }, T("Сервер: ") + tagLabel(r.server)) : null)));
+  const hostIsIp = /^[\d.]+$|:/.test(c.host || "");
+  return h("tr", { class: "detail" }, h("td", { colspan: "7" }, h("dl", { class: "conn-dl" }, dl), debug,
+    h("div", { class: "toolbar" },
+      c.source ? h("button", { class: "btn small", type: "button", onclick: () => deviceDrawer(c.source) }, T("Устройство: ") + (deviceName(c.source) || c.source)) : null,
+      r.sec ? h("button", { class: "btn small", type: "button", onclick: () => openSectionRoute(r.sec) }, T("Секция: ") + r.sec.name) : null,
+      r.server ? h("button", { class: "btn small", type: "button", onclick: () => serverDrawer(r.sec ? r.sec.name : tagSection(r.server), r.server) }, T("Сервер: ") + tagLabel(r.server)) : null,
+      copy(hostIsIp ? T("Скопировать адрес") : T("Скопировать домен"), c.host), copy(T("Скопировать IP"), c.ip && c.ip !== c.host ? c.ip : ""),
+      c.state === "error" ? copy(T("Скопировать сообщение"), c.text) : null)));
 }
-function connRow(c) {
-  const toggle = (e) => { if (!e.target.closest("button,a,code,select")) toggleRow(c.key); };
+// An error is two rows: the facts in the columns, the plain-words diagnosis under them across the
+// table, so the number columns keep their grid.
+function connRow(c, recent) {
+  const toggle = (e) => { if (!e.target.closest("button,a,code,select,summary")) toggleRow(c.key); };
   if (c.state === "error") {
-    const dg = errDiagnosis(c);
-    return h("tr", { class: "err-row" + (c.level === "warning" ? " warnlvl" : ""), onclick: toggle }, whenCell(c), whoCell(c), destCell(c), routeCell(c),
-      h("td", { colspan: "3", class: "err-text" }, h("div", { class: "err-title" }, dg.title), h("div", { class: "muted" }, dg.cause),
-        c.repeat > 1 ? h("div", { class: "muted" }, plural(c.repeat, "раз", "раза", "раз") + T(" с ") + fmtStamp(c.first) + T(" по ") + fmtStamp(c.start)) : null));
+    const dg = errDiagnosis(c), sev = errSeverity(c, recent);
+    return [h("tr", { class: "err-row clickable sev-" + sev, onclick: toggle }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
+      h("td", { colspan: "3", class: "num muted rep" }, c.repeat > 1 ? "×" + c.repeat + T(" с ") + fmtStamp(c.first) : "")),
+      h("tr", { class: "err-diag sev-" + sev, onclick: toggle }, h("td", {}), h("td", { colspan: "6" }, h("span", { class: "err-title" }, dg.title), h("span", { class: "muted" }, " — " + dg.cause)))];
   }
-  return h("tr", { class: (c.state === "closed" ? "closed " : "") + "clickable", onclick: toggle }, whenCell(c), whoCell(c), destCell(c), routeCell(c),
+  return h("tr", { class: (c.state === "closed" ? "closed " : "") + "clickable", onclick: toggle }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
     h("td", { class: "num muted dur" }, c.dur == null ? "—" : fmtDur(c.dur)),
-    h("td", { class: "num muted bytes" }, "↓ " + fmtBytes(c.down)), h("td", { class: "num muted bytes" }, "↑ " + fmtBytes(c.up)));
+    h("td", { class: "num muted bytes" }, "↓\u00a0" + fmtBytes(c.down)), h("td", { class: "num muted bytes" }, "↑\u00a0" + fmtBytes(c.up)));
 }
+// Grouped: rows are counted as rows everywhere (an error that repeated is one row with ×N).
 function groupRows(rows) {
   const by = new Map();
   for (const c of rows) {
-    const key = S.connGroup === "host" ? (c.host || c.ip || "—") : (c.source || "—");
+    const key = S.connGroup === "host" ? (c.host || c.ip || "") : (c.source || "");
     const g = by.get(key) || { key, n: 0, err: 0, down: 0, up: 0, last: 0, devs: new Set(), hosts: new Set() };
-    g.n += c.state === "error" ? c.repeat : 1; if (c.state === "error") g.err += c.repeat;
+    g.n += 1; if (c.state === "error") g.err += 1;
     g.down += c.down || 0; g.up += c.up || 0; g.last = Math.max(g.last, c.start || 0);
     if (c.source) g.devs.add(c.source); if (c.host) g.hosts.add(c.host);
     by.set(key, g);
   }
   const groups = [...by.values()].sort((a, b) => b.err - a.err || b.n - a.n);
+  const pick = (g) => { if (S.connGroup === "device") { S.connDev = g.key; S.filter = ""; } else S.filter = g.key; S.connGroup = "none"; connAnnounce = true; render(); focusKey("conn-filter"); };
+  const label = (g) => !g.key ? T("Не определено") : S.connGroup === "device" ? deviceName(g.key) || g.key : g.key;
   return h("table", { class: "connlog grouped" }, h("thead", {}, h("tr", {}, h("th", {}, S.connGroup === "host" ? T("Адрес") : T("Устройство")),
-      h("th", { class: "num" }, T("Соединений")), h("th", { class: "num" }, T("Ошибок")), h("th", { class: "num" }, T("↓ Получено")), h("th", { class: "num" }, T("↑ Отдано")), h("th", {}, T("Последнее")))),
-    h("tbody", {}, groups.map((g) => h("tr", { class: "clickable" + (g.err ? " has-err" : ""), onclick: () => { S.filter = g.key; S.connGroup = "none"; render(); } },
-      h("td", {}, h("button", { type: "button", class: "row-link", "data-focus-key": "grp:" + g.key, onclick: (e) => { e.stopPropagation(); S.filter = g.key; S.connGroup = "none"; render(); } },
-        S.connGroup === "device" && g.key !== "—" ? deviceName(g.key) || g.key : g.key),
+      h("th", { class: "num" }, T("Соединений")), h("th", { class: "num" }, T("Ошибок")), h("th", { class: "num" }, T("Получено")), h("th", { class: "num" }, T("Отдано")), h("th", {}, T("Последнее")))),
+    h("tbody", {}, groups.map((g) => h("tr", { class: "clickable" + (g.err ? " has-err" : ""), onclick: () => g.key && pick(g) },
+      h("td", {}, g.key ? h("button", { type: "button", class: "row-link", "data-focus-key": "grp:" + g.key, onclick: (e) => { e.stopPropagation(); pick(g); } }, label(g)) : h("span", { class: "muted" }, label(g)),
         h("div", { class: "muted", style: "font-size:12px" }, S.connGroup === "host" ? plural(g.devs.size, "устройство", "устройства", "устройств") : plural(g.hosts.size, "адрес", "адреса", "адресов"))),
-      h("td", { class: "num" }, g.n), h("td", { class: "num" }, g.err ? h("span", { class: "st st-error" }, g.err) : h("span", { class: "muted" }, "—")),
-      h("td", { class: "num muted" }, fmtBytes(g.down)), h("td", { class: "num muted" }, fmtBytes(g.up)), h("td", { class: "mono muted" }, g.last ? fmtStamp(g.last) : "—")))));
+      h("td", { class: "num" }, g.n), h("td", { class: "num" }, g.err ? h("span", { class: "st st-error sev-high" }, g.err) : h("span", { class: "muted" }, "—")),
+      h("td", { class: "num muted" }, "↓\u00a0" + fmtBytes(g.down)), h("td", { class: "num muted" }, "↑\u00a0" + fmtBytes(g.up)), h("td", { class: "mono muted" }, g.last ? fmtStamp(g.last) : "—")))));
+}
+// Up/Down walk the rows (one Tab stop per row), E jumps to the next error, Shift+E to the previous.
+function journalKeys(e) {
+  const t = e.target.closest(".row-toggle");
+  if (!t || e.ctrlKey || e.metaKey || e.altKey) return;
+  const all = [...e.currentTarget.querySelectorAll(".row-toggle")], i = all.indexOf(t);
+  let j = -1;
+  if (e.key === "ArrowDown") j = i + 1; else if (e.key === "ArrowUp") j = i - 1;
+  else if (e.key === "Home") j = 0; else if (e.key === "End") j = all.length - 1;
+  else if (e.key === "e" || e.key === "E" || e.code === "KeyE") {
+    const errs = all.map((b, k) => [b, k]).filter(([b]) => b.closest("tr").classList.contains("err-row"));
+    const next = e.shiftKey ? errs.reverse().find(([, k]) => k < i) : errs.find(([, k]) => k > i);
+    if (next) j = next[1];
+  } else return;
+  e.preventDefault();
+  if (all[j]) all[j].focus();
+}
+function chipsRow() {
+  const chip = (label, off) => h("span", { class: "chip filter-chip" }, label, h("button", { type: "button", class: "chip-x", "aria-label": T("Убрать фильтр: ") + label, onclick: () => { off(); connLimit = 200; paintMonitor(true); syncMonHash(); focusKey("conn-filter"); } }, "×"));
+  const out = [];
+  if (S.connDev) out.push(chip(T("Устройство: ") + (deviceName(S.connDev) || S.connDev), () => { S.connDev = ""; }));
+  if (S.connSrv) out.push(chip(T("Сервер: ") + tagLabel(S.connSrv), () => { S.connSrv = ""; }));
+  return out.length ? h("div", { class: "chips-row" }, out) : null;
 }
 function monitorRows() {
-  const qs = S.filter.trim().toLowerCase(), all = connFiltered(connEntries());
+  const log = S.connlog, ready = log && !log.error;
+  const all = connFiltered(connEntries()), recent = recentErrors();
   const counts = { all: all.length, open: 0, closed: 0, error: 0 };
   all.forEach((c) => counts[c.state]++);
   let rows = all.filter((c) => S.connState === "all" || c.state === S.connState);
   const { k, dir } = S.connSort;
-  const val = (c) => (k === "start" ? c.start : k === "dur" ? c.dur : k === "dev" ? (deviceName(c.source) || "￿" + ipKey(c.source || "")) : k === "dest" ? (c.host || c.ip || "") : c[k]);
+  const val = (c) => (k === "start" ? c.start : k === "dur" ? c.dur : k === "dev" ? (deviceName(c.source) || "￿" + ipKey(c.source || "")) : k === "dest" ? (c.host || c.ip || "") : k === "route" ? connSection(c) : c[k]);
   rows.sort((a, b) => {
     const x = val(a), y = val(b);
     if (x == null || y == null) return (x == null) - (y == null);  // unknown values go last either way
     const d = typeof x === "string" ? x.localeCompare(y, locale()) : x - y;
     return d * dir || (b.start || 0) - (a.start || 0);
   });
-  const seg = (obj, cur, key, label, onPick, extra) => h("div", { class: "seg small", role: "group", "aria-label": label }, Object.entries(obj).map(([v, t]) =>
-    h("button", { type: "button", "aria-pressed": String(cur === v), "data-focus-key": key + ":" + v, onclick: () => { onPick(v); connLimit = 200; paintMonitor(true); focusKey(key + ":" + v); } },
+  const pick = () => { connLimit = 200; connAnnounce = true; paintMonitor(true); syncMonHash(); };
+  const seg = (obj, cur, key, label, onPick, extra, cls) => h("div", { class: "seg small" + (cls ? " " + cls : ""), role: "group", "aria-label": label }, Object.entries(obj).map(([v, t]) =>
+    h("button", { type: "button", "aria-pressed": String(cur === v), "data-focus-key": key + ":" + v, onclick: () => { onPick(v); pick(); focusKey(key + ":" + v); } },
       T(t), extra ? extra(v) : null)));
-  const stateSeg = seg(STATES, S.connState, "cstate", T("Показать"), (v) => { S.connState = v; }, (v) => h("span", { class: "count" + (v === "error" && counts.error ? " bad" : "") }, counts[v]));
+  // Until the journal answers, closed and errors are unknown, not zero.
+  const countOf = (v) => (!ready && (v === "closed" || v === "error" || v === "all") ? "…" : counts[v]);
+  const stateSeg = seg(STATES, S.connState, "cstate", T("Показать"), (v) => { S.connState = v; }, (v) => h("span", { class: "count" + (v === "error" && counts.error ? " bad" : "") }, countOf(v)), "states");
   const windowSeg = seg(WINDOWS, S.connWindow, "cwin", T("За какое время"), (v) => { S.connWindow = v; });
   const groupSeg = h("label", { class: "inline-field" }, T("Группировать"), select(S.connGroup, Object.entries(GROUPS).map(([v, t]) => ({ v, t: T(t) })), {
-    "data-focus-key": "cgroup", onchange: (e) => { S.connGroup = e.target.value; paintMonitor(true); focusKey("cgroup"); } }));
-  const SORTS = { start: T("по времени"), dur: T("по длительности"), down: T("по загрузке"), up: T("по отдаче"), dev: T("по устройству"), dest: T("по адресу") };
-  const sortSel = h("label", { class: "inline-field show-sm-flex" }, T("Сортировать"), select(S.connSort.k + ":" + S.connSort.dir, Object.entries(SORTS).flatMap(([v, t]) => [
-    { v: v + ":-1", t: t + (v === "dev" || v === "dest" ? " (Я→А)" : " ↓") }, { v: v + ":1", t: t + (v === "dev" || v === "dest" ? " (А→Я)" : " ↑") }]), {
-    "data-focus-key": "csort", onchange: (e) => { const [kk, dd] = e.target.value.split(":"); S.connSort = { k: kk, dir: +dd }; paintMonitor(true); focusKey("csort"); } }));
-  const bar = h("div", { class: "conn-bar" }, stateSeg, windowSeg, groupSeg, sortSel);
-  if (S.connGroup !== "none") return [bar, rows.length ? h("div", { class: "table-wrap conn-scroll" }, groupRows(rows)) : h("div", { class: "empty" }, T("Ничего не найдено"))];
+    "data-focus-key": "cgroup", onchange: (e) => { S.connGroup = e.target.value; paintMonitor(true); syncMonHash(); focusKey("cgroup"); } }));
+  // On a phone the sort is a short list: the key, then the direction.
+  const SORTS = { start: T("Время"), dur: T("Длительность"), down: T("Получено"), up: T("Отдано"), dev: T("Устройство"), dest: T("Назначение"), route: T("Секция") };
+  const sortSel = h("span", { class: "inline-field show-sm-flex sort-pair" }, h("label", { class: "inline-field" }, T("Сортировать"), select(S.connSort.k, Object.entries(SORTS).map(([v, t]) => ({ v, t })), {
+      "data-focus-key": "csort", onchange: (e) => { const kk = e.target.value; S.connSort = { k: kk, dir: kk === "dev" || kk === "dest" || kk === "route" ? 1 : -1 }; paintMonitor(true); focusKey("csort"); } })),
+    h("button", { type: "button", class: "btn small", "data-focus-key": "csort-dir", "aria-label": S.connSort.dir < 0 ? T("По убыванию, сменить") : T("По возрастанию, сменить"),
+      onclick: () => { S.connSort = { k: S.connSort.k, dir: -S.connSort.dir }; paintMonitor(true); focusKey("csort-dir"); } }, S.connSort.dir < 0 ? "↓" : "↑"));
+  const nOn = [S.connState !== "all", S.connWindow !== "all", S.connGroup !== "none"].filter(Boolean).length;
+  const toggleBtn = h("button", { type: "button", class: "btn small show-sm-flex filters-toggle", "aria-expanded": String(connFiltersOpen), "data-focus-key": "cfilters",
+    onclick: () => { connFiltersOpen = !connFiltersOpen; paintMonitor(true); focusKey("cfilters"); } }, T("Фильтры") + (nOn ? " (" + nOn + ")" : ""), h("span", { class: "caret", "aria-hidden": "true" }, connFiltersOpen ? "▴" : "▾"));
+  const bar = h("div", { class: "conn-bar" + (connFiltersOpen ? "" : " collapsed") }, toggleBtn, stateSeg, windowSeg, groupSeg, sortSel);
+  const failed = log && log.error ? loadFailed(T("Журнал ошибок и закрытых соединений не загрузился"), log.error, () => loadConnlog()) : null;
+  const chips = chipsRow();
+  const nothing = () => h("div", { class: "empty" }, filtersOn() ? [h("p", {}, T("Ничего не найдено")),
+      h("p", { class: "muted" }, T("Фильтры: ") + [S.filter.trim() ? "«" + S.filter.trim() + "»" : "", S.connDev ? deviceName(S.connDev) || S.connDev : "", S.connSrv ? T("сервер ") + tagLabel(S.connSrv) : "",
+        S.connState !== "all" ? T(STATES[S.connState]).toLowerCase() : "", S.connWindow !== "all" ? T("за ") + T(WINDOWS[S.connWindow]) : ""].filter(Boolean).join(", ")),
+      h("button", { class: "btn small", type: "button", "data-focus-key": "reset-filters", onclick: () => { resetFilters(); render(); focusKey("conn-filter"); } }, T("Сбросить фильтры"))]
+    : !ready && !(log && log.error) ? T("Загрузка…") : T("Соединений пока нет"));
+  if (S.connGroup !== "none") return [failed, chips, bar, rows.length ? h("div", { class: "table-wrap conn-scroll" }, groupRows(rows)) : nothing()];
   const shown = rows.slice(0, connLimit);
   const onSort = (s) => { S.connSort = s; paintMonitor(true); focusKey("sort:" + s.k); };
-  const table = shown.length ? h("table", { class: "connlog" },
+  const table = shown.length ? h("table", { class: "connlog", onkeydown: journalKeys },
     h("colgroup", {}, h("col", { class: "c-when" }), h("col", { class: "c-who" }), h("col", {}), h("col", { class: "c-route" }), h("col", { class: "c-dur" }), h("col", { class: "c-bytes" }), h("col", { class: "c-bytes" })),
     h("thead", {}, h("tr", {}, sortHead(S.connSort, "start", T("Начало"), "", -1, onSort), sortHead(S.connSort, "dev", T("Устройство"), "", 1, onSort), sortHead(S.connSort, "dest", T("Назначение"), "", 1, onSort),
-      h("th", {}, T("Секция · сервер")), sortHead(S.connSort, "dur", T("Длительность"), "num", -1, onSort),
-      sortHead(S.connSort, "down", T("↓ Получено"), "num", -1, onSort, T("Получено, сортировать")), sortHead(S.connSort, "up", T("↑ Отдано"), "num", -1, onSort, T("Отдано, сортировать")))),
-    h("tbody", {}, shown.map((c) => connOpen.has(c.key) ? [connRow(c), detailRow(c)] : connRow(c))))
-    : h("div", { class: "empty" }, qs || S.connState !== "all" || S.connWindow !== "all" ? T("Ничего не найдено") : T("Соединений пока нет"));
+      sortHead(S.connSort, "route", T("Секция → сервер"), "", 1, onSort), sortHead(S.connSort, "dur", T("Длительность"), "num", -1, onSort),
+      sortHead(S.connSort, "down", T("Получено"), "num", -1, onSort), sortHead(S.connSort, "up", T("Отдано"), "num", -1, onSort))),
+    h("tbody", {}, shown.map((c) => connOpen.has(c.key) ? [connRow(c, recent), detailRow(c)] : connRow(c, recent))))
+    : nothing();
   const more = rows.length > shown.length ? h("div", { class: "more-row" }, h("button", { class: "btn small", type: "button", "data-focus-key": "conn-more",
     onclick: () => { connLimit += 200; paintMonitor(true); focusKey("conn-more"); } }, T("Показать ещё ") + Math.min(200, rows.length - shown.length) + T(" из ") + (rows.length - shown.length))) : null;
-  return [bar, h("div", { class: "table-wrap conn-scroll" }, table), more];
+  return [failed, chips, bar, h("div", { class: "table-wrap conn-scroll" }, table), more,
+    h("div", { class: "visually-hidden", "aria-live": "polite", id: "conn-live" })];
 }
 function journalCoverage() {
   const log = S.connlog && !S.connlog.error ? S.connlog : null;
@@ -3795,10 +4232,117 @@ function journalCoverage() {
   return isFinite(first) ? T("Журнал хранит соединения с ") + fmtStamp(first) + T(": последние 1000 закрытых и 300 ошибок. ") : "";
 }
 
+// ------------------------------------------------------------------ what is broken now
+// The page opens on this: the problems of the last 15 minutes, each with who it hit and a way to
+// act. A server's errors are one problem; DNS failures are one; the rest group by address.
+function problems() {
+  const recent = recentErrors(), by = new Map();
+  for (const c of recent) {
+    const dg = errDiagnosis(c);
+    const key = c.outbound ? "srv:" + c.outbound : dg.kind === "dns" ? "dns" : "host:" + (c.host || "");
+    const p = by.get(key) || { key, rows: [], hosts: new Set(), devs: new Set(), maybe: new Set(), last: 0, first: Infinity, outbound: c.outbound, kind: dg.kind, host: c.host };
+    p.rows.push(c); if (c.host) p.hosts.add(c.host);
+    if (c.source && !c.guess) p.devs.add(c.source); else (c.source ? [c.source] : c.maybe || []).forEach((ip) => p.maybe.add(ip));
+    p.last = Math.max(p.last, c.start || 0); p.first = Math.min(p.first, c.first || c.start || 0);
+    by.set(key, p);
+  }
+  const list = [...by.values()];
+  list.forEach((p) => { p.sev = p.rows.some((c) => errSeverity(c, recent) === "high") ? "high" : "low"; p.latest = p.rows.reduce((a, c) => ((c.start || 0) > (a.start || 0) ? c : a)); });
+  return list.sort((a, b) => (a.sev === b.sev ? 0 : a.sev === "high" ? -1 : 1) || b.rows.length - a.rows.length || b.last - a.last);
+}
+function problemTitle(p) {
+  if (p.outbound) {
+    const r = connRoute(p.latest);
+    return T("Сервер «") + tagLabel(p.outbound) + T("»") + (r.sec ? T(" (секция «") + r.sec.name + T("»)") : "") + ": " + errDiagnosis(p.latest).title.replace(/^Сервер «[^»]*» /, "").replace(/^Server "[^"]*" /, "");
+  }
+  if (p.key === "dns") return T("DNS не отвечает") + (p.hosts.size === 1 ? ": " + p.host : T(" для ") + plural(p.hosts.size, "адреса", "адресов", "адресов"));
+  return errDiagnosis(p.latest).title + ": " + (p.host || "—");
+}
+let showAllProblems = false;
+function failuresCard() {
+  const log = S.connlog;
+  if (log && log.error) return h("div", { id: "fail-summary" }, loadFailed(T("Не удалось проверить сбои: журнал не загрузился"), log.error, () => loadConnlog()));
+  if (!log) return h("div", { id: "fail-summary" }, h("div", { class: "fail-ok muted" }, T("Проверяю сбои за 15 минут…")));
+  const list = problems();
+  if (!list.length) {
+    const last = (log.errors || []).reduce((a, e) => Math.max(a, e.ts || 0), 0);
+    return h("div", { id: "fail-summary" }, h("div", { class: "fail-ok", role: "status" }, h("span", { class: "dot ok", "aria-hidden": "true" }), T("Сбоев за 15 минут нет"),
+      last ? h("span", { class: "muted" }, T(" · последняя ошибка ") + fmtStamp(last)) : null));
+  }
+  const shown = showAllProblems ? list : list.slice(0, 3);
+  const names = (set) => [...set].map((ip) => deviceName(ip) || ip);
+  const row = (p) => {
+    const sure = names(p.devs), maybe = names(p.maybe).filter((n) => !sure.includes(n));
+    const who = sure.length ? T("устройства: ") + sure.join(", ") + (maybe.length ? T("; возможно: ") + maybe.join(", ") : "")
+      : maybe.length ? T("возможно: ") + maybe.join(", ") : T("устройство не определено");
+    const act = (label, fn, key) => h("button", { class: "btn small", type: "button", "data-focus-key": key, onclick: fn }, label);
+    const show = () => { Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connWindow: "15", connDev: "", connSrv: p.outbound || "", filter: p.outbound ? "" : p.key === "dns" ? T("DNS не ответил").toLowerCase() : p.host || "" }); connAnnounce = true; render(); focusKey("conn-filter"); };
+    return h("li", { class: "problem sev-" + p.sev },
+      h("div", { class: "grow" }, h("div", { class: "p-title" }, problemTitle(p)),
+        h("div", { class: "muted p-meta" }, [plural(p.rows.length, "ошибка", "ошибки", "ошибок") + (p.last - p.first < 1 ? T(" в ") + fmtStamp(p.last) : T(" с ") + fmtStamp(p.first) + T(" по ") + fmtStamp(p.last)),
+          plural(p.hosts.size, "сайт", "сайта", "сайтов"), who].join(" · ")),
+        h("div", { class: "muted p-cause" }, errDiagnosis(p.latest).cause)),
+      h("div", { class: "toolbar" }, p.outbound ? act(T("Сервер"), () => { const r = connRoute(p.latest); serverDrawer(r.sec ? r.sec.name : tagSection(p.outbound), p.outbound); }, "prob-srv:" + p.key) : null,
+        act(T("Показать"), show, "prob:" + p.key)));
+  };
+  return h("div", { id: "fail-summary" }, card(T("Что не работает"), T("за 15 минут: ") + plural(list.length, "проблема", "проблемы", "проблем"), null,
+    [h("ul", { class: "problems" }, shown.map(row)),
+      list.length > 3 ? h("div", { class: "more-row" }, h("button", { class: "btn small", type: "button", "data-focus-key": "prob-more", onclick: () => { showAllProblems = !showAllProblems; paintMonitor(true); focusKey("prob-more"); } },
+        showAllProblems ? T("Свернуть") : T("Ещё ") + (list.length - 3))) : null], { help: helpLink("failures", T("Что не работает")) }));
+}
+
+// ------------------------------------------------------------------ the page, its address and its refresh
+// The view and the filters live in the address (#monitor/conns?state=error&q=…): a reload keeps them,
+// Back returns to the previous view, and a link can be shared.
+function monHash() {
+  if (S.monView !== "conns") return "#monitor" + (S.devFilter ? "?q=" + encodeURIComponent(S.devFilter) : "");
+  const q = new URLSearchParams();
+  if (S.connState !== "all") q.set("state", S.connState);
+  if (S.connWindow !== "all") q.set("win", S.connWindow);
+  if (S.connGroup !== "none") q.set("group", S.connGroup);
+  if (S.filter.trim()) q.set("q", S.filter.trim());
+  if (S.connDev) q.set("dev", S.connDev);
+  if (S.connSrv) q.set("srv", S.connSrv);
+  const qs = q.toString();
+  return "#monitor/conns" + (qs ? "?" + qs : "");
+}
+function syncMonHash(push) {
+  if (S.page !== "monitor") return;
+  const want = monHash();
+  if (location.hash !== want) history[push ? "pushState" : "replaceState"](null, "", want);
+}
+function applyMonHash(hash) {
+  const m = /^monitor(\/conns)?(?:\?(.*))?$/.exec(hash);
+  if (!m) return;
+  const q = new URLSearchParams(m[2] || "");
+  S.monView = m[1] ? "conns" : "devices";
+  if (S.monView === "conns") {
+    S.connState = STATES[q.get("state")] ? q.get("state") : "all";
+    S.connWindow = WINDOWS[q.get("win")] ? q.get("win") : "all";
+    S.connGroup = GROUPS[q.get("group")] ? q.get("group") : "none";
+    S.filter = q.get("q") || ""; S.connDev = q.get("dev") || ""; S.connSrv = q.get("srv") || "";
+  } else S.devFilter = q.get("q") || "";
+}
 // The refresh and the filters repaint only the tables: the filter keeps focus and caret, the chart
 // keeps its crosshair until a new minute arrives, and the navigation is not rebuilt under the reader.
 let chartMinute = null, paintedClients = null;
+function refill(id, node) {
+  const old = $(id);
+  if (!old) return;
+  const key = old.contains(document.activeElement) && document.activeElement.dataset.focusKey;
+  old.replaceWith(node);
+  if (key) focusKey(key);
+}
+function paintCounts() {
+  const n = recentErrors().length;
+  const tab = byFocusKey("mview:conns");
+  if (tab) { const c = tab.querySelector(".count"); if (c) { c.textContent = n || ""; c.hidden = !n; } }
+  const nav = document.querySelector('#nav [data-page="monitor"] .count');
+  if (nav) { nav.textContent = n || ""; nav.hidden = !n; }
+}
 function paintMonitor(force) {
+  refill("fail-summary", failuresCard());
+  paintCounts();
   if (S.monView === "devices") {
     const body = $("devices-body");
     if (!body || !S.clients || S.clients.error) return render();
@@ -3817,41 +4361,55 @@ function paintMonitor(force) {
     if (minute !== chartMinute) {
       chartMinute = minute;
       const plot = $("devices-chart");
-      if (plot && !plot.contains(document.activeElement)) fill(plot, rateChart(timeline(devs.map((d) => d.series)), { label: T("Все устройства") }));
+      if (plot && !plot.contains(document.activeElement)) fill(plot, rateChart(timeline(devs.map((d) => d.series)), { label: T("Все устройства"), now: serviceUp() ? liveTotal(devs) : null }));
     }
     return;
   }
   const body = $("monitor-body"), total = $("monitor-total");
   if (!body) return render();
   const key = body.contains(document.activeElement) && document.activeElement.dataset.focusKey;
-  const scroller = body.querySelector(".conn-scroll"), top = scroller ? scroller.scrollTop : 0;
   fill(body, monitorRows());
-  const sc = body.querySelector(".conn-scroll"); if (sc) sc.scrollTop = top;
   if (key) focusKey(key);
   if (total) total.textContent = monitorTotal(S.runtime);
   const cov = $("journal-cov"); if (cov) cov.textContent = journalCoverage();
+  if (connAnnounce) { connAnnounce = false; announceRows(); }
+}
+function announceRows() {
+  const live = $("conn-live");
+  if (!live) return;
+  const n = document.querySelectorAll("#monitor-body table.connlog:not(.grouped) tbody tr.clickable:not(.err-diag)").length;
+  setTimeout(() => { live.textContent = n ? T("Найдено: ") + n : T("Ничего не найдено"); }, 50);
 }
 VIEWS.monitor = () => {
   loadDeviceNames();
   const hasData = S.monView === "conns" || deviceList().length;
   const pause = hasData ? h("button", { class: "btn", type: "button", "aria-pressed": String(S.monPaused), "data-focus-key": "mon-pause",
     onclick: () => { S.monPaused = !S.monPaused; render(); } }, S.monPaused ? T("Продолжить") : T("Пауза")) : null;
-  const view = (k, label) => h("button", { type: "button", "aria-pressed": String(S.monView === k), "data-focus-key": "mview:" + k,
-    onclick: () => { S.monView = k; (k === "devices" ? loadClients() : loadConnlog()).then(() => S.page === "monitor" && render()); render(); } }, label);
+  const nErr = recentErrors().length;
+  const view = (k, label, key) => h("button", { type: "button", "aria-pressed": String(S.monView === k), "data-focus-key": "mview:" + k, "aria-keyshortcuts": key, title: T("Клавиша ") + key.toUpperCase(),
+    onclick: () => switchView(k) }, label, k === "conns" ? h("span", { class: "count bad", hidden: !nErr, title: T("Ошибки за 15 минут") }, nErr || "") : null);
   chartMinute = S.clients && S.clients.live_at && Math.floor(S.clients.live_at / 60);
   paintedClients = S.clients;
-  return [h("div", { class: "mon-switch" }, h("div", { class: "seg", role: "group", "aria-label": T("Вид") }, view("devices", T("Устройства")), view("conns", T("Соединения"))), pause),
+  setTimeout(() => { syncMonHash(); if (connAnnounce) { connAnnounce = false; announceRows(); } });
+  return [failuresCard(),
+    h("div", { class: "mon-switch" }, h("div", { class: "seg", role: "group", "aria-label": T("Вид") }, view("devices", T("Устройства"), "d"), view("conns", T("Соединения"), "c")), pause),
     S.monView === "devices" ? devicesView() : connectionsView()];
 };
+function switchView(k) {
+  if (S.monView === k) return;
+  S.monView = k;
+  (k === "devices" ? loadClients() : loadConnlog()).then(() => S.page === "monitor" && render());
+  render(); syncMonHash(true); focusKey("mview:" + k);
+}
 function connectionsView() {
   // Without the service there is nothing open, but the journal still says what failed and when.
-  const filterInput = h("input", { type: "search", value: S.filter, "aria-label": T("Фильтр соединений"), placeholder: T("Сайт, IP, устройство"),
+  const filterInput = h("input", { type: "search", value: S.filter, "aria-label": T("Фильтр соединений"), placeholder: T("Сайт, IP, устройство"), "data-focus-key": "conn-filter",
     title: T("Сайт, IP, устройство, секция, сервер или сервис (youtube, telegram…)"),
-    oninput: (e) => { S.filter = e.target.value; connLimit = 200; paintMonitor(true); } });
+    oninput: (e) => { S.filter = e.target.value; connLimit = 200; paintMonitor(true); syncMonHash(); } });
   return [serviceBanner(), card(T("Соединения"), h("span", { id: "monitor-total" }, monitorTotal(S.runtime)), h("div", { class: "mon-tools" }, filterInput),
-    h("div", { id: "monitor-body" }, monitorRows())),
+    h("div", { id: "monitor-body" }, monitorRows()), { help: helpLink("journal", T("Соединения")) }),
     h("p", { class: "muted fine" }, h("span", { id: "journal-cov" }, journalCoverage()),
-      T("Закрытые соединения роутер замечает при замере раз в 10 секунд, поэтому время конца — время замера. Ошибки — из журнала sing-box; устройство у ошибки сервера определяется по соединениям к тому же адресу и может быть неточным."))];
+      T("Закрытые соединения роутер замечает при замере раз в 10 секунд, поэтому время конца — время замера. Ошибки — из журнала sing-box; устройство у ошибки сервера определяется по соединениям к тому же адресу и может быть неточным. Клавиши: ↑/↓ — по строкам, E — к следующей ошибке, D и C — виды."))];
 }
 
 // ------------------------------------------------------------------ boot
@@ -3876,7 +4434,19 @@ function syncTheme() {
   const ok = syncTheme();
   setTimeout(() => themeLoop(tries + 1), ok || tries > 50 ? 2000 : 100);
 })(0);
-window.addEventListener("hashchange", () => { const p = location.hash.slice(1); if (S.cfg && p && p !== S.page) go(p); });
+window.addEventListener("hashchange", () => onHash());
+window.addEventListener("popstate", () => onHash());
+function onHash() {
+  const full = location.hash.slice(1), page = full.split(/[/?]/)[0];
+  if (!S.cfg || !page) return;
+  if (page !== S.page) return go(full);
+  if (page === "monitor" && full !== monHash().slice(1)) {
+    const was = S.monView;
+    applyMonHash(full);
+    if (S.monView !== was) (S.monView === "devices" ? loadClients() : loadConnlog()).then(() => S.page === "monitor" && render());
+    render();
+  }
+}
 window.addEventListener("beforeunload", (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ""; } });
 document.addEventListener("keydown", (e) => {
   const d = topDrawer();
@@ -3895,6 +4465,10 @@ document.addEventListener("keydown", (e) => {
     else if (d) { if (!d.querySelector("footer")._asking) d._save().then((ok) => { if (ok && !S.busy) saveAndApply(); }); }
     else if (S.cfg && !S.busy && (dirty() || (S.status && S.status.config_changed))) saveAndApply();
     return;
+  }
+  // D and C switch the views on the traffic page.
+  if (S.page === "monitor" && !d && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(e) && (e.code === "KeyD" || e.code === "KeyC")) {
+    e.preventDefault(); switchView(e.code === "KeyD" ? "devices" : "conns");
   }
   // N on the sections page adds a section.
   if ((e.key === "n" || e.key === "N" || e.code === "KeyN") && !e.ctrlKey && !e.metaKey && !e.altKey && !d && S.page === "sections" && !isTyping(e)) {

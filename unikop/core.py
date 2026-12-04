@@ -994,7 +994,11 @@ def runtime():
     for c in (conns.get("connections") or [])[:200]:
         items.append(conn_item(c))
     failover = {tag[3:]: p.get("now") for tag, p in proxies.items() if tag.startswith("fo:")}
-    return {"groups": sorted(groups, key=lambda g: g["tag"]), "failover": failover,
+    # The last measured delay of every single server (the health check probes them): the panel's
+    # server card shows it even for a section with one server and no group to choose from.
+    delays = {tag: delay(tag) for tag, p in proxies.items()
+              if p.get("type") not in ("URLTest", "Selector", "Direct", "Reject", "Block", "DNS") and p.get("history")}
+    return {"groups": sorted(groups, key=lambda g: g["tag"]), "failover": failover, "delays": delays,
             "connections": items,
             "total": {"up": conns.get("uploadTotal", 0), "down": conns.get("downloadTotal", 0),
                       "count": len(conns.get("connections") or [])}}
@@ -1007,6 +1011,15 @@ def select(group, name):
 def test_group(group, url="https://www.gstatic.com/generate_204"):
     q = urllib.parse.urlencode({"url": url, "timeout": 5000})
     return clash("/group/%s/delay?%s" % (urllib.parse.quote(group, safe=""), q), timeout=15)
+
+
+def test_proxy(tag, url="https://www.gstatic.com/generate_204"):
+    """One server's delay now, in ms, or None when it did not answer."""
+    q = urllib.parse.urlencode({"url": url, "timeout": 5000})
+    try:
+        return {"delay": clash("/proxies/%s/delay?%s" % (urllib.parse.quote(tag, safe=""), q), timeout=8).get("delay")}
+    except UnikopError:
+        return {"delay": None}
 
 
 def status():

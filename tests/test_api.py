@@ -53,6 +53,10 @@ class FakeClash(http.server.BaseHTTPRequestHandler):
             return self.reply({"uploadTotal": 10, "downloadTotal": 2048, "connections": [
                 {"metadata": {"host": "www.youtube.com", "destinationPort": "443", "network": "tcp", "type": "wireguard/in-main"},
                  "rule": "rule_set=ru-blocked => route(auto)", "chains": ["nl", "auto"], "upload": 5, "download": 900}]})
+        if self.path.startswith("/proxies/nl/delay"):
+            return self.reply({"delay": 91})
+        if self.path.startswith("/proxies/de/delay"):
+            return self.reply({"message": "timeout"}, 504)
         if self.path.startswith("/group/auto/delay"):
             return self.reply({"nl": 80, "de": 120})
         self.reply({}, 404)
@@ -281,6 +285,9 @@ class Api(unittest.TestCase):
         self.assertIn(("PUT", "/proxies/manual", {"name": "nl"}), FakeClash.calls)
         code, body, _ = self.req("POST", "/api/groups/auto/test", {})
         self.assertEqual(body, {"nl": 80, "de": 120})
+        self.assertEqual(rt["delays"], {"nl": 87})
+        self.assertEqual(self.req("POST", "/api/proxies/test", {"tag": "nl"})[1], {"delay": 91})
+        self.assertEqual(self.req("POST", "/api/proxies/test", {"tag": "de"})[1], {"delay": None})
 
     def test_apply_writes_runtime_config(self):
         orig = (core.guard, core.restart, core.check_ports)
