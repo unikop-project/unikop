@@ -152,6 +152,21 @@ class SubscriptionSource(Root):
         self.assertEqual(subs["S/P"], ["trojan://pw@old.example:443#O"])
 
 
+class FirstApplyWarnings(Root):
+    """A subscription added in the draft is fetched by the apply: the panel is not told it is «не загружена»."""
+    def test_draft_check_on_an_empty_cache_is_not_reported(self):
+        cfg = normalize({"version": 2, "sections": [{"name": "S", "action": "connection", "connections": [
+            {"name": "P", "type": "subscription", "url": "https://a.example/s"}]}]})
+        self.assertTrue(any("не загружена" in w for w in core.validate(cfg)[1]))
+        orig = core.apply
+        core.apply = lambda **kw: {"applied": True, "warnings": ["из apply"]}
+        try:
+            res = core.save_and_apply(cfg, base=core.config_revision(), log=lambda *_: None)
+        finally:
+            core.apply = orig
+        self.assertEqual(res["warnings"], ["из apply"])
+
+
 class FormatChange(Root):
     """Review 5: a list that switches JSON ↔ SRS at the same URL keeps its old file until an apply moves on."""
     URL = "https://x.example/list"

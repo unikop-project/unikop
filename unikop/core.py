@@ -779,9 +779,11 @@ def save_and_apply(cfg=None, base=None, force_subs=False, log=print):
     draft was made from, save the draft, apply it. If the apply fails, config.json goes back to what it
     was: the panel keeps the edits as its draft, and nothing half-done is left on the router. cfg None:
     apply what is saved (after the same check)."""
-    warnings = []
     if cfg is not None:
-        cfg, warnings = validate(cfg)
+        # Its warnings are not passed on: they were made from the cached subscriptions, before this
+        # apply fetched them (a new one reads «не загружена» while the router runs its 12 servers).
+        # apply() builds the config again from what it fetched and says what still holds.
+        cfg, _ = validate(cfg)
     with locked():
         _check_base(base)
         before = None
@@ -798,7 +800,6 @@ def save_and_apply(cfg=None, base=None, force_subs=False, log=print):
                 write_atomic(P.config, before)
             exc.stage = "apply"
             raise
-        res["warnings"] = warnings + res["warnings"]
         res["revision"] = config_revision()
         return res
 
