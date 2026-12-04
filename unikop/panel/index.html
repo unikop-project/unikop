@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>unikop · UniFi</title>
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cdefs%3E%3CclipPath id=%22c%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22/%3E%3C/clipPath%3E%3C/defs%3E%3Cg clip-path=%22url(%23c)%22%3E%3Crect width=%2264%22 height=%2264%22 fill=%22%230062E0%22/%3E%3Crect y=%2233%22 width=%2264%22 height=%2231%22 fill=%22%23003F94%22/%3E%3Cg fill=%22%23FF8A3D%22%3E%3Crect x=%2225%22 y=%229%22 width=%226%22 height=%226%22 rx=%221.2%22/%3E%3Crect x=%2233%22 y=%229%22 width=%226%22 height=%226%22 rx=%221.2%22/%3E%3Crect x=%2225%22 y=%2217%22 width=%222%22 height=%226%22 rx=%221%22/%3E%3Crect x=%2229%22 y=%2217%22 width=%226%22 height=%226%22 rx=%221.2%22/%3E%3Crect x=%2237%22 y=%2217%22 width=%222%22 height=%226%22 rx=%221%22/%3E%3Crect x=%2225%22 y=%2225%22 width=%226%22 height=%226%22 rx=%221.2%22/%3E%3Crect x=%2233%22 y=%2225%22 width=%226%22 height=%226%22 rx=%221.2%22/%3E%3C/g%3E%3Cpath d=%22M15 14V39a17 17 0 0 0 34 0V14%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%228%22 stroke-linecap=%22round%22/%3E%3Cg fill=%22none%22 stroke=%22%23FFD27A%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M29 36.5h6%22/%3E%3Cpath d=%22M32 36.5V45%22/%3E%3Cpath d=%22M28.5 45h7v3.5L32 53l-3.5-4.5z%22 fill=%22%23FFD27A%22/%3E%3C/g%3E%3C/g%3E%3C/svg%3E">
 <style>
 :root{
   --bg:#f4f5f6;--surface:#fff;--surface-2:#f9fafa;--text:#212327;--muted:#50565e;--faint:#636a74;
@@ -44,7 +44,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none}
 .app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100%}
 .side{background:var(--surface);border-right:1px solid var(--border);padding:18px 10px;position:sticky;top:0;height:100vh;overflow:auto}
 .brand{display:flex;align-items:center;gap:10px;padding:2px 10px 18px;font-weight:600}
-.brand-mark{width:22px;height:22px;border-radius:5px;background:var(--blue-btn);display:grid;place-items:center;color:#fff;font-size:13px;font-weight:700;line-height:1}
+.brand-mark{width:24px;height:24px;flex:none;display:block}
 .nav button{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:none;padding:8px 10px;border-radius:5px;cursor:pointer;text-align:left;color:var(--muted)}
 .nav button:hover{background:var(--surface-2);color:var(--text)}
 .nav button[aria-current=page]{background:var(--blue-soft);color:var(--blue);font-weight:500}
@@ -726,7 +726,7 @@ table.about:focus{outline:none}
 <body>
 <div class="app">
   <aside class="side">
-    <div class="brand"><div class="brand-mark" aria-hidden="true">u</div><span>unikop</span></div>
+    <div class="brand"><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><defs><clipPath id="unikop-logo-clip"><rect width="64" height="64" rx="14"/></clipPath></defs><g clip-path="url(#unikop-logo-clip)"><rect width="64" height="64" fill="#0062E0"/><rect y="33" width="64" height="31" fill="#003F94"/><g fill="#FF8A3D"><rect x="25" y="9" width="6" height="6" rx="1.2"/><rect x="33" y="9" width="6" height="6" rx="1.2"/><rect x="25" y="17" width="2" height="6" rx="1"/><rect x="29" y="17" width="6" height="6" rx="1.2"/><rect x="37" y="17" width="2" height="6" rx="1"/><rect x="25" y="25" width="6" height="6" rx="1.2"/><rect x="33" y="25" width="6" height="6" rx="1.2"/></g><path d="M15 14V39a17 17 0 0 0 34 0V14" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/><g fill="none" stroke="#FFD27A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M29 36.5h6"/><path d="M32 36.5V45"/><path d="M28.5 45h7v3.5L32 53l-3.5-4.5z" fill="#FFD27A"/></g></g></svg><span>unikop</span></div>
     <nav class="nav" id="nav"></nav>
   </aside>
   <div class="main">

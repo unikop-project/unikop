@@ -1,3 +1,5 @@
+<p align="center"><img src="brand/logo.svg" width="96" height="96" alt="unikop: the letter U tunnels under a brick wall"></p>
+
 # unikop
 
 [Русский](README.md) · English

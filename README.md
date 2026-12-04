@@ -1,3 +1,5 @@
+<p align="center"><img src="brand/logo.svg" width="96" height="96" alt="unikop: буква U уходит подкопом под кирпичную стенку"></p>
+
 # unikop
 
 [English](README.en.md) · Русский
