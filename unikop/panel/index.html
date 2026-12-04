@@ -688,7 +688,8 @@ ol.marks li:before{content:counter(m);display:inline-grid;place-items:center;fle
 .sch-chip.sch-red{fill:var(--red-soft);stroke:none}.sch-chip.sch-blue{fill:var(--blue-soft);stroke:none}
 @media (max-width:900px){.setup-cols{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:480px){.setup-head{flex-direction:column;gap:8px}.step{padding:6px 10px;font-size:13px}.sch{overflow-x:auto;overscroll-behavior-x:contain}.sch-svg{min-width:440px}.sch figcaption{position:sticky;left:0}}
-.sch-svg{max-width:560px}
+.sch-svg{max-width:560px}.sch-svg.narrow{max-width:400px}
+@media (max-width:900px){body.embed .app{grid-template-columns:minmax(0,1fr)}body.embed .side{grid-column:1;grid-row:1}body.embed .top{grid-column:1;grid-row:2;padding:6px 0}body.embed .content{grid-row:3}body.embed .nav{gap:0}body.embed .nav button{padding:7px 6px;gap:5px}}
 @media (max-width:600px){.banner{flex-wrap:wrap}.banner>.grow{flex-basis:100%}td.tunnel{white-space:normal}.cell-main{gap:8px}.row-ico{width:26px;height:26px}}
 </style>
 </head>
@@ -3518,7 +3519,7 @@ function sv(tag, attrs, ...kids) {
   return el;
 }
 const schematic = (label, svg) => h("figure", { class: "sch" }, svg, h("figcaption", {}, label));
-const frame = (w, hgt, ...kids) => sv("svg", { viewBox: "0 0 " + w + " " + hgt, role: "img", class: "sch-svg" }, sv("rect", { x: .5, y: .5, width: w - 1, height: hgt - 1, rx: 6, class: "sch-win" }), kids);
+const frame = (w, hgt, ...kids) => sv("svg", { viewBox: "0 0 " + w + " " + hgt, role: "img", class: "sch-svg" + (w <= 300 ? " narrow" : "") }, sv("rect", { x: .5, y: .5, width: w - 1, height: hgt - 1, rx: 6, class: "sch-win" }), kids);
 const box = (x, y, w, hgt, cls, rx) => sv("rect", { x, y, width: w, height: hgt, rx: rx == null ? 3 : rx, class: cls || "sch-box" });
 const txt = (x, y, s, cls, anchor) => sv("text", { x, y, class: cls || "sch-t", "text-anchor": anchor || null }, s);
 const bar = (x, y, w) => box(x, y, w, 4, "sch-bar", 2);
@@ -4962,10 +4963,19 @@ if (framed) document.body.classList.add("framed");
 function syncTheme() {
   try {
     if (!framed) return;
-    const doc = window.parent.document;
-    const bg = getComputedStyle(doc.body).backgroundColor || "";
-    const m = bg.match(/\d+(\.\d+)?/g);
-    if (!m || m.length < 3 || (m.length > 3 && +m[3] === 0)) return false;  // parent not painted yet
+    // What is painted right behind our frame: the nearest ancestor with an opaque background.
+    // UniFi paints its pages on inner containers and leaves body transparent.
+    const doc = window.parent.document, win = window.parent;
+    let m = null;
+    for (let el = window.frameElement; el && !m; el = el.parentElement) {
+      const c = (win.getComputedStyle(el).backgroundColor || "").match(/\d+(\.\d+)?/g);
+      if (c && c.length >= 3 && !(c.length > 3 && +c[3] < 0.5)) m = c;
+    }
+    if (!m) {
+      const c = (win.getComputedStyle(doc.body).backgroundColor || "").match(/\d+(\.\d+)?/g);
+      if (!c || c.length < 3 || (c.length > 3 && +c[3] === 0)) return false;  // parent not painted yet
+      m = c;
+    }
     const lum = (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255;
     document.documentElement.dataset.theme = lum < 0.5 ? "dark" : "light";
     return true;
