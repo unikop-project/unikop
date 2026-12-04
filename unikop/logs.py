@@ -30,6 +30,18 @@ RE_ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 RE_SB = re.compile(r"^(?:[+-]\d{4} \d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)? )?(TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL|PANIC)\b\s*")
 SB_LEVEL = {"TRACE": "debug", "DEBUG": "debug", "INFO": "info", "WARN": "warning", "WARNING": "warning",
             "ERROR": "error", "FATAL": "error", "PANIC": "error"}
+# systemd's own lines about a unit run: starting, started, finished, stopped, CPU used. The maintenance
+# timer runs its unit every 30 seconds, so for it they are routine and go to the debug level;
+# a failed run still shows (systemd logs it at warning or worse, and the unit's own output stays).
+SYSTEMD_ROUTINE_IDS = {
+    "7d4958e842da4a758f6c1cdc7b36dcc5",  # Starting
+    "39f53479d3a045ac8e11786248231fbf",  # Started / Finished
+    "7ad2d189f7e94e70a38c781354912448",  # Deactivated successfully
+    "de5b426a63be47a7b6ac3eaac82e2f6f",  # Stopping
+    "9d1aaa27d60140bd96365438aad20286",  # Stopped
+    "ae8f7b866b0347b9af31fe1c80b127c0",  # Consumed ... CPU time
+}
+RE_SYSTEMD_ROUTINE = re.compile(r"^(Starting|Started|Finished|Stopping|Stopped) |: (Deactivated successfully|Succeeded|Consumed .* CPU time)")
 RE_PY_ERROR = re.compile(r"^(Traceback \(most recent call last\)|\w+(Error|Exception)\b)|\bошибка\b|\berror:", re.I)
 
 
@@ -75,7 +87,8 @@ def parse_entry(raw):
     if not text.strip():
         return None
     unit = raw.get("_SYSTEMD_UNIT") or ""
-    if unit not in SOURCES.values():
+    by_systemd = unit not in SOURCES.values()
+    if by_systemd:
         unit = raw.get("UNIT") or raw.get("USER_UNIT") or unit  # systemd's own "Started ..." lines
     source = next((k for k, u in SOURCES.items() if u == unit), None)
     if source is None:
@@ -90,6 +103,9 @@ def parse_entry(raw):
         level, text = SB_LEVEL[m.group(1)], text[m.end():]
     elif level == "info" and source in ("maint", "api") and RE_PY_ERROR.search(text):
         level = "error"
+    if by_systemd and source == "maint" and level == "info" and (
+            raw.get("MESSAGE_ID") in SYSTEMD_ROUTINE_IDS or RE_SYSTEMD_ROUTINE.search(text)):
+        level = "debug"
     try:
         ts = int(raw.get("__REALTIME_TIMESTAMP")) / 1e6
     except (TypeError, ValueError):

@@ -31,6 +31,18 @@ class Parse(unittest.TestCase):
         self.assertEqual(e["source"], "core")
         self.assertIsNone(logs.parse_entry(entry("nginx.service", "x")))
         self.assertIsNone(logs.parse_entry(entry("unikop.service", "   ")))
+        # the maintenance timer's every-30-seconds runs are routine: debug; a failed run is not
+        name = "unikop-maint.service - unikop maintenance (health and fail-open)"
+        for msg in ("Starting %s..." % name, "unikop-maint.service: Deactivated successfully.", "Finished %s." % name,
+                    "unikop-maint.service: Consumed 312ms CPU time."):
+            self.assertEqual(logs.parse_entry(entry("unikop-maint.service", msg, field="UNIT"))["level"], "debug", msg)
+        raw = entry("unikop-maint.service", "x", field="UNIT")
+        raw["MESSAGE_ID"] = "7ad2d189f7e94e70a38c781354912448"
+        self.assertEqual(logs.parse_entry(raw)["level"], "debug")
+        self.assertEqual(logs.parse_entry(entry("unikop-maint.service", "unikop-maint.service: Failed with result 'exit-code'.",
+                                                prio=4, field="UNIT"))["level"], "warning")
+        self.assertEqual(logs.parse_entry(entry("unikop-maint.service", "Starting x...", field="_SYSTEMD_UNIT"))["level"], "info")
+        self.assertEqual(logs.parse_entry(entry("unikop.service", "Started unikop.service.", field="UNIT"))["level"], "info")
         raw = entry("unikop.service", None)
         raw["MESSAGE"] = list("ок".encode())
         self.assertEqual(logs.parse_entry(raw)["text"], "ок")

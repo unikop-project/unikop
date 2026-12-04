@@ -139,6 +139,8 @@ def demo_journal(run):
         ("unikop-api.service", 6, "Traceback (most recent call last):"),
         ("unikop-api.service", 6, "ValueError: demo"),
         ("unikop-awg.service", 6, "+0300 2026-12-04 10:00:00 INFO started"),
+        ("unikop-maint.service", 6, "Starting unikop-maint.service - unikop maintenance..."),  # systemd's, every 30 s
+        ("unikop-maint.service", 6, "unikop-maint.service: Deactivated successfully."),
     ]
 
     def wrapped(*args, check=True, timeout=None):
@@ -151,7 +153,8 @@ def demo_journal(run):
             unit, prio, msg = lines[i % len(lines)]
             if unit in units:
                 out.append(json.dumps({"__REALTIME_TIMESTAMP": str(int((now - (60 - i) * 37) * 1e6)), "PRIORITY": str(prio),
-                                       "_SYSTEMD_UNIT": unit, "MESSAGE": msg}, ensure_ascii=False))
+                                       ("UNIT" if "maintenance" in msg or "Deactivated" in msg else "_SYSTEMD_UNIT"): unit,
+                                       "MESSAGE": msg}, ensure_ascii=False))
         r = R()
         r.stdout = "\n".join(out) + "\n"
         return r
