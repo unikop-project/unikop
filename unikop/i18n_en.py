@@ -423,7 +423,6 @@ EN = {
     "процесс завершился: ": "process exited: ",
     "есть %s": "%s present",
     "нет — сокет API будет только для root; если панель даст 502, это оно": "no — the API socket will be root-only; if the panel returns 502, this is why",
-    "порт %d свободен": "port %d is free",
     "%s: нужно число, а не %r": "%s: a number is needed, not %r",
     "Переименование: в замене %r группа $%d, а в шаблоне групп %d": "Rename: the replacement %r uses group $%d, but the pattern has %d groups",
     "загрузка не уложилась в %d с": "download took longer than %d s",
@@ -483,4 +482,9 @@ EN = {
     "6. Ваш конфиг на этой версии (только чтение)": "6. Your config on this version (read only)",
     "последний применённый конфиг": "the last applied config",
     "sing-box check полного конфига (VLESS/REALITY, VLESS/ws, Trojan/grpc, HY2, SS2022, TUIC, WG%s, URLTest, Fallback, списки, DNS через sing-box)": "sing-box check of the full config (VLESS/REALITY, VLESS/ws, Trojan/grpc, HY2, SS2022, TUIC, WG%s, URLTest, Fallback, lists, DNS through sing-box)",
+    " — ожидаемо для 1.14 на ядре UniFi: forkop работает только в своём сетевом пространстве для AmneziaWG и xhttp (проверка: tools/diag-awg-netns.py)": " — expected for 1.14 on the UniFi kernel: forkop runs only in its own network namespace for AmneziaWG and xhttp (check: tools/diag-awg-netns.py)",
+    "занят другой программой: %s": "taken by another program: %s",
+    "занят ядром текущей установки (%s, %s) — установщик заменит её": "taken by the core of the current install (%s, %s) — the installer replaces it",
+    "порт %d": "port %d",
+    "свободен": "free",
 }

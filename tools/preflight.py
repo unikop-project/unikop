@@ -53,7 +53,11 @@ def run_unit_tests():
     os.environ["UNIKOP_API_LOG"] = ""
     suite = unittest.defaultTestLoader.discover(os.path.join(REPO, "tests"), pattern="test_*.py", top_level_dir=REPO)
     stream = io.StringIO()
-    res = unittest.TextTestRunner(stream=stream, verbosity=1).run(suite)
+    try:
+        res = unittest.TextTestRunner(stream=stream, verbosity=1).run(suite)
+    finally:
+        import tests  # the tests ran sandboxed (no iptables, systemctl, Clash API); the checks below must not
+        tests.restore()
     failed = len(res.failures) + len(res.errors)
     report(tr("unit-тесты: %d") % res.testsRun, failed == 0, "" if not failed else tr("%d с ошибками") % failed)
     if failed:
@@ -175,15 +179,24 @@ def check_core(name, work):
         out = proc.communicate()[0]
     detail = tr("UDP %d открылся") % TEST_PORT if opened else (
         tr("процесс завершился: ") + out.strip()[-400:] if not alive else tr("процесс работает, но порт не открылся"))
+    if name == "forkop" and not opened:
+        # Known: 1.14 looks for the default route in table main only, UniFi keeps it in the WAN tables.
+        # That is why forkop runs only in its own namespace (AmneziaWG, xhttp), never as the main core.
+        report(tr("WireGuard-вход открывает порт"), None,
+               detail + tr(" — ожидаемо для 1.14 на ядре UniFi: forkop работает только в своём сетевом "
+                           "пространстве для AmneziaWG и xhttp (проверка: tools/diag-awg-netns.py)"))
+        return
     report(tr("WireGuard-вход открывает порт"), opened, detail)
 
 
-def check_existing(work, live="/data/unikop"):
+def check_existing(work, live=None):
     """The config already on this gateway, built by this version: new link rules must not refuse it.
     Read only: keys and cached subscriptions are read, nothing is written under /data/unikop."""
-    if not os.path.exists(os.path.join(live, "config.json")):
+    live = live or installed_root()
+    if not live or not os.path.exists(os.path.join(live, "config.json")):
         return
     section(tr("6. Ваш конфиг на этой версии (только чтение)"))
+    print(live)
     binary = core.core_path("sing-box")
     rundir = os.path.join(work, "run-existing")
     os.makedirs(rundir, exist_ok=True)
@@ -249,11 +262,17 @@ def check_system():
     if wg is not None and wg.returncode == 0 and wg.stdout.strip():
         ports = ", ".join("%s:%s" % tuple(l.split()[:2]) for l in wg.stdout.strip().splitlines() if len(l.split()) >= 2)
         report(tr("WireGuard-интерфейсы UniFi (VPN-сервер, Teleport и др.)"), True, ports)
-    for port in (51821, 9090):
-        busy = core.udp_listening(port) if port == 51821 else _tcp_busy(port)
-        report(tr("порт %d свободен") % port, not busy)
     from unikop.generator import DNS_PORT
-    report(tr("порт %d свободен") % DNS_PORT, not core.udp_listening(DNS_PORT))
+    for port, udp in ((51821, True), (9090, False), (DNS_PORT, True)):
+        busy = core.udp_listening(port) if udp else _tcp_busy(port)
+        owner = port_owner(port, udp) if busy else None
+        if not busy:
+            report(tr("порт %d") % port, True, tr("свободен"))
+        elif owner in OUR_CORES and installed_root():
+            report(tr("порт %d") % port, True,
+                   tr("занят ядром текущей установки (%s, %s) — установщик заменит её") % (owner, installed_root()))
+        else:
+            report(tr("порт %d") % port, False, tr("занят другой программой: %s") % (owner or "?"))
     try:
         v6 = core.ipv6_lan() if shutil.which("ip") else []
     except Exception:
@@ -261,6 +280,29 @@ def check_system():
     report(tr("IPv6 в сетях UniFi"), None if v6 else True,
            tr("включён в %s: туннель только IPv4, IPv6-трафик устройств пойдёт мимо секций и блокировок. "
               "Выключите IPv6 для сетей, направленных в unikop") % ", ".join(v6) if v6 else tr("выключен"))
+
+
+OUR_CORES = ("sing-box", "core", "sing-box-forkop")
+LIVE_ROOTS = ("/data/unikop", "/data/unifi-forkop")  # unifi-forkop: the name up to 0.8, migrated by install.sh
+
+
+def installed_root():
+    return next((r for r in LIVE_ROOTS if os.path.exists(os.path.join(r, "config.json"))), None)
+
+
+def port_owner(port, udp):
+    """The process name holding a port, from `ss -p`; None when unknown (no ss, a kernel socket)."""
+    import re
+    if not shutil.which("ss"):
+        return None
+    p = subprocess.run(["ss", "-H", "-lnp", "-u" if udp else "-t"], stdout=subprocess.PIPE,
+                       stderr=subprocess.DEVNULL, universal_newlines=True)
+    for line in p.stdout.splitlines():
+        fields = line.split()
+        if len(fields) > 4 and fields[3].rsplit(":", 1)[-1] == str(port):
+            m = re.search(r'users:\(\("([^"]+)"', line)
+            return m.group(1) if m else None
+    return None
 
 
 def _tcp_busy(port):

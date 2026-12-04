@@ -1,0 +1,53 @@
+"""Unit tests. tools/preflight.py runs them on a live gateway, so nothing here may touch its firewall,
+services or running core: commands that change the system are refused, the Clash API points nowhere
+and every UDP port reads as free, unless a test puts its own fakes in place. restore() undoes this
+for preflight's own checks after the tests.
+
+Run: python3 -m unittest discover -s tests -t .
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from unikop import core, system  # noqa: E402
+
+SYSTEM_TOOLS = {"iptables", "ip6tables", "iptables-save", "ip6tables-save", "iptables-restore", "ip", "systemctl",
+                "nginx", "wg", "sysctl", "modprobe", "conntrack", "ss"}
+
+
+class _Refused:
+    returncode = 1
+    stdout = ""
+
+
+def _sandboxed(real):
+    def run(*args, check=True, timeout=None):
+        if os.path.basename(str(args[0])) in SYSTEM_TOOLS:
+            if check:
+                raise core.UnikopError("tests: %s is not run on this system" % args[0])
+            return _Refused()
+        return real(*args, check=check, timeout=timeout)
+    run.sandboxed = True
+    return run
+
+
+def _free_ports(real):
+    def udp_listening(port, proc_files=()):
+        return real(port, proc_files)
+    udp_listening.sandboxed = True
+    return udp_listening
+
+
+_SAVED = {(core, "run"): core.run, (system, "run"): system.run, (core, "udp_listening"): core.udp_listening,
+          (core, "CLASH"): core.CLASH}
+if not getattr(core.run, "sandboxed", False):
+    core.run = _sandboxed(core.run)
+    system.run = core.run
+    core.udp_listening = _free_ports(core.udp_listening)
+    core.CLASH = "http://127.0.0.1:9"  # discard port: nothing answers
+
+
+def restore():
+    for (mod, name), value in _SAVED.items():
+        setattr(mod, name, value)
