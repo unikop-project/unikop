@@ -28,7 +28,7 @@ class Relay(object):
         self.addr = (host, port)
         self.allowed = set(allowed)
         self._resolver = resolver  # () -> (ip, port) or None; tests pass their own
-        self._cached = (0.0, None)
+        self._cached = (None, None)  # (monotonic time, value); None: never looked up
         self._slots = threading.BoundedSemaphore(MAX_INFLIGHT)
         self._stop = threading.Event()
         self.sock = None
@@ -37,7 +37,7 @@ class Relay(object):
         if self._resolver is not None:
             return self._resolver()
         at, value = self._cached
-        if time.monotonic() - at > _RESOLVER_TTL:
+        if at is None or time.monotonic() - at > _RESOLVER_TTL:  # monotonic starts near 0 at boot
             from . import sidecar
             target = sidecar.root_resolvers()[1]
             value = (target, 53) if target else None

@@ -75,6 +75,8 @@ class Relay(unittest.TestCase):
             with open(path, "w") as f:
                 f.write("nameserver 127.0.0.1\n")
             saved, sidecar.RESOLV_CONF = sidecar.RESOLV_CONF, path
+            real = dnsrelay.time.monotonic
+            dnsrelay.time.monotonic = lambda: 5.0  # just after boot: no cached answer to trust yet
             try:
                 self.assertEqual(dnsrelay.Relay().resolver(), ("127.0.0.1", 53))
                 with open(path, "w") as f:
@@ -82,6 +84,7 @@ class Relay(unittest.TestCase):
                 self.assertIsNone(dnsrelay.Relay().resolver())
             finally:
                 sidecar.RESOLV_CONF = saved
+                dnsrelay.time.monotonic = real
 
 
 if __name__ == "__main__":
