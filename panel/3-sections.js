@@ -290,8 +290,16 @@ function startTemplate() {
   const have = (id) => S.lists.some((l) => l.id === id);
   if (have("ads")) S.cfg.sections.push(tagUid(newSection({ name: uniqueName(T("Реклама")), action: "block", lists: ["ads"] })));
   if (have("ru_only")) S.cfg.sections.push(tagUid(newSection({ name: uniqueName(T("Российское")), action: "bypass", lists: ["ru_only"] })));
-  render();
   const third = { name: uniqueName(T("Заблокированное")), lists: have("ru_blocked_all") ? ["ru_blocked_all"] : [] };
+  // With a server in the shared list (the guide's «Ваш VPN» step) the third is complete at once.
+  const vpn = (S.cfg.servers || [])[0];
+  if (vpn) {
+    S.cfg.sections.push(tagUid(newSection(Object.assign(third, { connections: [{ type: "server", name: vpn.name }] }))));
+    render();
+    toast(T("Добавлены три секции; «Заблокированное» идёт через ") + q(vpn.name) + T(". Осталось нажать «Применить»."), "ok");
+    return;
+  }
+  render();
   const open = () => editSection(null, third, undefined, "route", { focus: "add-conn",
     onCancel: () => toast(T("Секция ") + q(third.name) + T(" не добавлена: ей нужен сервер."), "warn", { label: T("Открыть снова"), run: open }) });
   toast(T("Добавлены «Реклама» и «Российское». Осталось дать «Заблокированному» сервер."), "ok");
@@ -515,7 +523,7 @@ function sectionSentence(w, st) {
   else if (w.action === "block") act = b(T("блокировать"));
   else {
     // A subscription is many servers: it is named as one, so the choice among them reads right.
-    const conns = w.connections || [];
+    const conns = (w.connections || []).map(resolveConn);
     const names = conns.map((c) => (c.type === "subscription" ? c.name + T(" (подписка)") : c.name));
     const mode = serverMode(w), many = conns.length > 1 || (conns[0] && conns[0].type === "subscription");
     act = !names.length ? [b(T("через сервер")), " — ", bad(T("сервер не выбран"))]
@@ -557,9 +565,10 @@ function sectionBody(w, st, paint) {
 // Names the section's connections give their servers: what URLTest filters and Fallback groups match.
 async function sectionServerNames(w, st) {
   const names = [];
-  for (const c of w.connections || []) {
+  for (const ref of w.connections || []) {
+    const c = resolveConn(ref);
     if (c.type !== "subscription") { names.push(c.name); continue; }
-    const r = await api("subscriptions/preview", { method: "POST", body: { connection: subPayload(c), cached_key: st.savedName ? st.savedName + "/" + c.name : null } });
+    const r = await api("subscriptions/preview", { method: "POST", body: { connection: subPayload(Object.assign({}, c, { shared: undefined })), cached_key: c.shared || st.savedName ? subKey(w, c, st.savedName) : null } });
     names.push(...r.names);
   }
   return [...new Set(names)];
@@ -631,16 +640,31 @@ function routeStep(w, st, paint) {
   if (w.action !== "connection") return out;
 
   out.push(h("div", { class: "sub-h" }, T("Серверы")));
-  out.push(h("div", { class: "list" }, w.connections.length ? w.connections.map((c, i) => h("div", { class: "item" },
-    orderButtons(w.connections, i, paint, c.name),
-    h("div", { class: "grow" }, h("div", {}, c.name),
-      // The address on its own line, cut in the middle of the host so the port stays readable.
-      h("div", { class: "conn-meta" }, connFormats(w, c).map((f) => h("span", { class: "chip fmt" }, f))),
-      c.type === "link" || c.type === "wireguard" ? hostPort(connSummary(w, c)) : h("div", { class: "muted conn-addr" }, connSummary(w, c))),
-    h("button", { class: "btn small", type: "button", "aria-label": T("Изменить") + ": " + c.name, "data-focus-key": "conn:" + i, onclick: () => editConnection(w, c, c.type, paint, st) }, T("Изменить"))))
-    : h("div", { class: "empty" }, T("Серверов пока нет. Добавьте хотя бы один — или выберите «Напрямую»."))));
-  out.push(h("div", { style: "margin:10px 0 14px" }, h("button", { class: "btn small" + (w.connections.length ? "" : " primary"), type: "button", "data-field": "add-conn", "data-focus-key": "add-conn",
-    onclick: () => editConnection(w, null, "link", paint, st) }, T("+ Сервер"))));
+  out.push(h("div", { class: "list" }, w.connections.length ? w.connections.map((ref, i) => {
+    const c = resolveConn(ref), shared = ref.type === "server";
+    const others = shared ? serverUsers(ref.name).filter((x) => x.name !== st.savedName).map((x) => x.name) : [];
+    return h("div", { class: "item" },
+      orderButtons(w.connections, i, paint, c.name),
+      h("div", { class: "grow" }, h("div", {}, c.name, shared ? h("span", { class: "chip shared", title: others.length ? T("Ещё в секциях: ") + others.join(", ") : null }, icon("server"), T("из списка серверов")) : null),
+        // The address on its own line, cut in the middle of the host so the port stays readable.
+        c.type === "missing" ? h("div", { class: "bad small" }, T("Этого сервера больше нет в списке серверов: уберите его из секции.")) : [
+          h("div", { class: "conn-meta" }, connFormats(w, c).map((f) => h("span", { class: "chip fmt" }, f))),
+          c.type === "link" || c.type === "wireguard" ? hostPort(connSummary(w, c)) : h("div", { class: "muted conn-addr" }, connSummary(w, c))]),
+      shared ? h("div", { class: "toolbar" },
+        c.type === "missing" ? null : h("button", { class: "btn small", type: "button", "aria-label": T("Изменить") + ": " + c.name, "data-focus-key": "conn:" + i, onclick: () => editSharedServer(sharedServer(ref.name), paint) }, T("Изменить")),
+        h("button", { class: "btn small", type: "button", "aria-label": T("Убрать из секции") + ": " + c.name, "data-focus-key": "unref:" + i, onclick: () => {
+          w.connections.splice(i, 1); paint(); focusKey("add-conn");
+          toast(T("Сервер ") + q(c.name) + T(" убран из секции; в списке серверов он остался."), "", { label: T("Вернуть"), run: () => { w.connections.splice(Math.min(i, w.connections.length), 0, ref); paint(); } });
+        } }, T("Убрать")))
+      : h("button", { class: "btn small", type: "button", "aria-label": T("Изменить") + ": " + c.name, "data-focus-key": "conn:" + i, onclick: () => editConnection(w, c, c.type, paint, st) }, T("Изменить")));
+  }) : h("div", { class: "empty" }, T("Серверов пока нет. Добавьте хотя бы один — или выберите «Напрямую»."))));
+  // Servers of the shared list go in with one click; a new one is added to the section only.
+  const pick = (S.cfg.servers || []).filter((x) => !w.connections.some((c) => c.name === x.name));
+  out.push(h("div", { class: "toolbar wrap add-conns", style: "margin:10px 0 14px" },
+    pick.length ? [h("span", { class: "muted" }, T("Из списка серверов:")), pick.map((x) => h("button", { class: "btn small" + (w.connections.length ? "" : " primary"), type: "button", "data-focus-key": "ref:" + x.name,
+      onclick: () => { w.connections.push({ type: "server", name: x.name }); paint(); focusKey("conn:" + (w.connections.length - 1)); } }, icon("plus"), x.name))] : null,
+    h("button", { class: "btn small" + (w.connections.length || pick.length ? "" : " primary"), type: "button", "data-field": "add-conn", "data-focus-key": "add-conn",
+      onclick: () => editConnection(w, null, "link", paint, st) }, pick.length ? T("Другой сервер…") : T("+ Сервер"))));
 
   const ut = w.urltest, fb = w.fallback, mode = serverMode(w);
   // Choosing makes sense from two servers on; a mode set earlier stays visible to be undone.

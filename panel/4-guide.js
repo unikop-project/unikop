@@ -2,6 +2,7 @@
 // ------------------------------------------------------------------ icons for menus, rows and buttons
 // One family: 16×16, 1.75 stroke, no fills, drawn here rather than borrowed.
 Object.assign(ICONS, {
+  server: "M2.5 2.5h11v4.5h-11zM2.5 9h11v4.5h-11zM4.5 4.75h2M4.5 11.25h2",
   undo: "M3 6.5h7a3.5 3.5 0 0 1 0 7H7M3 6.5l3-3M3 6.5l3 3",
   dash: "M2.5 2.5h4.5v5H2.5zM9 2.5h4.5v3H9zM9 7.5h4.5v6H9zM2.5 9.5h4.5v4H2.5z",
   activity: "M1.5 8h3l2-5 3 10 2-5h3",
@@ -25,7 +26,7 @@ Object.assign(ICONS, {
   file: "M4 1.5h5l3 3v10H4zM9 1.5v3h3",
   arrowl: "M10 3.5L5.5 8l4.5 4.5", arrowr: "M6 3.5l4.5 4.5L6 12.5",
 });
-const NAV_ICON = { overview: "dash", monitor: "activity", sections: "layers", entries: "vpn", settings: "gear", logs: "file", setup: "plug" };
+const NAV_ICON = { overview: "dash", monitor: "activity", sections: "layers", servers: "server", entries: "vpn", settings: "gear", logs: "file", setup: "plug" };
 // A leading icon in a list row, as UniFi draws its device and network lists.
 const rowIco = (name, tone) => h("span", { class: "row-ico" + (tone ? " " + tone : ""), "aria-hidden": "true" }, icon(name));
 const SECTION_ICON = { block: ["block", ""], bypass: ["direct", ""], connection: ["globe", "blue"] };
@@ -129,11 +130,12 @@ const setupChecks = () => {
     conf: !!S.setupDl || anyTunnel(),
     client: anyTunnel(),
     policy: !!(S.setupSeen = S.setupSeen || conns.length > 0),
+    vpn: (S.cfg.servers || []).length > 0 || S.cfg.sections.some((s) => s.action === "connection" && (s.connections || []).length),
     sections: S.cfg.sections.length > 0 && !!st.applied_at && !st.config_changed,
     devices: new Set(conns.map((c) => c.source).filter(Boolean)).size, conns: conns.length,
   };
 };
-const SETUP_STEPS = [["conf", "Файл точки входа"], ["client", "VPN Client в UniFi"], ["policy", "Policy Engine"], ["sections", "Первая секция"]];
+const SETUP_STEPS = [["conf", "Файл точки входа"], ["client", "VPN Client в UniFi"], ["policy", "Policy Engine"], ["vpn", "Ваш VPN"], ["sections", "Первая секция"]];
 
 function setupPoll() {
   let last = JSON.stringify(setupChecks()) + (S.status && S.status.service);
@@ -161,7 +163,7 @@ VIEWS.setup = () => {
         onclick: () => { S.setupStep = n; render(); focusKey("step:" + k); } },
         h("span", { class: "wz-n", "aria-hidden": "true" }, done ? icon("check") : n + 1),
         h("span", {}, T(label), done ? h("span", { class: "visually-hidden" }, " — " + T("готово"))
-          : ahead ? h("span", { class: "wz-ahead" }, T("проверим после шага ") + (firstOpen + 1)) : null)));
+          : ahead ? h("span", { class: "wz-ahead" }, T("после шага ") + (firstOpen + 1)) : null)));
   }));
   const nav = h("div", { class: "toolbar setup-nav" },
     i > 0 ? h("button", { class: "btn", type: "button", onclick: () => { S.setupStep = i - 1; render(); window.scrollTo(0, 0); } }, icon("arrowl"), T("Назад")) : null,
@@ -170,7 +172,7 @@ VIEWS.setup = () => {
       ? h("button", { class: "btn " + (ok[key] ? "primary" : ""), type: "button", "data-focus-key": "setup-next", onclick: () => { S.setupStep = i + 1; render(); window.scrollTo(0, 0); focusKey("setup-next"); } }, T("Далее"), icon("arrowr"))
       : h("button", { class: "btn primary", type: "button", onclick: () => { markSetup(true); S.setupStep = null; toast(T("Мастер всегда можно открыть снова: «Подключение» в меню."), "ok"); go("overview"); } }, T("Готово")));
   const head = h("div", { class: "setup-head" },
-    h("p", {}, T("Устройства попадают в секции unikop через WireGuard VPN Client в UniFi Network. Четыре шага, около пяти минут; панель проверяет роутер сама и отмечает, что уже сделано.")),
+    h("p", {}, T("Устройства попадают в секции unikop через WireGuard VPN Client в UniFi Network. Пять шагов, около пяти минут; панель проверяет роутер сама и отмечает, что уже сделано.")),
     setupDone() ? null : h("button", { class: "btn small ghost", type: "button", onclick: () => { markSetup(true); go("overview"); } }, T("Скрыть «Подключение»")));
   return [head, steps, card(T(SETUP_STEPS[i][1]), null, null, h("div", { class: "card-body setup-step" }, SETUP_BODY[key](ok)), { level: 2 }), nav];
 };
@@ -188,7 +190,7 @@ function setupLive() {
         t.state === "up" ? T(", рукопожатие ") + fmtAgo(e.handshake) : serviceUp() ? T(", рукопожатия пока нет — подождите полминуты") : T(", но служба unikop не работает")); });
   }
   if (k === "policy") {
-    if (!serviceUp()) return line("warn", T("Служба unikop не работает — трафик проверить нельзя. Сначала создайте секцию (шаг 4)."));
+    if (!serviceUp()) return line("warn", T("Служба unikop не работает — трафик проверить нельзя. Сначала создайте секцию (шаг 5)."));
     if (!ok.conns) return line("warn", T("Через точку входа пока ничего не идёт. Откройте любой сайт на устройстве из правила — проверяю каждые 3 секунды…"));
     return line("ok", T("Через точку входа идут ") + plural(ok.conns, "соединение", "соединения", "соединений") + T(" от ") + plural(ok.devices, "устройства", "устройств", "устройств") + ".");
   }
@@ -244,6 +246,21 @@ const SETUP_BODY = {
         h("p", { class: "hint muted" }, T("В старых версиях UniFi Network это Settings → Routing → Policy-Based Routes (или Traffic Routes)."))),
       schematic(T("UniFi Network: Policy Engine → новое правило Route"), policyDrawing()));
   },
+  // unikop is not a VPN itself: the traffic leaves through the reader's server, most often a provider's
+  // subscription. Kept once in «Серверы», it is then chosen in any section.
+  vpn: () => {
+    const list = S.cfg.servers || [];
+    const own = S.cfg.sections.filter((s) => s.action === "connection" && (s.connections || []).some((c) => c.type !== "server"));
+    return h("div", { class: "setup-one" },
+      h("p", {}, T("unikop сам не VPN: трафик секций уходит через ваш сервер. Обычно это подписка VPN-провайдера — https-адрес из его приложения или личного кабинета; подойдёт и одна ссылка vless://, trojan:// и т. п., или конфиг WireGuard.")),
+      list.length ? h("p", {}, T("В списке серверов: ") + list.map((c) => c.name).join(", ") + T(". Секции выберут их в шаге «Куда»."))
+        : own.length ? h("p", {}, T("Свои серверы уже есть в секциях: ") + own.map((s) => s.name).join(", ") + T(". Если один сервер нужен нескольким секциям, перенесите его в «Серверы».")) : null,
+      h("div", { class: "toolbar wrap" },
+        list.length ? h("button", { class: "btn", type: "button", onclick: () => go("servers") }, icon("server"), T("Открыть «Серверы»")) : [
+          h("button", { class: "btn" + (own.length ? "" : " primary"), type: "button", "data-focus-key": "setup-sub", onclick: () => { go("servers"); editSharedServer(null, render, "subscription"); } }, icon("plus"), T("Подписка провайдера")),
+          h("button", { class: "btn", type: "button", onclick: () => { go("servers"); editSharedServer(null, render); } }, T("Ссылка, WireGuard или JSON"))]),
+      h("p", { class: "hint muted" }, T("Адрес подписки хранится только на роутере. Роутер скачивает её сам и обновляет по расписанию.")));
+  },
   sections: (ok) => {
     const n = S.cfg.sections.length;
     return h("div", { class: "setup-cols" },
@@ -255,7 +272,7 @@ const SETUP_BODY = {
           n ? null : h("button", { class: "btn primary", type: "button", onclick: () => { go("sections"); startTemplate(); } }, T("Начать с шаблона")),
           h("button", { class: "btn", type: "button", onclick: () => go("sections") }, icon("layers"), n ? T("Открыть секции") : T("Пустая секция")),
           n && !ok.sections ? applyNowButton(T("Применить")) : null)),
-      schematic(T("Что создаст шаблон"), templateDrawing()));
+      schematic(n ? T("Ваши секции") : T("Что создаст шаблон"), templateDrawing()));
   },
 };
 
@@ -329,14 +346,18 @@ function confDrawing(e) {
     l(56, "[Interface]", "sch-code-h"), l(70, "PrivateKey = ••••••••"), l(84, "Address = 10.77.x.2/32"),
     l(104, "[Peer]", "sch-code-h"), l(118, "Endpoint = 127.0.0.1:" + e.port, "sch-code-hi"), l(132, "AllowedIPs = 0.0.0.0/0"));
 }
+// The template's three sections; once there are sections, the first four of them as they are.
 function templateDrawing() {
-  const W = 300, H = 130;
-  const rowY = [16, 50, 84];
-  const rows = [["Реклама", "Блокировать", "sch-red"], ["Российское", "Напрямую", ""], ["Заблокированное", "Ваш сервер", "sch-blue"]];
+  const cut = (t, n) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
+  const real = S.cfg.sections.slice(0, 4).map((s) => [cut(s.name, 18), s.action === "block" ? T("Блокировать") : s.action === "bypass" ? T("Напрямую")
+    : cut((s.connections || []).length ? s.connections[0].name : T("нет сервера"), 12), s.action === "block" ? "sch-red" : s.action === "bypass" ? "" : "sch-blue"]);
+  const rows = real.length ? real : [[T("Реклама"), T("Блокировать"), "sch-red"], [T("Российское"), T("Напрямую"), ""], [T("Заблокированное"), T("Ваш сервер"), "sch-blue"]];
+  const W = 300, H = 28 + rows.length * 34;
+  const rowY = rows.map((_, k) => 16 + k * 34);
   return frame(W, H, rows.map(([name, act, tone], k) => [
-    sv("circle", { cx: 26, cy: rowY[k] + 14, r: 9, class: "sch-dot " + tone }), txt(44, rowY[k] + 18, T(name), "sch-h"),
-    box(196, rowY[k] + 5, 92, 18, "sch-chip " + tone, 9), txt(242, rowY[k] + 18, T(act), "sch-t", "middle"),
-    k < 2 ? sv("line", { x1: 10, y1: rowY[k] + 32, x2: W - 10, y2: rowY[k] + 32, class: "sch-rule" }) : null]));
+    sv("circle", { cx: 26, cy: rowY[k] + 14, r: 9, class: "sch-dot " + tone }), txt(44, rowY[k] + 18, name, "sch-h"),
+    box(196, rowY[k] + 5, 92, 18, "sch-chip " + tone, 9), txt(242, rowY[k] + 18, act, "sch-t", "middle"),
+    k < rows.length - 1 ? sv("line", { x1: 10, y1: rowY[k] + 32, x2: W - 10, y2: rowY[k] + 32, class: "sch-rule" }) : null]));
 }
 
 // The overview says when UniFi is not connected yet, until the guide is finished or hidden.

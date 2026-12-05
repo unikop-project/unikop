@@ -246,7 +246,7 @@ function hashText(t) {  // cyrb53: a fingerprint of the saved configuration, not
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
-// Every string inside the sections' servers, and the URLs of their own rule sets (a private one can
+// Every string inside the servers (the shared list's and the sections' own), and the URLs of their own rule sets (a private one can
 // carry a token), in order; `fn` may replace it (the return value).
 function mapConnStrings(cfg, fn) {
   const walk = (v, key) => {
@@ -256,7 +256,8 @@ function mapConnStrings(cfg, fn) {
     return v;
   };
   const rsUrls = (sec) => (Array.isArray(sec.rule_sets) ? { rule_sets: sec.rule_sets.map((rs) => (rs && typeof rs.url === "string" ? Object.assign({}, rs, { url: fn(rs.url) }) : rs)) } : {});
-  return Object.assign({}, cfg, { sections: (cfg.sections || []).map((sec) => Object.assign({}, sec, { connections: (sec.connections || []).map((c) => walk(c, "")) }, rsUrls(sec))) });
+  const servers = Array.isArray(cfg.servers) ? { servers: cfg.servers.map((c) => walk(c, "")) } : {};
+  return Object.assign({}, cfg, servers, { sections: (cfg.sections || []).map((sec) => Object.assign({}, sec, { connections: (sec.connections || []).map((c) => walk(c, "")) }, rsUrls(sec))) });
 }
 function baseStrings() {
   const list = [];
@@ -689,7 +690,18 @@ function changes() {
   }), go: "settings", undo: () => {
     keys.forEach((k) => { if (k in saved.settings) ST()[k] = clone(saved.settings[k]); else delete ST()[k]; });
   } });
-  const rest = Object.keys(saved).filter((k) => !["sections", "entries", "settings"].includes(k) && JSON.stringify(saved[k]) !== JSON.stringify(S.cfg[k]));
+  const sa = saved.servers || [], sb = S.cfg.servers || [];
+  if (JSON.stringify(sa) !== JSON.stringify(sb)) {
+    const a = new Map(sa.map((c) => [c.name, c])), b = new Map(sb.map((c) => [c.name, c]));
+    const detail = [...[...b.keys()].filter((n) => !a.has(n)).map((n) => "+ " + n), ...[...a.keys()].filter((n) => !b.has(n)).map((n) => "− " + n),
+      ...[...b.keys()].filter((n) => a.has(n) && JSON.stringify(a.get(n)) !== JSON.stringify(b.get(n))).map((n) => n + T(" изменён"))];
+    out.push({ text: T("Серверы"), detail, go: "servers", undo: () => {
+      S.cfg.servers = clone(sa);
+      // A section cannot keep a reference to a server that is gone with the undo.
+      cur.forEach((s) => { if (s.connections) s.connections = s.connections.filter((c) => c.type !== "server" || a.has(c.name)); });
+    } });
+  }
+  const rest = Object.keys(saved).filter((k) => !["sections", "entries", "settings", "servers"].includes(k) && JSON.stringify(saved[k]) !== JSON.stringify(S.cfg[k]));
   if (rest.length) out.push({ text: rest.join(", ") });
   return out;
 }
@@ -788,6 +800,8 @@ function outboundFormat(ob) {
 }
 // A connection's formats: one for a link, WireGuard or JSON; a subscription's most common ones.
 function connFormats(s, c) {
+  c = resolveConn(c);
+  if (c.type === "missing") return [];
   if (c.type === "link") return [linkFormat(c.link)].filter(Boolean);
   if (c.type === "wireguard") return [wgFormat(c.conf)];
   if (c.type === "json") return [outboundFormat(c.outbound)].filter(Boolean);
@@ -805,8 +819,19 @@ function linkSummary(link) {
 function wgSummary(conf) {
   return (String(conf).match(/^\s*Endpoint\s*=\s*(\S+)/im) || [])[1] || "?";
 }
-function subKey(s, c) { return s.name + "/" + c.name; }
+// A section's reference to the shared list stands for that server; one that is gone reads as missing.
+const sharedServer = (name) => (S.cfg.servers || []).find((x) => x.name === name);
+function resolveConn(c) {
+  if (!c || c.type !== "server") return c;
+  return Object.assign({}, sharedServer(c.name) || { type: "missing", name: c.name }, { shared: true });
+}
+// The router caches a subscription per section, a shared one once (the same keys as unikop/generator.py).
+function subKey(s, c, sectionName) { return c.shared || c.type === "server" ? ":servers/" + c.name : (sectionName || s.name) + "/" + c.name; }
+// Sections that use a shared server, by name.
+const serverUsers = (name) => S.cfg.sections.filter((s) => (s.connections || []).some((c) => c.type === "server" && c.name === name));
 function connSummary(s, c) {
+  c = resolveConn(c);
+  if (c.type === "missing") return T("нет в списке серверов");
   if (c.type === "link") return linkSummary(c.link || "");
   if (c.type === "wireguard") return wgSummary(c.conf || "");
   if (c.type === "json") return T("JSON sing-box") + ((c.outbound || {}).server ? " · " + c.outbound.server + (c.outbound.server_port ? ":" + c.outbound.server_port : "") : "");
@@ -985,7 +1010,7 @@ function serviceInfo() {
 // ------------------------------------------------------------------ chrome
 const PAGES = [
   ["overview", "Обзор"], ["monitor", "Трафик", () => (S.connlog && !S.connlog.error ? problems().length : 0), "bad"],
-  "-", ["sections", "Секции", () => S.cfg.sections.length], ["entries", "Точки входа", () => S.cfg.entries.length], ["settings", "Настройки"],
+  "-", ["sections", "Секции", () => S.cfg.sections.length], ["servers", "Серверы", () => (S.cfg.servers || []).length], ["entries", "Точки входа", () => S.cfg.entries.length], ["settings", "Настройки"],
   "-", ["logs", "Логи"], ["setup", "Подключение"],
 ];
 const pageTitle = () => T((PAGES.find((p) => p[0] === S.page) || [, ""])[1]);

@@ -4,7 +4,7 @@
 const { chromium } = require("playwright");
 
 const URL = process.argv[2] || "http://127.0.0.1:8800/";
-const PAGES = ["#overview", "#monitor", "#sections", "#entries", "#settings", "#logs", "#setup"];
+const PAGES = ["#overview", "#monitor", "#sections", "#servers", "#entries", "#settings", "#logs", "#setup"];
 const SIZES = [{ width: 1280, height: 900 }, { width: 390, height: 844 }];
 
 (async () => {
