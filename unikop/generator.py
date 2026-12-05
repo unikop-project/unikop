@@ -587,6 +587,14 @@ def generate(cfg, keys, subscription_links=None, clash_secret="", cache_path="ca
     return config, warnings
 
 
+def strip_notes(rules, meta):
+    """Takes «_note» out of every route rule; with meta, keeps them as meta["rules"] (rule by rule)."""
+    notes = [r.pop("_note", None) for r in rules]
+    if meta is not None:
+        meta["rules"] = notes
+    return rules
+
+
 def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path="cache.db", log_level=None,
                  rule_set_files=None, strict_lists=False, meta=None):
     """generate() plus the sidecar items: [(tag, "awg" | "link", endpoint | link)] in port order.
@@ -660,21 +668,21 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
     dns_in = settings.get("dns_mode") == "singbox"
     own = [inbound_tag(e) for e in entry_ids] + (["lists-in"] if settings.get("lists_via_section") else []) + \
         (["dns-in"] if dns_in else [])
-    rules = [{"inbound": own, "invert": True, "action": "reject"}]
+    rules = [{"inbound": own, "invert": True, "action": "reject", "_note": {"kind": "foreign"}}]
     inbounds = []
     if dns_in:
         # IPv4 only, like the tunnel: "::" would stop the core on a kernel without IPv6
         inbounds.append({"type": "direct", "tag": "dns-in", "listen": "0.0.0.0" if host == "127.0.0.1" else host,
                          "listen_port": DNS_PORT})
-        rules.append({"inbound": ["dns-in"], "action": "hijack-dns"})
+        rules.append({"inbound": ["dns-in"], "action": "hijack-dns", "_note": {"kind": "dns"}})
         if not [x for x in settings.get("dns_servers") or [] if str(x).strip()]:
             b.warnings.append(tr("DNS через sing-box без своих DNS-серверов: запросы всё равно уходят резолверу "
                                  "роутера, а через него провайдеру. Укажите DNS-сервер (например, https://1.1.1.1/dns-query)."))
-    rules += [{"ip_cidr": GATEWAY_ONLY, "action": "reject"}, {"action": "sniff"},
-              {"protocol": "dns", "action": "hijack-dns"}]
+    rules += [{"ip_cidr": GATEWAY_ONLY, "action": "reject", "_note": {"kind": "gateway"}}, {"action": "sniff"},
+              {"protocol": "dns", "action": "hijack-dns", "_note": {"kind": "dns"}}]
     excluded = parse_devices(settings.get("excluded_devices"))
     if excluded:
-        rules.append({"source_ip_cidr": excluded, "action": "route", "outbound": "direct"})
+        rules.append({"source_ip_cidr": excluded, "action": "route", "outbound": "direct", "_note": {"kind": "excluded"}})
     via = settings.get("lists_via_section")
     if via:
         inbounds.append({"type": "mixed", "tag": "lists-in", "listen": host, "listen_port": LISTS_PROXY_PORT})
@@ -691,11 +699,11 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             b.warnings.append(tr("Списки через секцию %r: секция выключена или без серверов — списки "
                                  "скачиваются напрямую (при сбое: напрямую)") % via)
     if settings.get("private_direct", True):
-        rules.append({"ip_is_private": True, "action": "route", "outbound": "direct"})
+        rules.append({"ip_is_private": True, "action": "route", "outbound": "direct", "_note": {"kind": "private"}})
     if settings.get("bittorrent_direct"):
-        rules.append({"protocol": "bittorrent", "action": "route", "outbound": "direct"})
+        rules.append({"protocol": "bittorrent", "action": "route", "outbound": "direct", "_note": {"kind": "bittorrent"}})
     if settings.get("disable_quic"):
-        rules.append({"protocol": "quic", "action": "reject"})
+        rules.append({"protocol": "quic", "action": "reject", "_note": {"kind": "quic"}})
 
     fakeip_rules = []
     for s in sections:
@@ -744,17 +752,19 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         # more than one rule with the domains of the rule naming it, and a rule set's own ports or
         # addresses would widen the section, so a narrowed rule-set rule becomes logical AND.
         section_rules = []
+        # «_note» says whose rule it is (the panel's «Куда пойдёт сайт?»); taken out before the config is written
         if dest:
-            section_rules.append(dict(dest, **narrow))
+            section_rules.append(dict(dest, _note={"kind": "dest", "section": s["name"]}, **narrow))
         if sets:
+            note = {"kind": "lists", "section": s["name"]}
             if narrow:
                 section_rules.append({"type": "logical", "mode": "and",
-                                      "rules": [{"rule_set": sets}, dict(narrow)]})
+                                      "rules": [{"rule_set": sets}, dict(narrow)], "_note": note})
             else:
-                section_rules.append({"rule_set": sets})
+                section_rules.append({"rule_set": sets, "_note": note})
         # ports alone narrow nothing down when the section's lists are just not downloaded yet
         if not dest and not sets and not missing and (ports or ranges):
-            section_rules.append(dict(narrow))
+            section_rules.append(dict(narrow, _note={"kind": "ports", "section": s["name"]}))
         if section_rules:
             for rule in section_rules:
                 rules.append(action(s, rule))
@@ -770,12 +780,12 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             b.warnings.append(tr("%s: пропущена — кроме не скачанных списков условий нет") % where)
         whole = parse_devices(s.get("all_traffic_devices"))
         if whole:
-            rule = {"source_ip_cidr": whole}
+            rule = {"source_ip_cidr": whole, "_note": {"kind": "devices", "section": s["name"]}}
             if inbound:
                 rule["inbound"] = inbound
             rules.append(action(s, rule))
         if s.get("all_traffic"):
-            rule = {"inbound": inbound or [inbound_tag(e) for e in entry_ids]}
+            rule = {"inbound": inbound or [inbound_tag(e) for e in entry_ids], "_note": {"kind": "all_traffic", "section": s["name"]}}
             if devices:
                 rule["source_ip_cidr"] = devices
             rules.append(action(s, rule))
@@ -807,7 +817,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         # DNS servers can go through a section that no route rule uses (one with no conditions)
         "outbounds": [{"type": "direct", "tag": "direct"}] + b.outbounds + failover_selectors(
             rules + [{"outbound": srv.get("detour", "")} for srv in dns["servers"]]),
-        "route": {"rules": rules, "final": "direct", "default_domain_resolver": route_resolver(settings, resolver, dns)},
+        "route": {"rules": strip_notes(rules, meta), "final": "direct", "default_domain_resolver": route_resolver(settings, resolver, dns)},
         "experimental": {
             # store_fakeip: devices keep a fake address for its TTL, a restarted core must still know it
             "cache_file": dict({"enabled": True, "path": cache_path}, **({"store_fakeip": True} if fakeip else {})),

@@ -1036,7 +1036,7 @@ function serviceInfo() {
 const PAGES = [
   ["overview", "Обзор"], ["monitor", "Трафик", () => (S.connlog && !S.connlog.error ? problems().length : 0), "bad"],
   "-", ["sections", "Секции", () => S.cfg.sections.length], ["servers", "Серверы", () => (S.cfg.servers || []).length], ["entries", "Точки входа", () => S.cfg.entries.length], ["settings", "Настройки"],
-  "-", ["logs", "Логи"], ["setup", "Настройка UniFi"],
+  "-", ["logs", "Логи"], ["debug", "Отладка"], ["setup", "Настройка UniFi"],
 ];
 const pageTitle = () => T((PAGES.find((p) => p[0] === S.page) || [, ""])[1]);
 

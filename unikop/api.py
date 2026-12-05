@@ -332,6 +332,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.fail(404, tr("не найдено"))
         self.send(200, srcip.check(self.body().get("wait", 20)))
 
+    def h_get_debug(self, rest):
+        """GET /api/debug: what the gateway can run (ping, traceroute)."""
+        from . import debug
+        self.send(200, {"tools": debug.tools()})
+
+    def h_post_debug(self, rest):
+        """POST /api/debug/<route|ping|traceroute|dns|port|http>: the «Отладка» page (see debug.py)."""
+        from . import debug
+        b = self.body()
+        tool = rest[0] if len(rest) == 1 else ""
+        calls = {
+            "route": lambda: debug.route(b.get("host"), b.get("device"), b.get("port"), b.get("entry")),
+            "ping": lambda: debug.ping(b.get("host")),
+            "traceroute": lambda: debug.traceroute(b.get("host")),
+            "dns": lambda: debug.dns(b.get("host")),
+            "port": lambda: debug.port(b.get("host"), b.get("port")),
+            "http": lambda: debug.http(b.get("host"), b.get("outbound")),
+        }
+        if tool not in calls:
+            return self.fail(404, tr("не найдено"))
+        self.send(200, calls[tool]())
+
     def h_post_logs(self, rest):
         """POST /api/logs/clear: entries up to now are left out of the Logs page (journald keeps them)."""
         from . import logs

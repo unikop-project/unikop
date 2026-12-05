@@ -218,6 +218,71 @@ def demo_updates(run):
     return wrapped
 
 
+def demo_debug():
+    """The «Отладка» page: a downloaded list to match against, and command outputs as on a gateway."""
+    from unikop import debug
+    folder = os.path.join(core.P.root, "rulesets")
+    os.makedirs(folder, exist_ok=True)
+    for key, suffixes in (("list-ru_blocked_all", ["youtube.com", "instagram.com", "x.com"]),
+                          ("list-ads", ["doubleclick.net", "adfox.ru"]), ("list-ru_only", ["vk.com", "gosuslugi.ru"])):
+        with open(os.path.join(folder, key + ".json"), "w") as f:
+            json.dump({"version": 2, "rules": [{"domain_suffix": suffixes}]}, f)
+    with open(core.applied_path(), "w") as f:
+        json.dump(core.load_config(), f, ensure_ascii=False)
+    fake_ips = {"youtube.com": "142.250.74.46", "www.youtube.com": "142.250.74.46", "github.com": "140.82.121.4"}
+    debug.resolve = lambda host, timeout=5, family=0: [host] if host[:1].isdigit() else [fake_ips.get(host, "93.184.216.34")]
+    debug.tools = lambda: {"ping": True, "traceroute": True}
+    real = core.run
+
+    def run(*args, check=True, timeout=None):
+        class R:
+            returncode, stdout = 0, ""
+        if args and args[0] == "ping":
+            host = args[-1]
+            ip = debug.resolve(host)[0]
+            _time_sleep(2)
+            R.stdout = "PING %s (%s) 56(84) bytes of data.\n" % (host, ip) + "".join(
+                "64 bytes from %s: icmp_seq=%d ttl=57 time=%.1f ms\n" % (ip, i + 1, 18 + i * 1.7) for i in range(4)) + \
+                "\n--- %s ping statistics ---\n4 packets transmitted, 4 received, 0%% packet loss, time 3004ms\n" \
+                "rtt min/avg/max/mdev = 18.0/20.6/23.1/1.9 ms\n" % host
+            return R()
+        if args and args[0] in ("traceroute", "tracepath", "busybox"):
+            host = args[-1]
+            _time_sleep(3)
+            hops = ["192.168.1.1", "10.20.0.1", "*", "188.254.2.153", "72.14.209.81", debug.resolve(host)[0]]
+            R.stdout = "traceroute to %s (%s), 20 hops max, 60 byte packets\n" % (host, hops[-1]) + "".join(
+                (" %d  *\n" % (i + 1)) if h == "*" else (" %d  %s  %.3f ms\n" % (i + 1, h, 1.2 + i * 4.1))
+                for i, h in enumerate(hops))
+            return R()
+        return real(*args, check=check, timeout=timeout)
+    core.run = run
+
+    def dns_query(server, name, qtype=1, port=53, timeout=3):
+        if server == "1.1.1.1" and qtype == 1 and name.endswith("youtube.com"):
+            raise socket.timeout()
+        return ["198.18.0.%d" % (len(name) % 250)] if port != 53 and qtype == 1 else (
+            [fake_ips.get(name, "93.184.216.34")] if qtype == 1 else [])
+    import socket
+    debug.dns_query = dns_query
+    real_conn = socket.create_connection
+
+    def create_connection(addr, timeout=None, *a, **kw):
+        if addr[0] in ("127.0.0.1", "localhost"):
+            return real_conn(addr, timeout, *a, **kw)
+        _time_sleep(0.3)
+        if addr[1] == 25:
+            raise socket.timeout()
+
+        class C:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *e):
+                return False
+        return C()
+    debug.socket.create_connection = create_connection
+
+
 def _time_sleep(n):
     import time
     time.sleep(n)
@@ -266,6 +331,7 @@ def main(port):
     from unikop import srcip
     srcip.check = lambda wait=20: (_time_sleep(3), {"verdict": "preserved", "sources": [["192.168.1.23", 14], ["192.168.1.40", 6]]})[1]
     core.run = demo_updates(demo_journal(core.run))
+    demo_debug()
     from unikop.history import History
     hist = History()
     import random

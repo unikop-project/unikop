@@ -823,6 +823,26 @@ table.connlog col.c-route{width:22%}
 }
 table.devices td.num{white-space:nowrap}
 .warn-text{color:var(--red-text)}
+/* «Отладка» */
+.chip.green{background:var(--ok-soft);border-color:transparent;color:var(--green-text)}
+.ok-text{color:var(--green-text)}
+.dbg-form{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-end;margin:4px 0 0}
+.dbg-form .field{margin:0;flex:1 1 220px;min-width:0}
+.dbg-form .field:has(.dbg-port){flex:0 0 96px}
+.dbg-form .field:has(select){flex:0 1 200px}
+.dbg-go{flex:none;padding-bottom:1px}
+.dbg-result{margin-top:18px;padding-top:16px;border-top:1px solid var(--border)}
+.dbg-verdict{font-size:16px;margin:0 0 8px;overflow-wrap:anywhere}
+.dbg-verdict .chip{font-size:13px;vertical-align:1px}
+.dbg-facts{margin:0 0 12px;padding-left:18px;line-height:1.55}
+.dbg-facts li{margin:2px 0;overflow-wrap:anywhere}
+.dbg-check{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dbg-cmd-out{margin-top:16px}
+.dbg-cmd-out:empty{display:none}
+.dbg-sum{margin:0 0 10px}
+pre.dbg-out{margin:0;padding:12px 14px;font:12.5px/1.5 var(--mono);background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius);max-height:420px;overflow:auto;white-space:pre}
+table.dbg-dns td.mono{font-family:var(--mono);font-size:12.5px;overflow-wrap:anywhere}
+@media (max-width:600px){.dbg-form .field,.dbg-form .field:has(select){flex:1 1 100%}.dbg-form .field:has(.dbg-port){flex:0 0 120px}.dbg-go{flex:1 1 auto}.dbg-go .btn{width:100%;min-height:44px}pre.dbg-out{font-size:11.5px}}
 
 /* UniFi-style menu and lists: a line icon before each item and row */
 .nav button{justify-content:flex-start;gap:10px}
@@ -1035,6 +1055,7 @@ const EN = /*EN-BEGIN*/{
 " · пауза": " · paused",
 " · пиров: ": " · peers: ",
 " · повторяется": " · repeats",
+" · порт ": " · port ",
 " · последняя ошибка ": " · last error ",
 " · предположительно": " · device guessed",
 " · проверю после перезапуска": " · will check after the restart",
@@ -1047,6 +1068,7 @@ const EN = /*EN-BEGIN*/{
 " · секции выбирают их в шаге «Куда отправлять»": " · sections pick them in the «Where to send» step",
 " · снова активны и оставлены: ": " · active again and kept: ",
 " · устройство определено предположительно": " · the device is a guess",
+" · цель не ответила": " · the target did not answer",
 " · через sing-box-forkop": " · via sing-box-forkop",
 " в ": " at ",
 " в «": " to \"",
@@ -1058,9 +1080,12 @@ const EN = /*EN-BEGIN*/{
 " выше.": " above.",
 " д назад": " d ago",
 " для ": " for ",
+" до цели": " to the target",
 " за 15 мин": " in 15 min",
 " за 15 минут": " in 15 minutes",
 " за 15 минут.": " in 15 minutes.",
+" забирает весь трафик точки входа": " takes all traffic of the entry",
+" забирает весь трафик этого устройства": " takes all traffic of this device",
 " и ещё ": " and more: ",
 " из ": " of ",
 " изменены": " changed",
@@ -1072,8 +1097,10 @@ const EN = /*EN-BEGIN*/{
 " мс за 6 ч": " ms over 6 h",
 " мс, макс ": " ms, max ",
 " не добавлена: ей нужен сервер.": " was not added: it needs a server.",
+" не ответил": " did not answer",
 " не скачано": " not downloaded",
 " от ": " from ",
+" открыт: ": " is open: ",
 " перед применением": " before applying",
 " по ": " to ",
 " пока не виден. Проверяю каждые 3 секунды…": " is not visible yet. Checking every 3 seconds…",
@@ -1082,6 +1109,7 @@ const EN = /*EN-BEGIN*/{
 " приватный: чтобы роутер видел релизы, нужен токен GitHub только на чтение. На GitHub: ": " is private: for the router to see its releases it needs a read-only GitHub token. On GitHub: ",
 " с ": " from ",
 " с ошибкой": " with errors",
+" секции ": " of the section ",
 " теперь «Напрямую».": " now \"Direct\".",
 " убран из секции; в «Серверах» он остался.": " removed from the section; it stays in «Servers».",
 " удалена.": " deleted.",
@@ -1097,6 +1125,7 @@ const EN = /*EN-BEGIN*/{
 " — её трафик временно идёт напрямую. Вернётся сам, когда сервер ответит.": " — its traffic goes direct for now. It switches back automatically when the server responds.",
 " — изменено": " — changed",
 " — изменены": " — changed",
+" — на роутере нет файла ядра, чтобы их прочитать.": " (the router has no core file to read them with).",
 " — останутся без интернета;": " — they stay without internet;",
 " — первой": " — first",
 " — пойдут напрямую через провайдера, мимо секций.": " — they go direct through the provider, past the sections.",
@@ -1112,8 +1141,10 @@ const EN = /*EN-BEGIN*/{
 "+ Сервер": "+ Server",
 "+ Список": "+ List",
 "+ подсети": "+ subnets",
+", в среднем ": ", on average ",
 ", включено ": ", on: ",
 ", загружено ": ", loaded ",
+", записи служб — в ": ", service records in ",
 ", или по SSH:": ", or over SSH:",
 ", но служба unikop не работает": ", but the unikop service is not running",
 ", он не отвечает. Секция сама перейдёт на ": ", and it does not answer. The section moves to ",
@@ -1124,6 +1155,7 @@ const EN = /*EN-BEGIN*/{
 ", рукопожатие ": ", handshake ",
 ", рукопожатия пока нет — подождите полминуты": ", no handshake yet — give it half a minute",
 ", сейчас ↓ ": ", now ↓ ",
+", соединение за ": ", connected in ",
 ". Конфигурация изменилась после запуска? Примените её.": ". Did the configuration change since it started? Apply it.",
 ". Конфигурация применена — всё готово.": ". The configuration is applied — all done.",
 ". Они хранятся только в этом браузере.": ". They are kept only in this browser.",
@@ -1131,9 +1163,12 @@ const EN = /*EN-BEGIN*/{
 ". Правка коснётся всех.": ". A change affects all of them.",
 ". Секции выбирают их в шаге «Куда отправлять».": ". Sections pick them in the «Where to send» step.",
 ". Стрелки — по шагам.": ". Arrow keys step through.",
+". Укажите устройство, чтобы учесть их.": ". Enter a device to take them into account.",
 "1 ч": "1 h",
 "1 час": "1 hour",
+"1.1.1.1 напрямую": "1.1.1.1 directly",
 "15 мин": "15 min",
+"198.18.x.x — адреса FakeIP: так sing-box отвечает на имена секций с сервером, это нормально.": "198.18.x.x are FakeIP addresses: this is how sing-box answers for names of sections with a server, which is fine.",
 "3 часа": "3 hours",
 "30 мин": "30 min",
 "6 часов": "6 hours",
@@ -1148,6 +1183,7 @@ const EN = /*EN-BEGIN*/{
 "BitTorrent всегда напрямую": "BitTorrent always direct",
 "Bootstrap DNS (для имён DNS-серверов)": "Bootstrap DNS (for DNS server names)",
 "DNS UniFi — как без unikop": "UniFi DNS — as without unikop",
+"DNS sing-box (для устройств)": "sing-box DNS (for devices)",
 "DNS не ответил": "DNS did not answer",
 "DNS не отвечает": "DNS is not answering",
 "DNS только для устройств": "DNS only for devices",
@@ -1185,6 +1221,7 @@ const EN = /*EN-BEGIN*/{
 "unikop сам не VPN: трафик секций уходит через ваш сервер. Обычно это подписка VPN-провайдера — https-адрес из его приложения или личного кабинета; подойдёт и одна ссылка vless://, trojan:// и т. п., или конфиг WireGuard.": "unikop is not a VPN itself: section traffic leaves through your server. Usually it is your VPN provider's subscription, an https address from its app or account page; a single vless://, trojan:// etc. link or a WireGuard config works too.",
 "unikop сам ответит им на DNS: сайты из списков получат FakeIP и откроются через сервер по имени, даже если DNS провайдера подменяет адреса. Вступит в силу после «Применить».": "unikop will answer their DNS itself: the sites in the lists get FakeIP and open through the server by name, even if the ISP's DNS swaps addresses. Takes effect after «Apply».",
 "«": "\"",
+"«Открыть сайт» — запрос через ядро, как его сделало бы устройство; показывает, отвечает ли сайт этим путём.": "«Open the site» sends a request through the core, as a device would, and shows whether the site answers that way.",
 "«Применить» запустит её снова, или по SSH:": "\"Apply\" starts it again, or over SSH:",
 "«Применить» не удастся: файл ядра не установлен": "Apply will fail: the core file is not installed",
 "«Применить» перезапустит службу unikop: соединения прервутся на пару секунд.": "\"Apply\" restarts the unikop service: connections drop for a couple of seconds.",
@@ -1208,10 +1245,12 @@ const EN = /*EN-BEGIN*/{
 "Адрес не ответил вовремя": "The address did not answer in time",
 "Адрес не ответил напрямую": "Address did not answer directly",
 "Адрес отказал в соединении": "The address refused the connection",
+"Адрес по DNS роутера: ": "Address from the router's DNS: ",
 "Адрес подписки": "Subscription URL",
 "Адрес подписки хранится только на роутере. Роутер скачивает её сам и обновляет по расписанию.": "The subscription address is kept on the router only. The router downloads it and refreshes it on schedule.",
 "Адрес проверки": "Test URL",
 "Адрес проверки задержки": "Latency test URL",
+"Адреса": "Addresses",
 "Адреса устройств доходят (": "Device addresses come through (",
 "Активные": "Active",
 "Б": "B",
@@ -1222,6 +1261,7 @@ const EN = /*EN-BEGIN*/{
 "Бета (dev)": "Beta (dev)",
 "Блокировать": "Block",
 "Блокировать трафик секции (ничего не уходит мимо прокси)": "Block section traffic (nothing bypasses the proxy)",
+"Блокируется": "Blocked",
 "Будет скачано ~%s МБ.": "About %s MB will be downloaded.",
 "В «Серверах» уже есть сервер ": "«Servers» already has a server ",
 "В «Серверах»: ": "In «Servers»: ",
@@ -1304,6 +1344,9 @@ const EN = /*EN-BEGIN*/{
 "Выключено: ": "Turned off: ",
 "Выключить": "Disable",
 "Выключить найденные": "Disable found",
+"Выполнить": "Run",
+"Выполняется…": "Running…",
+"Выполняются на самом роутере, мимо секций: показывают его собственный выход в интернет.": "These run on the router itself, outside the sections: they show its own way out to the internet.",
 "Высота графиков одна для всех устройств: по самому загруженному из всех, не из показанных": "All charts share one height: scaled to the busiest device of all, not only of those shown",
 "Выше": "Up",
 "ГБ": "GB",
@@ -1352,6 +1395,7 @@ const EN = /*EN-BEGIN*/{
 "Если сервер не отвечает": "If a server doesn't respond",
 "Если сервер не работает": "If the server is down",
 "Если сервер секции не отвечает": "If a section's server doesn't respond",
+"Есть ответ": "Answered",
 "Есть черновик": "Unapplied draft found",
 "Ещё": "More",
 "Ещё ": "More: ",
@@ -1430,6 +1474,8 @@ const EN = /*EN-BEGIN*/{
 "Как выбирать сервер": "How to choose the server",
 "Как идёт трафик": "How traffic flows",
 "Как подключить": "How to connect",
+"Какая секция заберёт соединение и почему — по применённой конфигурации, правило за правилом.": "Which section takes the connection and why, from the applied configuration, rule by rule.",
+"Какие адреса возвращают разные DNS: резолвер роутера, DNS sing-box и 1.1.1.1 — расхождение подскажет подмену или блокировку.": "Which addresses different DNS servers return: the router's resolver, sing-box DNS and 1.1.1.1. A difference points to spoofing or blocking.",
 "Какие серверы участвуют": "Servers to use",
 "Какой сервер работает сейчас и с какой задержкой; в режиме «Вручную» — выбор нажатием.": "Which server works now and with what delay; in \"Manual\" mode a click picks one.",
 "Канал обновлений": "Update channel",
@@ -1439,15 +1485,19 @@ const EN = /*EN-BEGIN*/{
 "Клавиша N": "Key N",
 "Клиенты UniFi": "UniFi clients",
 "Когда": "When",
+"Команда": "Command",
 "Коммит на GitHub": "Commit on GitHub",
 "Конфиг WireGuard или AmneziaWG (.conf)": "WireGuard or AmneziaWG config (.conf)",
 "Конфиг проверится сам, как только вы его вставите.": "The config is checked as soon as you paste it.",
+"Конфигурация ещё не применялась: показано по сохранённой.": "The configuration has not been applied yet: this is from the saved one.",
 "Конфигурация применена, но состояние роутера не загрузилось: ": "The config is applied, but the router's state did not load: ",
 "Конфигурация сохранена, но служба не работает: ": "The configuration is saved, but the service isn't running: ",
 "Конфигурация, работавшая до ": "The configuration that ran until ",
 "Куда отправлено": "Sent to",
 "Куда отправлять": "Where to send",
+"Куда пойдёт сайт?": "Where will a site go?",
 "Латиница, цифры и «-». Потом не меняется: ключи WireGuard привязаны к нему.": "Latin letters, digits, and \"-\". Can't be changed later: WireGuard keys are tied to it.",
+"Логах": "Logs",
 "Логи": "Logs",
 "Логи не загрузились: ": "Logs did not load: ",
 "Логи очищены": "Logs cleared",
@@ -1462,6 +1512,7 @@ const EN = /*EN-BEGIN*/{
 "Место в списке": "Position in the list",
 "Место в списке: ": "Place in the list: ",
 "Место меняется в секции, шаг «Место в списке».": "The place is changed in the section, step «Place in the list».",
+"На роутере нет этой команды": "The router does not have this command",
 "На роутере сохранена конфигурация, которая не запущена: правка по SSH или неудачное применение. Работает прежняя.": "The router holds a saved configuration that isn't running: an edit over SSH or a failed apply. The previous one is running.",
 "На роутере: ": "On the router: ",
 "Наборы правил": "Rule sets",
@@ -1497,6 +1548,7 @@ const EN = /*EN-BEGIN*/{
 "Не переключать": "Do not switch",
 "Не применено: конфигурацию изменили в другом месте": "Not applied: the config was changed elsewhere",
 "Не применено: работает прежняя конфигурация": "Not applied: the previous configuration is still running",
+"Не проверены списки: ": "Lists not checked: ",
 "Не проверять, если нет трафика": "Pause checks with no traffic after",
 "Не сохранено: конфигурация не прошла проверку": "Not saved: the configuration failed validation",
 "Не удалось получить данные с роутера": "Could not get data from the router",
@@ -1514,6 +1566,7 @@ const EN = /*EN-BEGIN*/{
 "Нет включённой секции «Через сервер». Создайте её на странице «Секции».": "No enabled \"Through a server\" section. Create one on the \"Sections\" page.",
 "Нет данных": "No data",
 "Нет маршрута до адреса": "No route to the address",
+"Нет ответа": "No answer",
 "Нет рукопожатия": "No handshake",
 "Нет связи с роутером. Проверьте сеть и нажмите «Повторить».": "No connection to the router. Check the network and click \"Retry\".",
 "Нет связи с этой сетью: проверьте подключение роутера или IPv6.": "That network is unreachable: check the router's uplink or IPv6.",
@@ -1565,10 +1618,12 @@ const EN = /*EN-BEGIN*/{
 "Остановить службу?": "Stop the service?",
 "Остановлена из панели": "Stopped from the panel",
 "От 0 до 10000 мс": "From 0 to 10000 ms",
+"Отвечает ли адрес роутеру и с какой задержкой.": "Whether the address answers the router, and how fast.",
 "Отдано": "Sent",
 "Отдельный процесс для AmneziaWG и xhttp (с ядром sing-box 1.13)": "A separate process for AmneziaWG and xhttp (with the sing-box 1.13 core)",
 "Отключить QUIC (HTTP/3) — сайты перейдут на TCP, это часто ускоряет YouTube через прокси": "Disable QUIC (HTTP/3): sites fall back to TCP, which often speeds up YouTube over a proxy",
 "Откройте приложение Network и нажмите шестерёнку Settings внизу меню.": "Open the Network app and click the Settings gear at the bottom of the menu.",
+"Открывается ли TCP-соединение с роутера на этот порт.": "Whether a TCP connection from the router to this port opens.",
 "Открыто сейчас: ": "Open now: ",
 "Открытые": "Open",
 "Открытые соединения — от sing-box сейчас, закрытые — замеченные роутером (последние 1000), ошибки — из журнала sing-box (последние 300). Строка раскрывается: время, сообщение, куда отправлено. Устройство у ошибки сервера определяется по соединениям к тому же адресу.": "Open connections come from sing-box right now, closed ones are those the router noticed (last 1000), errors come from the sing-box log (last 300). A row expands to show the time, the message and where it was sent. The device for a server error is inferred from connections to the same address.",
@@ -1581,10 +1636,13 @@ const EN = /*EN-BEGIN*/{
 "Открыть как «Подписку»": "Open as \"Subscription\"",
 "Открыть как черновик": "Open as draft",
 "Открыть конфигурацию, работавшую до этого «Применить», как черновик": "Open the configuration that ran before this «Apply» as a draft",
+"Открыть сайт напрямую": "Open the site directly",
+"Открыть сайт через секцию": "Open the site through the section",
 "Открыть секции": "Open sections",
 "Открыть секцию ": "Open section ",
 "Открыть секцию «": "Open section \"",
 "Открыть снова": "Open again",
+"Отладка": "Debug",
 "Отмена": "Cancel",
 "Отменить": "Undo",
 "Отметьте секции, чтобы включить, выключить или переместить их вместе.": "Tick sections to turn them on, off or move them together.",
@@ -1669,6 +1727,7 @@ const EN = /*EN-BEGIN*/{
 "Получено": "Received",
 "Получено + отдано, по секциям": "Received + sent, by section",
 "Получено за 6 ч": "Received in 6 h",
+"Порт": "Port",
 "Порт на 127.0.0.1": "Port on 127.0.0.1",
 "Порт уже занят другой точкой входа": "Port is already used by another entry point",
 "Порт: 1024–65535": "Port: 1024–65535",
@@ -1684,6 +1743,7 @@ const EN = /*EN-BEGIN*/{
 "Поставить перед ": "Move above ",
 "Похоже на содержимое подписки, а не на ссылку сервера: вставьте её https-адрес в тип «Подписка».": "This looks like the contents of a subscription, not a server link: paste its https address into the \"Subscription\" type.",
 "Почему не запустилось — в журнале:": "Why it didn't start is in the log:",
+"Почему: ": "Why: ",
 "Правило sing-box": "sing-box rule",
 "Правки из прошлого раза не применены: ": "Edits from last time weren't applied: ",
 "Правки остались в черновике. Обновите состояние, прежде чем применять снова.": "The edits are kept as the draft. Reload the state before applying again.",
@@ -1709,6 +1769,7 @@ const EN = /*EN-BEGIN*/{
 "Проверить все": "Check all",
 "Проверить задержку": "Test latency",
 "Проверить и включить": "Check and turn on",
+"Проверить маршрут": "Check the route",
 "Проверить обновления": "Check for updates",
 "Проверить сейчас": "Check now",
 "Проверить сервер": "Check server",
@@ -1740,6 +1801,7 @@ const EN = /*EN-BEGIN*/{
 "Разрешить небезопасное: без проверки сертификата или без шифрования": "Allow unsafe: no certificate check or no encryption",
 "Разрешить небезопасные серверы: без проверки сертификата или без шифрования": "Allow unsafe servers: no certificate check or no encryption",
 "Раньше этот адрес открывался — скорее всего, сбой DNS, а не сайта. Если так со всеми сайтами — проверьте DNS роутера.": "This address opened before — most likely a DNS failure, not the site. If every site fails this way, check the router's DNS.",
+"Резолвер роутера": "Router's resolver",
 "Результат неизвестен: нет ответа от роутера": "Result unknown: no answer from the router",
 "Реклама": "Ads",
 "Реклама и трекеры": "Ads and trackers",
@@ -1752,8 +1814,10 @@ const EN = /*EN-BEGIN*/{
 "Российское": "Russian",
 "Роутер не достучался до сервера: адрес недоступен с роутера или закрыт сетью.": "The router couldn't reach the server: the address isn't reachable from the router or is blocked by the network.",
 "Роутер не знает адрес панели (HTTP 404). Включите её снова по SSH: unikop web enable": "The router doesn't know the panel's address (HTTP 404). Turn it on again over SSH: unikop web enable",
+"Роутер не нашёл адрес сайта: проверены только правила по имени.": "The router did not find the site's address: only rules by name were checked.",
 "Роутер работает с новой конфигурацией. Проверьте «Трафик», что всё идёт как ожидалось.": "The router runs the new config. Check \"Traffic\" that everything flows as expected.",
 "Роутер раз в 10 секунд смотрит открытые соединения и складывает их по устройствам и минутам; график — средняя скорость за 5 минут, «сейчас» — последний замер. Мини-графики в таблице в одном масштабе. Соединение короче 10 секунд может не попасть в цифры.": "Every 10 seconds the router looks at open connections and adds them up by device and minute; the chart is the average speed over 5 minutes, \"now\" is the latest sample. The mini charts in the table share one scale. A connection shorter than 10 seconds may be missed.",
+"Сайт или IP-адрес": "Site or IP address",
 "Сайт, IP, устройство": "Site, IP, device",
 "Сайт, IP, устройство, секция, сервер или сервис (youtube, telegram…)": "Site, IP, device, section, server or service (youtube, telegram…)",
 "Сайты": "Sites",
@@ -1817,6 +1881,7 @@ const EN = /*EN-BEGIN*/{
 "Сервисы": "Services",
 "Сертификат сервера не прошёл проверку.": "The server's certificate failed verification.",
 "Сессия UniFi истекла — обновите страницу и войдите снова": "UniFi session expired. Refresh the page and sign in again.",
+"Сетевые команды": "Network commands",
 "Сеть целиком — подсетью, например 192.168.77.0/24.": "A whole network as a subnet, say 192.168.77.0/24.",
 "Система": "System",
 "Скачать": "Download",
@@ -1909,6 +1974,7 @@ const EN = /*EN-BEGIN*/{
 "Статические записи": "Static records",
 "Стратегия": "Strategy",
 "Стратегия DNS": "DNS strategy",
+"Строю маршрут… до минуты": "Tracing the route… up to a minute",
 "Суффикс имён": "Name suffix",
 "Сюда не попадёт: раньше сработает ": "Won't reach this section: matched first by ",
 "Сюда трафик не дойдёт: всё, что ловит секция, раньше забирает ": "No traffic will reach it: everything the section matches is taken first by ",
@@ -1931,6 +1997,7 @@ const EN = /*EN-BEGIN*/{
 "Только IPv4": "IPv4 only",
 "Только IPv6": "IPv6 only",
 "Только выбранные": "Only selected",
+"Только для отдельных устройств: ": "Only for certain devices: ",
 "Только для своего сервера с самоподписанным сертификатом: без проверки трафик можно перехватить.": "Only for your own server with a self-signed certificate: without the check, traffic can be intercepted.",
 "Только для точек входа": "Only for entry points",
 "Только для устройств": "Only for devices",
@@ -1973,6 +2040,7 @@ const EN = /*EN-BEGIN*/{
 "Укажите DNS-сервер ниже (лучше https:// или tls://): без него запросы всё равно уйдут резолверу роутера, а через него провайдеру.": "Set a DNS server below (https:// or tls:// is best): without one the queries still go to the router's resolver, and through it to the ISP.",
 "Укажите имя": "Enter a name",
 "Укажите название секции": "Enter a section name",
+"Укажите сайт или IP-адрес": "Enter a site or an IP address",
 "Укажите целое число больше нуля": "Enter a whole number greater than zero",
 "Уровень": "Level",
 "Уровень логов": "Log level",
@@ -2023,7 +2091,9 @@ const EN = /*EN-BEGIN*/{
 "Формат": "Format",
 "Хостинги и CDN": "Hosting and CDN",
 "Цепочка": "Chain",
+"Через": "Via",
 "Через sing-box — на DNS-серверы ниже": "Through sing-box — to the DNS servers below",
+"Через какие узлы идёт трафик самого роутера и где он теряется.": "Which hops the router's own traffic passes and where it gets lost.",
 "Через полторы минуты без ответов устройства временно спрашивают UniFi (имена видит его DNS-сервер), а через минуту после восстановления возвращаются.": "After a minute and a half without answers devices ask UniFi for now (its DNS server sees the names), and return a minute after it recovers.",
 "Через сервер": "Via server",
 "Через сервер…": "Through a server…",
@@ -2058,6 +2128,8 @@ const EN = /*EN-BEGIN*/{
 "адрес": "address",
 "адрес добавлен": "address added",
 "адрес есть ": "the address is ",
+"адрес локальной сети — всегда напрямую": "a local network address: always direct",
+"адрес самого роутера — через туннель не ходит": "the router's own address: it never goes through the tunnel",
 "адреса": "addresses",
 "адреса добавлены": "addresses added",
 "адресов": "addresses",
@@ -2090,6 +2162,7 @@ const EN = /*EN-BEGIN*/{
 "готово": "done",
 "д": "d",
 "действие: ": "action: ",
+"домен": "domain",
 "домен и поддомены": "domain and subdomains",
 "доступна ": "available: ",
 "другие: ": "differ: ",
@@ -2119,6 +2192,8 @@ const EN = /*EN-BEGIN*/{
 "или ещё ": "or ",
 "или регулярное выражение": "or a regular expression",
 "иначе: ": "also differs: ",
+"любое": "any",
+"маршрут не построен": "no route traced",
 "мин": "min",
 "мин ": "min ",
 "мс": "ms",
@@ -2139,6 +2214,9 @@ const EN = /*EN-BEGIN*/{
 "настройки": "settings",
 "не видно в истории соединений": "not seen in the connection history",
 "не заданы — для всех": "not set — for all",
+"не ответил": "did not answer",
+"не ответил за 5 с": "no answer in 5 s",
+"не ответил ни на один из ": "answered none of ",
 "не отвечает": "not answering",
 "не подошло ни в одну секцию": "matched no section",
 "не позже ": "no later than ",
@@ -2155,11 +2233,15 @@ const EN = /*EN-BEGIN*/{
 "нет трафика": "no traffic",
 "нет условий": "no conditions",
 "ни в одной секции": "in no section",
+"ни одна секция не подошла — всё остальное идёт напрямую": "no section matched: everything else goes direct",
 "никогда": "never",
 "новая": "new",
 "обновлено ": "updated ",
 "одна шкала для всех": "one scale for all",
 "определено предположительно: по соединениям к этому адресу в то же время": "a guess: from connections to this address at the same time",
+"ответил": "answered",
+"ответил ": "answered ",
+"ответил за ": "answered in ",
 "отвечает ": "answering: ",
 "отвечают ": "answering: ",
 "открыто": "open",
@@ -2185,6 +2267,7 @@ const EN = /*EN-BEGIN*/{
 "подсети": "subnets",
 "получено ": "received ",
 "порт ": "port ",
+"порт подходит под секцию ": "the port matches the section ",
 "порты": "ports",
 "порты ": "ports ",
 "порядок серверов": "server order",
@@ -2193,6 +2276,7 @@ const EN = /*EN-BEGIN*/{
 "после шага ": "after step ",
 "последнее ": "last ",
 "последний трафик ": "last traffic ",
+"правило конфигурации": "a configuration rule",
 "правка": "edit",
 "правки": "edits",
 "правку": "edit",
@@ -2220,6 +2304,7 @@ const EN = /*EN-BEGIN*/{
 "с": "s",
 "с Kill Switch": "with Kill Switch",
 "сайт": "site",
+"сайт в списке ": "the site is in the list ",
 "сайта": "sites",
 "сайтов": "sites",
 "сбои": "failures",
@@ -2229,15 +2314,18 @@ const EN = /*EN-BEGIN*/{
 "своих записей": "own entries",
 "своих записи": "own entries",
 "своих записях": "own entries",
+"свой адрес секции ": "an own address of the section ",
 "своя запись": "own entry",
 "сейчас": "current",
 "сейчас ": "now ",
 "сейчас работает ": "now running ",
+"сейчас: ": "now: ",
 "секции": "sections",
 "секции включены": "sections enabled",
 "секций": "sections",
 "секций включено": "sections enabled",
 "секция": "section",
+"секция ": "the section ",
 "секция включена": "section enabled",
 "секция не найдена": "section not found",
 "секция не найдена: тег «": "section not found: tag \"",
@@ -2252,6 +2340,7 @@ const EN = /*EN-BEGIN*/{
 "серверы": "servers",
 "сеть": "network",
 "слишком много перезапусков подряд": "too many restarts in a row",
+"слово в адресе": "word in the address",
 "служба не работает": "service not running",
 "совпадает с текущей": "same as the current one",
 "соединение": "connection",
@@ -2279,10 +2368,14 @@ const EN = /*EN-BEGIN*/{
 "уберёт: ": "removes: ",
 "уже в ": "already in ",
 "уже в секции": "already in the section",
+"узел": "hop",
+"узла": "hops",
+"узлов": "hops",
 "устройств": "devices",
 "устройства": "device",
 "устройства: ": "devices: ",
 "устройство": "device",
+"устройство в исключениях (Настройки) — всегда напрямую": "the device is excluded (Settings): always direct",
 "устройство не определено": "device unknown",
 "файл": "file",
 "файла": "files",
@@ -2292,6 +2385,7 @@ const EN = /*EN-BEGIN*/{
 "через первый отвечающий из:": "through the first answering of:",
 "через самый быстрый из:": "through the fastest of:",
 "через сервер": "via server",
+"шаблон": "pattern",
 "этот": "this one",
 "↑ Отдано": "↑ Sent",
 "↓ Получено": "↓ Received"
@@ -3335,7 +3429,7 @@ function serviceInfo() {
 const PAGES = [
   ["overview", "Обзор"], ["monitor", "Трафик", () => (S.connlog && !S.connlog.error ? problems().length : 0), "bad"],
   "-", ["sections", "Секции", () => S.cfg.sections.length], ["servers", "Серверы", () => (S.cfg.servers || []).length], ["entries", "Точки входа", () => S.cfg.entries.length], ["settings", "Настройки"],
-  "-", ["logs", "Логи"], ["setup", "Настройка UniFi"],
+  "-", ["logs", "Логи"], ["debug", "Отладка"], ["setup", "Настройка UniFi"],
 ];
 const pageTitle = () => T((PAGES.find((p) => p[0] === S.page) || [, ""])[1]);
 
@@ -5256,6 +5350,172 @@ function templateDrawing() {
     return out;
   };
 }
+// ------------------------------------------------------------------ debug: where a site goes, network commands
+// «Куда пойдёт сайт?» reads the applied configuration rule by rule, as the core would; the commands run
+// on the router itself, outside the sections (its own way out), one at a time.
+Object.assign(ICONS, { debug: "M2.5 3h11v10h-11zM5 6.5l2 1.5-2 1.5M8.5 10h2.5" });
+NAV_ICON.debug = "debug";
+if (!S.dbg) S.dbg = { host: "", device: "", port: "", entry: "", route: null, routeBusy: false, check: {},
+  cmdHost: "", tool: "ping", cmdPort: "443", out: null, cmdBusy: false, tools: null };
+
+const DBG_TOOLS = [["ping", "Ping"], ["traceroute", "Traceroute"], ["dns", "DNS"], ["port", "Порт"]];
+const DNS_VIA = { system: "Резолвер роутера", singbox: "DNS sing-box (для устройств)", "1.1.1.1": "1.1.1.1 напрямую" };
+const ITEM_WORD = { domain: "домен", domain_suffix: "домен и поддомены", domain_keyword: "слово в адресе", domain_regex: "шаблон", ip_cidr: "адреса" };
+
+async function dbgRun(path, body) {
+  return api("debug/" + path, { method: "POST", body });
+}
+async function runRoute() {
+  const D = S.dbg;
+  if (!D.host.trim()) { toast(T("Укажите сайт или IP-адрес"), "err"); focusKey("dbg-host"); return; }
+  D.routeBusy = true; D.check = {}; render();
+  try {
+    D.route = await dbgRun("route", { host: D.host.trim(), device: D.device.trim() || null, port: D.port.trim() || null, entry: D.entry || null });
+  } catch (e) { D.route = { error: plainError(e.message).text }; }
+  D.routeBusy = false; render(); focusKey("dbg-verdict");
+}
+async function runCheck(outbound) {
+  const D = S.dbg;
+  D.check[outbound] = { busy: true }; render();
+  try { D.check[outbound] = await dbgRun("http", { host: D.route.host, outbound }); }
+  catch (e) { D.check[outbound] = { error: plainError(e.message).text }; }
+  render();
+}
+async function runCmd() {
+  const D = S.dbg;
+  if (!D.cmdHost.trim()) { toast(T("Укажите сайт или IP-адрес"), "err"); focusKey("dbg-cmd-host"); return; }
+  D.cmdBusy = true; D.out = null; render();
+  const tool = D.tool;
+  try { D.out = Object.assign({ tool }, await dbgRun(tool, { host: D.cmdHost.trim(), port: D.cmdPort })); }
+  catch (e) { D.out = { tool, error: plainError(e.message).text }; }
+  D.cmdBusy = false; render(); focusKey("dbg-out");
+}
+
+// What the verdict means, in the owner's words.
+function routeReason(v) {
+  const sec = v.section ? "«" + v.section + "»" : "";
+  switch (v.kind) {
+    case "lists": return T("сайт в списке ") + "«" + v.list + "»" + T(" секции ") + sec;
+    case "dest": return v.item ? T("свой адрес секции ") + sec + ": " + T(ITEM_WORD[v.item.field] || v.item.field) + " " + v.item.value : T("свой адрес секции ") + sec;
+    case "ports": return T("порт подходит под секцию ") + sec;
+    case "devices": return T("секция ") + sec + T(" забирает весь трафик этого устройства");
+    case "all_traffic": return T("секция ") + sec + T(" забирает весь трафик точки входа");
+    case "private": return T("адрес локальной сети — всегда напрямую");
+    case "excluded": return T("устройство в исключениях (Настройки) — всегда напрямую");
+    case "gateway": return T("адрес самого роутера — через туннель не ходит");
+    case "final": return T("ни одна секция не подошла — всё остальное идёт напрямую");
+    default: return T("правило конфигурации");
+  }
+}
+function routeVerdict(r) {
+  const v = r.verdict, D = S.dbg;
+  const where = v.action === "reject" ? h("span", { class: "chip red" }, T("Блокируется"))
+    : v.outbound === "direct" || !v.outbound ? h("span", { class: "chip" }, T("Напрямую"))
+      : h("span", { class: "chip blue" }, T("Через сервер"));
+  const head = h("p", { class: "dbg-verdict", tabindex: "-1", "data-focus-key": "dbg-verdict" },
+    h("b", {}, r.host), " → ", v.section ? h("b", {}, v.section) : null, v.section ? " · " : null, where,
+    v.server ? [" ", h("span", { class: "muted" }, T("сейчас: ")), h("b", {}, tagLabel(v.server))] : null);
+  const facts = [];
+  facts.push(h("li", {}, T("Почему: "), routeReason(v), "."));
+  if (r.ips && r.ips.length && r.domain) facts.push(h("li", { class: "muted" }, T("Адрес по DNS роутера: ") + r.ips.join(", ") + T(" · порт ") + r.port));
+  if (r.domain && !(r.ips || []).length) facts.push(h("li", { class: "muted" }, T("Роутер не нашёл адрес сайта: проверены только правила по имени.")));
+  if ((r.device_sections || []).length) facts.push(h("li", {}, T("Только для отдельных устройств: ") + r.device_sections.map((n) => "«" + n + "»").join(", ") + T(". Укажите устройство, чтобы учесть их.")));
+  if ((r.unchecked || []).length) facts.push(h("li", { class: "warn-text" }, T("Не проверены списки: ") + r.unchecked.join(", ") + T(" — на роутере нет файла ядра, чтобы их прочитать.")));
+  if (!r.applied) facts.push(h("li", { class: "muted" }, T("Конфигурация ещё не применялась: показано по сохранённой.")));
+  const chk = (outbound, label) => {
+    const c = D.check[outbound];
+    const res = !c ? null : c.busy ? h("span", { class: "muted" }, T("Проверяю…"))
+      : c.error ? h("span", { class: "err-text" }, c.error)
+        : c.ok ? h("span", { class: "ok-text" }, T("ответил за ") + c.delay + T(" мс"))
+          : h("span", { class: "err-text" }, T("не ответил за 5 с"));
+    return h("span", { class: "dbg-check" }, h("button", { class: "btn", type: "button", disabled: c && c.busy, "data-focus-key": "dbg-chk:" + outbound, onclick: () => runCheck(outbound) }, label), res);
+  };
+  const acts = h("div", { class: "toolbar wrap" },
+    v.action === "route" && v.outbound && v.outbound !== "direct" ? chk(v.outbound, T("Открыть сайт через секцию")) : null,
+    chk("direct", T("Открыть сайт напрямую")),
+    v.section ? h("button", { class: "btn link-btn", type: "button", onclick: () => go("sections/" + encodeURIComponent(v.section)) }, T("Секция ") + "«" + v.section + "»") : null);
+  return h("div", { class: "dbg-result", "aria-live": "polite" }, head, h("ul", { class: "dbg-facts" }, facts), acts,
+    h("p", { class: "hint muted" }, T("«Открыть сайт» — запрос через ядро, как его сделало бы устройство; показывает, отвечает ли сайт этим путём.")));
+}
+function routeCard() {
+  const D = S.dbg;
+  const entries = S.cfg.entries || [];
+  const devs = typeof deviceList === "function" && S.clients && !S.clients.error ? deviceList() : [];
+  const inp = (key, k, attrs) => h("input", Object.assign({ value: D[k], "data-focus-key": key, oninput: (e) => { D[k] = e.target.value; } }, attrs));
+  const form = h("form", { class: "dbg-form", onsubmit: (e) => { e.preventDefault(); runRoute(); } },
+    field(T("Сайт или IP-адрес"), inp("dbg-host", "host", { type: "text", placeholder: "youtube.com", autocomplete: "off", spellcheck: "false", autocapitalize: "off", inputmode: "url" })),
+    field(T("Устройство"), inp("dbg-dev", "device", { type: "text", placeholder: T("любое"), list: "dbg-devs", autocomplete: "off", inputmode: "decimal" })),
+    field(T("Порт"), inp("dbg-port", "port", { type: "text", placeholder: "443", inputmode: "numeric", class: "dbg-port" })),
+    entries.length > 1 ? field(T("Точка входа"), select(D.entry || entries[0].id, entries.map((e) => ({ v: e.id, t: e.name || e.id })), { onchange: (e) => { D.entry = e.target.value; } })) : null,
+    h("div", { class: "dbg-go" }, h("button", { class: "btn primary", type: "submit", disabled: D.routeBusy, "data-focus-key": "dbg-route-go" }, D.routeBusy ? T("Проверяю…") : T("Проверить"))),
+    h("datalist", { id: "dbg-devs" }, devs.map((d) => h("option", { value: d.ip }, d.name && d.name !== d.ip ? d.name : null))));
+  const r = D.route;
+  const out = !r ? null : r.error ? h("p", { class: "err-text", role: "alert" }, r.error) : routeVerdict(r);
+  return card(T("Куда пойдёт сайт?"), T("Какая секция заберёт соединение и почему — по применённой конфигурации, правило за правилом."), null,
+    h("div", { class: "card-body" }, form, out));
+}
+
+function cmdOutput(o) {
+  if (!o) return null;
+  if (o.error) return h("p", { class: "err-text", role: "alert", tabindex: "-1", "data-focus-key": "dbg-out" }, o.error);
+  let summary = "";
+  if (o.tool === "ping") {
+    const s = o.summary;
+    summary = !s ? (o.ok ? T("ответил") : T("не ответил"))
+      : s.received ? T("ответил ") + s.received + T(" из ") + s.sent + (s.avg_ms != null ? T(", в среднем ") + Math.round(s.avg_ms) + T(" мс") : "")
+        : T("не ответил ни на один из ") + s.sent;
+  } else if (o.tool === "traceroute") {
+    summary = o.hops ? plural(o.hops, "узел", "узла", "узлов") + T(" до цели") + (o.ok ? "" : T(" · цель не ответила")) : T("маршрут не построен");
+  } else if (o.tool === "port") {
+    summary = o.ok ? T("порт ") + o.port + T(" открыт: ") + (o.address || "") + T(", соединение за ") + o.ms + T(" мс")
+      : T("порт ") + o.port + T(" не ответил") + (o.address ? " (" + o.address + ")" : "") + ": " + o.error;
+  }
+  const good = o.tool === "dns" ? (o.rows || []).some((r) => r.addresses.length) : o.ok || (o.summary && o.summary.received);
+  const head = o.tool === "dns" ? null : h("p", { class: "dbg-sum", tabindex: "-1", "data-focus-key": "dbg-out" },
+    h("span", { class: "chip " + (good ? "green" : "red") }, good ? T("Есть ответ") : T("Нет ответа")), " ", summary);
+  if (o.tool === "dns") {
+    const rows = (o.rows || []).map((r) => h("tr", {}, h("th", { scope: "row" }, T(DNS_VIA[r.via] || r.via)),
+      r.addresses.length ? h("td", { class: "mono" }, r.addresses.join(", ")) : h("td", {}, h("span", { class: "err-text" }, r.error || "—")),
+      h("td", { class: "num" }, r.ms != null ? r.ms + T(" мс") : "—")));
+    const fake = (o.rows || []).some((r) => r.via === "singbox" && r.addresses.some((a) => /^198\.(18|19)\./.test(a)));
+    return h("div", { tabindex: "-1", "data-focus-key": "dbg-out" },
+      h("div", { class: "table-wrap" }, h("table", { class: "dbg-dns" }, h("thead", {}, h("tr", {}, h("th", {}, T("Через")), h("th", {}, T("Адреса")), h("th", { class: "num" }, T("Время")))), h("tbody", {}, rows))),
+      fake ? h("p", { class: "hint muted" }, T("198.18.x.x — адреса FakeIP: так sing-box отвечает на имена секций с сервером, это нормально.")) : null);
+  }
+  return [head, o.output ? h("pre", { class: "dbg-out" }, o.output) : null];
+}
+function cmdCard() {
+  const D = S.dbg;
+  const have = D.tools || {};
+  const seg = h("div", { class: "seg small", role: "group", "aria-label": T("Команда") }, DBG_TOOLS.map(([k, label]) =>
+    h("button", { type: "button", "aria-pressed": String(D.tool === k), "data-focus-key": "dbg-tool:" + k,
+      title: have[k] === false ? T("На роутере нет этой команды") : null, disabled: have[k] === false,
+      onclick: () => { D.tool = k; render(); focusKey("dbg-tool:" + k); } }, T(label))));
+  const form = h("form", { class: "dbg-form", onsubmit: (e) => { e.preventDefault(); runCmd(); } },
+    field(T("Сайт или IP-адрес"), h("input", { type: "text", value: D.cmdHost, placeholder: "1.1.1.1", autocomplete: "off", spellcheck: "false", autocapitalize: "off", inputmode: "url",
+      "data-focus-key": "dbg-cmd-host", oninput: (e) => { D.cmdHost = e.target.value; } })),
+    D.tool === "port" ? field(T("Порт"), h("input", { type: "text", value: D.cmdPort, inputmode: "numeric", class: "dbg-port", oninput: (e) => { D.cmdPort = e.target.value; } })) : null,
+    h("div", { class: "dbg-go" }, h("button", { class: "btn primary", type: "submit", disabled: D.cmdBusy, "data-focus-key": "dbg-cmd-go" },
+      D.cmdBusy ? (D.tool === "traceroute" ? T("Строю маршрут… до минуты") : T("Выполняется…")) : T("Выполнить"))));
+  const about = { ping: T("Отвечает ли адрес роутеру и с какой задержкой."), traceroute: T("Через какие узлы идёт трафик самого роутера и где он теряется."),
+    dns: T("Какие адреса возвращают разные DNS: резолвер роутера, DNS sing-box и 1.1.1.1 — расхождение подскажет подмену или блокировку."),
+    port: T("Открывается ли TCP-соединение с роутера на этот порт.") }[D.tool];
+  return card(T("Сетевые команды"), T("Выполняются на самом роутере, мимо секций: показывают его собственный выход в интернет."), null,
+    h("div", { class: "card-body" }, seg, h("p", { class: "hint muted" }, about), form,
+      h("div", { class: "dbg-cmd-out", "aria-live": "polite" }, cmdOutput(D.out && D.out.tool === D.tool ? D.out : null))));
+}
+VIEWS.debug = () => {
+  if (!S.dbg.tools) { S.dbg.tools = {}; api("debug").then((d) => { S.dbg.tools = d.tools || {}; if (S.page === "debug") render(); }).catch(() => {}); }
+  return [routeCard(), cmdCard(),
+    h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")),
+      T(", записи служб — в "), h("button", { class: "btn link-btn", type: "button", onclick: () => go("logs") }, T("Логах")), ".")];
+};
+// From a connection or a device elsewhere in the panel: open «Куда пойдёт сайт?» with it filled in.
+function debugHost(host, device) {
+  Object.assign(S.dbg, { host: host || "", device: device || "", route: null, check: {} });
+  go("debug");
+  if (host) runRoute();
+}
 
 // ------------------------------------------------------------------ logs: journald of the unikop services
 // Newest first, refreshed every 5 s. «Очистить» hides what is there now (journald itself is UniFi's too
@@ -7040,6 +7300,7 @@ function detailRow(c) {
       r.sec ? h("button", { class: "btn small", type: "button", onclick: () => openSectionRoute(r.sec) }, T("Секция: ") + r.sec.name) : null,
       r.server ? h("button", { class: "btn small", type: "button", onclick: () => serverDrawer(r.sec ? r.sec.name : tagSection(r.server), r.server) }, T("Сервер: ") + tagLabel(r.server)) : null,
       c.state === "error" && c.outbound === "direct" && c.host ? h("button", { class: "btn small", type: "button", onclick: () => routeViaDrawer([c.host]) }, T("Через сервер…")) : null,
+      c.host ? h("button", { class: "btn small", type: "button", onclick: () => debugHost(c.host, c.source) }, T("Проверить маршрут")) : null,
       copy(hostIsIp ? T("Скопировать адрес") : T("Скопировать домен"), c.host), copy(T("Скопировать IP"), c.ip && c.ip !== c.host ? c.ip : ""),
       c.state === "error" ? copy(T("Скопировать сообщение"), c.text) : null)));
 }

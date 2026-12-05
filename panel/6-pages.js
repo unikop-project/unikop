@@ -1443,6 +1443,7 @@ function detailRow(c) {
       r.sec ? h("button", { class: "btn small", type: "button", onclick: () => openSectionRoute(r.sec) }, T("Секция: ") + r.sec.name) : null,
       r.server ? h("button", { class: "btn small", type: "button", onclick: () => serverDrawer(r.sec ? r.sec.name : tagSection(r.server), r.server) }, T("Сервер: ") + tagLabel(r.server)) : null,
       c.state === "error" && c.outbound === "direct" && c.host ? h("button", { class: "btn small", type: "button", onclick: () => routeViaDrawer([c.host]) }, T("Через сервер…")) : null,
+      c.host ? h("button", { class: "btn small", type: "button", onclick: () => debugHost(c.host, c.source) }, T("Проверить маршрут")) : null,
       copy(hostIsIp ? T("Скопировать адрес") : T("Скопировать домен"), c.host), copy(T("Скопировать IP"), c.ip && c.ip !== c.host ? c.ip : ""),
       c.state === "error" ? copy(T("Скопировать сообщение"), c.text) : null)));
 }
