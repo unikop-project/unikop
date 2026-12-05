@@ -127,7 +127,14 @@ class Diff(unittest.TestCase):
 
     def test_listed_against_the_saved_config(self):
         self.assertEqual(core.snapshot_diff({"sections": []}, {"sections": []}),
-                         {"back": [], "gone": [], "changed": [], "order": False, "other": []})
+                         {"back": [], "gone": [], "changed": [], "how": {}, "order": False, "other": []})
+
+    def test_how_a_section_changes(self):
+        a = {"version": 3, "sections": [{"name": "R", "destinations": "a.example", "enabled": False},
+                                         {"name": "S", "destinations": "b.example"}]}
+        b = {"version": 3, "sections": [{"name": "R", "destinations": "a.example"},
+                                         {"name": "S", "destinations": "c.example"}]}
+        self.assertEqual(core.snapshot_diff(a, b)["how"], {"R": "off", "S": "edit"})
 
 
 class RealityKey(unittest.TestCase):

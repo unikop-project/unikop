@@ -49,20 +49,21 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none}
 .side{background:var(--surface);border-right:1px solid var(--border);padding:18px 10px;position:sticky;top:0;height:100vh;overflow:auto}
 .brand{display:flex;align-items:center;gap:10px;padding:2px 10px 18px;font-weight:600}
 .brand-mark{width:24px;height:24px;flex:none;display:block}
-.nav button{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:none;padding:8px 10px;border-radius:5px;cursor:pointer;text-align:left;color:var(--muted)}
-.nav button:hover{background:var(--surface-2);color:var(--text)}
-.nav button[aria-current=page]{background:var(--blue-soft);color:var(--blue);font-weight:500}
+.nav .nav-i{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:none;padding:8px 10px;border-radius:5px;cursor:pointer;text-align:left;color:var(--muted)}
+a.nav-i{color:inherit;text-decoration:none}
+.nav .nav-i:hover{background:var(--surface-2);color:var(--text)}
+.nav .nav-i[aria-current=page]{background:var(--blue-soft);color:var(--blue);font-weight:500}
 .nav .count{font-size:12px;color:var(--faint)}
 .nav hr{border:0;border-top:1px solid var(--border);margin:10px 6px}
 .main{min-width:0;display:flex;flex-direction:column}
 .top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 28px;border-bottom:1px solid var(--border);background:var(--surface);position:sticky;top:0;z-index:5}
-.top h1{font-size:18px;font-weight:600;margin:0}
+.top h1{font-size:22px;font-weight:600;margin:0;letter-spacing:-.01em}
 .top-actions{display:flex;align-items:center;gap:10px}
 .state{display:inline-flex;align-items:center;white-space:nowrap;color:var(--faint)}
 .content{padding:24px 28px 60px;max-width:1240px;width:100%}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:20px}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--border)}
-.card-head h2,.card-head h3{font-size:15px;font-weight:600;margin:0;display:flex;align-items:center;gap:6px}
+.card-head h2,.card-head h3{font-size:16px;font-weight:600;margin:0;display:flex;align-items:center;gap:6px}
 .card-head p{margin:2px 0 0;color:var(--faint);font-size:13px}
 .card-title{display:flex;align-items:center;gap:6px}
 .card-body{padding:16px 18px}
@@ -163,9 +164,10 @@ span.order{display:inline-flex;gap:2px}
 .row-link:hover,tr.clickable:hover .row-link{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
 .table-wrap{overflow-x:auto;overscroll-behavior-x:contain}
 .show-sm{display:none}.show-sm-inline{display:none}
-@media (max-width:600px){.hide-sm-inline{display:none}.show-sm-inline{display:inline}.sec-table:not(.selecting) .tick,.sec-table .order{display:none}.sec-table td.idx{padding-left:14px}}
+@media (max-width:600px){.hide-sm-inline{display:none}.show-sm-inline{display:inline}.sec-table:not(.selecting) .tick,.sec-table:not(.ordering) .order{display:none}.sec-table td.idx{padding-left:14px}.sec-table.ordering .order button{min-width:44px;min-height:44px}.sec-table.ordering td.actions,.sec-table.ordering thead th:last-child{display:none}}
+@media (max-width:600px){.top h1{font-size:19px}}
 @media (max-width:600px){.hide-sm{display:none}.show-sm{display:block;margin-top:4px}td .chip{white-space:normal}}
-.side.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
+.side.more,.settings-toc.more,.log-tools .seg.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
 .switch{position:relative;width:32px;height:24px;display:inline-block;flex:none}
 .checks .switch{margin-right:6px}
 .switch input{opacity:0;width:0;height:0;position:absolute}
@@ -180,7 +182,7 @@ main.content:focus{outline:none}
 .drawer-shade{position:fixed;inset:0;background:rgba(10,12,16,.25)}
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100vw);background:var(--surface);border-left:1px solid var(--border);box-shadow:var(--shadow);display:flex;flex-direction:column}
 .drawer header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border)}
-.drawer header h3{margin:0;font-size:16px;font-weight:600}
+.drawer header h3{margin:0;font-size:18px;font-weight:600}
 .drawer header h3:focus{outline:none}.drawer header h3:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:4px}
 /* A drawer opened by a click or tap gets its heading focused for screen readers, without the ring. */
 html[data-input=pointer] .drawer header h3:focus-visible{outline:none}
@@ -257,6 +259,7 @@ body.drawer-open .toasts{bottom:84px}
 .toast .dot:not(.ok):not(.warn):not(.err){background:var(--blue)}
 .toast>span:not(.dot){flex:1}
 .toolbar{display:flex;gap:10px;align-items:center}
+.srv-help .toolbar,.srv-state{flex-wrap:wrap}
 .toolbar.wrap{flex-wrap:wrap;gap:8px}
 .toolbar input{max-width:280px}
 .chain{font-size:12.5px}
@@ -436,13 +439,13 @@ body.embed .side{position:static;height:auto;display:flex;align-items:center;ove
 body.embed .brand{display:none}
 body.embed .nav{display:flex;align-items:center;gap:4px}
 body.embed .nav hr{display:none}
-body.embed .nav button{white-space:nowrap;width:auto;gap:6px}
+body.embed .nav .nav-i{white-space:nowrap;width:auto;gap:6px}
 body.embed .top{position:static;background:transparent;padding:6px 0 6px 12px;border:0;border-bottom:1px solid var(--border);justify-content:flex-end;grid-column:2;grid-row:1}
 body.embed .main{display:contents}body.embed .side{grid-column:1;grid-row:1}body.embed .content{grid-column:1/-1;grid-row:2}
 body.embed .top h1{display:none}
 body.embed .content{padding:16px 0 40px;max-width:none}
 body.embed .app{padding:0 16px}
-@media (max-width:820px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}.side{position:static;height:auto;display:flex;align-items:center;overflow-x:auto;padding:8px;border-right:0;border-bottom:1px solid var(--border)}.brand{display:none}.nav{display:flex;align-items:center;gap:4px}.nav hr{display:none}.nav button{white-space:nowrap;width:auto;gap:6px}.content,.top{padding-left:14px;padding-right:14px}.card table:not(.fit){display:block;overflow-x:auto;white-space:nowrap}.card-head{flex-wrap:wrap}.top{position:static;flex-wrap:wrap}}
+@media (max-width:820px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}.side{position:static;height:auto;display:flex;align-items:center;overflow-x:auto;padding:8px;border-right:0;border-bottom:1px solid var(--border)}.brand{display:none}.nav{display:flex;align-items:center;gap:4px}.nav hr{display:none}.nav .nav-i{white-space:nowrap;width:auto;gap:6px}.content,.top{padding-left:14px;padding-right:14px}.card table:not(.fit){display:block;overflow-x:auto;white-space:nowrap}.card-head{flex-wrap:wrap}.top{position:static;flex-wrap:wrap}}
 /* Embedded in UniFi or on a phone the header scrolls away: the save actions ride along at the bottom. */
 @media (max-width:820px){.savebar{display:flex}.top-actions .on-bar{display:none}}
 body.embed .savebar{display:flex}
@@ -458,7 +461,7 @@ body.embed.has-savebar:not(.drawer-open) .toasts{bottom:calc(var(--savebar-h,60p
   .btn{height:40px}.btn.small{height:36px}.btn.icon-only{width:36px}
   .switch{width:44px;height:40px}.switch span{inset:11px 6px}
   .row-link{min-height:40px}
-  .nav button{padding:11px 12px}
+  .nav .nav-i{padding:11px 12px}
   .tabs button{padding:12px 14px}
   .seg button{padding:10px 14px}
 }
@@ -597,6 +600,7 @@ details.fold>.in{padding:4px 12px 2px}
 .viz-tip[hidden]{display:none}
 i.key{display:inline-block;width:10px;height:10px;border-radius:2px;flex:none}
 i.key.sec-key{width:8px;height:8px;margin-right:6px;vertical-align:1px}
+.route-line>i.key,dd>span>i.key{width:8px;height:8px;margin-right:6px;vertical-align:1px}
 td.idx:has(>.sec-key){white-space:nowrap}
 .flow-n[style]{border:2px solid var(--sec)}
 i.key.ln-key{width:16px;height:0;border-radius:0;border-top:2px solid var(--dir-down);background:none}
@@ -702,7 +706,7 @@ th .sort.on .sort-ind{color:inherit}
 .srv-group{margin-bottom:16px}
 .srv-group tr.now td{background:var(--blue-soft)}
 tr.err-mini.warnlvl .st-error{color:var(--text)}
-@media (pointer:coarse){th button.sort,.row-toggle{min-height:44px}.link-btn{min-height:32px}}
+@media (pointer:coarse){th button.sort,.row-toggle{min-height:44px}.link-btn{min-height:32px}summary:not(.btn){min-height:44px;display:flex;align-items:center}}
 @media (max-width:600px){
   .show-sm-flex{display:inline-flex}
   .conn-scroll{max-height:none;overflow:visible}
@@ -729,6 +733,7 @@ tr.err-mini.warnlvl .st-error{color:var(--text)}
 }
 /* traffic, round 3 */
 kbd{opacity:1}.btn.primary kbd{border-color:rgba(255,255,255,.55)}
+.keys-sheet td.keys{white-space:nowrap;width:1%;padding-right:18px}.keys-sheet kbd{margin:0;font-size:12px;padding:3px 6px}
 .fine{max-width:62ch}
 .nav .count.bad{color:var(--red-text);font-weight:600}
 .mon-switch .seg .count{margin-left:6px;font-size:12px;font-variant-numeric:tabular-nums}
@@ -855,9 +860,9 @@ table.dbg-dns td.mono{font-family:var(--mono);font-size:12.5px;overflow-wrap:any
 @media (max-width:600px){.dbg-form .field,.dbg-form .field:has(select){flex:1 1 100%}.dbg-form .field:has(.dbg-port){flex:0 0 120px}.dbg-go{flex:1 1 auto}.dbg-go .btn{width:100%;min-height:44px}pre.dbg-out{font-size:11.5px}}
 
 /* UniFi-style menu and lists: a line icon before each item and row */
-.nav button{justify-content:flex-start;gap:10px}
-.nav button .icon{color:var(--faint)}
-.nav button:hover .icon,.nav button[aria-current=page] .icon{color:inherit}
+.nav .nav-i{justify-content:flex-start;gap:10px}
+.nav .nav-i .icon{color:var(--faint)}
+.nav .nav-i:hover .icon,.nav .nav-i[aria-current=page] .icon{color:inherit}
 .nav .nav-l{flex:1;min-width:0}
 .nav .count{margin-left:auto}
 @media (max-width:820px){.nav .nav-l{flex:none}.nav .count{margin-left:0}}
@@ -867,16 +872,16 @@ table.dbg-dns td.mono{font-family:var(--mono);font-size:12.5px;overflow-wrap:any
   body:not(.embed) .side{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:11;height:auto;overflow:visible;padding:0 0 env(safe-area-inset-bottom);border:0;border-top:1px solid var(--border);background:var(--surface);-webkit-mask-image:none;mask-image:none}
   body:not(.embed) .nav{display:grid;grid-template-columns:repeat(4,1fr);gap:0;width:100%}
   body:not(.embed) .nav .tab-more,body:not(.embed) .nav hr{display:none}
-  body:not(.embed) .nav>button{flex-direction:column;justify-content:center;gap:2px;padding:7px 2px 6px;min-height:52px;font-size:11px;border-radius:0;position:relative;width:auto;white-space:nowrap}
-  body:not(.embed) .nav>button .nav-l{max-width:100%;overflow:hidden;text-overflow:ellipsis}
-  body:not(.embed) .nav>button[aria-current=page]{background:none;color:var(--blue)}
-  body:not(.embed) .nav>button[aria-current=page]::before{content:"";position:absolute;top:0;left:22%;right:22%;height:2px;border-radius:0 0 2px 2px;background:var(--blue)}
-  body:not(.embed) .nav>button .count{position:absolute;top:4px;left:calc(50% + 6px);margin:0;min-width:16px;height:16px;line-height:16px;font-size:10px;padding:0 4px}
-  body:not(.embed) .nav>button .count:not(.bad){display:none}
+  body:not(.embed) .nav>.nav-i{flex-direction:column;justify-content:center;gap:2px;padding:7px 2px 6px;min-height:52px;font-size:11px;border-radius:0;position:relative;width:auto;white-space:nowrap}
+  body:not(.embed) .nav>.nav-i .nav-l{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  body:not(.embed) .nav>.nav-i[aria-current=page]{background:none;color:var(--blue)}
+  body:not(.embed) .nav>.nav-i[aria-current=page]::before{content:"";position:absolute;top:0;left:22%;right:22%;height:2px;border-radius:0 0 2px 2px;background:var(--blue)}
+  body:not(.embed) .nav>.nav-i .count{position:absolute;top:4px;left:calc(50% + 6px);margin:0;min-width:16px;height:16px;line-height:16px;font-size:10px;padding:0 4px}
+  body:not(.embed) .nav>.nav-i .count:not(.bad){display:none}
   body:not(.embed) .nav-more-btn{display:flex}
   body:not(.embed) .nav-more{display:grid;position:absolute;right:8px;bottom:calc(100% + 8px);min-width:220px;padding:6px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
-  body:not(.embed) .nav-more button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 12px;border:0;background:none;border-radius:5px;color:var(--text);font-size:14px;text-align:left;cursor:pointer}
-  body:not(.embed) .nav-more button[aria-current=page]{color:var(--blue);background:var(--blue-soft)}
+  body:not(.embed) .nav-more .nav-i{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 12px;border:0;background:none;border-radius:5px;color:var(--text);font-size:14px;text-align:left;cursor:pointer}
+  body:not(.embed) .nav-more .nav-i[aria-current=page]{color:var(--blue);background:var(--blue-soft)}
   body:not(.embed) .app{grid-template-rows:1fr}
   body:not(.embed) .content{padding-bottom:84px}
   body:not(.embed).has-savebar .content{padding-bottom:150px}
@@ -923,6 +928,7 @@ td.tunnel .small{margin-top:2px}
 .setup-cols .toolbar{margin:12px 0}
 .setup-nav{margin:4px 0 24px}.setup-nav .grow{flex:1}
 ol.marks{margin:0;padding:0;list-style:none;counter-reset:m;display:grid;gap:8px}
+ol.marks ul.marks-sub{margin:4px 0 0;padding-left:18px;list-style:disc}ol.marks ul.marks-sub li{display:list-item;counter-increment:none;margin:2px 0}ol.marks ul.marks-sub li:before{content:none}
 ol.marks li{counter-increment:m;display:flex;gap:10px;align-items:baseline}
 ol.marks li:before{content:counter(m);display:inline-grid;place-items:center;flex:none;width:18px;height:18px;border-radius:50%;background:var(--blue-btn);color:#fff;font-size:11px;font-weight:600;transform:translateY(-1px)}
 .live{margin-top:14px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface-2)}
@@ -964,7 +970,7 @@ ol.marks li:before{content:counter(m);display:inline-grid;place-items:center;fle
 @media (max-width:900px){.setup-cols{grid-template-columns:minmax(0,1fr)}.wz-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:480px){.setup-head{flex-direction:column;gap:8px}.wz-step{padding:6px 10px;font-size:13px}.sch{overflow-x:auto;overscroll-behavior-x:contain}.sch-svg{min-width:440px}.sch figcaption{position:sticky;left:0}}
 .sch-svg{max-width:560px}.sch-svg.narrow{max-width:400px}
-@media (max-width:900px){body.embed .app{grid-template-columns:minmax(0,1fr)}body.embed .side{grid-column:1;grid-row:1}body.embed .top{grid-column:1;grid-row:2;padding:6px 0}body.embed .content{grid-row:3}body.embed .nav{gap:0}body.embed .nav button{padding:7px 6px;gap:5px}}
+@media (max-width:900px){body.embed .app{grid-template-columns:minmax(0,1fr)}body.embed .side{grid-column:1;grid-row:1}body.embed .top{grid-column:1;grid-row:2;padding:6px 0}body.embed .content{grid-row:3}body.embed .nav{gap:0}body.embed .nav .nav-i{padding:7px 6px;gap:5px}}
 @media (max-width:600px){.banner{gap:6px}td.tunnel{white-space:normal}.cell-main{gap:8px}.row-ico{width:26px;height:26px}}
 
 @media (min-width:601px) and (max-width:1100px){table.connlog col.c-when{width:112px}table.connlog col.c-who{width:124px}table.connlog col.c-route{width:20%}table.connlog col.c-bytes{width:100px}}
@@ -1138,8 +1144,10 @@ const EN = /*EN-BEGIN*/{
 " — останутся без интернета;": " — they stay without internet;",
 " — первой": " — first",
 " — пойдут напрямую через провайдера, мимо секций.": " — they go direct through the provider, past the sections.",
+" — правило создадите в шаге 3.": " — you create the rule in step 3.",
 " — служба работает": " — the service is running",
 " — тогда логи очищали.": " (the logs were cleared then).",
+" — устройства или целая сеть; UniFi сам создаст правило, шаг 3 можно пропустить.": " — devices or a whole network; UniFi creates the rule itself and step 3 can be skipped.",
 " — файл ядра не установлен": " — the core file is not installed",
 " → Permissions: Contents — Read-only. Токен хранится на роутере, в панель не возвращается.": " → Permissions: Contents — Read-only. The token stays on the router and is never sent back to the panel.",
 "), поэтому адреса добавятся в черновик. Проверьте его и примените всё вместе.": "), so the addresses are added to the draft. Review it and apply everything together.",
@@ -1192,6 +1200,7 @@ const EN = /*EN-BEGIN*/{
 "; возможно: ": "; possibly: ",
 "BitTorrent всегда напрямую": "BitTorrent always direct",
 "Bootstrap DNS (для имён DNS-серверов)": "Bootstrap DNS (for DNS server names)",
+"Content Wizard оставьте Off: какие сайты куда идут, решают секции unikop.": "Leave Content Wizard Off: unikop's sections decide which sites go where.",
 "DNS UniFi — как без unikop": "UniFi DNS — as without unikop",
 "DNS sing-box (для устройств)": "sing-box DNS (for devices)",
 "DNS не ответил": "DNS did not answer",
@@ -1202,7 +1211,7 @@ const EN = /*EN-BEGIN*/{
 "DNS через секцию": "DNS through section",
 "DNS-сервер не ответил": "DNS server did not answer",
 "DNS-серверы": "DNS servers",
-"Device Wizard — Device (выбрать устройства) или Network (целую сеть): UniFi сам создаст правило маршрутизации, и шаг 3 можно пропустить. Off — правило создадите в шаге 3. Content Wizard оставьте Off: какие сайты куда идут, решают секции unikop.": "Device Wizard — Device (pick devices) or Network (a whole network): UniFi creates the routing policy itself and step 3 can be skipped. Off — you create the policy in step 3. Leave Content Wizard Off: unikop's sections decide which sites go where.",
+"Device Wizard — выберите одно:": "Device Wizard — pick one:",
 "FakeIP для доменов секций": "FakeIP for the sections' domains",
 "ID не меняется: к нему привязаны ключи WireGuard.": "The ID can't be changed: WireGuard keys are tied to it.",
 "ID: латиница в нижнем регистре, цифры и «-», до 16 символов": "ID: lowercase Latin letters, digits, and \"-\", up to 16 characters",
@@ -1231,10 +1240,13 @@ const EN = /*EN-BEGIN*/{
 "unikop сам не VPN: трафик секций уходит через ваш сервер. Обычно это подписка VPN-провайдера — https-адрес из его приложения или личного кабинета; подойдёт и одна ссылка vless://, trojan:// и т. п., или конфиг WireGuard.": "unikop is not a VPN itself: section traffic leaves through your server. Usually it is your VPN provider's subscription, an https address from its app or account page; a single vless://, trojan:// etc. link or a WireGuard config works too.",
 "unikop сам ответит им на DNS: сайты из списков получат FakeIP и откроются через сервер по имени, даже если DNS провайдера подменяет адреса. Вступит в силу после «Применить».": "unikop will answer their DNS itself: the sites in the lists get FakeIP and open through the server by name, even if the ISP's DNS swaps addresses. Takes effect after «Apply».",
 "«": "\"",
+"«Готово» в открытой панели": "«Done» in the open panel",
 "«Открыть сайт» — запрос через ядро, как его сделало бы устройство; показывает, отвечает ли сайт этим путём.": "«Open the site» sends a request through the core, as a device would, and shows whether the site answers that way.",
 "«Применить» запустит её снова, или по SSH:": "\"Apply\" starts it again, or over SSH:",
 "«Применить» не удастся: файл ядра не установлен": "Apply will fail: the core file is not installed",
 "«Применить» перезапустит службу unikop: соединения прервутся на пару секунд.": "\"Apply\" restarts the unikop service: connections drop for a couple of seconds.",
+"«Трафик»: соединения": "«Traffic»: connections",
+"«Трафик»: устройства": "«Traffic»: devices",
 "«шаблон => замена» по строке, регулярные выражения.": "One \"pattern => replacement\" per line, regular expressions.",
 "»": "\"",
 "» (для этого устройства) стоит ниже «": "\" (for this device) is below \"",
@@ -1319,8 +1331,10 @@ const EN = /*EN-BEGIN*/{
 "Вручную": "Manual",
 "Вручную — работает выбранный сервер. Самый быстрый (URLTest) — раз в несколько минут меряет задержку и берёт лучший. По приоритету (Fallback) — группы по порядку: следующая, только если предыдущая не отвечает.": "Manual: the chosen server works. Fastest (URLTest): measures latency every few minutes and takes the best. By priority (Fallback): groups in order; the next one only if the previous doesn't answer.",
 "Все": "All",
+"Все секции": "All sections",
 "Все серверы": "All servers",
 "Все соединения пришли с адреса туннеля: UniFi подменяет адреса иначе, включать бесполезно. Условия по устройствам здесь не сработают.": "All connections came from the tunnel address: UniFi rewrites addresses another way, so turning it on would not help. Device conditions will not work here.",
+"Все точки входа": "All entries",
 "Все устройства": "All devices",
 "Все устройства за 6 часов, шаг 5 минут": "All devices, last 6 hours, 5-minute steps",
 "Все, кроме": "All except",
@@ -1374,7 +1388,6 @@ const EN = /*EN-BEGIN*/{
 "Действия с выбранными": "Actions on selected",
 "Длительность": "Duration",
 "Для отладки": "For debugging",
-"До четырёх": "Up to four",
 "Добавить": "Add",
 "Добавить запасной сервер": "Add a backup server",
 "Добавить карточку «Unikop» в Settings → VPN интерфейса UniFi Network. Файлы UniFi не меняются: nginx отдаёт изменённые копии двух файлов интерфейса.": "Add a “Unikop” card to Settings → VPN in UniFi Network. UniFi's files are not changed: nginx serves patched copies of two interface files.",
@@ -1434,6 +1447,7 @@ const EN = /*EN-BEGIN*/{
 "Закрытые соединения и ошибки удалятся, сводка «Что не работает» начнётся заново. Открытые соединения останутся в списке и продолжат работать.": "Closed connections and errors are removed, and \"What is broken\" starts over. Open connections stay in the list and keep working.",
 "Закрыть": "Close",
 "Закрыть без сохранения": "Close without saving",
+"Закрыть панель или меню": "Close the panel or menu",
 "Заменить": "Replace",
 "Записей нет.": "No entries.",
 "Записи логов, новые сверху": "Log entries, newest first",
@@ -1522,11 +1536,11 @@ const EN = /*EN-BEGIN*/{
 "Мбит/с": "Mbit/s",
 "Место в списке": "Position in the list",
 "Место в списке: ": "Place in the list: ",
-"Место меняется в секции, шаг «Место в списке».": "The place is changed in the section, step «Place in the list».",
 "На роутере нет этой команды": "The router does not have this command",
 "На роутере сохранена конфигурация, которая не запущена: правка по SSH или неудачное применение. Работает прежняя.": "The router holds a saved configuration that isn't running: an edit over SSH or a failed apply. The previous one is running.",
 "На роутере: ": "On the router: ",
 "Наборы правил": "Rule sets",
+"Нажмите Apply Changes. Через несколько секунд клиент станет Connected.": "Click Apply Changes. In a few seconds the client becomes Connected.",
 "Нажмите «Проверить», чтобы разобрать JSON.": "Press Check to parse the JSON.",
 "Нажмите «Проверить»: роутер скачает подписку и покажет её серверы.": "Press Check: the router downloads the subscription and shows its servers.",
 "Назад": "Back",
@@ -1593,6 +1607,7 @@ const EN = /*EN-BEGIN*/{
 "Новая сборка ": "New build ",
 "Новая секция": "New section",
 "Новая секция ": "New section ",
+"Новая секция (на «Секциях»)": "New section (on «Sections»)",
 "Новая точка входа": "New entry point",
 "Новый сервер": "New server",
 "Новый сервер появится и в «Серверах»: там его можно выбрать для других секций.": "A new server also appears in «Servers», where other sections can pick it.",
@@ -1704,6 +1719,9 @@ const EN = /*EN-BEGIN*/{
 "Переключить ядро?": "Switch the core?",
 "Переключить…": "Switch…",
 "Переместить": "Move",
+"Переместить секцию выше (на её названии)": "Move the section up (on its name)",
+"Переместить секцию ниже": "Move the section down",
+"Переместить: «Порядок».": "To move: «Order».",
 "Переместить: стрелки или Alt+↑/↓ на названии.": "To move: the arrows or Alt+↑/↓ on the name.",
 "По SSH:": "Over SSH:",
 "По адресу": "By address",
@@ -1770,6 +1788,7 @@ const EN = /*EN-BEGIN*/{
 "Приложение само отменило попытку — обычно вслед за медленным или заблокированным адресом рядом в журнале.": "The app cancelled the attempt itself — usually after a slow or blocked address nearby in the journal.",
 "Применено в ": "Applied at ",
 "Применить": "Apply",
+"Применить правки": "Apply the edits",
 "Применить снова": "Apply again",
 "Применить сохранённое": "Apply saved",
 "Применить: служба unikop перезапустится": "Apply: the unikop service restarts",
@@ -1801,7 +1820,6 @@ const EN = /*EN-BEGIN*/{
 "Прямое соединение не прошло — скорее всего, провайдер блокирует этот адрес. Если он нужен, добавьте его в секцию «через сервер».": "The direct connection failed — most likely the provider blocks this address. If you need it, add it to a section that goes via a server.",
 "Пускать трафик секции напрямую, пока не восстановится (сеть не пропадает)": "Send section traffic direct until it recovers (no loss of connectivity)",
 "Пустая секция": "Empty section",
-"Пусто — для всех.": "Empty means all.",
 "Пусто — любые.": "Empty means any.",
 "Работает": "Running",
 "Работает первый сервер; другой выбирается вручную, пока служба работает.": "The first server works; another one is picked by hand while the service runs.",
@@ -1966,13 +1984,13 @@ const EN = /*EN-BEGIN*/{
 "Состояние сервера": "Server state",
 "Состояние службы неизвестно": "Service status unknown",
 "Сохранено в ": "Saved at ",
-"Сохраните. Через несколько секунд клиент станет Connected.": "Save it. In a few seconds the client turns Connected.",
 "Сохранить": "Save",
 "Сохранить без проверки": "Save without checking",
 "Сохранить без условий": "Save without conditions",
 "Сохранять IP устройств": "Keep device IPs",
 "Сохранять IP устройств — нужно для условий «Только для устройств» и «Весь трафик устройств»": "Keep device IPs: required for the \"Only for devices\" and \"All traffic of devices\" conditions",
 "Сохранённые правки не запущены": "Saved edits are not running",
+"Сочетания клавиш": "Keyboard shortcuts",
 "Списки и наборы правил": "Lists and rule sets",
 "Списки обновлены": "Lists updated",
 "Списки обновлены, конфигурация пересобрана": "Lists updated, config rebuilt",
@@ -2017,8 +2035,9 @@ const EN = /*EN-BEGIN*/{
 "Точка входа": "Entry point",
 "Точка входа ": "Entry point ",
 "Точка входа ещё не применена: её файл и состояние появятся после «Применить».": "The entry point is not applied yet: its file and state appear after Apply.",
-"Точка входа — WireGuard VPN Client в UniFi, через который Policy Engine отправляет устройства в секции. Обычно хватает одной: устройства различаются в секциях по IP. Несколько нужно, если удобнее делить по сетям или VLAN.": "An entry point is a WireGuard VPN Client in UniFi that Policy Engine uses to send devices to sections. One is usually enough: sections tell devices apart by IP. Add more if it's easier to split by network or VLAN.",
+"Точка входа — VPN Client в UniFi. Пусто — для всех.": "An entry is a VPN Client in UniFi. Empty: all of them.",
 "Точка входа — WireGuard VPN Client в UniFi. Скачайте её .conf, загрузите в Settings → VPN → VPN Client и в Policy Engine направьте нужные устройства или сети в этот клиент.": "An entry point is a WireGuard VPN Client in UniFi. Download its .conf, upload it in Settings → VPN → VPN Client, and in Policy Engine route the devices or networks you need into this client.",
+"Точка входа — это VPN Client в UniFi: через него Policy Engine отправляет устройства в секции. Обычно хватает одной, до четырёх — если удобнее делить по сетям или VLAN.": "An entry is a VPN Client in UniFi: Policy Engine sends devices into the sections through it. One is usually enough; up to four if you prefer to split by networks or VLANs.",
 "Точка входа — это WireGuard-сервер unikop на самом роутере (127.0.0.1). Её файл .conf UniFi загрузит как обычный VPN-провайдер.": "An entry point is unikop's WireGuard server on the router itself (127.0.0.1). UniFi loads its .conf file like any VPN provider's.",
 "Точки входа": "Entry points",
 "Точки входа в UniFi": "Entry points in UniFi",
@@ -2129,6 +2148,7 @@ const EN = /*EN-BEGIN*/{
 "Эти настройки не ждут «Применить»: меняются сразу.": "These settings do not wait for Apply: they change at once.",
 "Это адрес подписки, а не ссылка сервера.": "This is a subscription address, not a server link.",
 "Этого сервера больше нет в «Серверах»: уберите его из секции.": "This server is no longer in «Servers»: remove it from the section.",
+"Этот список": "This list",
 "Ядро": "Core",
 "Ядро не получило ответ от DNS-сервера. Если так со многими адресами — проверьте настройку DNS и связь роутера.": "The core got no answer from the DNS server. If many addresses fail like this, check the DNS setting and the router's connection.",
 "Ядро переключено": "Core switched",
@@ -2161,6 +2181,8 @@ const EN = /*EN-BEGIN*/{
 "ветка dev, коммит ": "dev branch, commit ",
 "вкл.": "on",
 "включена": "on",
+"включится": "turns on",
+"включится, другие условия": "turns on, other conditions",
 "возможно:": "possibly:",
 "возможно: ": "possibly: ",
 "вся подсеть ": "the whole subnet ",
@@ -2171,13 +2193,14 @@ const EN = /*EN-BEGIN*/{
 "выкл.": "off",
 "выключена": "off",
 "выключена — пропускается": "disabled — skipped",
+"выключится": "turns off",
+"выключится, другие условия": "turns off, other conditions",
 "готово": "done",
 "д": "d",
 "действие: ": "action: ",
 "домен": "domain",
 "домен и поддомены": "domain and subdomains",
 "доступна ": "available: ",
-"другие: ": "differ: ",
 "другой порядок секций": "another section order",
 "есть правки": "edited",
 "ещё ": "more: ",
@@ -2202,6 +2225,7 @@ const EN = /*EN-BEGIN*/{
 "изменений": "changes",
 "изменения": "changes",
 "изменены": "changed",
+"изменит: ": "changes: ",
 "или ещё ": "or ",
 "или регулярное выражение": "or a regular expression",
 "иначе: ": "also differs: ",
@@ -3460,14 +3484,16 @@ let navMoreOpen = false;
 function renderNav() {
   const more = PAGES.filter((p) => p !== "-" && !TAB_MAIN.includes(p[0]));
   const inMore = more.find((p) => p[0] === S.page);
+  // Links, so a page opens in a new tab too; a plain click stays in the panel.
+  const follow = (page) => (e) => { if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); navMoreOpen = false; go(page); };
   fill($("nav"), ...PAGES.map((p) => p === "-" ? h("hr") :
-    h("button", { "aria-current": S.page === p[0] ? "page" : null, "data-page": p[0], class: TAB_MAIN.includes(p[0]) ? "tab-main" : "tab-more", onclick: () => { navMoreOpen = false; go(p[0]); } },
+    h("a", { href: "#" + p[0], "aria-current": S.page === p[0] ? "page" : null, "data-page": p[0], class: "nav-i " + (TAB_MAIN.includes(p[0]) ? "tab-main" : "tab-more"), onclick: follow(p[0]) },
       icon(NAV_ICON[p[0]]), h("span", { class: "nav-l" }, T(p[1])), p[2] ? navCount(p) : null)),
-    h("button", { class: "nav-more-btn", type: "button", "aria-expanded": String(navMoreOpen), "aria-controls": "nav-more", "aria-current": inMore ? "page" : null,
-      onclick: () => { navMoreOpen = !navMoreOpen; renderNav(); if (navMoreOpen) { const f = document.querySelector("#nav-more button"); if (f) f.focus(); } } },
-      icon("more"), h("span", { class: "nav-l" }, inMore ? T(inMore[1]) : T("Ещё"))),
+    h("button", { class: "nav-i nav-more-btn", type: "button", "aria-expanded": String(navMoreOpen), "aria-controls": "nav-more", "aria-current": inMore ? "page" : null,
+      onclick: () => { navMoreOpen = !navMoreOpen; renderNav(); if (navMoreOpen) { const f = document.querySelector("#nav-more .nav-i"); if (f) f.focus(); } } },
+      icon("more"), h("span", { class: "nav-l" }, T("Ещё"))),
     navMoreOpen ? h("div", { class: "nav-more", id: "nav-more", role: "menu" }, more.map((p) =>
-      h("button", { role: "menuitem", type: "button", "aria-current": S.page === p[0] ? "page" : null, onclick: () => { navMoreOpen = false; go(p[0]); } },
+      h("a", { role: "menuitem", class: "nav-i", href: "#" + p[0], "aria-current": S.page === p[0] ? "page" : null, onclick: follow(p[0]) },
         icon(NAV_ICON[p[0]]), h("span", {}, T(p[1]))))) : null);
   const cur = $("nav").querySelector("[aria-current]");
   if (cur && document.querySelector(".side").scrollWidth > document.querySelector(".side").clientWidth) cur.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -3479,6 +3505,13 @@ function navCount(p) {
   return h("span", { class: "count" + (p[3] ? " " + p[3] : ""), hidden: p[3] && !n, title: p[3] ? T("Проблемы за 15 минут") : null, "aria-label": p[3] && n ? T("проблем за 15 минут: ") + n : null }, n || (p[3] ? "" : n));
 }
 // On a phone the menu is a scrolling strip: fade its right edge while more items wait there.
+// Strips of tabs that scroll sideways on a phone fade at the edge while more waits there.
+const STRIPS = ".settings-toc, .log-tools .seg";
+function stripEdges() {
+  document.querySelectorAll(STRIPS).forEach((el) => el.classList.toggle("more", el.scrollWidth - el.scrollLeft - el.clientWidth > 4));
+}
+document.addEventListener("scroll", (e) => { if (e.target.matches && e.target.matches(STRIPS)) stripEdges(); }, true);
+addEventListener("resize", () => stripEdges());
 function navEdge() {
   const side = document.querySelector(".side");
   side.classList.toggle("more", side.scrollWidth - side.scrollLeft - side.clientWidth > 4);
@@ -3596,6 +3629,7 @@ function render() {
   const dh = bannerH() - wasH;
   if (samePage && dh && window.scrollY > 0) window.scrollBy(0, dh);
   keepDraft();
+  stripEdges();
   if (root && !act.isConnected && !topDrawer()) {
     const el = key ? byFocusKey(key) : nth >= 0 ? $("content").querySelectorAll(FOCUSABLE)[nth] : null;
     if (el) el.focus({ preventScroll: true });
@@ -4460,7 +4494,7 @@ VIEWS.sections = () => {
   // On a phone the row is the section and its switch: the ticks wait for «Выбрать», the arrows for the
   // editor's «Место в списке».
   const selecting = sel.size > 0 || S.secSelMode;
-  const body = h("table", { class: "fit sec-table" + (selecting ? " selecting" : "") },
+  const body = h("table", { class: "fit sec-table" + (selecting ? " selecting" : "") + (S.secOrderMode ? " ordering" : "") },
     h("thead", {}, h("tr", {}, h("th", { class: "tick" }, tickAll), h("th", { class: "num" }, h("span", { class: "visually-hidden" }, T("Порядок"))), h("th", { class: "order" }, h("span", { class: "visually-hidden" }, T("Переместить"))),
       h("th", {}, T("Секция")), h("th", { class: "hide-sm" }, T("Условия")), h("th", { class: "hide-sm" }, T("Действие")), h("th", { class: "num" }, T("Вкл.")))),
     h("tbody", {},
@@ -4515,10 +4549,13 @@ VIEWS.sections = () => {
       h("button", { class: "btn small ghost", type: "button", onclick: () => { S.secSelMode = false; render(); focusKey("sec-select"); } }, T("Готово"))) : null;
   const selectBtn = h("button", { class: "btn show-sm-flex", type: "button", "aria-pressed": String(selecting), "data-focus-key": "sec-select",
     onclick: () => { S.secSelMode = !selecting; if (!S.secSelMode) sel.clear(); render(); } }, T("Выбрать"));
+  // On a phone the arrows wait behind «Порядок»: then each row carries them at a finger's size.
+  const orderBtn = list.length > 1 ? h("button", { class: "btn show-sm-flex", type: "button", "aria-pressed": String(!!S.secOrderMode), "data-focus-key": "sec-order",
+    onclick: () => { S.secOrderMode = !S.secOrderMode; render(); focusKey("sec-order"); } }, S.secOrderMode ? T("Готово") : T("Порядок")) : null;
   const add = h("button", { class: "btn" + (changes().length ? "" : " primary"), onclick: () => editSection(null), "data-focus-key": "add-section", title: T("Клавиша N"), "aria-keyshortcuts": "N" }, icon("plus"), T("Добавить секцию"), kbd("N"));
-  return card(T("Секции"), [T("Проверяются сверху вниз, срабатывает первая подходящая."), " ",
-      h("span", { class: "hide-sm-inline" }, T("Переместить: стрелки или Alt+↑/↓ на названии.")), h("span", { class: "show-sm-inline" }, T("Место меняется в секции, шаг «Место в списке»."))],
-    h("div", { class: "sec-tools" }, search, add, selectBtn), [bulkSel, bulk, h("div", { class: "table-wrap" }, body)], { help: helpLink("how", T("Секции")) });
+  return card(T("Все секции"), [T("Проверяются сверху вниз, срабатывает первая подходящая."), " ",
+      h("span", { class: "hide-sm-inline" }, T("Переместить: стрелки или Alt+↑/↓ на названии.")), h("span", { class: "show-sm-inline" }, T("Переместить: «Порядок»."))],
+    h("div", { class: "sec-tools" }, search, add, selectBtn, orderBtn), [bulkSel, bulk, h("div", { class: "table-wrap" }, body)], { help: helpLink("how", T("Секции")) });
 };
 
 // ------------------------------------------------------------------ section editor
@@ -4989,7 +5026,7 @@ function condStep(w, st, paint) {
   if (showEntries) {
     const box = h("div", { class: "checks", style: "margin-bottom:10px" }, S.cfg.entries.map((e) => h("label", {},
       h("input", { type: "checkbox", checked: (w.entries || []).includes(e.id), onchange: (ev) => { w.entries = (w.entries || []).filter((x) => x !== e.id); if (ev.target.checked) w.entries.push(e.id); } }), e.name || e.id)));
-    inner.push(field(T("Только для точек входа"), box, T("Пусто — для всех.")), bCheck(w, "all_traffic", T("Весь трафик этих точек входа (без условий)"), paint));
+    inner.push(field(T("Только для точек входа"), box, T("Точка входа — VPN Client в UniFi. Пусто — для всех.")), bCheck(w, "all_traffic", T("Весь трафик этих точек входа (без условий)"), paint));
   }
   out.push(h("details", { class: "fold", open: st.foldMore || (st.foldMore === null && set.length) ? true : null, ontoggle: (e) => { st.foldMore = e.target.open; } },
     h("summary", {}, showEntries ? T("Уточнить: порты, устройства, точки входа") : T("Уточнить: порты, устройства"), h("span", {}, set.length ? set.join(" · ") : T("не заданы — для всех"))),
@@ -5229,8 +5266,12 @@ const SETUP_BODY = {
         h("li", {}, T("Create New.")),
         h("li", {}, T("Type — WireGuard, имя любое, например unikop.")),
         h("li", {}, T("Setup — File, загрузите скачанный .conf.")),
-        h("li", {}, T("Device Wizard — Device (выбрать устройства) или Network (целую сеть): UniFi сам создаст правило маршрутизации, и шаг 3 можно пропустить. Off — правило создадите в шаге 3. Content Wizard оставьте Off: какие сайты куда идут, решают секции unikop.")),
-        h("li", {}, T("Сохраните. Через несколько секунд клиент станет Connected."))),
+        h("li", {}, h("div", {}, T("Device Wizard — выберите одно:"),
+          h("ul", { class: "marks-sub" },
+            h("li", {}, h("b", {}, "Device"), T(" или "), h("b", {}, "Network"), T(" — устройства или целая сеть; UniFi сам создаст правило, шаг 3 можно пропустить.")),
+            h("li", {}, h("b", {}, "Off"), T(" — правило создадите в шаге 3."))))),
+        h("li", {}, T("Content Wizard оставьте Off: какие сайты куда идут, решают секции unikop.")),
+        h("li", {}, T("Нажмите Apply Changes. Через несколько секунд клиент станет Connected."))),
       h("div", { id: "setup-live", class: "live", "aria-live": "polite" }, setupLive()),
       h("p", { class: "hint muted" }, T("Названия пунктов зависят от версии UniFi Network; в старых версиях VPN Client находится в Settings → Teleport & VPN."))),
     h("div", { class: "sch-stack" }, schematic(T("UniFi Network: Settings → VPN → VPN Client"), vpnListDrawing()), schematic(T("UniFi Network: новый VPN Client"), vpnFormDrawing()))),
@@ -5330,8 +5371,8 @@ function vpnFormDrawing() {
     row(94, "Setup"), hiBox(120, 92, 54, 18, "File", null), radio(186, 92, "Manual"),
     hiBox(120, 118, 150, 18, "unikop-main.conf", 6),
     row(146, "Device Wizard"), radio(120, 144, "Off"), hiBox(166, 144, 60, 18, "Device", null), hiBox(232, 144, 64, 18, "Network", 7, 305, 153),
-    row(172, "Content Wizard"), radio(120, 170, "Off", true),
-    hiBox(240, 204, 100, 20, "Apply Changes", 8, 230, 214));
+    row(172, "Content Wizard"), radio(120, 170, "Off", true), mark(160, 179, 8),
+    hiBox(240, 204, 100, 20, "Apply Changes", 9, 230, 214));
 }
 function policyDrawing() {
   const W = 360, H = 230;
@@ -5673,6 +5714,7 @@ function pageFoot() {
   const nv = updNewer();
   return h("footer", { class: "page-foot" }, "unikop " + verLabel() + (isBeta() && !S.build ? " · " + T("бета") : ""), " · ",
     h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings"); focusKey("about"); } }, T("О программе")),
+    h("span", { class: "hide-sm-inline" }, " · ", h("button", { class: "btn link-btn", type: "button", "aria-keyshortcuts": "?", onclick: () => shortcutsSheet() }, T("Сочетания клавиш"))),
     nv ? [" · ", h("button", { class: "btn link-btn upd-link", type: "button", onclick: () => { go("settings"); focusKey("update"); } },
       T("доступна ") + nv)] : null);
 }
@@ -5908,6 +5950,11 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     : c.type === "json" ? T("Нажмите «Проверить», чтобы разобрать JSON.") : T("Нажмите «Проверить»: роутер скачает подписку и покажет её серверы.");
   const preview = h("div", { class: "preview idle", role: "status" }, idleText);
   const say = (ok, ...kids) => { preview.className = "preview" + (ok ? "" : " err"); fill(preview, kids); };
+  // After a failed download «Готово» would only download it again: it says so, beside «Сохранить без проверки».
+  const primaryLabel = (failed) => {
+    const b = preview.closest(".drawer") && preview.closest(".drawer").querySelector("footer .btn.primary");
+    if (b && c.type === "subscription") b.textContent = failed ? T("Проверить снова") : T("Готово");
+  };
   let nameInput;
   const check = async () => {
     try {
@@ -5942,12 +5989,14 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
           r.warnings.length ? h("ul", { style: "margin:6px 0 0;padding-left:18px" }, r.warnings.slice(0, 5).map((x) => h("li", {}, x))) : null,
           r.nodes ? null : overrideBtn());
         checked = JSON.stringify(subPayload(c));
+        primaryLabel(!r.nodes);
         return !!r.nodes;
       }
       return true;
     } catch (e) {
       if (e.field) { preview.className = "preview idle"; fill(preview, idleText); throw e; }
       say(false, errorText(e.message, c.type === "subscription" ? overrideBtn() : null));
+      primaryLabel(true);
       // The text that failed is marked, and the message under it is what a screen reader reads for it.
       const box = preview.closest(".drawer") && preview.closest(".drawer").querySelector({ link: '[data-field="link"]', wireguard: '[data-field="conf"]', json: '[data-field="json"]' }[c.type] || "#none");
       if (box) {
@@ -6133,9 +6182,10 @@ VIEWS.entries = () => {
       h("td", { class: "actions" }, saved(e) ? h("a", { class: "btn small", href: "api/entries/" + encodeURIComponent(e.id) + "/conf", download: "unikop-" + e.id + ".conf", title: T("Скачать .conf"), "aria-label": T("Скачать .conf") + ": " + (e.name || e.id), onclick: (ev) => ev.stopPropagation() },
         icon("download"), h("span", { class: "hide-sm" }, ".conf")) : h("span", { class: "muted" }, T("сохраните, чтобы скачать")))))));
   return [
-    h("div", { class: "banner" }, h("div", { class: "grow" }, T("Точка входа — WireGuard VPN Client в UniFi, через который Policy Engine отправляет устройства в секции. Обычно хватает одной: устройства различаются в секциях по IP. Несколько нужно, если удобнее делить по сетям или VLAN.")),
-      h("div", { class: "toolbar" }, h("button", { class: "btn small", type: "button", onclick: () => go("setup") }, icon("plug"), T("Настройка UniFi")))),
-    card(T("Точки входа"), T("До четырёх"), S.cfg.entries.length < 4 ? h("button", { class: "btn primary", onclick: () => editEntry(null), "data-focus-key": "add-entry" }, icon("plus"), T("Добавить")) : null, body, { help: helpLink("setup", T("Точки входа")) }),
+    card(T("Все точки входа"), T("Точка входа — это VPN Client в UniFi: через него Policy Engine отправляет устройства в секции. Обычно хватает одной, до четырёх — если удобнее делить по сетям или VLAN."),
+      h("div", { class: "toolbar" }, h("button", { class: "btn", type: "button", onclick: () => go("setup") }, icon("plug"), T("Настройка UniFi")),
+        S.cfg.entries.length < 4 ? h("button", { class: "btn primary", onclick: () => editEntry(null), "data-focus-key": "add-entry" }, icon("plus"), T("Добавить")) : null),
+      body, { help: helpLink("setup", T("Точки входа")) }),
   ];
 };
 
@@ -6263,7 +6313,12 @@ function snapDiffText(d) {
   const out = [];
   if (d.back.length) out.push(T("вернёт: ") + firstN(d.back, 2));
   if (d.gone.length) out.push(T("уберёт: ") + firstN(d.gone, 2));
-  if (d.changed.length) out.push(T("другие: ") + firstN(d.changed, 2));
+  if (d.changed.length) {
+    // what changes in each: «Российское (выключится)»; without the detail (an older router) the names alone
+    const word = { on: T("включится"), off: T("выключится"), "on+edit": T("включится, другие условия"), "off+edit": T("выключится, другие условия") };
+    const named = d.changed.map((n) => (d.how && word[d.how[n]] ? n + " (" + word[d.how[n]] + ")" : n));
+    out.push(T("изменит: ") + firstN(named, 2));
+  }
   if (d.order && !d.back.length && !d.gone.length) out.push(T("другой порядок секций"));
   if (d.other.length) out.push(T("иначе: ") + d.other.map((k) => T(SNAP_OTHER[k])).join(", "));
   return out.length ? out.join(" · ") : T("совпадает с текущей");
@@ -6493,7 +6548,8 @@ function routeLine(r) {
   const head = r.rest ? h("button", { type: "button", class: "link-btn", tabindex: "-1", title: T("Открыть «Секции»"), onclick: (e) => { e.stopPropagation(); go("sections"); } }, r.label)
     : r.lost ? h("span", { class: "muted", title: T("Тег sing-box: ") + r.lost + T(". Конфигурация изменилась после запуска? Примените её.") }, r.label)
     : secLink(r.sec, r.label);
-  return h("span", { class: "route-line" }, head, r.act ? [" → ", h("span", { class: "muted" }, r.act)] : r.server ? [" → ", serverLink(r.sec, r.server)] : null);
+  // the section's colour, as on the Traffic chart and the sections list
+  return h("span", { class: "route-line" }, r.sec ? swatch(r.sec.name) : null, head, r.act ? [" → ", h("span", { class: "muted" }, r.act)] : r.server ? [" → ", serverLink(r.sec, r.server)] : null);
 }
 // «Через сервер…»: addresses that do not open directly (a provider's block) go into a section's own
 // list in one step, as the address itself or its /24, and the draft is applied right away if asked.
@@ -6585,7 +6641,7 @@ function serverDrawer(secName, tag) {
     } }, T("Проверить сейчас")) : null;
     const dl = [];
     const item = (k, v) => { if (v) dl.push(h("dt", {}, k), h("dd", {}, v)); };
-    item(T("Секция"), sec ? h("button", { type: "button", class: "link-btn", onclick: () => openSectionRoute(sec) }, sec.name) : secName || "—");
+    item(T("Секция"), sec ? h("span", {}, swatch(sec.name), h("button", { type: "button", class: "link-btn", onclick: () => openSectionRoute(sec) }, sec.name)) : secName || "—");
     item(T("Последний трафик"), okAt ? fmtStamp(okAt) + (okAt >= now - 30 ? T(" (идёт сейчас)") : "") : T("не видно в истории соединений"));
     if (errs.length) {
       item(T("Ошибки за 15 мин"), plural(errs.length, "ошибка", "ошибки", "ошибок") + T(", последняя ") + fmtStamp(errs[0].start) + ": " + errDiagnosis(errs[0]).title);
@@ -7866,7 +7922,27 @@ document.addEventListener("keydown", (e) => {
   if ((e.key === "n" || e.key === "N" || e.code === "KeyN") && !e.ctrlKey && !e.metaKey && !e.altKey && !d && S.page === "sections" && !isTyping(e)) {
     e.preventDefault(); editSection(null);
   }
+  // «?» lists every shortcut.
+  if (e.key === "?" && !e.ctrlKey && !e.metaKey && !d && !isTyping(e)) { e.preventDefault(); shortcutsSheet(); }
 });
+// Every keyboard shortcut of the panel, on one sheet.
+function shortcutsSheet() {
+  const mod = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘" : "Ctrl";
+  const rows = [
+    [[mod, "S"], T("Применить правки")],
+    [[mod, "Enter"], T("«Готово» в открытой панели")],
+    ["Esc", T("Закрыть панель или меню")],
+    ["N", T("Новая секция (на «Секциях»)")],
+    [["Alt", "↑"], T("Переместить секцию выше (на её названии)")],
+    [["Alt", "↓"], T("Переместить секцию ниже")],
+    ["D", T("«Трафик»: устройства")],
+    ["C", T("«Трафик»: соединения")],
+    ["?", T("Этот список")],
+  ];
+  const keysOf = (k) => [].concat(k).map((x, i) => [i ? " + " : "", h("kbd", {}, x)]);
+  drawer(T("Сочетания клавиш"), h("table", { class: "fit keys-sheet" }, h("tbody", {}, rows.map(([k, what]) => h("tr", {}, h("td", { class: "keys" }, keysOf(k)), h("td", {}, what))))),
+    { readOnly: true, level: (document.querySelectorAll(".drawer").length || 0) + 1 });
+}
 function boot() {
   fill($("content"), h("div", { class: "loading" }, T("Загрузка…")));
   load().then(() => {

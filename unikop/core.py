@@ -977,8 +977,17 @@ def snapshot_diff(snap, cur):
         pass  # one side does not read as a model config: compared as it is
     a = {s.get("name"): s for s in snap.get("sections") or []}
     b = {s.get("name"): s for s in cur.get("sections") or []}
+    changed = [n for n in a if n in b and a[n] != b[n]]
+
+    def how(x, y):
+        """What opening the snapshot changes in a section: "on" / "off" / the rest as "edit"."""
+        ex, ey = x.get("enabled", True) is not False, y.get("enabled", True) is not False
+        if ex != ey:
+            rest = {k: v for k, v in x.items() if k != "enabled"} != {k: v for k, v in y.items() if k != "enabled"}
+            return ("on" if ex else "off") + ("+edit" if rest else "")
+        return "edit"
     return {"back": [n for n in a if n not in b], "gone": [n for n in b if n not in a],
-            "changed": [n for n in a if n in b and a[n] != b[n]],
+            "changed": changed, "how": {n: how(a[n], b[n]) for n in changed},
             "order": [n for n in a if n in b] != [n for n in b if n in a],
             "other": [k for k in ("settings", "servers", "entries") if snap.get(k, []) != cur.get(k, [])]}
 

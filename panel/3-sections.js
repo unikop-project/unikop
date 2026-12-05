@@ -352,7 +352,7 @@ VIEWS.sections = () => {
   // On a phone the row is the section and its switch: the ticks wait for «Выбрать», the arrows for the
   // editor's «Место в списке».
   const selecting = sel.size > 0 || S.secSelMode;
-  const body = h("table", { class: "fit sec-table" + (selecting ? " selecting" : "") },
+  const body = h("table", { class: "fit sec-table" + (selecting ? " selecting" : "") + (S.secOrderMode ? " ordering" : "") },
     h("thead", {}, h("tr", {}, h("th", { class: "tick" }, tickAll), h("th", { class: "num" }, h("span", { class: "visually-hidden" }, T("Порядок"))), h("th", { class: "order" }, h("span", { class: "visually-hidden" }, T("Переместить"))),
       h("th", {}, T("Секция")), h("th", { class: "hide-sm" }, T("Условия")), h("th", { class: "hide-sm" }, T("Действие")), h("th", { class: "num" }, T("Вкл.")))),
     h("tbody", {},
@@ -407,10 +407,13 @@ VIEWS.sections = () => {
       h("button", { class: "btn small ghost", type: "button", onclick: () => { S.secSelMode = false; render(); focusKey("sec-select"); } }, T("Готово"))) : null;
   const selectBtn = h("button", { class: "btn show-sm-flex", type: "button", "aria-pressed": String(selecting), "data-focus-key": "sec-select",
     onclick: () => { S.secSelMode = !selecting; if (!S.secSelMode) sel.clear(); render(); } }, T("Выбрать"));
+  // On a phone the arrows wait behind «Порядок»: then each row carries them at a finger's size.
+  const orderBtn = list.length > 1 ? h("button", { class: "btn show-sm-flex", type: "button", "aria-pressed": String(!!S.secOrderMode), "data-focus-key": "sec-order",
+    onclick: () => { S.secOrderMode = !S.secOrderMode; render(); focusKey("sec-order"); } }, S.secOrderMode ? T("Готово") : T("Порядок")) : null;
   const add = h("button", { class: "btn" + (changes().length ? "" : " primary"), onclick: () => editSection(null), "data-focus-key": "add-section", title: T("Клавиша N"), "aria-keyshortcuts": "N" }, icon("plus"), T("Добавить секцию"), kbd("N"));
-  return card(T("Секции"), [T("Проверяются сверху вниз, срабатывает первая подходящая."), " ",
-      h("span", { class: "hide-sm-inline" }, T("Переместить: стрелки или Alt+↑/↓ на названии.")), h("span", { class: "show-sm-inline" }, T("Место меняется в секции, шаг «Место в списке»."))],
-    h("div", { class: "sec-tools" }, search, add, selectBtn), [bulkSel, bulk, h("div", { class: "table-wrap" }, body)], { help: helpLink("how", T("Секции")) });
+  return card(T("Все секции"), [T("Проверяются сверху вниз, срабатывает первая подходящая."), " ",
+      h("span", { class: "hide-sm-inline" }, T("Переместить: стрелки или Alt+↑/↓ на названии.")), h("span", { class: "show-sm-inline" }, T("Переместить: «Порядок»."))],
+    h("div", { class: "sec-tools" }, search, add, selectBtn, orderBtn), [bulkSel, bulk, h("div", { class: "table-wrap" }, body)], { help: helpLink("how", T("Секции")) });
 };
 
 // ------------------------------------------------------------------ section editor
@@ -881,7 +884,7 @@ function condStep(w, st, paint) {
   if (showEntries) {
     const box = h("div", { class: "checks", style: "margin-bottom:10px" }, S.cfg.entries.map((e) => h("label", {},
       h("input", { type: "checkbox", checked: (w.entries || []).includes(e.id), onchange: (ev) => { w.entries = (w.entries || []).filter((x) => x !== e.id); if (ev.target.checked) w.entries.push(e.id); } }), e.name || e.id)));
-    inner.push(field(T("Только для точек входа"), box, T("Пусто — для всех.")), bCheck(w, "all_traffic", T("Весь трафик этих точек входа (без условий)"), paint));
+    inner.push(field(T("Только для точек входа"), box, T("Точка входа — VPN Client в UniFi. Пусто — для всех.")), bCheck(w, "all_traffic", T("Весь трафик этих точек входа (без условий)"), paint));
   }
   out.push(h("details", { class: "fold", open: st.foldMore || (st.foldMore === null && set.length) ? true : null, ontoggle: (e) => { st.foldMore = e.target.open; } },
     h("summary", {}, showEntries ? T("Уточнить: порты, устройства, точки входа") : T("Уточнить: порты, устройства"), h("span", {}, set.length ? set.join(" · ") : T("не заданы — для всех"))),

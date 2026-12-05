@@ -182,13 +182,13 @@ class Generate(unittest.TestCase):
         obs = {o["tag"]: o for o in sb["outbounds"]}
         ut = obs["ut:Заблокированное"]
         self.assertEqual(ut["outbounds"], ["Заблокированное/NL", "Заблокированное/DE",
-                                           "Заблокированное/P 🇩🇪 Германия", "Заблокированное/P 🇩🇪 Германия #2",
-                                           "Заблокированное/P Финляндия XH"])
+                                           "Заблокированное/🇩🇪 Германия", "Заблокированное/🇩🇪 Германия #2",
+                                           "Заблокированное/Финляндия XH"])
         self.assertEqual((ut["tolerance"], ut["idle_timeout"]), (80, "30m"))
         self.assertNotIn("Заблокированное/P 🇷🇺 Россия", obs)  # filter except /russia/
-        xh = obs["Заблокированное/P Финляндия XH"]
+        xh = obs["Заблокированное/Финляндия XH"]
         self.assertEqual((xh["type"], xh["server_port"]), ("socks", 52080))
-        self.assertEqual([(t, k) for t, k, _ in items], [("Заблокированное/P Финляндия XH", "link")])
+        self.assertEqual([(t, k) for t, k, _ in items], [("Заблокированное/Финляндия XH", "link")])
         fo = obs["fo:ut:Заблокированное"]
         self.assertEqual(fo["outbounds"], ["ut:Заблокированное", "direct"])
 

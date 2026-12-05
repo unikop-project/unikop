@@ -25,6 +25,11 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     : c.type === "json" ? T("Нажмите «Проверить», чтобы разобрать JSON.") : T("Нажмите «Проверить»: роутер скачает подписку и покажет её серверы.");
   const preview = h("div", { class: "preview idle", role: "status" }, idleText);
   const say = (ok, ...kids) => { preview.className = "preview" + (ok ? "" : " err"); fill(preview, kids); };
+  // After a failed download «Готово» would only download it again: it says so, beside «Сохранить без проверки».
+  const primaryLabel = (failed) => {
+    const b = preview.closest(".drawer") && preview.closest(".drawer").querySelector("footer .btn.primary");
+    if (b && c.type === "subscription") b.textContent = failed ? T("Проверить снова") : T("Готово");
+  };
   let nameInput;
   const check = async () => {
     try {
@@ -59,12 +64,14 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
           r.warnings.length ? h("ul", { style: "margin:6px 0 0;padding-left:18px" }, r.warnings.slice(0, 5).map((x) => h("li", {}, x))) : null,
           r.nodes ? null : overrideBtn());
         checked = JSON.stringify(subPayload(c));
+        primaryLabel(!r.nodes);
         return !!r.nodes;
       }
       return true;
     } catch (e) {
       if (e.field) { preview.className = "preview idle"; fill(preview, idleText); throw e; }
       say(false, errorText(e.message, c.type === "subscription" ? overrideBtn() : null));
+      primaryLabel(true);
       // The text that failed is marked, and the message under it is what a screen reader reads for it.
       const box = preview.closest(".drawer") && preview.closest(".drawer").querySelector({ link: '[data-field="link"]', wireguard: '[data-field="conf"]', json: '[data-field="json"]' }[c.type] || "#none");
       if (box) {
@@ -250,9 +257,10 @@ VIEWS.entries = () => {
       h("td", { class: "actions" }, saved(e) ? h("a", { class: "btn small", href: "api/entries/" + encodeURIComponent(e.id) + "/conf", download: "unikop-" + e.id + ".conf", title: T("Скачать .conf"), "aria-label": T("Скачать .conf") + ": " + (e.name || e.id), onclick: (ev) => ev.stopPropagation() },
         icon("download"), h("span", { class: "hide-sm" }, ".conf")) : h("span", { class: "muted" }, T("сохраните, чтобы скачать")))))));
   return [
-    h("div", { class: "banner" }, h("div", { class: "grow" }, T("Точка входа — WireGuard VPN Client в UniFi, через который Policy Engine отправляет устройства в секции. Обычно хватает одной: устройства различаются в секциях по IP. Несколько нужно, если удобнее делить по сетям или VLAN.")),
-      h("div", { class: "toolbar" }, h("button", { class: "btn small", type: "button", onclick: () => go("setup") }, icon("plug"), T("Настройка UniFi")))),
-    card(T("Точки входа"), T("До четырёх"), S.cfg.entries.length < 4 ? h("button", { class: "btn primary", onclick: () => editEntry(null), "data-focus-key": "add-entry" }, icon("plus"), T("Добавить")) : null, body, { help: helpLink("setup", T("Точки входа")) }),
+    card(T("Все точки входа"), T("Точка входа — это VPN Client в UniFi: через него Policy Engine отправляет устройства в секции. Обычно хватает одной, до четырёх — если удобнее делить по сетям или VLAN."),
+      h("div", { class: "toolbar" }, h("button", { class: "btn", type: "button", onclick: () => go("setup") }, icon("plug"), T("Настройка UniFi")),
+        S.cfg.entries.length < 4 ? h("button", { class: "btn primary", onclick: () => editEntry(null), "data-focus-key": "add-entry" }, icon("plus"), T("Добавить")) : null),
+      body, { help: helpLink("setup", T("Точки входа")) }),
   ];
 };
 
@@ -380,7 +388,12 @@ function snapDiffText(d) {
   const out = [];
   if (d.back.length) out.push(T("вернёт: ") + firstN(d.back, 2));
   if (d.gone.length) out.push(T("уберёт: ") + firstN(d.gone, 2));
-  if (d.changed.length) out.push(T("другие: ") + firstN(d.changed, 2));
+  if (d.changed.length) {
+    // what changes in each: «Российское (выключится)»; without the detail (an older router) the names alone
+    const word = { on: T("включится"), off: T("выключится"), "on+edit": T("включится, другие условия"), "off+edit": T("выключится, другие условия") };
+    const named = d.changed.map((n) => (d.how && word[d.how[n]] ? n + " (" + word[d.how[n]] + ")" : n));
+    out.push(T("изменит: ") + firstN(named, 2));
+  }
   if (d.order && !d.back.length && !d.gone.length) out.push(T("другой порядок секций"));
   if (d.other.length) out.push(T("иначе: ") + d.other.map((k) => T(SNAP_OTHER[k])).join(", "));
   return out.length ? out.join(" · ") : T("совпадает с текущей");
@@ -610,7 +623,8 @@ function routeLine(r) {
   const head = r.rest ? h("button", { type: "button", class: "link-btn", tabindex: "-1", title: T("Открыть «Секции»"), onclick: (e) => { e.stopPropagation(); go("sections"); } }, r.label)
     : r.lost ? h("span", { class: "muted", title: T("Тег sing-box: ") + r.lost + T(". Конфигурация изменилась после запуска? Примените её.") }, r.label)
     : secLink(r.sec, r.label);
-  return h("span", { class: "route-line" }, head, r.act ? [" → ", h("span", { class: "muted" }, r.act)] : r.server ? [" → ", serverLink(r.sec, r.server)] : null);
+  // the section's colour, as on the Traffic chart and the sections list
+  return h("span", { class: "route-line" }, r.sec ? swatch(r.sec.name) : null, head, r.act ? [" → ", h("span", { class: "muted" }, r.act)] : r.server ? [" → ", serverLink(r.sec, r.server)] : null);
 }
 // «Через сервер…»: addresses that do not open directly (a provider's block) go into a section's own
 // list in one step, as the address itself or its /24, and the draft is applied right away if asked.
@@ -702,7 +716,7 @@ function serverDrawer(secName, tag) {
     } }, T("Проверить сейчас")) : null;
     const dl = [];
     const item = (k, v) => { if (v) dl.push(h("dt", {}, k), h("dd", {}, v)); };
-    item(T("Секция"), sec ? h("button", { type: "button", class: "link-btn", onclick: () => openSectionRoute(sec) }, sec.name) : secName || "—");
+    item(T("Секция"), sec ? h("span", {}, swatch(sec.name), h("button", { type: "button", class: "link-btn", onclick: () => openSectionRoute(sec) }, sec.name)) : secName || "—");
     item(T("Последний трафик"), okAt ? fmtStamp(okAt) + (okAt >= now - 30 ? T(" (идёт сейчас)") : "") : T("не видно в истории соединений"));
     if (errs.length) {
       item(T("Ошибки за 15 мин"), plural(errs.length, "ошибка", "ошибки", "ошибок") + T(", последняя ") + fmtStamp(errs[0].start) + ": " + errDiagnosis(errs[0]).title);
@@ -1983,7 +1997,27 @@ document.addEventListener("keydown", (e) => {
   if ((e.key === "n" || e.key === "N" || e.code === "KeyN") && !e.ctrlKey && !e.metaKey && !e.altKey && !d && S.page === "sections" && !isTyping(e)) {
     e.preventDefault(); editSection(null);
   }
+  // «?» lists every shortcut.
+  if (e.key === "?" && !e.ctrlKey && !e.metaKey && !d && !isTyping(e)) { e.preventDefault(); shortcutsSheet(); }
 });
+// Every keyboard shortcut of the panel, on one sheet.
+function shortcutsSheet() {
+  const mod = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘" : "Ctrl";
+  const rows = [
+    [[mod, "S"], T("Применить правки")],
+    [[mod, "Enter"], T("«Готово» в открытой панели")],
+    ["Esc", T("Закрыть панель или меню")],
+    ["N", T("Новая секция (на «Секциях»)")],
+    [["Alt", "↑"], T("Переместить секцию выше (на её названии)")],
+    [["Alt", "↓"], T("Переместить секцию ниже")],
+    ["D", T("«Трафик»: устройства")],
+    ["C", T("«Трафик»: соединения")],
+    ["?", T("Этот список")],
+  ];
+  const keysOf = (k) => [].concat(k).map((x, i) => [i ? " + " : "", h("kbd", {}, x)]);
+  drawer(T("Сочетания клавиш"), h("table", { class: "fit keys-sheet" }, h("tbody", {}, rows.map(([k, what]) => h("tr", {}, h("td", { class: "keys" }, keysOf(k)), h("td", {}, what))))),
+    { readOnly: true, level: (document.querySelectorAll(".drawer").length || 0) + 1 });
+}
 function boot() {
   fill($("content"), h("div", { class: "loading" }, T("Загрузка…")));
   load().then(() => {

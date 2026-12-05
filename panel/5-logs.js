@@ -129,6 +129,7 @@ function pageFoot() {
   const nv = updNewer();
   return h("footer", { class: "page-foot" }, "unikop " + verLabel() + (isBeta() && !S.build ? " · " + T("бета") : ""), " · ",
     h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings"); focusKey("about"); } }, T("О программе")),
+    h("span", { class: "hide-sm-inline" }, " · ", h("button", { class: "btn link-btn", type: "button", "aria-keyshortcuts": "?", onclick: () => shortcutsSheet() }, T("Сочетания клавиш"))),
     nv ? [" · ", h("button", { class: "btn link-btn upd-link", type: "button", onclick: () => { go("settings"); focusKey("update"); } },
       T("доступна ") + nv)] : null);
 }

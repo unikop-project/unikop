@@ -31,11 +31,11 @@ class DemoClash(FakeClash):
         st = lambda ago: _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime(_time.time() - ago))
         if self.path == "/proxies":
             return self.reply({"proxies": {
-                "ut:Заблокированное": {"type": "URLTest", "now": B + "NL", "all": [B + "NL", B + "DE", B + "P 🇩🇪 Германия"]},
+                "ut:Заблокированное": {"type": "URLTest", "now": B + "NL", "all": [B + "NL", B + "DE", B + "🇩🇪 Германия"]},
                 "fo:ut:Заблокированное": {"type": "Selector", "now": "ut:Заблокированное", "all": ["ut:Заблокированное", "direct"]},
                 B + "NL": {"type": "VLESS", "history": [{"delay": 87, "time": st(140)}]},
                 B + "DE": {"type": "Hysteria2", "history": [{"delay": 131, "time": st(140)}]},
-                B + "P 🇩🇪 Германия": {"type": "Trojan", "history": []},
+                B + "🇩🇪 Германия": {"type": "Trojan", "history": []},
             }})
         if self.path == "/connections":
             return self.reply({"uploadTotal": 10, "downloadTotal": 2048, "connections": [
@@ -51,7 +51,7 @@ class DemoClash(FakeClash):
                  "rule": "rule_set=list-ru_only => route(direct)", "chains": ["direct"], "upload": 300, "download": 5600, "start": st(95)}]})
         if self.path.startswith("/group/") and "/delay" in self.path:
             # A group probe: the silent server is left out of the answer, as sing-box does.
-            return self.reply({B + "DE": 131, B + "P 🇩🇪 Германия": 204})
+            return self.reply({B + "DE": 131, B + "🇩🇪 Германия": 204})
         if self.path.startswith("/proxies/") and "/delay" in self.path:
             # The demo story: NL stopped answering, the others are fine.
             if "NL" in self.path:

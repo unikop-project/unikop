@@ -231,8 +231,12 @@ const SETUP_BODY = {
         h("li", {}, T("Create New.")),
         h("li", {}, T("Type — WireGuard, имя любое, например unikop.")),
         h("li", {}, T("Setup — File, загрузите скачанный .conf.")),
-        h("li", {}, T("Device Wizard — Device (выбрать устройства) или Network (целую сеть): UniFi сам создаст правило маршрутизации, и шаг 3 можно пропустить. Off — правило создадите в шаге 3. Content Wizard оставьте Off: какие сайты куда идут, решают секции unikop.")),
-        h("li", {}, T("Сохраните. Через несколько секунд клиент станет Connected."))),
+        h("li", {}, h("div", {}, T("Device Wizard — выберите одно:"),
+          h("ul", { class: "marks-sub" },
+            h("li", {}, h("b", {}, "Device"), T(" или "), h("b", {}, "Network"), T(" — устройства или целая сеть; UniFi сам создаст правило, шаг 3 можно пропустить.")),
+            h("li", {}, h("b", {}, "Off"), T(" — правило создадите в шаге 3."))))),
+        h("li", {}, T("Content Wizard оставьте Off: какие сайты куда идут, решают секции unikop.")),
+        h("li", {}, T("Нажмите Apply Changes. Через несколько секунд клиент станет Connected."))),
       h("div", { id: "setup-live", class: "live", "aria-live": "polite" }, setupLive()),
       h("p", { class: "hint muted" }, T("Названия пунктов зависят от версии UniFi Network; в старых версиях VPN Client находится в Settings → Teleport & VPN."))),
     h("div", { class: "sch-stack" }, schematic(T("UniFi Network: Settings → VPN → VPN Client"), vpnListDrawing()), schematic(T("UniFi Network: новый VPN Client"), vpnFormDrawing()))),
@@ -332,8 +336,8 @@ function vpnFormDrawing() {
     row(94, "Setup"), hiBox(120, 92, 54, 18, "File", null), radio(186, 92, "Manual"),
     hiBox(120, 118, 150, 18, "unikop-main.conf", 6),
     row(146, "Device Wizard"), radio(120, 144, "Off"), hiBox(166, 144, 60, 18, "Device", null), hiBox(232, 144, 64, 18, "Network", 7, 305, 153),
-    row(172, "Content Wizard"), radio(120, 170, "Off", true),
-    hiBox(240, 204, 100, 20, "Apply Changes", 8, 230, 214));
+    row(172, "Content Wizard"), radio(120, 170, "Off", true), mark(160, 179, 8),
+    hiBox(240, 204, 100, 20, "Apply Changes", 9, 230, 214));
 }
 function policyDrawing() {
   const W = 360, H = 230;

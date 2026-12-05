@@ -1048,14 +1048,16 @@ let navMoreOpen = false;
 function renderNav() {
   const more = PAGES.filter((p) => p !== "-" && !TAB_MAIN.includes(p[0]));
   const inMore = more.find((p) => p[0] === S.page);
+  // Links, so a page opens in a new tab too; a plain click stays in the panel.
+  const follow = (page) => (e) => { if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); navMoreOpen = false; go(page); };
   fill($("nav"), ...PAGES.map((p) => p === "-" ? h("hr") :
-    h("button", { "aria-current": S.page === p[0] ? "page" : null, "data-page": p[0], class: TAB_MAIN.includes(p[0]) ? "tab-main" : "tab-more", onclick: () => { navMoreOpen = false; go(p[0]); } },
+    h("a", { href: "#" + p[0], "aria-current": S.page === p[0] ? "page" : null, "data-page": p[0], class: "nav-i " + (TAB_MAIN.includes(p[0]) ? "tab-main" : "tab-more"), onclick: follow(p[0]) },
       icon(NAV_ICON[p[0]]), h("span", { class: "nav-l" }, T(p[1])), p[2] ? navCount(p) : null)),
-    h("button", { class: "nav-more-btn", type: "button", "aria-expanded": String(navMoreOpen), "aria-controls": "nav-more", "aria-current": inMore ? "page" : null,
-      onclick: () => { navMoreOpen = !navMoreOpen; renderNav(); if (navMoreOpen) { const f = document.querySelector("#nav-more button"); if (f) f.focus(); } } },
-      icon("more"), h("span", { class: "nav-l" }, inMore ? T(inMore[1]) : T("Ещё"))),
+    h("button", { class: "nav-i nav-more-btn", type: "button", "aria-expanded": String(navMoreOpen), "aria-controls": "nav-more", "aria-current": inMore ? "page" : null,
+      onclick: () => { navMoreOpen = !navMoreOpen; renderNav(); if (navMoreOpen) { const f = document.querySelector("#nav-more .nav-i"); if (f) f.focus(); } } },
+      icon("more"), h("span", { class: "nav-l" }, T("Ещё"))),
     navMoreOpen ? h("div", { class: "nav-more", id: "nav-more", role: "menu" }, more.map((p) =>
-      h("button", { role: "menuitem", type: "button", "aria-current": S.page === p[0] ? "page" : null, onclick: () => { navMoreOpen = false; go(p[0]); } },
+      h("a", { role: "menuitem", class: "nav-i", href: "#" + p[0], "aria-current": S.page === p[0] ? "page" : null, onclick: follow(p[0]) },
         icon(NAV_ICON[p[0]]), h("span", {}, T(p[1]))))) : null);
   const cur = $("nav").querySelector("[aria-current]");
   if (cur && document.querySelector(".side").scrollWidth > document.querySelector(".side").clientWidth) cur.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -1067,6 +1069,13 @@ function navCount(p) {
   return h("span", { class: "count" + (p[3] ? " " + p[3] : ""), hidden: p[3] && !n, title: p[3] ? T("Проблемы за 15 минут") : null, "aria-label": p[3] && n ? T("проблем за 15 минут: ") + n : null }, n || (p[3] ? "" : n));
 }
 // On a phone the menu is a scrolling strip: fade its right edge while more items wait there.
+// Strips of tabs that scroll sideways on a phone fade at the edge while more waits there.
+const STRIPS = ".settings-toc, .log-tools .seg";
+function stripEdges() {
+  document.querySelectorAll(STRIPS).forEach((el) => el.classList.toggle("more", el.scrollWidth - el.scrollLeft - el.clientWidth > 4));
+}
+document.addEventListener("scroll", (e) => { if (e.target.matches && e.target.matches(STRIPS)) stripEdges(); }, true);
+addEventListener("resize", () => stripEdges());
 function navEdge() {
   const side = document.querySelector(".side");
   side.classList.toggle("more", side.scrollWidth - side.scrollLeft - side.clientWidth > 4);
@@ -1184,6 +1193,7 @@ function render() {
   const dh = bannerH() - wasH;
   if (samePage && dh && window.scrollY > 0) window.scrollBy(0, dh);
   keepDraft();
+  stripEdges();
   if (root && !act.isConnected && !topDrawer()) {
     const el = key ? byFocusKey(key) : nth >= 0 ? $("content").querySelectorAll(FOCUSABLE)[nth] : null;
     if (el) el.focus({ preventScroll: true });
