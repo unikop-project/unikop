@@ -301,6 +301,7 @@ python3 unikop/tools/diag-awg-netns.py /tmp/my-awg.conf # a real server: externa
 | `unikop web enable\|disable` | turn the panel on or off in UniFi's nginx |
 | `unikop boot` | restores units after a firmware update |
 | `unikop language [ru\|en]` | language of the panel and messages |
+| `unikop diag [-o file] [--no-logs]` | diagnostic archive for an issue, see [Reporting a problem](#reporting-a-problem) |
 
 The `unikop-maint` timer checks the outbounds every 30 seconds and switches them to the fallback when needed. It also repeats `guard`, restores the AmneziaWG rules and the panel route, and updates subscriptions and rule sets. Subscriptions update on their own interval, lists on the common one. If the set of servers or downloaded lists changed, the config is rebuilt.
 
@@ -388,6 +389,20 @@ Turn IPv6 off for the networks routed to unikop: **Settings → Networks → net
 - UniFi serves the chunks with `expires max`, so after turning it on, open `https://<gateway IP>/proxy/network/unikop/refresh` once. That page clears the browser cache (`Clear-Site-Data`) and opens "Unikop".
 - Tested on UniFi Network 11.1.61: the patch applies to the real chunks, and the result passes `node --check`.
 - `unikop ui disable` removes the embedding.
+
+## Reporting a problem
+
+[New issue](https://github.com/adkhomukha/unikop/issues/new/choose), from a template: "Bug", "Subscription or server", "Gateway report" (whether unikop works on your model — even when all is well) or "Feature request".
+
+Attach the **diagnostic archive** to a bug: Settings → "About" (or "Logs") → "Diagnostics for an issue", or `unikop diag` over SSH (the archive lands in `/tmp`). Inside:
+
+- `summary.txt` — unikop, core, UniFi OS and Network versions, the service state, entry points, subscriptions (how many servers and of which formats);
+- `config.json` and `sing-box.json` — the settings and the running core config;
+- `status.json`, `runtime.json` — what the Overview sees: services, groups, delays;
+- `network.txt` — unikop's units, iptables rules, `ip rule`, WireGuard handshakes, disk and memory;
+- `logs.txt` — the last 1500 lines of the unikop units' log (`--no-logs` leaves it out).
+
+Hidden: server links (protocol and format stay), paths and tokens in subscription addresses, WireGuard configs, UUIDs, passwords, keys, HWID, the Clash API secret, server addresses (the top-level domain stays), public IP and MAC addresses. Kept: section and list names, settings, LAN addresses and the domains of sites in the log — look through `logs.txt` before attaching the archive to a public issue.
 
 ## Interface diagnostics
 

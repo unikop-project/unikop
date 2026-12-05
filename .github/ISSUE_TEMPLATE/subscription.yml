@@ -1,0 +1,73 @@
+name: Подписка или сервер / Subscription or server
+description: Подписка не скачивается, сервер не подключается или формат не поддерживается / A subscription does not download, a server does not connect, or a format is not supported
+labels: ["subscription"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Не вставляйте саму ссылку или адрес подписки** — по ним подключится кто угодно. Нам хватит того, что показывает панель: формат сервера (например, «VLESS · REALITY · TCP») и текст ошибки.
+
+        **Do not paste the link or the subscription address itself**: anyone could connect with it. What the panel shows is enough: the server format (for example "VLESS · REALITY · TCP") and the error text.
+  - type: input
+    id: version
+    attributes:
+      label: Версия unikop / unikop version
+      placeholder: 0.3.1
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Что не работает / What fails
+      options:
+        - Подписка не скачивается / The subscription does not download
+        - Подписка скачивается, но серверов нет или не все / Downloads, but no or not all servers
+        - Сервер добавлен, но не подключается / The server is added but does not connect
+        - Формат ссылки не поддерживается / The link format is not supported
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Панель провайдера / Provider's panel
+      description: Если знаете. Страница подписки Remnawave открывается в браузере с кнопками «Добавить в Happ» / If you know. A Remnawave subscription page opens in a browser with "Add to Happ" buttons
+      options:
+        - Не знаю / Don't know
+        - Remnawave
+        - Marzban / Marzneshin
+        - 3x-ui / x-ui
+        - Hiddify
+        - Свой сервер / My own server
+        - Другое / Other
+  - type: input
+    id: format
+    attributes:
+      label: Формат сервера / Server format
+      description: Как его показывает панель / As the panel shows it
+      placeholder: VLESS · REALITY · xhttp
+  - type: input
+    id: client
+    attributes:
+      label: Где эта подписка работает / Where it works
+      description: Приложение, в котором подписка работает, и его версия / The app it works in, and its version
+      placeholder: Happ 3.6.0 на iPhone
+  - type: textarea
+    id: error
+    attributes:
+      label: Что пишет панель / What the panel says
+      description: Текст после «Проверить» или «Применить» / The text after "Check" or "Apply"
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: diag
+    attributes:
+      label: Диагностический архив / Diagnostic archive
+      description: Настройки → «О программе» → «Диагностика для issue», или `unikop diag`. Адреса подписок и ссылки в нём уже скрыты. / Settings → "About" → "Diagnostics for an issue", or `unikop diag`. Subscription addresses and links are already hidden in it.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Проверено / Checked
+      options:
+        - label: В тексте нет ссылок, адресов подписок, UUID и ключей / No links, subscription addresses, UUIDs or keys in the text
+          required: true

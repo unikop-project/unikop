@@ -332,6 +332,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.fail(404, tr("не найдено"))
         self.send(200, srcip.check(self.body().get("wait", 20)))
 
+    def h_get_diag(self, rest):
+        """GET /api/diag?logs=0: the diagnostic archive (diag.build) as a download."""
+        from . import diag
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        name, data = diag.build(include_logs=(q.get("logs") or ["1"])[0] != "0")
+        self.send(200, data, "application/gzip", {"Content-Disposition": 'attachment; filename="%s"' % name})
+
     def h_get_debug(self, rest):
         """GET /api/debug: what the gateway can run (ping, traceroute)."""
         from . import debug

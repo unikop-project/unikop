@@ -5,47 +5,69 @@ body:
   - type: markdown
     attributes:
       value: |
-        Перед отправкой уберите из вывода ссылки на серверы, ключи, пароли и публичные IP — issue видят все.
-        Remove server links, keys, passwords and public IPs from the output: issues are public.
+        **Приложите диагностический архив** — в нём версии, состояние службы, конфиги и журнал, а ссылки, ключи, пароли, HWID, адреса серверов и публичные IP уже убраны. Панель → Настройки → «О программе» → «Диагностика для issue», или по SSH `unikop diag`. Перед публикацией просмотрите `logs.txt`: домены сайтов в журнале остаются.
+
+        **Attach the diagnostic archive**: versions, service state, configs and the log, with links, keys, passwords, HWID, server addresses and public IPs already taken out. Panel → Settings → "About" → "Diagnostics for an issue", or `unikop diag` over SSH. Look through `logs.txt` before posting: site domains stay in the log.
+
+        Issues видят все — не вставляйте в текст ссылки на серверы и подписки. / Issues are public: do not paste server or subscription links.
   - type: input
     id: version
     attributes:
       label: Версия unikop / unikop version
-      description: "`unikop --version`"
-      placeholder: unikop 0.1.0-beta.2
+      description: Внизу любой страницы панели или `unikop --version` / At the bottom of any panel page or `unikop --version`
+      placeholder: 0.3.1
     validations:
       required: true
   - type: input
     id: device
     attributes:
       label: Шлюз и версии UniFi / Gateway and UniFi versions
-      description: Модель, UniFi OS, Network (Settings → Control Plane → Updates)
+      description: Модель, UniFi OS, Network (Settings → Control Plane → Updates) / Model, UniFi OS, Network
       placeholder: UDM SE, UniFi OS 6.1.7, Network 11.1.61
     validations:
       required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Где проблема / Area
+      options:
+        - Установка или обновление / Install or update
+        - Панель / Panel
+        - Встраивание в UniFi (Settings → VPN) / UniFi embedding
+        - Секции и маршрутизация / Sections and routing
+        - Сервер или подписка / Server or subscription
+        - DNS
+        - Сохранение IP устройств / Device IPs
+        - Другое / Other
+    validations:
+      required: true
+  - type: dropdown
+    id: core
+    attributes:
+      label: Ядро / Core
+      description: Настройки → «Система» → «Ядро» / Settings → "System" → "Core"
+      options:
+        - sing-box-extended (по умолчанию / default)
+        - sing-box 1.13
+        - sing-box-forkop
+        - Не знаю / Don't know
   - type: textarea
     id: what
     attributes:
       label: Что случилось / What happened
-      description: Что делали, что ожидали, что получили. Скриншот панели приветствуется.
+      description: Что делали, что ожидали, что получили. Текст ошибки из панели и скриншот помогают. / What you did, expected and got. The panel's error text and a screenshot help.
     validations:
       required: true
   - type: textarea
-    id: status
+    id: diag
     attributes:
-      label: unikop status
-      description: Вывод `unikop status` по SSH
-      render: json
-  - type: textarea
-    id: log
-    attributes:
-      label: Журнал / Log
-      description: "Панель → Логи → «Скачать», или `journalctl -u unikop -u unikop-api -n 100 --no-pager`"
-      render: text
+      label: Диагностический архив / Diagnostic archive
+      description: Перетащите сюда `unikop-diag-….tar.gz` / Drop `unikop-diag-….tar.gz` here
+      placeholder: unikop-diag-0.3.1-20261205-1200.tar.gz
   - type: checkboxes
     id: checks
     attributes:
       label: Проверено / Checked
       options:
-        - label: Секреты и публичные адреса убраны из вывода / Secrets and public addresses are removed
+        - label: В тексте нет ссылок на серверы и подписки, ключей и публичных адресов / No server or subscription links, keys or public addresses in the text
           required: true

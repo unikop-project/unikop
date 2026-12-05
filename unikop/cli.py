@@ -312,6 +312,17 @@ def cmd_awg_netns(args):
     sidecar.ns_up() if args.action == "up" else sidecar.ns_down()
 
 
+def cmd_diag(args):
+    from . import diag
+    name, data = diag.build(include_logs=not args.no_logs)
+    path = args.output or os.path.join("/tmp", name)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+    print(tr("диагностический архив: %s (%d КБ)") % (path, max(1, len(data) // 1024)))
+    print(tr("Секреты из него убраны, домены сайтов в журнале остаются — просмотрите logs.txt перед публикацией."))
+
+
 def cmd_serve(args):
     from .api import serve
     serve(args.socket)
@@ -368,6 +379,10 @@ def main(argv=None):
     sp.add_parser("maint", help=tr("(таймер) guard, маршрут панели, подписки")).set_defaults(fn=cmd_maint)
     sp.add_parser("boot", help=tr("(on_boot) восстановить юниты после обновления прошивки")).set_defaults(fn=cmd_boot)
     sp.add_parser("install-units", help=tr("(установщик) записать systemd-юниты")).set_defaults(fn=cmd_install_units)
+    p = sp.add_parser("diag", help=tr("диагностический архив для issue: версии, состояние, конфиги и журнал без секретов"))
+    p.add_argument("-o", "--output", help=tr("куда записать (по умолчанию /tmp)"))
+    p.add_argument("--no-logs", action="store_true", help=tr("без журнала служб"))
+    p.set_defaults(fn=cmd_diag)
     p = sp.add_parser("language", help=tr("язык панели и сообщений: ru или en"))
     p.add_argument("lang", nargs="?", choices=["ru", "en"])
     p.set_defaults(fn=cmd_language)

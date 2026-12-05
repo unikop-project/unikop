@@ -1326,6 +1326,7 @@ const EN = /*EN-BEGIN*/{
 "Адреса совпадают: подмены DNS нет.": "The addresses match: no DNS spoofing.",
 "Адреса устройств доходят (": "Device addresses come through (",
 "Активные": "Active",
+"Архив для issue: версии, состояние службы, конфиги и журнал. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны; домены сайтов в журнале остаются — просмотрите logs.txt перед публикацией.": "An archive for an issue: versions, service state, configs and the log. Links, keys, passwords, HWID, server addresses and public IPs are taken out; site domains stay in the log — look through logs.txt before posting.",
 "Б": "B",
 "Без «Сохранять IP устройств» UniFi подменяет адреса устройств адресом туннеля, и условия по устройствам не срабатывают. Кнопка «Проверить и включить» сначала проверяет роутер: включается, только если адреса устройств доходят.": "Without \"Keep device IPs\" UniFi replaces device addresses with the tunnel address, so device conditions do not match. \"Check and turn on\" checks the router first: it turns on only if device addresses come through.",
 "Без запаса в скорости секция прыгала бы между почти равными серверами. Без трафика проверки не идут, чтобы не будить сервер зря.": "Without a speed margin the section would hop between nearly equal servers. With no traffic the checks pause, so the server is not woken for nothing.",
@@ -1363,7 +1364,6 @@ const EN = /*EN-BEGIN*/{
 "Вернуться к правке": "Back to editing",
 "Вернётся код прошлой версии; настройки, ключи и секции останутся. Панель перезапустится, страница обновится сама.": "The code of the previous version comes back; settings, keys and sections stay. The panel restarts and the page reloads by itself.",
 "Версия": "Version",
-"Версия по SSH:": "Version over SSH:",
 "Весь трафик устройств": "All traffic of devices",
 "Весь трафик этих точек входа (без условий)": "All traffic of these entry points (no conditions)",
 "Вид": "View",
@@ -1442,6 +1442,7 @@ const EN = /*EN-BEGIN*/{
 "Далее": "Next",
 "Действие": "Action",
 "Действия с выбранными": "Actions on selected",
+"Диагностика для issue": "Diagnostics for an issue",
 "Длительность": "Duration",
 "Для отладки": "For debugging",
 "До секций": "Before sections",
@@ -5942,6 +5943,7 @@ VIEWS.logs = () => {
     h("button", { class: "btn", type: "button", "aria-pressed": String(L.paused), "data-focus-key": "log-pause", onclick: () => { L.paused = !L.paused; if (!L.paused) loadLogs().then(paintLogs); render(); } }, L.paused ? T("Продолжить") : T("Пауза")),
     h("button", { class: "btn", type: "button", onclick: reload }, icon("restart"), T("Обновить")),
     h("button", { class: "btn", type: "button", disabled: !(L.data && L.data.entries && L.data.entries.length), onclick: downloadLogs }, icon("download"), T("Скачать")),
+    diagLink(),
     h("button", { class: "btn danger", type: "button", "data-focus-key": "logs-clear", disabled: L.busy, onclick: () => { L.ask = true; render(); focusKey("logs-clear-yes"); } }, T("Очистить")));
   const ask = L.ask ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Очистить логи?") },
     h("p", {}, h("b", {}, T("Очистить логи?")), " ", T("Записи, что есть сейчас, перестанут показываться здесь — для всех, кто открывает панель. Системный журнал роутера не меняется: по SSH они видны, как прежде.")),
@@ -5974,6 +5976,9 @@ function pageFoot() {
     nv ? [" · ", h("button", { class: "btn link-btn upd-link", type: "button", onclick: () => { go("settings"); focusKey("update"); } },
       T("доступна ") + nv)] : null);
 }
+// The archive for an issue (diag.py): built on the router, secrets taken out there.
+const DIAG_NOTE = "Архив для issue: версии, состояние службы, конфиги и журнал. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны; домены сайтов в журнале остаются — просмотрите logs.txt перед публикацией.";
+const diagLink = (primary) => h("a", { class: "btn" + (primary ? " primary" : ""), href: "api/diag", download: "", title: T(DIAG_NOTE) }, icon("download"), T("Диагностика для issue"));
 function aboutCard() {
   const core = ((S.core && S.core.available) || []).find((c) => c.name === (S.core && S.core.current));
   const row = (k, v) => h("tr", {}, h("th", { scope: "row" }, k), h("td", {}, v));
@@ -5986,8 +5991,9 @@ function aboutCard() {
       row(T("Проверено на"), TESTED_ON))),
     h("div", { class: "toolbar wrap", style: "margin-top:12px" },
       h("a", { class: "btn", href: REPO_URL + "/releases", target: "_blank", rel: "noopener" }, T("Релизы и изменения")),
+      diagLink(),
       h("a", { class: "btn", href: REPO_URL + "/issues/new/choose", target: "_blank", rel: "noopener" }, T("Сообщить об ошибке"))),
-    h("p", { class: "hint muted" }, T("Версия по SSH:"), " ", cmd("unikop --version"))));
+    h("p", { class: "hint muted" }, T(DIAG_NOTE), " ", T("По SSH:"), " ", cmd("unikop diag"), ", ", cmd("unikop --version"))));
 }
 
 // ------------------------------------------------------------------ updates

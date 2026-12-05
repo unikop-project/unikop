@@ -101,6 +101,7 @@ VIEWS.logs = () => {
     h("button", { class: "btn", type: "button", "aria-pressed": String(L.paused), "data-focus-key": "log-pause", onclick: () => { L.paused = !L.paused; if (!L.paused) loadLogs().then(paintLogs); render(); } }, L.paused ? T("Продолжить") : T("Пауза")),
     h("button", { class: "btn", type: "button", onclick: reload }, icon("restart"), T("Обновить")),
     h("button", { class: "btn", type: "button", disabled: !(L.data && L.data.entries && L.data.entries.length), onclick: downloadLogs }, icon("download"), T("Скачать")),
+    diagLink(),
     h("button", { class: "btn danger", type: "button", "data-focus-key": "logs-clear", disabled: L.busy, onclick: () => { L.ask = true; render(); focusKey("logs-clear-yes"); } }, T("Очистить")));
   const ask = L.ask ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Очистить логи?") },
     h("p", {}, h("b", {}, T("Очистить логи?")), " ", T("Записи, что есть сейчас, перестанут показываться здесь — для всех, кто открывает панель. Системный журнал роутера не меняется: по SSH они видны, как прежде.")),
@@ -133,6 +134,9 @@ function pageFoot() {
     nv ? [" · ", h("button", { class: "btn link-btn upd-link", type: "button", onclick: () => { go("settings"); focusKey("update"); } },
       T("доступна ") + nv)] : null);
 }
+// The archive for an issue (diag.py): built on the router, secrets taken out there.
+const DIAG_NOTE = "Архив для issue: версии, состояние службы, конфиги и журнал. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны; домены сайтов в журнале остаются — просмотрите logs.txt перед публикацией.";
+const diagLink = (primary) => h("a", { class: "btn" + (primary ? " primary" : ""), href: "api/diag", download: "", title: T(DIAG_NOTE) }, icon("download"), T("Диагностика для issue"));
 function aboutCard() {
   const core = ((S.core && S.core.available) || []).find((c) => c.name === (S.core && S.core.current));
   const row = (k, v) => h("tr", {}, h("th", { scope: "row" }, k), h("td", {}, v));
@@ -145,8 +149,9 @@ function aboutCard() {
       row(T("Проверено на"), TESTED_ON))),
     h("div", { class: "toolbar wrap", style: "margin-top:12px" },
       h("a", { class: "btn", href: REPO_URL + "/releases", target: "_blank", rel: "noopener" }, T("Релизы и изменения")),
+      diagLink(),
       h("a", { class: "btn", href: REPO_URL + "/issues/new/choose", target: "_blank", rel: "noopener" }, T("Сообщить об ошибке"))),
-    h("p", { class: "hint muted" }, T("Версия по SSH:"), " ", cmd("unikop --version"))));
+    h("p", { class: "hint muted" }, T(DIAG_NOTE), " ", T("По SSH:"), " ", cmd("unikop diag"), ", ", cmd("unikop --version"))));
 }
 
 // ------------------------------------------------------------------ updates
