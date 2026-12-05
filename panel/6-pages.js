@@ -148,11 +148,11 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
   } else {
     // The address first (it is what a provider hands out), the name can come from it; the rarely
     // touched fields wait under «Дополнительно».
-    Object.assign(c, Object.assign({ user_agent: "Happ", update_interval: "1h", prefix: "", suffix: "", rename: "", hwid: "", filter: { mode: "all" } }, c));
+    Object.assign(c, Object.assign({ user_agent: "Happ/3.6.0", update_interval: "1h", prefix: "", suffix: "", rename: "", hwid: "", filter: { mode: "all" } }, c));
     c.patch_text = c.patch_text ?? (c.patch && Object.keys(c.patch).length ? JSON.stringify(c.patch, null, 2) : "");
     const key = isNew ? null : subKey(null, { shared: true, name: orig.name });
     const known = key && (S.status.subscriptions || {})[key];
-    const advanced = c.user_agent !== "Happ" || c.update_interval !== "1h" || c.hwid || c.prefix || c.suffix || c.rename || c.patch_text || c.allow_insecure;
+    const advanced = !["Happ", "Happ/3.6.0"].includes(c.user_agent) || c.update_interval !== "1h" || c.hwid || c.prefix || c.suffix || c.rename || c.patch_text || c.allow_insecure;
     // A loaded subscription opens on what the router has, not on «Вставьте и нажмите…».
     if (known && known.updated) {
       fill(preview, T("На роутере: ") + plural(known.nodes, "сервер", "сервера", "серверов") + T(", загружено ") + fmtAgo(known.updated) + ".");
@@ -166,7 +166,12 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       h("div", {}, checkBtn, preview),
       h("details", { class: "more", open: advanced ? true : null }, h("summary", {}, T("Дополнительно")),
         h("div", { class: "row" }, field("User-Agent", bText(c, "user_agent")), field(T("Обновлять"), bSelect(c, "update_interval", [["30m", 30, "мин"], ["1h", 1, "ч"], ["3h", 3, "ч"], ["6h", 6, "ч"], ["12h", 12, "ч"], ["1d", 1, "д"]].map(([v, n, u]) => ({ v, t: T("раз в ") + n + " " + T(u) }))))),
-        field("X-HWID", bText(c, "hwid"), T("Идентификатор устройства. Нужен, только если провайдер привязывает подписку к устройству.")),
+        field("X-HWID", h("div", { class: "hwid-row" }, bText(c, "hwid", { "data-focus-key": "sub-hwid" }),
+          h("button", { class: "btn", type: "button", "data-focus-key": "sub-hwid-new", onclick: () => {
+            const a = new Uint8Array(8); crypto.getRandomValues(a);
+            c.hwid = "unikop-" + [...a].map((x) => x.toString(16).padStart(2, "0")).join(""); render();
+          } }, T("Создать"))),
+          T("Идентификатор устройства. Нужен, если провайдер привязывает подписку к устройствам (часто вместе с User-Agent Happ/3.6.0): без него такой провайдер отвечает 404. Роутер займёт одно место в лимите устройств.")),
         h("div", { class: "row" }, field(T("Префикс имён"), bText(c, "prefix")), field(T("Суффикс имён"), bText(c, "suffix"))),
         field(T("Переименование"), bArea(c, "rename", { style: "min-height:56px", placeholder: T("^HK-(.*)$ => Гонконг $1\n🇩🇪 => DE") }), T("«шаблон => замена» по строке, регулярные выражения.")),
         field(T("JSON-правка серверов"), bArea(c, "patch_text", { "data-field": "patch", style: "min-height:70px", placeholder: '{"tls": {"utls": {"enabled": true, "fingerprint": "chrome"}}}' }), T("Сливается с каждым сервером; null удаляет поле.")),

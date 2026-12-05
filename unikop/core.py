@@ -249,7 +249,14 @@ class _HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
         return new
 
 
-PROVIDER_HEADERS = ("x-hwid",)
+PROVIDER_HEADERS = ("x-hwid", "x-device-os", "x-ver-os", "x-device-model")
+HAPP_UA = "Happ/3.6.0"
+
+
+def device_headers(hwid):
+    import platform
+    return {"X-HWID": hwid, "X-Device-OS": "Linux", "X-Ver-OS": platform.release().split("-")[0] or "unknown",
+            "X-Device-Model": "UniFi gateway"}
 
 
 def _proxy_opener():
@@ -334,7 +341,7 @@ def fetch_reason(exc):
     if isinstance(exc, urllib.error.HTTPError):
         why = {401: tr("ссылка устарела или провайдер не пускает этот запрос"),
                403: tr("ссылка устарела или провайдер не пускает этот запрос"),
-               404: tr("адреса больше нет — ссылка устарела"),
+               404: tr("адреса нет: ссылка устарела, или провайдер ждёт HWID и User-Agent приложения (Happ/3.6.0)"),
                429: tr("провайдер ограничил частоту запросов, попробуйте позже")}.get(
             exc.code, tr("сбой у провайдера, попробуйте позже") if exc.code >= 500 else "")
         return tr("сервер ответил %d") % exc.code + (" — " + why if why else "")
@@ -360,10 +367,16 @@ def fetch_subscription(conn, via_proxy=False):
         return read_local(url, SUB_MAX_BYTES).decode("utf-8", "replace")
     if not url.startswith("https://"):
         raise ValueError(tr("нужен https-адрес"))
-    headers = {"User-Agent": conn.get("user_agent") or "Happ"}
+    ua = conn.get("user_agent") or HAPP_UA
+    # «Happ» alone was the default before 0.3.1; panels such as Remnawave pick the answer by a
+    # versioned User-Agent and give a bare «Happ» nothing (404), so the old default means the new one.
+    headers = {"User-Agent": HAPP_UA if ua == "Happ" else ua}
     req = urllib.request.Request(url, headers=headers)
     if conn.get("hwid"):
-        req.add_unredirected_header("X-HWID", conn["hwid"])  # never to another origin (_HttpsOnlyRedirects)
+        # Happ sends the device next to its HWID, and providers with a device limit show it in their
+        # list. Never to another origin (_HttpsOnlyRedirects).
+        for key, value in device_headers(conn["hwid"]).items():
+            req.add_unredirected_header(key, value)
     body = fetch_bytes(req, SUB_MAX_BYTES, 20, 60, via_proxy)
     if len(body) > SUB_MAX_BYTES:
         raise ValueError(tr("ответ больше 5 МБ"))
@@ -380,7 +393,10 @@ def _note_failure(key):
 def source_fingerprint(conn):
     """What a subscription's list depends on: its address and how it is asked for. A hash: the URL may
     carry the user's token."""
-    raw = json.dumps([conn.get("url") or "", conn.get("user_agent") or "", conn.get("hwid") or ""])
+    ua = conn.get("user_agent") or ""
+    # «Happ», the default before 0.3.1, and HAPP_UA send the same request: one list, no refetch on upgrade
+    ua = "Happ" if ua == HAPP_UA else ua
+    raw = json.dumps([conn.get("url") or "", ua, conn.get("hwid") or ""])
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 

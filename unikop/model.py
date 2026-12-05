@@ -7,7 +7,7 @@ config's own "servers" list and the section points at the ones it uses.
       "servers":  [                            # every server, kept once (see move_servers_to_list)
           {"type": "link", "name": "NL", "link": "vless://…"},
           {"type": "wireguard", "name": "Дом", "conf": "[Interface]…"},      # WireGuard or AmneziaWG
-          {"type": "subscription", "name": "Провайдер", "url": "https://…", "user_agent": "Happ",
+          {"type": "subscription", "name": "Провайдер", "url": "https://…", "user_agent": "Happ/3.6.0",
            "hwid": "", "update_interval": "1h", "prefix": "", "suffix": "", "rename": "", "patch": {},
            "filter": {"mode": "all"}},
           {"type": "json", "name": "Свой", "outbound": {...}}],
@@ -397,7 +397,7 @@ def check_subscription(c, cname):
     if field:
         raise ModelError(tr("подписка %r: поле %s в patch не разрешено — ядро не читает файлы и не запускает программы")
                          % (cname, field))
-    c.setdefault("user_agent", "Happ")
+    c.setdefault("user_agent", "Happ/3.6.0")
     c.setdefault("update_interval", "1h")
     _check_duration(c["update_interval"], tr("подписка %r: update_interval") % cname, INTERVAL_RE)
     c.setdefault("filter", {"mode": "all"})
@@ -591,7 +591,7 @@ def _v1_connection(c):
 
 def _v1_subscription(sub):
     out = {"type": "subscription", "name": sub["tag"], "url": sub.get("url", ""),
-           "user_agent": sub.get("user_agent", "Happ"), "filter": {"mode": "all"}}
+           "user_agent": sub.get("user_agent", "Happ/3.6.0"), "filter": {"mode": "all"}}
     if sub.get("update_hours"):
         out["update_interval"] = "%dh" % int(sub["update_hours"])
     if sub.get("allow_insecure"):

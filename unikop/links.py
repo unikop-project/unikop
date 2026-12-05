@@ -758,9 +758,160 @@ def with_fragment(link, name):
     return base + "#" + quote(name)
 
 
+# ------------------------------------------------------------- Xray JSON subscriptions
+# Remnawave and similar panels answer Happ (and v2rayN, Streisand) with whole Xray configs, one per
+# server, instead of share links. Each config's proxy outbound is turned back into the share link it
+# stands for, so it goes through the same checks, names, filters and sidecar as any other link.
+XRAY_PROXY = ("vless", "vmess", "trojan", "shadowsocks")
+
+
+def _xray_first(value):
+    return value[0] if isinstance(value, list) and value else (value if isinstance(value, dict) else {})
+
+
+def _xray_server(settings, key):
+    """Xray's long form (vnext/servers lists) or the flat form newer Xray accepts."""
+    srv = _xray_first(settings.get(key))
+    if not srv and settings.get("address"):
+        srv = settings
+    return srv
+
+
+def _xray_host(host):
+    host = str(host).strip()
+    return "[%s]" % host if ":" in host and not host.startswith("[") else host
+
+
+def _xray_query(stream):
+    """streamSettings as share-link query parameters (the names v2rayN and Xray export)."""
+    from urllib.parse import urlencode
+    st = stream if isinstance(stream, dict) else {}
+    net = str(st.get("network") or "tcp").lower()
+    sec = str(st.get("security") or "none").lower()
+    q = {"type": net, "security": sec}
+    if sec == "tls":
+        t = st.get("tlsSettings") or {}
+        q.update(sni=t.get("serverName", ""), fp=t.get("fingerprint", ""),
+                 alpn=",".join(t.get("alpn") or []))
+        if t.get("allowInsecure"):
+            q["allowInsecure"] = "1"
+    elif sec == "reality":
+        r = st.get("realitySettings") or {}
+        q.update(sni=r.get("serverName", ""), fp=r.get("fingerprint", ""),
+                 pbk=r.get("publicKey") or r.get("password") or "", sid=r.get("shortId", ""),
+                 spx=r.get("spiderX", ""))
+    if net in ("tcp", "raw"):
+        hdr = (st.get("tcpSettings") or st.get("rawSettings") or {}).get("header") or {}
+        if str(hdr.get("type", "")).lower() == "http":
+            req = hdr.get("request") or {}
+            hosts = (req.get("headers") or {}).get("Host") or []
+            q.update(headerType="http", host=",".join(hosts if isinstance(hosts, list) else [hosts]),
+                     path=_xray_first(req.get("path")) if isinstance(req.get("path"), list) else req.get("path", ""))
+    elif net == "ws":
+        w = st.get("wsSettings") or {}
+        q.update(path=w.get("path", ""), host=w.get("host") or (w.get("headers") or {}).get("Host", ""))
+    elif net == "grpc":
+        g = st.get("grpcSettings") or {}
+        q.update(serviceName=g.get("serviceName", ""), authority=g.get("authority", ""))
+        if g.get("multiMode"):
+            q["mode"] = "multi"
+    elif net == "httpupgrade":
+        h = st.get("httpupgradeSettings") or {}
+        q.update(path=h.get("path", ""), host=h.get("host", ""))
+    elif net in ("xhttp", "splithttp"):
+        x = st.get("xhttpSettings") or st.get("splithttpSettings") or {}
+        q.update(path=x.get("path", ""), host=x.get("host", ""), mode=x.get("mode", ""))
+        if x.get("extra"):
+            q["extra"] = json.dumps(x["extra"], separators=(",", ":"), ensure_ascii=False)
+    elif net in ("h2", "http"):
+        h = st.get("httpSettings") or {}
+        hosts = h.get("host") or []
+        q.update(path=h.get("path", ""), host=",".join(hosts if isinstance(hosts, list) else [hosts]))
+    return urlencode({k: str(v) for k, v in q.items() if v not in ("", None)})
+
+
+def _xray_outbound_link(ob, name):
+    from urllib.parse import quote
+    proto = str(ob.get("protocol", "")).lower()
+    settings = ob.get("settings") or {}
+    stream = ob.get("streamSettings") or {}
+    frag = "#" + quote(name)
+    if proto in ("vless", "vmess"):
+        srv = _xray_server(settings, "vnext")
+        user = _xray_first(srv.get("users")) or (srv if srv.get("id") else {})
+        host, port, uid = srv.get("address", ""), srv.get("port", ""), user.get("id", "")
+        if not (host and port and uid):
+            raise LinkError(tr("%s: в конфиге Xray нет адреса, порта или id") % proto)
+        if proto == "vmess":
+            q = dict(parse_qsl(_xray_query(stream)))
+            v = {"v": "2", "ps": name, "add": host, "port": str(port), "id": uid, "aid": str(user.get("alterId", 0)),
+                 "scy": user.get("security", "auto"), "net": q.get("type", "tcp"), "type": q.get("headerType", ""),
+                 "host": q.get("host", ""), "path": q.get("path") or q.get("serviceName", ""),
+                 "tls": "tls" if q.get("security") == "tls" else "", "sni": q.get("sni", ""),
+                 "alpn": q.get("alpn", ""), "fp": q.get("fp", "")}
+            return "vmess://" + base64.b64encode(json.dumps(v, ensure_ascii=False).encode()).decode()
+        extra = []
+        if user.get("flow"):
+            extra.append("flow=" + quote(str(user["flow"])))
+        enc = str(user.get("encryption") or "none")
+        if enc != "none":
+            extra.append("encryption=" + quote(enc, safe=""))
+        query = "&".join([x for x in [_xray_query(stream)] + extra if x])
+        return "vless://%s@%s:%s?%s%s" % (quote(str(uid), safe=""), _xray_host(host), port, query, frag)
+    if proto == "trojan":
+        srv = _xray_server(settings, "servers")
+        if not (srv.get("address") and srv.get("port") and srv.get("password")):
+            raise LinkError(tr("trojan: в конфиге Xray нет адреса, порта или пароля"))
+        return "trojan://%s@%s:%s?%s%s" % (quote(str(srv["password"]), safe=""), _xray_host(srv["address"]),
+                                           srv["port"], _xray_query(stream), frag)
+    if proto == "shadowsocks":
+        srv = _xray_server(settings, "servers")
+        if not (srv.get("address") and srv.get("port") and srv.get("method") and srv.get("password")):
+            raise LinkError(tr("shadowsocks: в конфиге Xray нет адреса, порта, метода или пароля"))
+        user = base64.urlsafe_b64encode(("%s:%s" % (srv["method"], srv["password"])).encode()).decode().rstrip("=")
+        return "ss://%s@%s:%s%s" % (user, _xray_host(srv["address"]), srv["port"], frag)
+    raise LinkError(tr("протокол %s из конфига Xray не поддерживается") % proto[:20])
+
+
+def xray_configs_to_links(data):
+    """Xray configs (a list of them, or one) to (links, errors). The proxy outbound is the one tagged
+    «proxy», else the first with a proxy protocol; its name is the config's «remarks»."""
+    configs = data if isinstance(data, list) else [data]
+    links, errors = [], []
+    for i, cfg in enumerate(configs, 1):
+        if not isinstance(cfg, dict):
+            continue
+        obs = [o for o in cfg.get("outbounds") or [] if isinstance(o, dict)
+               and str(o.get("protocol", "")).lower() in XRAY_PROXY]
+        if not obs:
+            errors.append(tr("конфиг Xray №%d без поддерживаемого сервера") % i)
+            continue
+        ob = next((o for o in obs if o.get("tag") == "proxy"), obs[0])
+        name = str(cfg.get("remarks") or ob.get("tag") or "").strip() or "server-%d" % i
+        try:
+            links.append(_xray_outbound_link(ob, name))
+        except LinkError as e:
+            errors.append("%s: %s" % (name[:40], e))
+    return links, errors
+
+
+def _xray_json(text):
+    if text[:1] not in "[{":
+        return None
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    first = data[0] if isinstance(data, list) and data else data
+    return data if isinstance(first, dict) and isinstance(first.get("outbounds"), list) else None
+
+
 def parse_subscription(body):
     """Split a subscription body into share links. Returns (links, errors)."""
     text = body.lstrip("\ufeff").strip()
+    data = _xray_json(text)
+    if data is not None:
+        return xray_configs_to_links(data)
     if "://" not in text:
         try:
             text = _b64decode(text)
