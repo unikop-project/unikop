@@ -349,7 +349,7 @@ def fetch_reason(exc):
     if isinstance(exc, urllib.error.HTTPError):
         why = {401: tr("ссылка устарела или провайдер не пускает этот запрос"),
                403: tr("ссылка устарела или провайдер не пускает этот запрос"),
-               404: tr("адреса нет: ссылка устарела, или провайдер ждёт HWID и User-Agent приложения (Happ/3.6.0)"),
+               404: tr("адреса нет: ссылка устарела, или провайдер привязывает подписку к устройству и ждёт его HWID"),
                429: tr("провайдер ограничил частоту запросов, попробуйте позже")}.get(
             exc.code, tr("сбой у провайдера, попробуйте позже") if exc.code >= 500 else "")
         return tr("сервер ответил %d") % exc.code + (" — " + why if why else "")
@@ -495,9 +495,11 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False)
                 if moved:
                     refused.append(tr("подписка %s: новый адрес не скачался (%s); серверы прежнего адреса "
                                       "не используются") % (label, fetch_reason(exc)))
-                else:
+                elif os.path.exists(path):
                     warnings.append(tr("подписка %s не обновлена%s: %s") % (
-                        label, tr(" (используется прежний список)") if os.path.exists(path) else "", fetch_reason(exc)))
+                        label, tr(" (используется прежний список)"), fetch_reason(exc)))
+                else:  # never downloaded: there is nothing to update
+                    warnings.append(tr("подписка %s не скачалась: %s") % (label, fetch_reason(exc)))
         elif moved:
             refused.append(tr("подписка %s: адрес изменился, новый список ещё не скачан; серверы прежнего "
                               "адреса не используются") % label)

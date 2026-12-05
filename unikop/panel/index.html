@@ -169,7 +169,7 @@ span.order{display:inline-flex;gap:2px}
 .table-wrap{overflow-x:auto;overscroll-behavior-x:contain}
 .show-sm{display:none}.show-sm-inline{display:none}
 @media (max-width:600px){.hide-sm-inline{display:none}.show-sm-inline{display:inline}.sec-table:not(.selecting) .tick,.sec-table:not(.ordering) .order{display:none}.sec-table td.idx{padding-left:14px}.sec-table.ordering .order button{min-width:44px;min-height:44px}.sec-table.ordering td.actions,.sec-table.ordering thead th:last-child{display:none}}
-@media (max-width:600px){.top h1{font-size:19px}}
+@media (max-width:600px){.top h1{font-size:20px}}
 @media (max-width:600px){.hide-sm{display:none}.show-sm{display:block;margin-top:4px}td .chip{white-space:normal}}
 .side.more,.settings-toc.more,.log-tools .seg.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
 .switch{position:relative;width:32px;height:24px;display:inline-block;flex:none}
@@ -349,6 +349,8 @@ body.drawer-open .toasts{bottom:84px}
 .list .item:last-child{border-bottom:0}
 .list .item .grow{flex:1;min-width:0}
 .list .item .grow div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* phone: the buttons go under the text, so the name, formats and address keep the row's width */
+@media (max-width:600px){.list .item:has(>.grow+.toolbar){flex-wrap:wrap}.list .item>.grow:has(+.toolbar){flex-basis:calc(100% - 64px)}.list .item>.grow+.toolbar{margin-left:auto}}
 .list .empty{padding:16px}
 .box{border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px;background:var(--surface-2)}
 .lists{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}
@@ -515,7 +517,7 @@ details.view-pop[open]>summary::after{transform:rotate(-90deg)}
 .fail-line .icon{color:var(--orange)}.fail-line.sev-high .icon{color:var(--red)}
 .fail-line .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .fail-line .fail-first{color:var(--muted);font-size:13px;overflow-wrap:break-word}
-th button.sort{border:0;background:none;font:inherit;color:inherit;cursor:pointer;padding:2px 4px;border-radius:3px}
+th button.sort{border:0;background:none;font:inherit;color:inherit;cursor:pointer;padding:2px 4px;border-radius:3px;min-height:24px}
 th button.sort[aria-sort],th button.sort.on{color:var(--blue)}
 .dev-ip{color:var(--faint)}
 table.devices tr.idle .row-link{color:var(--muted)}
@@ -526,7 +528,7 @@ table.devices tr.idle-head .muted{color:var(--muted);font-weight:400}
 .conn-meta .mono{overflow-wrap:anywhere}
 .conn-meta:empty{display:none}
 th.tick,td.tick{width:1%;padding-right:0}
-.sec-tick{width:16px;height:16px;accent-color:var(--blue-btn);margin:0;cursor:pointer;vertical-align:middle}
+.sec-tick{width:16px;height:16px;accent-color:var(--blue-btn);margin:4px;cursor:pointer;vertical-align:middle}
 tr.is-selected td{background:var(--blue-soft)}
 .sel-bar{padding:10px 18px;border-bottom:1px solid var(--border);background:var(--surface-2);align-items:center}
 .conn-addr{font-size:12px;margin-top:3px}
@@ -682,7 +684,7 @@ table.dev-conns .st-error{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-o
 .link-btn.dev .dev-ip{font-size:12px}
 .guess{font-size:12px}
 td.who .dev .mono{white-space:nowrap}
-.row-toggle{border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;display:inline-flex;gap:5px;align-items:baseline;border-radius:3px}
+.row-toggle{border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;display:inline-flex;gap:5px;align-items:baseline;border-radius:3px;min-height:24px;line-height:24px}
 .row-toggle .chev{color:var(--faint);width:12px;display:inline-block}
 tr.detail td{background:var(--surface-2);padding:12px 16px 14px 30px}
 .conn-dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 16px;margin:0 0 10px;font-size:13px}
@@ -866,7 +868,11 @@ table.devices td.num{white-space:nowrap}
 .dbg-sum{margin:0 0 10px}
 pre.dbg-out{margin:0;padding:12px 14px;font:12.5px/1.5 var(--mono);background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius);max-height:420px;overflow:auto;white-space:pre}
 .fail-text{color:var(--red-text)}
-.hwid-row{display:flex;gap:8px;align-items:center}.hwid-row>input{flex:1 1 auto}
+.diag-h{font-size:14px;font-weight:600;margin:20px 0 8px}.diag-steps{margin:0 0 4px;padding-left:22px;display:grid;gap:12px}.diag-steps>li{padding-left:4px}.diag-steps>li::marker{color:var(--muted);font-weight:600}.diag-steps .fail-text{margin:8px 0 0}
+.sub-load{min-width:96px}.sub-failed .muted{margin-top:4px;max-width:36ch}
+.hwid-row{display:flex;gap:8px;align-items:center}.hwid-row>input{flex:1 1 auto;min-width:0}.hwid-row>.btn{flex:none}
+/* a value the panel just filled in: the field glows once, so the eye finds it */
+@keyframes filled{from{background-color:var(--blue-soft)}to{background-color:var(--field)}}.flash{animation:filled 1.4s cubic-bezier(.16,1,.3,1)}
 .who-maybe{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px}.guess-n{font-size:12px}
 @media (pointer:fine){td.route .link-btn{padding:2px 4px;margin:-2px -4px}}
 .dbg-warn{list-style:none;margin:6px 0 6px -18px!important;padding:8px 10px;border-radius:6px;background:var(--warn-soft)}
@@ -1020,7 +1026,7 @@ html:has(body.embed){scrollbar-gutter:stable}
 .log-tools input[type=search]{flex:1;min-width:180px}
 .log-tools .seg button{padding:5px 10px;white-space:nowrap}
 .log-tools select{width:auto;flex:none}
-@media (max-width:600px){.log-tools .seg{max-width:100%;overflow-x:auto}.log-tools select{flex:1;min-width:0}.log-level{flex:1 1 100%}}
+@media (max-width:600px){.log-tools .seg{width:100%;flex-wrap:wrap}.log-tools .seg button{flex:1 1 auto}.log-tools select{flex:1;min-width:0}.log-level{flex:1 1 100%}}
 .logs-body{margin-top:12px;border:1px solid var(--border);border-radius:var(--radius);max-height:calc(100vh - 300px);min-height:200px;overflow:auto;background:var(--surface-2)}
 ol.logs{list-style:none;margin:0;padding:4px 0;font-family:var(--mono);font-size:12.5px;line-height:1.45}
 ol.logs li{display:grid;grid-template-columns:auto 104px minmax(0,1fr);gap:10px;padding:3px 12px 3px 9px;border-left:3px solid transparent}
@@ -1114,7 +1120,6 @@ const EN = /*EN-BEGIN*/{
 " · пиров: ": " · peers: ",
 " · порт ": " · port ",
 " · последняя ошибка ": " · last error ",
-" · предположительно": " · device guessed",
 " · проверка ": " · check ",
 " · проверю после перезапуска": " · will check after the restart",
 " · проверяю серверы…": " · probing servers…",
@@ -1124,7 +1129,6 @@ const EN = /*EN-BEGIN*/{
 " · сейчас ↓ ": " · now ↓ ",
 " · секции выбирают их в шаге «Куда отправлять»": " · sections pick them in the «Where to send» step",
 " · снова активны и оставлены: ": " · active again and kept: ",
-" · устройство определено предположительно": " · the device is a guess",
 " · цель не ответила": " · the target did not answer",
 " · через sing-box-forkop": " · via sing-box-forkop",
 " в ": " at ",
@@ -1139,10 +1143,12 @@ const EN = /*EN-BEGIN*/{
 " для ": " for ",
 " до цели": " to the target",
 " за 15 мин": " in 15 min",
+" за 15 мин: устройство определено предположительно": " in 15 min: the device is a guess",
 " за 15 минут": " in 15 minutes",
 " за 15 минут.": " in 15 minutes.",
 " забирает весь трафик точки входа": " takes all traffic of the entry",
 " забирает весь трафик этого устройства": " takes all traffic of this device",
+" и ": " and ",
 " и ещё ": " and more: ",
 " из ": " of ",
 " изменены": " changed",
@@ -1176,6 +1182,7 @@ const EN = /*EN-BEGIN*/{
 " ч назад": " h ago",
 " через сервер «": " via server \"",
 " — в подробностях": " more — see details",
+" — возможно, этого устройства": " possibly this device's",
 " — выключена": " — off",
 " — до выхода релиза. Может содержать ошибки; архив скачивается с GitHub по HTTPS, без файла SHA256SUMS. Вернуться на релизы можно в любой момент.": " — before it is released. May have bugs; the archive comes from GitHub over HTTPS, with no SHA256SUMS file. You can go back to releases at any time.",
 " — добавлять их не нужно.": " — no need to add them.",
@@ -1203,6 +1210,7 @@ const EN = /*EN-BEGIN*/{
 "+ подсети": "+ subnets",
 ", в среднем ": ", on average ",
 ", включено ": ", on: ",
+", ещё ": ", ",
 ", за 15 мин ": ", in 15 min ",
 ", загружено ": ", loaded ",
 ", записи служб — в ": ", service records in ",
@@ -1259,7 +1267,9 @@ const EN = /*EN-BEGIN*/{
 "DNS-серверы": "DNS servers",
 "Device Wizard — выберите одно:": "Device Wizard — pick one:",
 "FakeIP для доменов секций": "FakeIP for the sections' domains",
+"HWID создан — сохраните сервер.": "HWID created: save the server.",
 "ID не меняется: к нему привязаны ключи WireGuard.": "The ID can't be changed: WireGuard keys are tied to it.",
+"ID устройства (HWID)": "Device ID (HWID)",
 "ID: латиница в нижнем регистре, цифры и «-», до 16 символов": "ID: lowercase Latin letters, digits, and \"-\", up to 16 characters",
 "Interface — VPN Client unikop из шага 2.": "Interface — the unikop VPN Client from step 2.",
 "JSON-правка серверов": "Server JSON patch",
@@ -1326,7 +1336,8 @@ const EN = /*EN-BEGIN*/{
 "Адреса совпадают: подмены DNS нет.": "The addresses match: no DNS spoofing.",
 "Адреса устройств доходят (": "Device addresses come through (",
 "Активные": "Active",
-"Архив для issue: версии, состояние службы, конфиги и журнал. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны; домены сайтов в журнале остаются — просмотрите logs.txt перед публикацией.": "An archive for an issue: versions, service state, configs and the log. Links, keys, passwords, HWID, server addresses and public IPs are taken out; site domains stay in the log — look through logs.txt before posting.",
+"Архив не собрался: ": "The archive was not built: ",
+"Архив скачан: ": "Archive downloaded: ",
 "Б": "B",
 "Без «Сохранять IP устройств» UniFi подменяет адреса устройств адресом туннеля, и условия по устройствам не срабатывают. Кнопка «Проверить и включить» сначала проверяет роутер: включается, только если адреса устройств доходят.": "Without \"Keep device IPs\" UniFi replaces device addresses with the tunnel address, so device conditions do not match. \"Check and turn on\" checks the router first: it turns on only if device addresses come through.",
 "Без запаса в скорости секция прыгала бы между почти равными серверами. Без трафика проверки не идут, чтобы не будить сервер зря.": "Without a speed margin the section would hop between nearly equal servers. With no traffic the checks pause, so the server is not woken for nothing.",
@@ -1334,11 +1345,12 @@ const EN = /*EN-BEGIN*/{
 "Без файла ядра служба не перезапустится. Установите его — правки останутся в черновике, затем нажмите «Применить».": "Without the core file the service cannot restart. Install it — your edits stay in the draft — then press Apply.",
 "Бета (dev)": "Beta (dev)",
 "Блокировать": "Block",
-"Блокировать трафик секции (ничего не уходит мимо прокси)": "Block section traffic (nothing bypasses the proxy)",
+"Блокировать трафик секции": "Block the section's traffic",
 "Блокируется": "Blocked",
 "Будет скачано ~%s МБ.": "About %s MB will be downloaded.",
 "В «Серверах» уже есть сервер ": "«Servers» already has a server ",
 "В «Серверах»: ": "In «Servers»: ",
+"В архиве версии, состояние службы, конфиги и журнал. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны. В журнале остаются домены сайтов: без журнала их нет, но и разобрать сбой труднее.": "The archive holds versions, the service state, configs and the log. Links, keys, passwords, HWID, server addresses and public IPs are taken out. Site domains stay in the log: without the log there are none, but a failure is harder to work out.",
 "В имени не может быть «/»": "The name can't contain \"/\"",
 "В конец списка": "Move to bottom",
 "В названии не может быть «/» и «:»": "The name can't contain \"/\" or \":\"",
@@ -1360,6 +1372,7 @@ const EN = /*EN-BEGIN*/{
 "Вернуть как было": "Restore previous",
 "Вернуть как было?": "Restore the previous state?",
 "Вернуть конфигурацию, работавшую до ": "Restore the configuration that ran before ",
+"Вернуть прежний": "Restore the old one",
 "Вернуть работающую, правки — в черновик": "Restore the running one, keep edits as a draft",
 "Вернуться к правке": "Back to editing",
 "Вернётся код прошлой версии; настройки, ключи и секции останутся. Панель перезапустится, страница обновится сама.": "The code of the previous version comes back; settings, keys and sections stay. The panel restarts and the page reloads by itself.",
@@ -1421,6 +1434,7 @@ const EN = /*EN-BEGIN*/{
 "Выбрать списки": "Choose lists",
 "Выбрать: ": "Select: ",
 "Вывод команды": "Command output",
+"Выключено «Сохранять IP устройств», поэтому не сработают: ": "\"Keep device IPs\" is off, so these will not work: ",
 "Выключено: ": "Turned off: ",
 "Выключить": "Disable",
 "Выключить найденные": "Disable found",
@@ -1442,9 +1456,9 @@ const EN = /*EN-BEGIN*/{
 "Далее": "Next",
 "Действие": "Action",
 "Действия с выбранными": "Actions on selected",
-"Диагностика для issue": "Diagnostics for an issue",
 "Длительность": "Duration",
 "Для отладки": "For debugging",
+"Для отчёта об ошибке — диагностический архив в": "For a bug report, the diagnostic archive is in",
 "До секций": "Before sections",
 "Добавить": "Add",
 "Добавить запасной сервер": "Add a backup server",
@@ -1519,13 +1533,11 @@ const EN = /*EN-BEGIN*/{
 "Затронуты": "Affected",
 "Здесь несколько ссылок, а одна ссылка — один сервер. Добавьте их по одной или возьмите адрес подписки у провайдера.": "There are several links here, and one link is one server. Add them one by one or get the subscription address from your provider.",
 "Здесь списки работающей конфигурации; добавленные в секции начнут скачиваться после «Применить». Если файл не скачался, работает прежний.": "These are the lists of the running config; ones added to sections start downloading after Apply. If a file fails to download, the previous one keeps working.",
-"Идентификатор устройства. Нужен, если провайдер привязывает подписку к устройствам (часто вместе с User-Agent Happ/3.6.0): без него такой провайдер отвечает 404. Роутер займёт одно место в лимите устройств.": "Device ID. Needed when the provider ties the subscription to devices (often together with the Happ/3.6.0 User-Agent): without it such a provider answers 404. The router takes one place in the device limit.",
 "Идёт": "Running for",
 "Из адреса, если пусто": "From the URL if empty",
 "Из ссылки, если пусто": "From the link if empty",
 "Из файла — архив релиза (.tar.gz) или тестовая сборка (.zip). Ключи, секции и настройки при обновлении сохраняются.": "From a file: a release archive (.tar.gz) or a test build (.zip). Keys, sections and settings are kept by an update.",
 "Изменена секция ": "Changed section ",
-"Изменений нет": "No changes",
 "Изменения в этой панели не сохранятся.": "Changes in this panel will be lost.",
 "Изменить": "Edit",
 "Изменить серверы": "Change servers",
@@ -1539,7 +1551,6 @@ const EN = /*EN-BEGIN*/{
 "Интерфейс UniFi": "UniFi UI",
 "Исключения сейчас не действуют: выключено «Сохранять IP устройств», и служба не отличает устройства.": "Exclusions don't apply right now: \"Keep device IPs\" is off, so the service can't tell devices apart.",
 "Исключённые устройства": "Excluded devices",
-"Исключённые устройства не действуют: выключено «Сохранять IP устройств».": "Excluded devices don't apply: \"Keep device IPs\" is off.",
 "Использовать IP-адреса и подсети из набора": "Use IP addresses and subnets from the rule set",
 "Используется в секциях: ": "Used in sections: ",
 "Используется первый сервер из списка.": "The first server in the list is used.",
@@ -1570,7 +1581,7 @@ const EN = /*EN-BEGIN*/{
 "Кбит/с": "kbit/s",
 "Клавиша ": "Key ",
 "Клавиша N": "Key N",
-"Клавиши без Ctrl и Alt (N, D, C, ?) — выключите, если пользуетесь голосовым управлением": "Keys without Ctrl and Alt (N, D, C, ?) — turn off if you use voice control",
+"Клавиши без Ctrl и Alt (N, D, C, /, ?) — выключите, если пользуетесь голосовым управлением": "Keys without Ctrl and Alt (N, D, C, /, ?): turn off if you use voice control",
 "Клиенты UniFi": "UniFi clients",
 "Когда": "When",
 "Команда": "Command",
@@ -1621,6 +1632,7 @@ const EN = /*EN-BEGIN*/{
 "Напрямую": "Direct",
 "Напрямую (правило)": "Direct (rule)",
 "Напрямую не открываются ": "Do not open directly: ",
+"Напрямую — сеть не пропадает; блокировать — ничего не уходит мимо прокси.": "Direct: the network stays up; block: nothing leaves around the proxy.",
 "Напрямую, без секции": "Direct, no section",
 "Напрямую: ": "Direct: ",
 "Настройка UniFi": "UniFi setup",
@@ -1682,6 +1694,7 @@ const EN = /*EN-BEGIN*/{
 "Новых серьёзных ошибок нет уже несколько минут; проблема уйдёт из списка, когда её ошибки выйдут из окна 15 минут.": "No new serious errors for a few minutes; the problem leaves the list once its errors are older than 15 minutes.",
 "Новых соединений через точку входа не было. Откройте сайт на устройстве из правила и проверьте снова.": "No new connections came through the entry. Open a site on a device from the rule and check again.",
 "Нужен https-адрес подписки": "A subscription https URL is required",
+"Нужен, если провайдер привязывает подписку к устройствам: без него такой провайдер отвечает 404. Роутер займёт одно место в лимите устройств.": "Needed when the provider binds the subscription to devices: without it such a provider answers 404. The router takes one place in the device limit.",
 "Нужна ссылка одного сервера: vless://, trojan://, ss://…": "A single-server link is needed: vless://, trojan://, ss://…",
 "О программе": "About",
 "Обзор": "Overview",
@@ -1737,6 +1750,7 @@ const EN = /*EN-BEGIN*/{
 "Открыть секции": "Open sections",
 "Открыть секцию ": "Open section ",
 "Открыть секцию «": "Open section \"",
+"Открыть сервер": "Open the server",
 "Открыть снова": "Open again",
 "Отладка": "Debug",
 "Отмена": "Cancel",
@@ -1806,9 +1820,10 @@ const EN = /*EN-BEGIN*/{
 "Повторяется или задевает несколько сайтов и устройств": "Repeats or hits several sites and devices",
 "Подключён": "Connected",
 "Подписка": "Subscription",
-"Подписка обновлена — нажмите «Применить»": "Subscription updated. Click \"Apply\".",
 "Подписка провайдера": "Provider subscription",
 "Подписка скачана — нажмите «Применить», чтобы секции получили её серверы.": "Subscription downloaded — press \"Apply\" so the sections get its servers.",
+"Подписка скачана, изменений нет": "Subscription downloaded, no changes",
+"Подписка скачана, список изменился — нажмите «Применить»": "Subscription downloaded, the list changed: press \"Apply\"",
 "Подписка скачана. Чтобы трафик пошёл через её серверы, выберите её в секции: шаг «Куда отправлять».": "Subscription downloaded. To send traffic through its servers, pick it in a section: the \"Where to send\" step.",
 "Подробнее": "Details",
 "Подробнее в README": "More in the README",
@@ -1816,6 +1831,7 @@ const EN = /*EN-BEGIN*/{
 "Подробности: ": "Details: ",
 "Подтверждение": "Confirmation",
 "Поиск": "Search",
+"Поиск на странице (Логи, Трафик, Секции)": "Search on the page (Logs, Traffic, Sections)",
 "Поиск по всем источникам.": "Searching every source.",
 "Поиск по тексту": "Search the text",
 "Пока нечего показать. Роутер смотрит активные соединения каждые 10 секунд и складывает их по устройствам — первые точки появятся через минуту.": "Nothing to show yet. The router reads live connections every 10 seconds and sums them per device — the first points appear within a minute.",
@@ -1891,7 +1907,7 @@ const EN = /*EN-BEGIN*/{
 "Продолжить обновление": "Resume updates",
 "Продолжить правку": "Keep editing",
 "Прямое соединение не прошло — скорее всего, провайдер блокирует этот адрес. Если он нужен, добавьте его в секцию «через сервер».": "The direct connection failed — most likely the provider blocks this address. If you need it, add it to a section that goes via a server.",
-"Пускать трафик секции напрямую, пока не восстановится (сеть не пропадает)": "Send section traffic direct until it recovers (no loss of connectivity)",
+"Пускать напрямую, пока сервер не ответит": "Go direct until the server answers",
 "Пустая секция": "Empty section",
 "Пусто — любые.": "Empty means any.",
 "Работает": "Running",
@@ -1917,14 +1933,15 @@ const EN = /*EN-BEGIN*/{
 "Рекомендуется для UniFi: один процесс, сам умеет AmneziaWG и xhttp. Проверено на UDM SE.": "Recommended for UniFi: one process that speaks AmneziaWG and xhttp itself. Tested on UDM SE.",
 "Релиз на GitHub": "Release on GitHub",
 "Релизы (main)": "Releases (main)",
-"Релизы и изменения": "Releases and changes",
 "Репозиторий ": "The repository ",
 "Российское": "Russian",
 "Роутер не достучался до сервера: адрес недоступен с роутера или закрыт сетью.": "The router couldn't reach the server: the address isn't reachable from the router or is blocked by the network.",
 "Роутер не знает адрес панели (HTTP 404). Включите её снова по SSH: unikop web enable": "The router doesn't know the panel's address (HTTP 404). Turn it on again over SSH: unikop web enable",
 "Роутер не нашёл адрес сайта: проверены только правила по имени.": "The router did not find the site's address: only rules by name were checked.",
+"Роутер не скачал её: ": "The router did not download it: ",
 "Роутер работает с новой конфигурацией. Проверьте «Трафик», что всё идёт как ожидалось.": "The router runs the new config. Check \"Traffic\" that everything flows as expected.",
 "Роутер раз в 10 секунд смотрит открытые соединения и складывает их по устройствам и минутам; график — средняя скорость за 5 минут, «сейчас» — последний замер. Мини-графики в таблице в одном масштабе. Соединение короче 10 секунд может не попасть в цифры.": "Every 10 seconds the router looks at open connections and adds them up by device and minute; the chart is the average speed over 5 minutes, \"now\" is the latest sample. The mini charts in the table share one scale. A connection shorter than 10 seconds may be missed.",
+"С журналом служб": "With the service log",
 "Сайт или IP-адрес": "Site or IP address",
 "Сайт, IP, устройство": "Site, IP, device",
 "Сайт, IP, устройство, секция, сервер или сервис (youtube, telegram…)": "Site, IP, device, section, server or service (youtube, telegram…)",
@@ -1994,7 +2011,9 @@ const EN = /*EN-BEGIN*/{
 "Скачать": "Download",
 "Скачать ": "Download ",
 "Скачать .conf": "Download .conf",
-"Скачать подписку заново, не дожидаясь расписания:": "Download the subscription again without waiting for the schedule:",
+"Скачать диагностический архив": "Download the diagnostic archive",
+"Скачать подписку снова, не дожидаясь расписания:": "Download the subscription again without waiting for the schedule:",
+"Скачать снова": "Download again",
 "Скачивать через секцию": "Download through section",
 "Скачиваю подписку…": "Downloading the subscription…",
 "Скачиваю…": "Downloading…",
@@ -2044,6 +2063,7 @@ const EN = /*EN-BEGIN*/{
 "Сначала сохраните или отмените изменения": "Save or discard your changes first",
 "Сначала сохраните точку входа: «Точки входа» → «Добавить», затем «Применить».": "First save an entry point: Entry points → Add, then Apply.",
 "Снять выбор": "Clear selection",
+"Собираю архив…": "Building the archive…",
 "Совпадают": "Match",
 "Содержимое файла .conf": "What the .conf file holds",
 "Соединение закрыто раньше времени": "The connection closed early",
@@ -2054,11 +2074,15 @@ const EN = /*EN-BEGIN*/{
 "Соединения": "Connections",
 "Соединения секции сбрасываются (например, реклама).": "Section connections are dropped (for example, ads).",
 "Создайте секции и нажмите «Применить».": "Create sections and click \"Apply\".",
+"Создан новый HWID: для провайдера это новое устройство.": "New HWID created: for the provider this is a new device.",
 "Создать": "Generate",
+"Создать HWID и проверить снова": "Create an HWID and check again",
+"Создать новый": "Create new",
 "Создать секции": "Create sections",
 "Сообщение sing-box": "sing-box message",
 "Сообщение ядра: ": "Core message: ",
 "Сообщить об ошибке": "Report a bug",
+"Сообщить об ошибке на GitHub": "Report a bug on GitHub",
 "Сортировать": "Sort",
 "Сортировать по возрастанию": "Sort ascending",
 "Сортировать по убыванию": "Sort descending",
@@ -2101,6 +2125,7 @@ const EN = /*EN-BEGIN*/{
 "Тег sing-box: ": "sing-box tag: ",
 "Тип сервера": "Server type",
 "То же по SSH": "The same over SSH",
+"То же по SSH:": "The same over SSH:",
 "Токен GitHub": "GitHub token",
 "Токен GitHub: ": "GitHub token: ",
 "Токен сохранён": "Token saved",
@@ -2274,6 +2299,7 @@ const EN = /*EN-BEGIN*/{
 "включится": "turns on",
 "включится, другие условия": "turns on, other conditions",
 "возможно": "maybe",
+"возможно, ": "possibly ",
 "возможно: ": "possibly: ",
 "вся подсеть ": "the whole subnet ",
 "вход «": "entry \"",
@@ -2319,6 +2345,7 @@ const EN = /*EN-BEGIN*/{
 "изменит: ": "changes: ",
 "или регулярное выражение": "or a regular expression",
 "иначе: ": "also differs: ",
+"исключённые устройства": "excluded devices",
 "любое": "any",
 "маршрут не построен": "no route traced",
 "мин": "min",
@@ -2353,6 +2380,7 @@ const EN = /*EN-BEGIN*/{
 "не подошло ни в одну секцию": "matched no section",
 "не позже ": "no later than ",
 "не проверен": "not checked",
+"не скачалась": "not downloaded",
 "не скачан": "not downloaded",
 "не сработает": "won't work",
 "не сработает: условия по устройствам": "won't work: device conditions",
@@ -2368,6 +2396,7 @@ const EN = /*EN-BEGIN*/{
 "ни одна секция не подошла — всё остальное идёт напрямую": "no section matched: everything else goes direct",
 "никогда": "never",
 "новая": "new",
+"нужен аккаунт GitHub; приложите архив к отчёту": "needs a GitHub account; attach the archive to the report",
 "обновлено ": "updated ",
 "одна шкала для всех": "one scale for all",
 "определено по времени соединения": "matched by connection time",
@@ -2511,6 +2540,7 @@ const EN = /*EN-BEGIN*/{
 "узел": "hop",
 "узла": "hops",
 "узлов": "hops",
+"условия по устройствам": "device conditions",
 "устройств": "devices",
 "устройства": "device",
 "устройства: ": "devices: ",
@@ -2599,6 +2629,8 @@ const byFocusKey = (key) => {
   return all.find((el) => el.offsetParent || el.getClientRects().length) || null;
 };
 const focusKey = (key) => setTimeout(() => { const el = byFocusKey(key); if (el) el.focus(); });
+// For a card that a later load paints (the update card waits for /api/update): asks again for a second.
+const focusSoon = (key, n = 12) => setTimeout(() => { const el = byFocusKey(key); if (el) el.focus(); else if (n > 0) focusSoon(key, n - 1); }, 100);
 
 // ------------------------------------------------------------------ API
 // A message the reader can act on, for answers that are not ours (nginx pages, a dropped network).
@@ -2749,7 +2781,7 @@ function errorText(msg, extra) {
 }
 
 // ------------------------------------------------------------------ state
-const S = { saved: null, cfg: null, status: null, runtime: null, lists: [], page: "overview", busy: false, filter: "", secFilter: "", notice: null, connSort: { k: "start", dir: -1 }, connState: "all", connWindow: "15", connGroup: "none", connDev: "", connSrv: "", chartMode: "dir", connlog: null, monPaused: false, monView: "devices", devSort: { k: "total", dir: -1 }, devFilter: "", devShow: "all", devForget: { ask: false, busy: false }, clients: null };
+const S = { saved: null, cfg: null, status: null, runtime: null, lists: [], page: "overview", busy: false, filter: "", secFilter: "", notice: null, connSort: { k: "start", dir: -1 }, connState: "all", connWindow: "15", connGroup: "none", connDev: "", connSrv: "", chartMode: "dir", connlog: null, monPaused: false, monView: "devices", devSort: { k: "total", dir: -1 }, devFilter: "", devShow: "all", devForget: { ask: false, busy: false }, clients: null, subErr: {} };
 const dirty = () => S.cfg && JSON.stringify(S.cfg) !== S.saved;
 const ST = () => S.cfg.settings;
 // Sections carry a hidden id from the last load, so the change list can tell a renamed section from a new one.
@@ -4342,11 +4374,16 @@ function serviceCard() {
     else if (rt && rt.error) lines.push(h("div", { class: "muted" }, errorText(rt.error)));
     lines.push(failuresLine());
     // Sections set up so that they will not do what they say: named here, the reasons stand in the flow below.
-    const broken = [...new Set(problemsOf(S.cfg).filter((p) => p.section.enabled !== false).map((p) => p.section.name))];
+    // One cause, one line: «Сохранять IP устройств» switched off says at once what it breaks, with one button.
+    const probs = problemsOf(S.cfg).filter((p) => p.section.enabled !== false);
+    const names = (list) => [...new Set(list.map((p) => p.section.name))];
+    const broken = names(probs.filter((p) => p.key !== "srcip")), bySrc = names(probs.filter((p) => p.key === "srcip"));
     if (broken.length) lines.push(h("div", { class: "svc-warn" }, T("Не всё сработает как задумано: ") + plural(broken.length, "секция", "секции", "секций") + " (" + firstN(broken, 3) + ")" + T(": причины ниже, в «Как идёт трафик».")));
-    const set = S.cfg.settings || {};
-    if (!set.preserve_source_ip && (set.excluded_devices || []).length) lines.push(h("div", { class: "svc-warn" },
-      T("Исключённые устройства не действуют: выключено «Сохранять IP устройств»."), " ",
+    const set = S.cfg.settings || {}, excl = !set.preserve_source_ip && (set.excluded_devices || []).length;
+    if (bySrc.length || excl) lines.push(h("div", { class: "svc-warn" },
+      T("Выключено «Сохранять IP устройств», поэтому не сработают: ") + [
+        bySrc.length ? T("условия по устройствам") + " (" + firstN(bySrc, 3) + ")" : null,
+        excl ? T("исключённые устройства") : null].filter(Boolean).join(T(" и ")) + ".", " ",
       h("button", { class: "btn small", type: "button", onclick: () => srcipRun() }, T("Проверить и включить"))));
     if (si.install) lines.push(h("div", { class: "svc-warn" }, si.detail, " ", installCoreButton("primary")));
   } else {
@@ -5608,6 +5645,8 @@ function dbgCheckPort(v) {
   const n = Number(s);
   return Number.isInteger(n) && n >= 1 && n <= 65535 ? null : T("Порт — число от 1 до 65535");
 }
+// A server answer about the address itself belongs under the field, like the panel's own check.
+const hostRefused = (msg) => /домен или IP|domain or an IP/i.test(msg) ? msg.charAt(0).toUpperCase() + msg.slice(1) : null;
 async function runRoute() {
   const D = S.dbg;
   D.err = {};
@@ -5619,7 +5658,11 @@ async function runRoute() {
   try {
     D.route = await dbgRun("route", { host: D.host.trim(), device: D.device.trim() || null, port: D.port.trim() || null, entry: D.entry || null });
     if (!D.cmdHost.trim()) D.cmdHost = D.route.host;
-  } catch (e) { D.route = { error: plainError(e.message).text }; }
+  } catch (e) {
+    const bad = hostRefused(plainError(e.message).text);
+    if (bad) { D.route = null; D.err.host = bad; D.routeBusy = false; render(); focusKey("dbg-host"); return; }
+    D.route = { error: plainError(e.message).text };
+  }
   D.routeBusy = false; render(); focusKey("dbg-verdict");
 }
 async function runCheck(outbound) {
@@ -5642,7 +5685,11 @@ async function runCmd() {
   D.cmdBusy = true; D.out = null; render();
   const tool = D.tool;
   try { D.out = Object.assign({ tool }, await dbgRun(tool, { host: D.cmdHost.trim(), port: D.cmdPort })); }
-  catch (e) { D.out = { tool, error: plainError(e.message).text }; }
+  catch (e) {
+    const bad = hostRefused(plainError(e.message).text);
+    if (bad) { D.err.cmdHost = bad; D.cmdBusy = false; render(); focusKey("dbg-cmd-host"); return; }
+    D.out = { tool, error: plainError(e.message).text };
+  }
   D.cmdBusy = false; render(); focusKey("dbg-out");
 }
 // An input with its error below it, tied by aria-describedby (the editors' pattern).
@@ -5943,7 +5990,6 @@ VIEWS.logs = () => {
     h("button", { class: "btn", type: "button", "aria-pressed": String(L.paused), "data-focus-key": "log-pause", onclick: () => { L.paused = !L.paused; if (!L.paused) loadLogs().then(paintLogs); render(); } }, L.paused ? T("Продолжить") : T("Пауза")),
     h("button", { class: "btn", type: "button", onclick: reload }, icon("restart"), T("Обновить")),
     h("button", { class: "btn", type: "button", disabled: !(L.data && L.data.entries && L.data.entries.length), onclick: downloadLogs }, icon("download"), T("Скачать")),
-    diagLink(),
     h("button", { class: "btn danger", type: "button", "data-focus-key": "logs-clear", disabled: L.busy, onclick: () => { L.ask = true; render(); focusKey("logs-clear-yes"); } }, T("Очистить")));
   const ask = L.ask ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Очистить логи?") },
     h("p", {}, h("b", {}, T("Очистить логи?")), " ", T("Записи, что есть сейчас, перестанут показываться здесь — для всех, кто открывает панель. Системный журнал роутера не меняется: по SSH они видны, как прежде.")),
@@ -5958,7 +6004,8 @@ VIEWS.logs = () => {
     card(T("Логи служб"), h("span", { id: "logs-count" }, logCount()), null, h("div", { class: "card-body" },
       h("div", { class: "log-tools" }, src, level, search), tools, ask, quiet,
       h("div", { id: "logs-body", class: "logs-body", "aria-live": "off" }, logLines()))),
-    h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ".")];
+    h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ". ",
+      T("Для отчёта об ошибке — диагностический архив в"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings/system"); focusSoon("diag"); } }, T("О программе")), ".")];
 };
 
 // ------------------------------------------------------------------ version
@@ -5971,29 +6018,61 @@ function pageFoot() {
   if (!S.version) return null;
   const nv = updNewer();
   return h("footer", { class: "page-foot" }, "unikop " + verLabel() + (isBeta() && !S.build ? " · " + T("бета") : ""), " · ",
-    h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings"); focusKey("about"); } }, T("О программе")),
+    h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings/system"); focusSoon("about"); } }, T("О программе")),
     h("span", { class: "hide-sm-inline" }, " · ", h("button", { class: "btn link-btn", type: "button", "aria-keyshortcuts": "?", onclick: () => shortcutsSheet() }, T("Сочетания клавиш"))),
-    nv ? [" · ", h("button", { class: "btn link-btn upd-link", type: "button", onclick: () => { go("settings"); focusKey("update"); } },
+    nv ? [" · ", h("button", { class: "btn link-btn upd-link", type: "button", onclick: () => { go("settings/system"); focusSoon("update"); } },
       T("доступна ") + nv)] : null);
 }
-// The archive for an issue (diag.py): built on the router, secrets taken out there.
-const DIAG_NOTE = "Архив для issue: версии, состояние службы, конфиги и журнал. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны; домены сайтов в журнале остаются — просмотрите logs.txt перед публикацией.";
-const diagLink = (primary) => h("a", { class: "btn" + (primary ? " primary" : ""), href: "api/diag", download: "", title: T(DIAG_NOTE) }, icon("download"), T("Диагностика для issue"));
+// The diagnostic archive (diag.py): built on the router, secrets taken out there. Collecting it runs a few
+// commands (up to several seconds), so the button says so and an error stays under it.
+S.diag = { busy: false, logs: true, err: "" };
+async function downloadDiag() {
+  const D = S.diag;
+  if (D.busy) return;
+  D.busy = true; D.err = ""; paintDiag();
+  try {
+    const res = await fetch("api/diag?logs=" + (D.logs ? "1" : "0"), { credentials: "same-origin", headers: { "X-Unikop-Lang": LANG } });
+    if (!res.ok) {
+      let msg = httpMessage(res.status);
+      try { msg = (await res.json()).error || msg; } catch (_) { /* not JSON: nginx or a dropped link */ }
+      throw new Error(msg);
+    }
+    const name = (/filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "") || [, "unikop-diag.tar.gz"])[1];
+    const a = h("a", { href: URL.createObjectURL(await res.blob()), download: name });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast(T("Архив скачан: ") + name, "ok");
+  } catch (e) { D.err = e.message && e.message !== "Failed to fetch" ? e.message : httpMessage(0); }
+  D.busy = false; paintDiag(); focusKey("diag");
+}
+function diagBox() {
+  const D = S.diag;
+  return h("div", { class: "diag", id: "diag-box" },
+    h("ol", { class: "diag-steps" },
+      h("li", {}, h("div", { class: "toolbar wrap" },
+        h("button", { class: "btn primary", type: "button", "data-focus-key": "diag", "aria-disabled": D.busy ? "true" : null, "aria-describedby": "diag-note", onclick: downloadDiag },
+          icon("download"), D.busy ? T("Собираю архив…") : T("Скачать диагностический архив")),
+        h("label", { class: "checks" }, toggle(D.logs, (v) => { D.logs = v; }, { inLabel: true }), T("С журналом служб"))),
+        D.err ? h("p", { class: "fail-text", role: "alert" }, T("Архив не собрался: ") + D.err) : null),
+      h("li", {}, h("a", { class: "btn", href: REPO_URL + "/issues/new/choose", target: "_blank", rel: "noopener" }, T("Сообщить об ошибке на GitHub")),
+        " ", h("span", { class: "muted" }, T("нужен аккаунт GitHub; приложите архив к отчёту")))),
+    h("p", { class: "hint muted", id: "diag-note" }, T("В архиве версии, состояние службы, конфиги и журнал. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны. В журнале остаются домены сайтов: без журнала их нет, но и разобрать сбой труднее.")),
+    h("p", { class: "hint muted" }, T("То же по SSH:"), " ", cmd("unikop diag")));
+}
+const paintDiag = () => { const el = $("diag-box"); if (el) el.replaceWith(diagBox()); };
 function aboutCard() {
   const core = ((S.core && S.core.available) || []).find((c) => c.name === (S.core && S.core.current));
   const row = (k, v) => h("tr", {}, h("th", { scope: "row" }, k), h("td", {}, v));
   return card(T("О программе"), null, null, h("div", { class: "card-body" },
     h("table", { class: "about", "data-focus-key": "about", tabindex: "-1" }, h("tbody", {},
-      row(T("Версия"), [h("b", {}, "unikop " + verLabel()), isBeta() ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null]),
+      row(T("Версия"), [h("b", {}, "unikop " + verLabel()), isBeta() ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null,
+        " ", h("a", { href: REPO_URL + "/releases", target: "_blank", rel: "noopener" }, T("Что нового"))]),
       S.build ? row(T("Сборка"), [T("ветка dev, коммит "), h("a", { href: REPO_URL + "/commit/" + S.build.commit, target: "_blank", rel: "noopener" }, h("code", {}, S.build.commit.slice(0, 7))),
         S.build.date ? h("span", { class: "muted" }, " · " + new Date(S.build.date).toLocaleString(locale())) : null]) : null,
       core ? row(T("Ядро"), core.title) : null,
       row(T("Проверено на"), TESTED_ON))),
-    h("div", { class: "toolbar wrap", style: "margin-top:12px" },
-      h("a", { class: "btn", href: REPO_URL + "/releases", target: "_blank", rel: "noopener" }, T("Релизы и изменения")),
-      diagLink(),
-      h("a", { class: "btn", href: REPO_URL + "/issues/new/choose", target: "_blank", rel: "noopener" }, T("Сообщить об ошибке"))),
-    h("p", { class: "hint muted" }, T(DIAG_NOTE), " ", T("По SSH:"), " ", cmd("unikop diag"), ", ", cmd("unikop --version"))));
+    h("h3", { class: "diag-h" }, T("Сообщить об ошибке")),
+    diagBox()));
 }
 
 // ------------------------------------------------------------------ updates
@@ -6260,7 +6339,15 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       return true;
     } catch (e) {
       if (e.field) { preview.className = "preview idle"; fill(preview, idleText); throw e; }
-      say(false, errorText(e.message, c.type === "subscription" ? overrideBtn() : null));
+      // A provider that binds subscriptions to devices answers 404 without an HWID: one click makes one and asks again.
+      const hwidFix = c.type === "subscription" && !c.hwid && /HWID/.test(e.message) ? h("button", { class: "btn small primary", type: "button", onclick: () => {
+        const d = preview.closest(".drawer"), more = d && d.querySelector("details.more"), box = d && d.querySelector('[data-focus-key="sub-hwid"]');
+        c.hwid = newHwid();
+        if (box) { box.value = c.hwid; box.dispatchEvent(new Event("input")); }
+        if (more) more.open = true;
+        checkBtn.click();
+      } }, T("Создать HWID и проверить снова")) : null;
+      say(false, errorText(e.message, c.type === "subscription" ? h("div", { class: "toolbar wrap", style: "margin-top:8px" }, hwidFix, overrideBtn(true)) : null));
       primaryLabel(true);
       // The text that failed is marked, and the message under it is what a screen reader reads for it.
       const box = preview.closest(".drawer") && preview.closest(".drawer").querySelector({ link: '[data-field="link"]', wireguard: '[data-field="conf"]', json: '[data-field="json"]' }[c.type] || "#none");
@@ -6275,7 +6362,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
   // A provider can be down or unreachable from the router while the address is right: «Готово»
   // checks the subscription, and this keeps it anyway.
   let force = false, checked = null;
-  const overrideBtn = () => h("div", { style: "margin-top:8px" }, h("button", { class: "btn small", type: "button", onclick: () => { force = true; topDrawer()._save(); } }, T("Сохранить без проверки")));
+  const overrideBtn = (bare) => { const b = h("button", { class: "btn small", type: "button", onclick: () => { force = true; topDrawer()._save(); } }, T("Сохранить без проверки")); return bare ? b : h("div", { style: "margin-top:8px" }, b); };
   let autoT = null;
   const autoCheck = (text) => {
     clearTimeout(autoT);
@@ -6335,15 +6422,19 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
   } else {
     // The address first (it is what a provider hands out), the name can come from it; the rarely
     // touched fields wait under «Дополнительно».
-    Object.assign(c, Object.assign({ user_agent: "Happ/3.6.0", update_interval: "1h", prefix: "", suffix: "", rename: "", hwid: "", filter: { mode: "all" } }, c));
+    if (c.user_agent === "Happ") c.user_agent = HAPP_UA;  // what the router sends for the old default
+    Object.assign(c, Object.assign({ user_agent: HAPP_UA, update_interval: "1h", prefix: "", suffix: "", rename: "", hwid: "", filter: { mode: "all" } }, c));
     c.patch_text = c.patch_text ?? (c.patch && Object.keys(c.patch).length ? JSON.stringify(c.patch, null, 2) : "");
     const key = isNew ? null : subKey(null, { shared: true, name: orig.name });
     const known = key && (S.status.subscriptions || {})[key];
-    const advanced = !["Happ", "Happ/3.6.0"].includes(c.user_agent) || c.update_interval !== "1h" || c.hwid || c.prefix || c.suffix || c.rename || c.patch_text || c.allow_insecure;
+    const advanced = c.user_agent !== HAPP_UA || c.update_interval !== "1h" || c.hwid || c.prefix || c.suffix || c.rename || c.patch_text || c.allow_insecure;
     // A loaded subscription opens on what the router has, not on «Вставьте и нажмите…».
     if (known && known.updated) {
       fill(preview, T("На роутере: ") + plural(known.nodes, "сервер", "сервера", "серверов") + T(", загружено ") + fmtAgo(known.updated) + ".");
       checkBtn.textContent = T("Проверить снова");
+    } else if (key && S.subErr[key]) {
+      preview.className = "preview err";
+      fill(preview, T("Роутер не скачал её: ") + S.subErr[key]);
     }
     const allNames = async () => (await api("subscriptions/preview", { method: "POST", body: { connection: subPayload(Object.assign({}, c, { filter: { mode: "all" } })), cached_key: key } })).names;
     body.push(
@@ -6353,27 +6444,23 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       h("div", {}, checkBtn, preview),
       h("details", { class: "more", open: advanced ? true : null }, h("summary", {}, T("Дополнительно")),
         h("div", { class: "row" }, field("User-Agent", bText(c, "user_agent")), field(T("Обновлять"), bSelect(c, "update_interval", [["30m", 30, "мин"], ["1h", 1, "ч"], ["3h", 3, "ч"], ["6h", 6, "ч"], ["12h", 12, "ч"], ["1d", 1, "д"]].map(([v, n, u]) => ({ v, t: T("раз в ") + n + " " + T(u) }))))),
-        field("X-HWID", h("div", { class: "hwid-row" }, bText(c, "hwid", { "data-focus-key": "sub-hwid" }),
-          h("button", { class: "btn", type: "button", "data-focus-key": "sub-hwid-new", onclick: () => {
-            const a = new Uint8Array(8); crypto.getRandomValues(a);
-            c.hwid = "unikop-" + [...a].map((x) => x.toString(16).padStart(2, "0")).join(""); render();
-          } }, T("Создать"))),
-          T("Идентификатор устройства. Нужен, если провайдер привязывает подписку к устройствам (часто вместе с User-Agent Happ/3.6.0): без него такой провайдер отвечает 404. Роутер займёт одно место в лимите устройств.")),
+        field(T("ID устройства (HWID)"), hwidRow(c),
+          T("Нужен, если провайдер привязывает подписку к устройствам: без него такой провайдер отвечает 404. Роутер займёт одно место в лимите устройств.")),
         h("div", { class: "row" }, field(T("Префикс имён"), bText(c, "prefix")), field(T("Суффикс имён"), bText(c, "suffix"))),
         field(T("Переименование"), bArea(c, "rename", { style: "min-height:56px", placeholder: T("^HK-(.*)$ => Гонконг $1\n🇩🇪 => DE") }), T("«шаблон => замена» по строке, регулярные выражения.")),
         field(T("JSON-правка серверов"), bArea(c, "patch_text", { "data-field": "patch", style: "min-height:70px", placeholder: '{"tls": {"utls": {"enabled": true, "fingerprint": "chrome"}}}' }), T("Сливается с каждым сервером; null удаляет поле.")),
         bCheck(c, "allow_insecure", T("Разрешить небезопасные серверы: без проверки сертификата или без шифрования"))),
-      known && known.updated ? h("div", { class: "toolbar wrap", style: "margin-top:12px" }, h("span", { class: "muted" }, T("Скачать подписку заново, не дожидаясь расписания:")),
+      known && known.updated ? h("div", { class: "toolbar wrap", style: "margin-top:12px" }, h("span", { class: "muted" }, T("Скачать подписку снова, не дожидаясь расписания:")),
         h("button", { class: "btn small", type: "button", onclick: async (e) => {
           const b = e.currentTarget; b.disabled = true;
           try {
             const r = await api("subscriptions/refresh", { method: "POST", body: { key } });
-            r.warnings.forEach((x) => toast(x, "warn"));
-            if (!r.warnings.length) toast(r.changed ? T("Подписка обновлена — нажмите «Применить»") : T("Изменений нет"), "ok");
+            if (r.warnings.length) { S.subErr[key] = r.warnings.join("; "); r.warnings.forEach((x) => toast(x, "err")); }
+            else { delete S.subErr[key]; toast(r.changed ? T("Подписка скачана, список изменился — нажмите «Применить»") : T("Подписка скачана, изменений нет"), "ok"); }
             S.status = (await api("state")).status;
           } catch (er) { toast(plainError(er.message).text, "err"); }
           b.disabled = false;
-        } }, T("Обновить сейчас"))) : null);
+        } }, T("Скачать снова"))) : null);
   }
   if (c.type !== "subscription") body.push(h("div", { style: "margin-top:12px" }, checkBtn, preview));
   const initial = JSON.stringify(c);
@@ -6423,6 +6510,26 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
   });
 }
 
+// The device id a provider binds a subscription to. A new one is a new device for the provider (one more
+// place in its limit, and the old id stops working), so replacing a set id can be taken back.
+const HAPP_UA = "Happ/3.6.0";
+function newHwid() {
+  const a = new Uint8Array(8); crypto.getRandomValues(a);
+  return "unikop-" + [...a].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+function hwidRow(c, after) {
+  const input = bText(c, "hwid", { "data-focus-key": "sub-hwid", "aria-label": T("ID устройства (HWID)"), spellcheck: "false", autocomplete: "off",
+    oninput: (e) => { c.hwid = e.target.value; btn.textContent = c.hwid ? T("Создать новый") : T("Создать"); } });
+  const set = (v) => { c.hwid = v; input.value = v; btn.textContent = v ? T("Создать новый") : T("Создать"); input.classList.remove("flash"); void input.offsetWidth; input.classList.add("flash"); };
+  const btn = h("button", { class: "btn", type: "button", "data-focus-key": "sub-hwid-new", onclick: () => {
+    const was = c.hwid;
+    set(newHwid());
+    if (after) after();
+    toast(was ? T("Создан новый HWID: для провайдера это новое устройство.") : T("HWID создан — сохраните сервер."), "ok",
+      was ? { label: T("Вернуть прежний"), run: () => { set(was); if (after) after(); } } : null);
+  } }, c.hwid ? T("Создать новый") : T("Создать"));
+  return h("div", { class: "hwid-row" }, input, btn);
+}
 // ------------------------------------------------------------------ servers (the shared list)
 // A server kept once and chosen in any section: a provider's subscription is added and downloaded once.
 // onAdd: a section that asked for a new server gets it too.
@@ -6470,17 +6577,26 @@ VIEWS.servers = () => {
       if (info && info.updated) return h("span", { class: "muted" }, plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated));
       // The router downloads only what is saved: a new or changed subscription is fetched by «Применить».
       if (!savedSubscription(c)) return h("span", { class: "muted" }, T("сначала «Применить»"));
-      return h("button", { class: "btn small", type: "button", "data-focus-key": "sub-load:" + i, onclick: async (e) => {
+      const key = subKey(null, Object.assign({}, c, { shared: true })), failed = S.subErr[key];
+      const btn = h("button", { class: "btn small sub-load", type: "button", "data-focus-key": "sub-load:" + i, onclick: async (e) => {
         e.stopPropagation(); const b = e.currentTarget; b.disabled = true; b.textContent = T("Скачиваю…");
         try {
-          const r = await api("subscriptions/refresh", { method: "POST", body: { key: subKey(null, Object.assign({}, c, { shared: true })) } });
-          r.warnings.forEach((x) => toast(x, "warn"));
-          if (!r.warnings.length) toast(users.length ? T("Подписка скачана — нажмите «Применить», чтобы секции получили её серверы.")
-            : T("Подписка скачана. Чтобы трафик пошёл через её серверы, выберите её в секции: шаг «Куда отправлять»."), "ok");
+          const r = await api("subscriptions/refresh", { method: "POST", body: { key } });
+          if (r.warnings.length) {
+            // The reason stays in the row until the next try: a toast alone is gone before it is read.
+            S.subErr[key] = r.warnings.join("; ");
+            toast(r.warnings[0], "err", { label: T("Открыть сервер"), run: () => editSharedServer(c, render) });
+          } else {
+            delete S.subErr[key];
+            toast(users.length ? T("Подписка скачана — нажмите «Применить», чтобы секции получили её серверы.")
+              : T("Подписка скачана. Чтобы трафик пошёл через её серверы, выберите её в секции: шаг «Куда отправлять»."), "ok");
+          }
           S.status = (await api("state")).status;
-        } catch (er) { toast(plainError(er.message).text, "err"); }
-        render();
-      } }, T("Скачать"));
+        } catch (er) { S.subErr[key] = plainError(er.message).text; toast(S.subErr[key], "err"); }
+        render(); focusKey("sub-load:" + i);
+      } }, failed ? T("Скачать снова") : T("Скачать"));
+      return failed ? h("div", { class: "sub-failed" }, h("span", { class: "fail-text" }, T("не скачалась")), " ", btn,
+        h("div", { class: "muted small" }, failed)) : btn;
     }
     if (!users.length) return h("span", { class: "muted" }, "—");
     const x = sharedServerState(c);
@@ -6580,8 +6696,8 @@ VIEWS.settings = () => {
     ...head,
     card(T("Поведение трафика"), null, null, h("div", { class: "card-body" },
       field(T("Если сервер секции не отвечает"), bSelect(st, "on_failure", [
-        { v: "direct", t: T("Пускать трафик секции напрямую, пока не восстановится (сеть не пропадает)") },
-        { v: "block", t: T("Блокировать трафик секции (ничего не уходит мимо прокси)") }], rerender), T("Проверка каждые 30 секунд по адресу проверки задержки: напрямую — после двух неудачных проверок подряд, обратно — после трёх удачных. Если пропал весь интернет, ничего не переключается.")),
+        { v: "direct", t: T("Пускать напрямую, пока сервер не ответит") },
+        { v: "block", t: T("Блокировать трафик секции") }], rerender), T("Напрямую — сеть не пропадает; блокировать — ничего не уходит мимо прокси.") + " " + T("Проверка каждые 30 секунд по адресу проверки задержки: напрямую — после двух неудачных проверок подряд, обратно — после трёх удачных. Если пропал весь интернет, ничего не переключается.")),
       field(T("Адрес проверки задержки"), testUrlField(st, "latency_test_url", { focusKey: "latency-url", after: rerender }),
         T("По нему проверяются серверы и интернет напрямую. Секция может задать свой в «Самый быстрый».")),
       bCheck(st, "disable_quic", T("Отключить QUIC (HTTP/3) — сайты перейдут на TCP, это часто ускоряет YouTube через прокси"), rerender),
@@ -7443,11 +7559,14 @@ function devicesTable(devs) {
   const errBadge = (ip) => {
     const e = errsOf(ip);
     if (!e.length) return null;
-    const sure = e.filter((c) => c.source === ip && !c.guess).length;
-    const full = plural(e.length, "ошибка", "ошибки", "ошибок") + T(" за 15 мин") + (sure ? "" : T(" · устройство определено предположительно"));
+    // Only errors known to be this device's are counted: a guessed one is «possibly» on each candidate, and
+    // summing those would show more errors than the journal has.
+    const sure = e.filter((c) => c.source === ip && !c.guess).length, maybe = e.length - sure;
+    const full = (sure ? plural(sure, "ошибка", "ошибки", "ошибок") + T(" за 15 мин") + (maybe ? T(", ещё ") + maybe + T(" — возможно, этого устройства") : "")
+      : T("возможно, ") + plural(maybe, "ошибка", "ошибки", "ошибок") + T(" за 15 мин: устройство определено предположительно"));
     return h("button", { type: "button", class: "err-badge" + (sure ? "" : " maybe"), "data-focus-key": "deverr:" + ip, title: full + ". " + T("Показать ошибки устройства"), "aria-label": full,
       onclick: (ev) => { ev.stopPropagation(); Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connDev: ip, connSrv: "", filter: "", connWindow: "15" }); connAnnounce = true; render(); focusKey("conn-filter"); } },
-      plural(e.length, "ошибка", "ошибки", "ошибок"), h("span", { class: "hide-sm" }, T(" за 15 мин") + (sure ? "" : T(" · предположительно"))));
+      sure ? plural(sure, "ошибка", "ошибки", "ошибок") : T("возможно, ") + plural(maybe, "ошибка", "ошибки", "ошибок"), h("span", { class: "hide-sm" }, T(" за 15 мин")));
   };
   return h("table", { class: "devices fit" }, h("thead", {}, h("tr", {}, sortHead(S.devSort, "name", T("Устройство"), "", 1, onSort),
       sortHead(S.devSort, "now", T("Сейчас"), "num", -1, onSort), sortHead(S.devSort, "count", T("Соединений"), "num hide-sm", -1, onSort), sortHead(S.devSort, "total", T("За 6 ч"), "num", -1, onSort),
@@ -8265,6 +8384,11 @@ document.addEventListener("keydown", (e) => {
   if ((e.key === "n" || e.key === "N" || e.code === "KeyN") && singleKeys() && !e.ctrlKey && !e.metaKey && !e.altKey && !d && S.page === "sections" && !isTyping(e)) {
     e.preventDefault(); editSection(null);
   }
+  // «/» goes to the page's search (Logs, Traffic, Sections), as in most consoles.
+  if (e.key === "/" && singleKeys() && !e.ctrlKey && !e.metaKey && !e.altKey && !d && !isTyping(e)) {
+    const box = document.querySelector('#content input[type=search]');
+    if (box) { e.preventDefault(); box.focus(); box.select(); }
+  }
   // «?» lists every shortcut.
   if (e.key === "?" && singleKeys() && !e.ctrlKey && !e.metaKey && !d && !isTyping(e)) { e.preventDefault(); shortcutsSheet(); }
 });
@@ -8283,12 +8407,13 @@ function shortcutsSheet() {
     [["Alt", "↓"], T("Переместить секцию ниже")],
     ["D", T("«Трафик»: устройства")],
     ["C", T("«Трафик»: соединения")],
+    ["/", T("Поиск на странице (Логи, Трафик, Секции)")],
     ["?", T("Этот список")],
   ];
   const keysOf = (k) => [].concat(k).map((x, i) => [i ? " + " : "", h("kbd", {}, x)]);
   const toggle = h("label", { class: "checks keys-toggle" }, h("input", { type: "checkbox", checked: singleKeys(),
     onchange: (e) => { try { if (e.target.checked) localStorage.removeItem(KEYS_OFF); else localStorage.setItem(KEYS_OFF, "1"); } catch (_) { /* private mode */ } } }),
-    T("Клавиши без Ctrl и Alt (N, D, C, ?) — выключите, если пользуетесь голосовым управлением"));
+    T("Клавиши без Ctrl и Alt (N, D, C, /, ?) — выключите, если пользуетесь голосовым управлением"));
   drawer(T("Сочетания клавиш"), [h("table", { class: "fit keys-sheet" }, h("tbody", {}, rows.map(([k, what]) => h("tr", {}, h("td", { class: "keys" }, keysOf(k)), h("td", {}, what))))), toggle],
     { readOnly: true, level: (document.querySelectorAll(".drawer").length || 0) + 1 });
 }

@@ -67,6 +67,8 @@ const byFocusKey = (key) => {
   return all.find((el) => el.offsetParent || el.getClientRects().length) || null;
 };
 const focusKey = (key) => setTimeout(() => { const el = byFocusKey(key); if (el) el.focus(); });
+// For a card that a later load paints (the update card waits for /api/update): asks again for a second.
+const focusSoon = (key, n = 12) => setTimeout(() => { const el = byFocusKey(key); if (el) el.focus(); else if (n > 0) focusSoon(key, n - 1); }, 100);
 
 // ------------------------------------------------------------------ API
 // A message the reader can act on, for answers that are not ours (nginx pages, a dropped network).
@@ -217,7 +219,7 @@ function errorText(msg, extra) {
 }
 
 // ------------------------------------------------------------------ state
-const S = { saved: null, cfg: null, status: null, runtime: null, lists: [], page: "overview", busy: false, filter: "", secFilter: "", notice: null, connSort: { k: "start", dir: -1 }, connState: "all", connWindow: "15", connGroup: "none", connDev: "", connSrv: "", chartMode: "dir", connlog: null, monPaused: false, monView: "devices", devSort: { k: "total", dir: -1 }, devFilter: "", devShow: "all", devForget: { ask: false, busy: false }, clients: null };
+const S = { saved: null, cfg: null, status: null, runtime: null, lists: [], page: "overview", busy: false, filter: "", secFilter: "", notice: null, connSort: { k: "start", dir: -1 }, connState: "all", connWindow: "15", connGroup: "none", connDev: "", connSrv: "", chartMode: "dir", connlog: null, monPaused: false, monView: "devices", devSort: { k: "total", dir: -1 }, devFilter: "", devShow: "all", devForget: { ask: false, busy: false }, clients: null, subErr: {} };
 const dirty = () => S.cfg && JSON.stringify(S.cfg) !== S.saved;
 const ST = () => S.cfg.settings;
 // Sections carry a hidden id from the last load, so the change list can tell a renamed section from a new one.

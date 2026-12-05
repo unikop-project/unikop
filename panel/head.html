@@ -169,7 +169,7 @@ span.order{display:inline-flex;gap:2px}
 .table-wrap{overflow-x:auto;overscroll-behavior-x:contain}
 .show-sm{display:none}.show-sm-inline{display:none}
 @media (max-width:600px){.hide-sm-inline{display:none}.show-sm-inline{display:inline}.sec-table:not(.selecting) .tick,.sec-table:not(.ordering) .order{display:none}.sec-table td.idx{padding-left:14px}.sec-table.ordering .order button{min-width:44px;min-height:44px}.sec-table.ordering td.actions,.sec-table.ordering thead th:last-child{display:none}}
-@media (max-width:600px){.top h1{font-size:19px}}
+@media (max-width:600px){.top h1{font-size:20px}}
 @media (max-width:600px){.hide-sm{display:none}.show-sm{display:block;margin-top:4px}td .chip{white-space:normal}}
 .side.more,.settings-toc.more,.log-tools .seg.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
 .switch{position:relative;width:32px;height:24px;display:inline-block;flex:none}
@@ -349,6 +349,8 @@ body.drawer-open .toasts{bottom:84px}
 .list .item:last-child{border-bottom:0}
 .list .item .grow{flex:1;min-width:0}
 .list .item .grow div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* phone: the buttons go under the text, so the name, formats and address keep the row's width */
+@media (max-width:600px){.list .item:has(>.grow+.toolbar){flex-wrap:wrap}.list .item>.grow:has(+.toolbar){flex-basis:calc(100% - 64px)}.list .item>.grow+.toolbar{margin-left:auto}}
 .list .empty{padding:16px}
 .box{border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px;background:var(--surface-2)}
 .lists{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}
@@ -515,7 +517,7 @@ details.view-pop[open]>summary::after{transform:rotate(-90deg)}
 .fail-line .icon{color:var(--orange)}.fail-line.sev-high .icon{color:var(--red)}
 .fail-line .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .fail-line .fail-first{color:var(--muted);font-size:13px;overflow-wrap:break-word}
-th button.sort{border:0;background:none;font:inherit;color:inherit;cursor:pointer;padding:2px 4px;border-radius:3px}
+th button.sort{border:0;background:none;font:inherit;color:inherit;cursor:pointer;padding:2px 4px;border-radius:3px;min-height:24px}
 th button.sort[aria-sort],th button.sort.on{color:var(--blue)}
 .dev-ip{color:var(--faint)}
 table.devices tr.idle .row-link{color:var(--muted)}
@@ -526,7 +528,7 @@ table.devices tr.idle-head .muted{color:var(--muted);font-weight:400}
 .conn-meta .mono{overflow-wrap:anywhere}
 .conn-meta:empty{display:none}
 th.tick,td.tick{width:1%;padding-right:0}
-.sec-tick{width:16px;height:16px;accent-color:var(--blue-btn);margin:0;cursor:pointer;vertical-align:middle}
+.sec-tick{width:16px;height:16px;accent-color:var(--blue-btn);margin:4px;cursor:pointer;vertical-align:middle}
 tr.is-selected td{background:var(--blue-soft)}
 .sel-bar{padding:10px 18px;border-bottom:1px solid var(--border);background:var(--surface-2);align-items:center}
 .conn-addr{font-size:12px;margin-top:3px}
@@ -682,7 +684,7 @@ table.dev-conns .st-error{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-o
 .link-btn.dev .dev-ip{font-size:12px}
 .guess{font-size:12px}
 td.who .dev .mono{white-space:nowrap}
-.row-toggle{border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;display:inline-flex;gap:5px;align-items:baseline;border-radius:3px}
+.row-toggle{border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;display:inline-flex;gap:5px;align-items:baseline;border-radius:3px;min-height:24px;line-height:24px}
 .row-toggle .chev{color:var(--faint);width:12px;display:inline-block}
 tr.detail td{background:var(--surface-2);padding:12px 16px 14px 30px}
 .conn-dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 16px;margin:0 0 10px;font-size:13px}
@@ -866,7 +868,11 @@ table.devices td.num{white-space:nowrap}
 .dbg-sum{margin:0 0 10px}
 pre.dbg-out{margin:0;padding:12px 14px;font:12.5px/1.5 var(--mono);background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius);max-height:420px;overflow:auto;white-space:pre}
 .fail-text{color:var(--red-text)}
-.hwid-row{display:flex;gap:8px;align-items:center}.hwid-row>input{flex:1 1 auto}
+.diag-h{font-size:14px;font-weight:600;margin:20px 0 8px}.diag-steps{margin:0 0 4px;padding-left:22px;display:grid;gap:12px}.diag-steps>li{padding-left:4px}.diag-steps>li::marker{color:var(--muted);font-weight:600}.diag-steps .fail-text{margin:8px 0 0}
+.sub-load{min-width:96px}.sub-failed .muted{margin-top:4px;max-width:36ch}
+.hwid-row{display:flex;gap:8px;align-items:center}.hwid-row>input{flex:1 1 auto;min-width:0}.hwid-row>.btn{flex:none}
+/* a value the panel just filled in: the field glows once, so the eye finds it */
+@keyframes filled{from{background-color:var(--blue-soft)}to{background-color:var(--field)}}.flash{animation:filled 1.4s cubic-bezier(.16,1,.3,1)}
 .who-maybe{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px}.guess-n{font-size:12px}
 @media (pointer:fine){td.route .link-btn{padding:2px 4px;margin:-2px -4px}}
 .dbg-warn{list-style:none;margin:6px 0 6px -18px!important;padding:8px 10px;border-radius:6px;background:var(--warn-soft)}
@@ -1020,7 +1026,7 @@ html:has(body.embed){scrollbar-gutter:stable}
 .log-tools input[type=search]{flex:1;min-width:180px}
 .log-tools .seg button{padding:5px 10px;white-space:nowrap}
 .log-tools select{width:auto;flex:none}
-@media (max-width:600px){.log-tools .seg{max-width:100%;overflow-x:auto}.log-tools select{flex:1;min-width:0}.log-level{flex:1 1 100%}}
+@media (max-width:600px){.log-tools .seg{width:100%;flex-wrap:wrap}.log-tools .seg button{flex:1 1 auto}.log-tools select{flex:1;min-width:0}.log-level{flex:1 1 100%}}
 .logs-body{margin-top:12px;border:1px solid var(--border);border-radius:var(--radius);max-height:calc(100vh - 300px);min-height:200px;overflow:auto;background:var(--surface-2)}
 ol.logs{list-style:none;margin:0;padding:4px 0;font-family:var(--mono);font-size:12.5px;line-height:1.45}
 ol.logs li{display:grid;grid-template-columns:auto 104px minmax(0,1fr);gap:10px;padding:3px 12px 3px 9px;border-left:3px solid transparent}

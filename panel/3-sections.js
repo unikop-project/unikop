@@ -57,11 +57,16 @@ function serviceCard() {
     else if (rt && rt.error) lines.push(h("div", { class: "muted" }, errorText(rt.error)));
     lines.push(failuresLine());
     // Sections set up so that they will not do what they say: named here, the reasons stand in the flow below.
-    const broken = [...new Set(problemsOf(S.cfg).filter((p) => p.section.enabled !== false).map((p) => p.section.name))];
+    // One cause, one line: «Сохранять IP устройств» switched off says at once what it breaks, with one button.
+    const probs = problemsOf(S.cfg).filter((p) => p.section.enabled !== false);
+    const names = (list) => [...new Set(list.map((p) => p.section.name))];
+    const broken = names(probs.filter((p) => p.key !== "srcip")), bySrc = names(probs.filter((p) => p.key === "srcip"));
     if (broken.length) lines.push(h("div", { class: "svc-warn" }, T("Не всё сработает как задумано: ") + plural(broken.length, "секция", "секции", "секций") + " (" + firstN(broken, 3) + ")" + T(": причины ниже, в «Как идёт трафик».")));
-    const set = S.cfg.settings || {};
-    if (!set.preserve_source_ip && (set.excluded_devices || []).length) lines.push(h("div", { class: "svc-warn" },
-      T("Исключённые устройства не действуют: выключено «Сохранять IP устройств»."), " ",
+    const set = S.cfg.settings || {}, excl = !set.preserve_source_ip && (set.excluded_devices || []).length;
+    if (bySrc.length || excl) lines.push(h("div", { class: "svc-warn" },
+      T("Выключено «Сохранять IP устройств», поэтому не сработают: ") + [
+        bySrc.length ? T("условия по устройствам") + " (" + firstN(bySrc, 3) + ")" : null,
+        excl ? T("исключённые устройства") : null].filter(Boolean).join(T(" и ")) + ".", " ",
       h("button", { class: "btn small", type: "button", onclick: () => srcipRun() }, T("Проверить и включить"))));
     if (si.install) lines.push(h("div", { class: "svc-warn" }, si.detail, " ", installCoreButton("primary")));
   } else {

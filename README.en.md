@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/adkhomukha/unikop/actions/workflows/ci.yml/badge.svg)](https://github.com/adkhomukha/unikop/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/adkhomukha/unikop?include_prereleases&label=version)](https://github.com/adkhomukha/unikop/releases) [![License](https://img.shields.io/badge/license-GPL--2.0-blue)](LICENSE)
 
-> The current version is `0.3.1`. The installed one is shown at the bottom of every panel page and in Settings → "About".
+> The current version is `0.3.1`. The installed one is shown at the bottom of every panel page and in Settings → System → "About".
 >
 > **Tested on:** UDM SE (UniFi OS 6.1.7) · UniFi Network 11.1.61.
 >
@@ -153,7 +153,7 @@ The installer turns on the panel: `https://<gateway IP>/proxy/network/unikop/`. 
 - **Logs**: the unikop services' log right in the panel: sing-box, the AmneziaWG/xhttp process, maintenance and the panel itself (journald). Filter by service and level (sing-box's level is read from the line), search, pause, and "Download" as `.txt` for an issue. "Clear" hides the entries up to that moment for every browser; the router's system journal is not touched: it is shared with UniFi, and over SSH everything is there as before. API: `GET /api/logs?source=core&level=warning&lines=300`, `POST /api/logs/clear`.
 - **Debug** — "Where will a site go?": enter a domain or an IP (a link works too), and the panel walks the applied configuration rule by rule, as the core does: which section takes the address and why (a list, an own address, a port, a device, "everything else"), which server it uses now, and it can open the site through the section or directly. A device, a port and an entry can be given; sections only for certain devices are listed when no device is set. `.srs` lists are read by the core (`sing-box rule-set match`). Below are "Network commands" from the router itself, outside the sections: ping, traceroute (or tracepath), DNS (the router's resolver, sing-box DNS and 1.1.1.1 side by side) and a TCP port check; one command at a time, with timeouts, and the name is checked before running. Connection details on "Traffic" have a "Check the route" button. API: `GET /api/debug`, `POST /api/debug/route|ping|traceroute|dns|port|http`.
 - **Clear the connection history** (Traffic → Connections): removes closed connections and errors, and "What is broken" starts over; optionally cuts the open connections too, so devices reconnect through the current sections. API: `POST /api/connlog/clear {"close_open": true}`.
-- **Version**: at the bottom of every page and in Settings → "About" (with what it was tested on and links to releases and issues).
+- **Version**: at the bottom of every page and in Settings → System → "About" (with what it was tested on, a link to releases and the diagnostic archive for a bug report).
 - **History**: a 6-hour latency chart. The panel service takes a point once a minute and keeps a day in `run/history.json`.
 
 **Language**: Russian or English (Settings → "Language"). It switches at once, without applying: only `settings.language` in `config.json` changes, sing-box is not restarted. The panel, error messages, the `unikop` command and the card in Settings → VPN use this language (after switching, open "Clear cache" once). Over SSH: `unikop language en`. For one command set `UNIKOP_LANG=en`, for the installer `UNIKOP_LANG=en sh install.sh`.
@@ -394,7 +394,7 @@ Turn IPv6 off for the networks routed to unikop: **Settings → Networks → net
 
 [New issue](https://github.com/adkhomukha/unikop/issues/new/choose), from a template: "Bug", "Subscription or server", "Gateway report" (whether unikop works on your model — even when all is well) or "Feature request".
 
-Attach the **diagnostic archive** to a bug: Settings → "About" (or "Logs") → "Diagnostics for an issue", or `unikop diag` over SSH (the archive lands in `/tmp`). Inside:
+Attach the **diagnostic archive** to a bug: Settings → System → "About" → "Download the diagnostic archive" (the "With the service log" switch decides whether the log goes in), or `unikop diag` over SSH (the archive lands in `/tmp`). Inside:
 
 - `summary.txt` — unikop, core, UniFi OS and Network versions, the service state, entry points, subscriptions (how many servers and of which formats);
 - `config.json` and `sing-box.json` — the settings and the running core config;

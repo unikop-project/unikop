@@ -73,7 +73,15 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       return true;
     } catch (e) {
       if (e.field) { preview.className = "preview idle"; fill(preview, idleText); throw e; }
-      say(false, errorText(e.message, c.type === "subscription" ? overrideBtn() : null));
+      // A provider that binds subscriptions to devices answers 404 without an HWID: one click makes one and asks again.
+      const hwidFix = c.type === "subscription" && !c.hwid && /HWID/.test(e.message) ? h("button", { class: "btn small primary", type: "button", onclick: () => {
+        const d = preview.closest(".drawer"), more = d && d.querySelector("details.more"), box = d && d.querySelector('[data-focus-key="sub-hwid"]');
+        c.hwid = newHwid();
+        if (box) { box.value = c.hwid; box.dispatchEvent(new Event("input")); }
+        if (more) more.open = true;
+        checkBtn.click();
+      } }, T("Создать HWID и проверить снова")) : null;
+      say(false, errorText(e.message, c.type === "subscription" ? h("div", { class: "toolbar wrap", style: "margin-top:8px" }, hwidFix, overrideBtn(true)) : null));
       primaryLabel(true);
       // The text that failed is marked, and the message under it is what a screen reader reads for it.
       const box = preview.closest(".drawer") && preview.closest(".drawer").querySelector({ link: '[data-field="link"]', wireguard: '[data-field="conf"]', json: '[data-field="json"]' }[c.type] || "#none");
@@ -88,7 +96,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
   // A provider can be down or unreachable from the router while the address is right: «Готово»
   // checks the subscription, and this keeps it anyway.
   let force = false, checked = null;
-  const overrideBtn = () => h("div", { style: "margin-top:8px" }, h("button", { class: "btn small", type: "button", onclick: () => { force = true; topDrawer()._save(); } }, T("Сохранить без проверки")));
+  const overrideBtn = (bare) => { const b = h("button", { class: "btn small", type: "button", onclick: () => { force = true; topDrawer()._save(); } }, T("Сохранить без проверки")); return bare ? b : h("div", { style: "margin-top:8px" }, b); };
   let autoT = null;
   const autoCheck = (text) => {
     clearTimeout(autoT);
@@ -148,15 +156,19 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
   } else {
     // The address first (it is what a provider hands out), the name can come from it; the rarely
     // touched fields wait under «Дополнительно».
-    Object.assign(c, Object.assign({ user_agent: "Happ/3.6.0", update_interval: "1h", prefix: "", suffix: "", rename: "", hwid: "", filter: { mode: "all" } }, c));
+    if (c.user_agent === "Happ") c.user_agent = HAPP_UA;  // what the router sends for the old default
+    Object.assign(c, Object.assign({ user_agent: HAPP_UA, update_interval: "1h", prefix: "", suffix: "", rename: "", hwid: "", filter: { mode: "all" } }, c));
     c.patch_text = c.patch_text ?? (c.patch && Object.keys(c.patch).length ? JSON.stringify(c.patch, null, 2) : "");
     const key = isNew ? null : subKey(null, { shared: true, name: orig.name });
     const known = key && (S.status.subscriptions || {})[key];
-    const advanced = !["Happ", "Happ/3.6.0"].includes(c.user_agent) || c.update_interval !== "1h" || c.hwid || c.prefix || c.suffix || c.rename || c.patch_text || c.allow_insecure;
+    const advanced = c.user_agent !== HAPP_UA || c.update_interval !== "1h" || c.hwid || c.prefix || c.suffix || c.rename || c.patch_text || c.allow_insecure;
     // A loaded subscription opens on what the router has, not on «Вставьте и нажмите…».
     if (known && known.updated) {
       fill(preview, T("На роутере: ") + plural(known.nodes, "сервер", "сервера", "серверов") + T(", загружено ") + fmtAgo(known.updated) + ".");
       checkBtn.textContent = T("Проверить снова");
+    } else if (key && S.subErr[key]) {
+      preview.className = "preview err";
+      fill(preview, T("Роутер не скачал её: ") + S.subErr[key]);
     }
     const allNames = async () => (await api("subscriptions/preview", { method: "POST", body: { connection: subPayload(Object.assign({}, c, { filter: { mode: "all" } })), cached_key: key } })).names;
     body.push(
@@ -166,27 +178,23 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       h("div", {}, checkBtn, preview),
       h("details", { class: "more", open: advanced ? true : null }, h("summary", {}, T("Дополнительно")),
         h("div", { class: "row" }, field("User-Agent", bText(c, "user_agent")), field(T("Обновлять"), bSelect(c, "update_interval", [["30m", 30, "мин"], ["1h", 1, "ч"], ["3h", 3, "ч"], ["6h", 6, "ч"], ["12h", 12, "ч"], ["1d", 1, "д"]].map(([v, n, u]) => ({ v, t: T("раз в ") + n + " " + T(u) }))))),
-        field("X-HWID", h("div", { class: "hwid-row" }, bText(c, "hwid", { "data-focus-key": "sub-hwid" }),
-          h("button", { class: "btn", type: "button", "data-focus-key": "sub-hwid-new", onclick: () => {
-            const a = new Uint8Array(8); crypto.getRandomValues(a);
-            c.hwid = "unikop-" + [...a].map((x) => x.toString(16).padStart(2, "0")).join(""); render();
-          } }, T("Создать"))),
-          T("Идентификатор устройства. Нужен, если провайдер привязывает подписку к устройствам (часто вместе с User-Agent Happ/3.6.0): без него такой провайдер отвечает 404. Роутер займёт одно место в лимите устройств.")),
+        field(T("ID устройства (HWID)"), hwidRow(c),
+          T("Нужен, если провайдер привязывает подписку к устройствам: без него такой провайдер отвечает 404. Роутер займёт одно место в лимите устройств.")),
         h("div", { class: "row" }, field(T("Префикс имён"), bText(c, "prefix")), field(T("Суффикс имён"), bText(c, "suffix"))),
         field(T("Переименование"), bArea(c, "rename", { style: "min-height:56px", placeholder: T("^HK-(.*)$ => Гонконг $1\n🇩🇪 => DE") }), T("«шаблон => замена» по строке, регулярные выражения.")),
         field(T("JSON-правка серверов"), bArea(c, "patch_text", { "data-field": "patch", style: "min-height:70px", placeholder: '{"tls": {"utls": {"enabled": true, "fingerprint": "chrome"}}}' }), T("Сливается с каждым сервером; null удаляет поле.")),
         bCheck(c, "allow_insecure", T("Разрешить небезопасные серверы: без проверки сертификата или без шифрования"))),
-      known && known.updated ? h("div", { class: "toolbar wrap", style: "margin-top:12px" }, h("span", { class: "muted" }, T("Скачать подписку заново, не дожидаясь расписания:")),
+      known && known.updated ? h("div", { class: "toolbar wrap", style: "margin-top:12px" }, h("span", { class: "muted" }, T("Скачать подписку снова, не дожидаясь расписания:")),
         h("button", { class: "btn small", type: "button", onclick: async (e) => {
           const b = e.currentTarget; b.disabled = true;
           try {
             const r = await api("subscriptions/refresh", { method: "POST", body: { key } });
-            r.warnings.forEach((x) => toast(x, "warn"));
-            if (!r.warnings.length) toast(r.changed ? T("Подписка обновлена — нажмите «Применить»") : T("Изменений нет"), "ok");
+            if (r.warnings.length) { S.subErr[key] = r.warnings.join("; "); r.warnings.forEach((x) => toast(x, "err")); }
+            else { delete S.subErr[key]; toast(r.changed ? T("Подписка скачана, список изменился — нажмите «Применить»") : T("Подписка скачана, изменений нет"), "ok"); }
             S.status = (await api("state")).status;
           } catch (er) { toast(plainError(er.message).text, "err"); }
           b.disabled = false;
-        } }, T("Обновить сейчас"))) : null);
+        } }, T("Скачать снова"))) : null);
   }
   if (c.type !== "subscription") body.push(h("div", { style: "margin-top:12px" }, checkBtn, preview));
   const initial = JSON.stringify(c);
@@ -236,6 +244,26 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
   });
 }
 
+// The device id a provider binds a subscription to. A new one is a new device for the provider (one more
+// place in its limit, and the old id stops working), so replacing a set id can be taken back.
+const HAPP_UA = "Happ/3.6.0";
+function newHwid() {
+  const a = new Uint8Array(8); crypto.getRandomValues(a);
+  return "unikop-" + [...a].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+function hwidRow(c, after) {
+  const input = bText(c, "hwid", { "data-focus-key": "sub-hwid", "aria-label": T("ID устройства (HWID)"), spellcheck: "false", autocomplete: "off",
+    oninput: (e) => { c.hwid = e.target.value; btn.textContent = c.hwid ? T("Создать новый") : T("Создать"); } });
+  const set = (v) => { c.hwid = v; input.value = v; btn.textContent = v ? T("Создать новый") : T("Создать"); input.classList.remove("flash"); void input.offsetWidth; input.classList.add("flash"); };
+  const btn = h("button", { class: "btn", type: "button", "data-focus-key": "sub-hwid-new", onclick: () => {
+    const was = c.hwid;
+    set(newHwid());
+    if (after) after();
+    toast(was ? T("Создан новый HWID: для провайдера это новое устройство.") : T("HWID создан — сохраните сервер."), "ok",
+      was ? { label: T("Вернуть прежний"), run: () => { set(was); if (after) after(); } } : null);
+  } }, c.hwid ? T("Создать новый") : T("Создать"));
+  return h("div", { class: "hwid-row" }, input, btn);
+}
 // ------------------------------------------------------------------ servers (the shared list)
 // A server kept once and chosen in any section: a provider's subscription is added and downloaded once.
 // onAdd: a section that asked for a new server gets it too.
@@ -283,17 +311,26 @@ VIEWS.servers = () => {
       if (info && info.updated) return h("span", { class: "muted" }, plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated));
       // The router downloads only what is saved: a new or changed subscription is fetched by «Применить».
       if (!savedSubscription(c)) return h("span", { class: "muted" }, T("сначала «Применить»"));
-      return h("button", { class: "btn small", type: "button", "data-focus-key": "sub-load:" + i, onclick: async (e) => {
+      const key = subKey(null, Object.assign({}, c, { shared: true })), failed = S.subErr[key];
+      const btn = h("button", { class: "btn small sub-load", type: "button", "data-focus-key": "sub-load:" + i, onclick: async (e) => {
         e.stopPropagation(); const b = e.currentTarget; b.disabled = true; b.textContent = T("Скачиваю…");
         try {
-          const r = await api("subscriptions/refresh", { method: "POST", body: { key: subKey(null, Object.assign({}, c, { shared: true })) } });
-          r.warnings.forEach((x) => toast(x, "warn"));
-          if (!r.warnings.length) toast(users.length ? T("Подписка скачана — нажмите «Применить», чтобы секции получили её серверы.")
-            : T("Подписка скачана. Чтобы трафик пошёл через её серверы, выберите её в секции: шаг «Куда отправлять»."), "ok");
+          const r = await api("subscriptions/refresh", { method: "POST", body: { key } });
+          if (r.warnings.length) {
+            // The reason stays in the row until the next try: a toast alone is gone before it is read.
+            S.subErr[key] = r.warnings.join("; ");
+            toast(r.warnings[0], "err", { label: T("Открыть сервер"), run: () => editSharedServer(c, render) });
+          } else {
+            delete S.subErr[key];
+            toast(users.length ? T("Подписка скачана — нажмите «Применить», чтобы секции получили её серверы.")
+              : T("Подписка скачана. Чтобы трафик пошёл через её серверы, выберите её в секции: шаг «Куда отправлять»."), "ok");
+          }
           S.status = (await api("state")).status;
-        } catch (er) { toast(plainError(er.message).text, "err"); }
-        render();
-      } }, T("Скачать"));
+        } catch (er) { S.subErr[key] = plainError(er.message).text; toast(S.subErr[key], "err"); }
+        render(); focusKey("sub-load:" + i);
+      } }, failed ? T("Скачать снова") : T("Скачать"));
+      return failed ? h("div", { class: "sub-failed" }, h("span", { class: "fail-text" }, T("не скачалась")), " ", btn,
+        h("div", { class: "muted small" }, failed)) : btn;
     }
     if (!users.length) return h("span", { class: "muted" }, "—");
     const x = sharedServerState(c);
@@ -393,8 +430,8 @@ VIEWS.settings = () => {
     ...head,
     card(T("Поведение трафика"), null, null, h("div", { class: "card-body" },
       field(T("Если сервер секции не отвечает"), bSelect(st, "on_failure", [
-        { v: "direct", t: T("Пускать трафик секции напрямую, пока не восстановится (сеть не пропадает)") },
-        { v: "block", t: T("Блокировать трафик секции (ничего не уходит мимо прокси)") }], rerender), T("Проверка каждые 30 секунд по адресу проверки задержки: напрямую — после двух неудачных проверок подряд, обратно — после трёх удачных. Если пропал весь интернет, ничего не переключается.")),
+        { v: "direct", t: T("Пускать напрямую, пока сервер не ответит") },
+        { v: "block", t: T("Блокировать трафик секции") }], rerender), T("Напрямую — сеть не пропадает; блокировать — ничего не уходит мимо прокси.") + " " + T("Проверка каждые 30 секунд по адресу проверки задержки: напрямую — после двух неудачных проверок подряд, обратно — после трёх удачных. Если пропал весь интернет, ничего не переключается.")),
       field(T("Адрес проверки задержки"), testUrlField(st, "latency_test_url", { focusKey: "latency-url", after: rerender }),
         T("По нему проверяются серверы и интернет напрямую. Секция может задать свой в «Самый быстрый».")),
       bCheck(st, "disable_quic", T("Отключить QUIC (HTTP/3) — сайты перейдут на TCP, это часто ускоряет YouTube через прокси"), rerender),
@@ -1256,11 +1293,14 @@ function devicesTable(devs) {
   const errBadge = (ip) => {
     const e = errsOf(ip);
     if (!e.length) return null;
-    const sure = e.filter((c) => c.source === ip && !c.guess).length;
-    const full = plural(e.length, "ошибка", "ошибки", "ошибок") + T(" за 15 мин") + (sure ? "" : T(" · устройство определено предположительно"));
+    // Only errors known to be this device's are counted: a guessed one is «possibly» on each candidate, and
+    // summing those would show more errors than the journal has.
+    const sure = e.filter((c) => c.source === ip && !c.guess).length, maybe = e.length - sure;
+    const full = (sure ? plural(sure, "ошибка", "ошибки", "ошибок") + T(" за 15 мин") + (maybe ? T(", ещё ") + maybe + T(" — возможно, этого устройства") : "")
+      : T("возможно, ") + plural(maybe, "ошибка", "ошибки", "ошибок") + T(" за 15 мин: устройство определено предположительно"));
     return h("button", { type: "button", class: "err-badge" + (sure ? "" : " maybe"), "data-focus-key": "deverr:" + ip, title: full + ". " + T("Показать ошибки устройства"), "aria-label": full,
       onclick: (ev) => { ev.stopPropagation(); Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connDev: ip, connSrv: "", filter: "", connWindow: "15" }); connAnnounce = true; render(); focusKey("conn-filter"); } },
-      plural(e.length, "ошибка", "ошибки", "ошибок"), h("span", { class: "hide-sm" }, T(" за 15 мин") + (sure ? "" : T(" · предположительно"))));
+      sure ? plural(sure, "ошибка", "ошибки", "ошибок") : T("возможно, ") + plural(maybe, "ошибка", "ошибки", "ошибок"), h("span", { class: "hide-sm" }, T(" за 15 мин")));
   };
   return h("table", { class: "devices fit" }, h("thead", {}, h("tr", {}, sortHead(S.devSort, "name", T("Устройство"), "", 1, onSort),
       sortHead(S.devSort, "now", T("Сейчас"), "num", -1, onSort), sortHead(S.devSort, "count", T("Соединений"), "num hide-sm", -1, onSort), sortHead(S.devSort, "total", T("За 6 ч"), "num", -1, onSort),
@@ -2078,6 +2118,11 @@ document.addEventListener("keydown", (e) => {
   if ((e.key === "n" || e.key === "N" || e.code === "KeyN") && singleKeys() && !e.ctrlKey && !e.metaKey && !e.altKey && !d && S.page === "sections" && !isTyping(e)) {
     e.preventDefault(); editSection(null);
   }
+  // «/» goes to the page's search (Logs, Traffic, Sections), as in most consoles.
+  if (e.key === "/" && singleKeys() && !e.ctrlKey && !e.metaKey && !e.altKey && !d && !isTyping(e)) {
+    const box = document.querySelector('#content input[type=search]');
+    if (box) { e.preventDefault(); box.focus(); box.select(); }
+  }
   // «?» lists every shortcut.
   if (e.key === "?" && singleKeys() && !e.ctrlKey && !e.metaKey && !d && !isTyping(e)) { e.preventDefault(); shortcutsSheet(); }
 });
@@ -2096,12 +2141,13 @@ function shortcutsSheet() {
     [["Alt", "↓"], T("Переместить секцию ниже")],
     ["D", T("«Трафик»: устройства")],
     ["C", T("«Трафик»: соединения")],
+    ["/", T("Поиск на странице (Логи, Трафик, Секции)")],
     ["?", T("Этот список")],
   ];
   const keysOf = (k) => [].concat(k).map((x, i) => [i ? " + " : "", h("kbd", {}, x)]);
   const toggle = h("label", { class: "checks keys-toggle" }, h("input", { type: "checkbox", checked: singleKeys(),
     onchange: (e) => { try { if (e.target.checked) localStorage.removeItem(KEYS_OFF); else localStorage.setItem(KEYS_OFF, "1"); } catch (_) { /* private mode */ } } }),
-    T("Клавиши без Ctrl и Alt (N, D, C, ?) — выключите, если пользуетесь голосовым управлением"));
+    T("Клавиши без Ctrl и Alt (N, D, C, /, ?) — выключите, если пользуетесь голосовым управлением"));
   drawer(T("Сочетания клавиш"), [h("table", { class: "fit keys-sheet" }, h("tbody", {}, rows.map(([k, what]) => h("tr", {}, h("td", { class: "keys" }, keysOf(k)), h("td", {}, what))))), toggle],
     { readOnly: true, level: (document.querySelectorAll(".drawer").length || 0) + 1 });
 }

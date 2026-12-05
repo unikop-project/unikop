@@ -101,7 +101,6 @@ VIEWS.logs = () => {
     h("button", { class: "btn", type: "button", "aria-pressed": String(L.paused), "data-focus-key": "log-pause", onclick: () => { L.paused = !L.paused; if (!L.paused) loadLogs().then(paintLogs); render(); } }, L.paused ? T("Продолжить") : T("Пауза")),
     h("button", { class: "btn", type: "button", onclick: reload }, icon("restart"), T("Обновить")),
     h("button", { class: "btn", type: "button", disabled: !(L.data && L.data.entries && L.data.entries.length), onclick: downloadLogs }, icon("download"), T("Скачать")),
-    diagLink(),
     h("button", { class: "btn danger", type: "button", "data-focus-key": "logs-clear", disabled: L.busy, onclick: () => { L.ask = true; render(); focusKey("logs-clear-yes"); } }, T("Очистить")));
   const ask = L.ask ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Очистить логи?") },
     h("p", {}, h("b", {}, T("Очистить логи?")), " ", T("Записи, что есть сейчас, перестанут показываться здесь — для всех, кто открывает панель. Системный журнал роутера не меняется: по SSH они видны, как прежде.")),
@@ -116,7 +115,8 @@ VIEWS.logs = () => {
     card(T("Логи служб"), h("span", { id: "logs-count" }, logCount()), null, h("div", { class: "card-body" },
       h("div", { class: "log-tools" }, src, level, search), tools, ask, quiet,
       h("div", { id: "logs-body", class: "logs-body", "aria-live": "off" }, logLines()))),
-    h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ".")];
+    h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ". ",
+      T("Для отчёта об ошибке — диагностический архив в"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings/system"); focusSoon("diag"); } }, T("О программе")), ".")];
 };
 
 // ------------------------------------------------------------------ version
@@ -129,29 +129,61 @@ function pageFoot() {
   if (!S.version) return null;
   const nv = updNewer();
   return h("footer", { class: "page-foot" }, "unikop " + verLabel() + (isBeta() && !S.build ? " · " + T("бета") : ""), " · ",
-    h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings"); focusKey("about"); } }, T("О программе")),
+    h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings/system"); focusSoon("about"); } }, T("О программе")),
     h("span", { class: "hide-sm-inline" }, " · ", h("button", { class: "btn link-btn", type: "button", "aria-keyshortcuts": "?", onclick: () => shortcutsSheet() }, T("Сочетания клавиш"))),
-    nv ? [" · ", h("button", { class: "btn link-btn upd-link", type: "button", onclick: () => { go("settings"); focusKey("update"); } },
+    nv ? [" · ", h("button", { class: "btn link-btn upd-link", type: "button", onclick: () => { go("settings/system"); focusSoon("update"); } },
       T("доступна ") + nv)] : null);
 }
-// The archive for an issue (diag.py): built on the router, secrets taken out there.
-const DIAG_NOTE = "Архив для issue: версии, состояние службы, конфиги и журнал. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны; домены сайтов в журнале остаются — просмотрите logs.txt перед публикацией.";
-const diagLink = (primary) => h("a", { class: "btn" + (primary ? " primary" : ""), href: "api/diag", download: "", title: T(DIAG_NOTE) }, icon("download"), T("Диагностика для issue"));
+// The diagnostic archive (diag.py): built on the router, secrets taken out there. Collecting it runs a few
+// commands (up to several seconds), so the button says so and an error stays under it.
+S.diag = { busy: false, logs: true, err: "" };
+async function downloadDiag() {
+  const D = S.diag;
+  if (D.busy) return;
+  D.busy = true; D.err = ""; paintDiag();
+  try {
+    const res = await fetch("api/diag?logs=" + (D.logs ? "1" : "0"), { credentials: "same-origin", headers: { "X-Unikop-Lang": LANG } });
+    if (!res.ok) {
+      let msg = httpMessage(res.status);
+      try { msg = (await res.json()).error || msg; } catch (_) { /* not JSON: nginx or a dropped link */ }
+      throw new Error(msg);
+    }
+    const name = (/filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "") || [, "unikop-diag.tar.gz"])[1];
+    const a = h("a", { href: URL.createObjectURL(await res.blob()), download: name });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast(T("Архив скачан: ") + name, "ok");
+  } catch (e) { D.err = e.message && e.message !== "Failed to fetch" ? e.message : httpMessage(0); }
+  D.busy = false; paintDiag(); focusKey("diag");
+}
+function diagBox() {
+  const D = S.diag;
+  return h("div", { class: "diag", id: "diag-box" },
+    h("ol", { class: "diag-steps" },
+      h("li", {}, h("div", { class: "toolbar wrap" },
+        h("button", { class: "btn primary", type: "button", "data-focus-key": "diag", "aria-disabled": D.busy ? "true" : null, "aria-describedby": "diag-note", onclick: downloadDiag },
+          icon("download"), D.busy ? T("Собираю архив…") : T("Скачать диагностический архив")),
+        h("label", { class: "checks" }, toggle(D.logs, (v) => { D.logs = v; }, { inLabel: true }), T("С журналом служб"))),
+        D.err ? h("p", { class: "fail-text", role: "alert" }, T("Архив не собрался: ") + D.err) : null),
+      h("li", {}, h("a", { class: "btn", href: REPO_URL + "/issues/new/choose", target: "_blank", rel: "noopener" }, T("Сообщить об ошибке на GitHub")),
+        " ", h("span", { class: "muted" }, T("нужен аккаунт GitHub; приложите архив к отчёту")))),
+    h("p", { class: "hint muted", id: "diag-note" }, T("В архиве версии, состояние службы, конфиги и журнал. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны. В журнале остаются домены сайтов: без журнала их нет, но и разобрать сбой труднее.")),
+    h("p", { class: "hint muted" }, T("То же по SSH:"), " ", cmd("unikop diag")));
+}
+const paintDiag = () => { const el = $("diag-box"); if (el) el.replaceWith(diagBox()); };
 function aboutCard() {
   const core = ((S.core && S.core.available) || []).find((c) => c.name === (S.core && S.core.current));
   const row = (k, v) => h("tr", {}, h("th", { scope: "row" }, k), h("td", {}, v));
   return card(T("О программе"), null, null, h("div", { class: "card-body" },
     h("table", { class: "about", "data-focus-key": "about", tabindex: "-1" }, h("tbody", {},
-      row(T("Версия"), [h("b", {}, "unikop " + verLabel()), isBeta() ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null]),
+      row(T("Версия"), [h("b", {}, "unikop " + verLabel()), isBeta() ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null,
+        " ", h("a", { href: REPO_URL + "/releases", target: "_blank", rel: "noopener" }, T("Что нового"))]),
       S.build ? row(T("Сборка"), [T("ветка dev, коммит "), h("a", { href: REPO_URL + "/commit/" + S.build.commit, target: "_blank", rel: "noopener" }, h("code", {}, S.build.commit.slice(0, 7))),
         S.build.date ? h("span", { class: "muted" }, " · " + new Date(S.build.date).toLocaleString(locale())) : null]) : null,
       core ? row(T("Ядро"), core.title) : null,
       row(T("Проверено на"), TESTED_ON))),
-    h("div", { class: "toolbar wrap", style: "margin-top:12px" },
-      h("a", { class: "btn", href: REPO_URL + "/releases", target: "_blank", rel: "noopener" }, T("Релизы и изменения")),
-      diagLink(),
-      h("a", { class: "btn", href: REPO_URL + "/issues/new/choose", target: "_blank", rel: "noopener" }, T("Сообщить об ошибке"))),
-    h("p", { class: "hint muted" }, T(DIAG_NOTE), " ", T("По SSH:"), " ", cmd("unikop diag"), ", ", cmd("unikop --version"))));
+    h("h3", { class: "diag-h" }, T("Сообщить об ошибке")),
+    diagBox()));
 }
 
 // ------------------------------------------------------------------ updates

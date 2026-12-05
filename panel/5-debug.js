@@ -26,6 +26,8 @@ function dbgCheckPort(v) {
   const n = Number(s);
   return Number.isInteger(n) && n >= 1 && n <= 65535 ? null : T("Порт — число от 1 до 65535");
 }
+// A server answer about the address itself belongs under the field, like the panel's own check.
+const hostRefused = (msg) => /домен или IP|domain or an IP/i.test(msg) ? msg.charAt(0).toUpperCase() + msg.slice(1) : null;
 async function runRoute() {
   const D = S.dbg;
   D.err = {};
@@ -37,7 +39,11 @@ async function runRoute() {
   try {
     D.route = await dbgRun("route", { host: D.host.trim(), device: D.device.trim() || null, port: D.port.trim() || null, entry: D.entry || null });
     if (!D.cmdHost.trim()) D.cmdHost = D.route.host;
-  } catch (e) { D.route = { error: plainError(e.message).text }; }
+  } catch (e) {
+    const bad = hostRefused(plainError(e.message).text);
+    if (bad) { D.route = null; D.err.host = bad; D.routeBusy = false; render(); focusKey("dbg-host"); return; }
+    D.route = { error: plainError(e.message).text };
+  }
   D.routeBusy = false; render(); focusKey("dbg-verdict");
 }
 async function runCheck(outbound) {
@@ -60,7 +66,11 @@ async function runCmd() {
   D.cmdBusy = true; D.out = null; render();
   const tool = D.tool;
   try { D.out = Object.assign({ tool }, await dbgRun(tool, { host: D.cmdHost.trim(), port: D.cmdPort })); }
-  catch (e) { D.out = { tool, error: plainError(e.message).text }; }
+  catch (e) {
+    const bad = hostRefused(plainError(e.message).text);
+    if (bad) { D.err.cmdHost = bad; D.cmdBusy = false; render(); focusKey("dbg-cmd-host"); return; }
+    D.out = { tool, error: plainError(e.message).text };
+  }
   D.cmdBusy = false; render(); focusKey("dbg-out");
 }
 // An input with its error below it, tied by aria-describedby (the editors' pattern).

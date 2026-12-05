@@ -109,6 +109,17 @@ class RuleSets(Root):
         self.assertEqual(subs[":servers/P"], ["trojan://pw@a.example:443#A"])
         self.assertIn("используется прежний", warnings[0])
 
+    def test_never_downloaded_says_so(self):
+        cfg = {"version": 2, "sections": [{"name": "S", "connections": [
+            {"type": "subscription", "name": "Q", "url": "https://q.example/x"}]}]}
+
+        def down(conn):
+            raise OSError("down")
+        subs, warnings, _ = core.refresh_subscriptions(normalize(cfg), fetch=down)
+        self.assertEqual(subs[":servers/Q"], [])
+        self.assertIn("не скачалась", warnings[0])
+        self.assertNotIn("не обновлена", warnings[0])
+
 
 class SubscriptionSource(Root):
     """Review 4: a fresh cache of address A is not the list of address B."""
