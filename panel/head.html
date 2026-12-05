@@ -152,7 +152,7 @@ td .chip.mark+.chip,.row-link+.chip{margin-left:6px}
 .banner.warn{background:var(--warn-soft)}
 .banner.err{background:var(--red-soft)}
 .banner.ok{background:var(--ok-soft)}
-.order{display:inline-flex;gap:2px}
+span.order{display:inline-flex;gap:2px}
 .order button{display:grid;place-items:center;width:24px;height:24px;border:0;border-radius:4px;background:none;color:var(--faint);cursor:pointer;padding:0}
 .order button:hover{color:var(--blue);background:var(--surface-2)}
 .order button:disabled{opacity:.35;cursor:default}
@@ -804,7 +804,7 @@ table.connlog col.c-route{width:22%}
   .seg.small.states .count{margin-left:0}
   .conn-bar.collapsed>.states{display:grid}
   .mon-switch{flex-wrap:nowrap}.mon-switch .seg{flex:1 1 auto;min-width:0}.mon-switch .seg button{flex:1;white-space:nowrap}.mon-switch>.btn{flex:none}
-  .mon-tools{flex-wrap:nowrap;width:100%}.mon-tools input[type=search]{flex:1;min-width:0}
+  .mon-tools{width:100%}.mon-tools input[type=search]{flex:1 1 160px;min-width:140px}
   /* Segments of three keep each label on one line; four go two by two. */
   .seg>button{white-space:nowrap}
   .drawer .seg:not(.states){display:grid;grid-auto-flow:column;grid-auto-columns:1fr;width:100%}.drawer .seg:not(.states)>button{padding:10px 6px}
