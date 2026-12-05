@@ -59,6 +59,7 @@ class Paths:
         self.app_bin = os.path.join(root, "app", "bin", "unikop")
         self.app = os.path.join(root, "app")
         self.lock = os.path.join(root, ".lock")
+        self.snapshots = os.path.join(root, "snapshots")
 
 
 P = Paths(os.environ.get("UNIKOP_ROOT", "/data/unikop"))
@@ -868,6 +869,7 @@ def save_and_apply(cfg=None, base=None, force_subs=False, log=print):
     with locked():
         _check_base(base)
         before = None
+        ran = applied_config()  # what ran until now: the snapshot «Вернуть как было» opens
         if cfg is not None:
             if os.path.exists(P.config):
                 with open(P.config, "rb") as f:
@@ -882,7 +884,65 @@ def save_and_apply(cfg=None, base=None, force_subs=False, log=print):
             exc.stage = "apply"
             raise
         res["revision"] = config_revision()
+        if ran is not None and _comparable(ran) != _comparable(applied_config() or {}):
+            try:
+                res["snapshot"] = save_snapshot(ran)
+            except OSError:  # a full disk: the apply itself went through
+                pass
         return res
+
+
+# Every apply that changed something keeps the config that ran before it, so the panel can open it
+# again as a draft («Вернуть как было»): the last SNAPSHOTS_KEEP of them, newest first.
+SNAPSHOTS_KEEP = 10
+
+
+def save_snapshot(cfg, now=None):
+    now = int(now if now is not None else time.time())
+    sid = str(now)
+    while os.path.exists(os.path.join(P.snapshots, sid + ".json")):
+        sid = str(int(sid) + 1)
+    write_atomic(os.path.join(P.snapshots, sid + ".json"), json.dumps({"at": now, "config": cfg}, ensure_ascii=False))
+    for old in list_snapshot_ids()[SNAPSHOTS_KEEP:]:
+        try:
+            os.unlink(os.path.join(P.snapshots, old + ".json"))
+        except OSError:
+            pass
+    return sid
+
+
+def list_snapshot_ids():
+    try:
+        names = os.listdir(P.snapshots)
+    except OSError:
+        return []
+    ids = [n[:-5] for n in names if n.endswith(".json") and n[:-5].isdigit()]
+    return sorted(ids, key=int, reverse=True)
+
+
+def snapshots():
+    """[{id, at, sections, enabled}], newest first; an unreadable file is skipped."""
+    out = []
+    for sid in list_snapshot_ids():
+        try:
+            data = read_json(os.path.join(P.snapshots, sid + ".json"))
+            secs = (data.get("config") or {}).get("sections") or []
+            out.append({"id": sid, "at": data.get("at"), "sections": len(secs),
+                        "enabled": sum(1 for s in secs if s.get("enabled", True) is not False)})
+        except (OSError, ValueError, AttributeError, UnikopError):
+            continue
+    return out
+
+
+def snapshot(sid):
+    """The model config a snapshot holds, normalized like config.json."""
+    from .model import ModelError, normalize
+    if not sid.isdigit() or not os.path.exists(os.path.join(P.snapshots, sid + ".json")):
+        raise UnikopError(tr("снимка нет — возможно, он удалён как слишком старый"))
+    try:
+        return normalize(read_json(os.path.join(P.snapshots, sid + ".json"))["config"])
+    except (KeyError, TypeError, ValueError, ModelError) as exc:
+        raise UnikopError(tr("снимок повреждён: %s") % exc)
 
 
 def configured_language():

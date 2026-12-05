@@ -192,7 +192,7 @@ EN = {
     "ss: плагин %r не поддерживается": "ss: plugin %r is not supported",
     "hysteria2: obfs=%s не поддерживается": "hysteria2: obfs=%s is not supported",
     "пропущена строка без схемы: %s": "skipped a line without a scheme: %s",
-    ": REALITY без публичного ключа (pbk)": ": REALITY without a public key (pbk)",
+    ": в ссылке нет ключа REALITY (pbk) — скорее всего, она скопирована не целиком": ": the link has no REALITY key (pbk) — it was most likely copied only in part",
     "%s: security=%s не поддерживается": "%s: security=%s is not supported",
     "ss: ключ SS2022 №%d — не base64": "ss: SS2022 key #%d is not base64",
     "подписка: тело не похоже ни на список ссылок, ни на base64": "subscription: the body looks like neither a list of links nor base64",
@@ -431,7 +431,10 @@ EN = {
     "entries[%s]: MTU должен быть числом 1280..1500": "entries[%s]: MTU must be a number 1280..1500",
     "entries[%s]: UDP-порт %d занят службами UniFi (%s)": "entries[%s]: UDP port %d is used by UniFi services (%s)",
     "%s: REALITY short id (sid) — до 16 шестнадцатеричных символов, чётное число": "%s: REALITY short id (sid) must be up to 16 hex characters, an even number of them",
-    "%s: REALITY публичный ключ (pbk) — 32 байта в base64url": "%s: REALITY public key (pbk) must be 32 bytes in base64url",
+    "%s: ключ REALITY (pbk) неверный — нужно 43 символа, в ссылке %d. Скорее всего, ссылка скопирована не целиком: скопируйте её у провайдера ещё раз":
+        "%s: the REALITY key (pbk) is wrong — it needs 43 characters, the link has %d. The link was most likely copied only in part: copy it from the provider again",
+    "%s: ключ REALITY (pbk) неверный — в нём есть символы, которых в ключе не бывает (только латиница, цифры, «-» и «_»). Скопируйте ссылку у провайдера ещё раз":
+        "%s: the REALITY key (pbk) is wrong — it has characters a key never has (only Latin letters, digits, \"-\" and \"_\"). Copy the link from the provider again",
     "AllowedIPs: некорректная подсеть %s": "AllowedIPs: invalid subnet %s",
     "vless: flow %r не поддерживается sing-box": "vless: flow %r is not supported by sing-box",
     "%s: тип outbound %r не разрешён (можно: %s)": "%s: outbound type %r is not allowed (allowed: %s)",
@@ -614,4 +617,6 @@ EN = {
     "удалено ненужное ядро: %s (скачается снова, если его выбрать)": "removed an unused core: %s (downloaded again if you choose it)",
     "ядро: list | install NAME | use NAME (extended, sing-box, forkop) | ensure": "core: list | install NAME | use NAME (extended, sing-box, forkop) | ensure",
     "%s поверх xhttp ядро не поддерживает: xhttp работает только с VLESS": "%s over xhttp is not supported by the core: xhttp works with VLESS only",
+    "снимка нет — возможно, он удалён как слишком старый": "no such snapshot: it may have been removed as too old",
+    "снимок повреждён: %s": "the snapshot is damaged: %s",
 }

@@ -282,7 +282,12 @@ def _reality_key(pbk, scheme):
         except (ValueError, binascii.Error):
             pass
     if len(raw) != 32:
-        raise LinkError(tr("%s: REALITY публичный ключ (pbk) — 32 байта в base64url") % scheme)
+        # Said about this link, with the likely cause: a key cut short or broken by copying.
+        if len(pbk) != 43:
+            raise LinkError(tr("%s: ключ REALITY (pbk) неверный — нужно 43 символа, в ссылке %d. Скорее всего, ссылка "
+                               "скопирована не целиком: скопируйте её у провайдера ещё раз") % (scheme, len(pbk)))
+        raise LinkError(tr("%s: ключ REALITY (pbk) неверный — в нём есть символы, которых в ключе не бывает (только "
+                           "латиница, цифры, «-» и «_»). Скопируйте ссылку у провайдера ещё раз") % scheme)
 
 
 # sing-box speaks Vision only; Xray's -udp443 variant differs in letting QUIC to port 443 through.
@@ -296,7 +301,7 @@ def _apply_security(out, q, host, insecure, scheme):
     elif security == "reality":
         pbk = _first(q, "pbk", "publicKey", "public_key")
         if not pbk:
-            raise LinkError(scheme + tr(": REALITY без публичного ключа (pbk)"))
+            raise LinkError(scheme + tr(": в ссылке нет ключа REALITY (pbk) — скорее всего, она скопирована не целиком"))
         _reality_key(pbk, scheme)
         if not _first(q, "sni", "peer", "host_sni"):
             # the server address (often an IP) never matches the REALITY server's serverNames

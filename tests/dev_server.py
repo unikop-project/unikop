@@ -10,6 +10,7 @@ import socketserver
 import sys
 import tempfile
 import threading
+import time as _time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -238,6 +239,12 @@ def main(port):
             json.dump(meta["formats"], f, ensure_ascii=False)
     except Exception as exc:  # the demo still runs, without the labels
         print("formats:", exc, file=sys.stderr)
+    try:  # yesterday's config, for «Прежние конфигурации»: without «Реклама»
+        old = core.load_config()
+        old["sections"] = [s for s in old["sections"] if s.get("name") != "Реклама"]
+        core.save_snapshot(old, now=_time.time() - 26 * 3600)
+    except Exception as exc:
+        print("snapshot:", exc, file=sys.stderr)
     core.service_state = lambda: "active"
     core.guard = lambda: None
     core.restart = lambda: None

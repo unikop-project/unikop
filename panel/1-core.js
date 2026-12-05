@@ -18,6 +18,7 @@ function setLang(lang) {
 }
 setLang(LANG);
 document.querySelector("#content .loading").textContent = T("Загрузка…");
+document.querySelector(".skip-link").textContent = T("Перейти к содержимому");
 // ------------------------------------------------------------------ tiny DOM helper (textContent only: no HTML injection)
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -42,8 +43,13 @@ const ICONS = {
   copy: "M6 6h7v7H6zM3 10V3h7", check: "M3.5 8.5l3 3 6-7",
   trash: "M2.5 4.5h11M6.5 4.5V2.5h3v2M4 4.5l.7 9h6.6l.7-9M6.8 7v4.5M9.2 7v4.5",
   refresh: "M13 8a5 5 0 1 1-1.6-3.7M13.2 2.3v2.6h-2.6",
+  warn: "M8 2.2l6.3 11.3H1.7zM8 6.6v3.1M8 11.7v.1",
+  chev: "M6 4l4 4-4 4",
+  more: "M3.2 8h.01M8 8h.01M12.8 8h.01",
   help: "M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM6.2 6.3a1.9 1.9 0 1 1 2.7 1.7c-.6.3-.9.7-.9 1.3v.2M8 11.4v.1",
 };
+const chevIcon = (open) => { const i = icon("chev"); i.setAttribute("class", "icon chev-i" + (open ? " open" : "")); return i; };
+const caretIcon = (open) => { const i = icon("chev"); i.setAttribute("class", "icon caret-i" + (open ? " open" : "")); return i; };
 function icon(name) {
   const NS = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path");
@@ -369,7 +375,10 @@ async function saveAndApply(force) {
   }
   // Apply restarts sing-box: said while it happens, not only on the button.
   S.busy = true; showChanges(false);
+  // The servers that will be checked are listed already, so the result does not push the page down.
   S.notice = { kind: "", title: T("Применяю…"), lines: [T("sing-box перезапускается: открытые соединения прервутся на пару секунд.")] };
+  const ahead = probeTargets();
+  if (ahead.length) { ahead.forEach((r) => { r.delays = null; r.after = true; }); S.notice.probe = ahead; }
   render();
   const draft = S.cfg, base = S.saved, baseRev = S.revision;
   let res;
@@ -388,7 +397,9 @@ async function saveAndApply(force) {
     await load(); await loadRuntime();
     const live = S.status.service === "active";
     const warnings = res.warnings || [];
-    S.notice = { kind: !live ? "err" : warnings.length ? "warn" : "ok", title: live ? at : T("Сохранено в ") + fmtClock(Date.now() / 1000), lines: applySummary(res), warnings };
+    // Success reads as success: the caveats get their own block under it, not the banner's colour.
+    S.notice = { kind: live ? "ok" : "err", title: live ? at + T(" — служба работает") : T("Сохранено в ") + fmtClock(Date.now() / 1000),
+      lines: applySummary(res), warnings, snapshot: live ? res.snapshot : null, snapshotAt: Date.now() / 1000 };
     if (live) probeServers(S.notice);
   } catch (e) {
     S.saved = JSON.stringify(draft); S.revision = res.revision || S.revision;  // what the router now holds
@@ -441,7 +452,7 @@ function applySummary(res) {
   if (S.status.service !== "active") return [T("Конфигурация сохранена, но служба не работает: ") + si.label.toLowerCase() + "."];
   const on = S.cfg.sections.filter((s) => s.enabled !== false).length;
   const nodes = Object.values(S.status.subscriptions || {}).reduce((a, s) => a + s.nodes, 0);
-  const lines = [[T("служба работает"), plural(on, "секция включена", "секции включены", "секций включено"),
+  const lines = [[plural(on, "секция включена", "секции включены", "секций включено"),
     plural(res.entries || S.cfg.entries.length, "точка входа", "точки входа", "точек входа"),
     nodes ? plural(nodes, "сервер из подписок", "сервера из подписок", "серверов из подписок") : null].filter(Boolean).join(" · ")];
   return lines;  // each section's servers follow as the probe list (probeServers)
@@ -490,24 +501,73 @@ async function probeServers(n) {
   try { await loadRuntime(); } catch (_) { /* the delays are already in hand */ }
   if (S.notice === n) render();
 }
+// The group that picks `tag` inside a section: the innermost one that lists it.
+function groupOf(section, tag) {
+  const groups = ((S.runtime && S.runtime.groups) || []).filter((g) => g.section === section);
+  return groups.find((g) => g.members.some((m) => m.tag === tag)) || null;
+}
+// A silent current server is said with what happens next and a way to act now: a choosing group
+// re-tests and moves to an answering one; a manual choice is switched to the fastest answering one.
+async function switchNow(n, r, g, best) {
+  r.switching = true; render();
+  try {
+    if (g.type === "selector") await api("groups/" + encodeURIComponent(g.tag) + "/select", { method: "POST", body: { name: best } });
+    else Object.assign(r.delays, await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} }));
+    await loadRuntime();
+  } catch (e) { toast(plainError(e.message).text, "err"); }
+  r.switching = false;
+  if (S.notice === n) render();
+}
 function probeView(n) {
   const LIMIT = 15;
   return h("div", { class: "probe" }, n.probe.map((r) => {
-    if (!r.delays) return h("div", { class: "probe-head" }, r.section, h("span", { class: "muted" }, T(" · проверяю серверы…")));
-    const now = leafNow(r.section);
-    const list = r.tags.map((t) => ({ t, d: r.delays[t] || 0 })).sort((a, b) => (!a.d - !b.d) || a.d - b.d);
+    const now = leafNow(r.section), checking = !r.delays;
+    const list = r.tags.map((t) => ({ t, d: checking ? 0 : r.delays[t] || 0 }));
+    if (!checking) list.sort((a, b) => (!a.d - !b.d) || a.d - b.d);
     const ok = list.filter((x) => x.d).length, shown = list.slice(0, LIMIT);
+    const cur = !checking && now && list.find((x) => x.t === now), best = list.find((x) => x.d);
+    const g = cur && !cur.d && best ? groupOf(r.section, now) : null;
+    const label = (t) => memberLabel({ section: r.section }, t);
+    const next = g ? h("div", { class: "probe-next" },
+      h("span", { class: "grow" }, g.type === "selector"
+        ? label(now) + T(" выбран вручную и не отвечает. Отвечает ") + label(best.t) + " (" + best.d + T(" мс") + ")."
+        : label(now) + T(" не отвечает — секция перейдёт на ") + label(best.t) + T(" при следующей проверке.")),
+      h("button", { class: "btn small primary", type: "button", disabled: r.switching || undefined, onclick: () => switchNow(n, r, g, best.t) },
+        r.switching ? T("Переключаю…") : g.type === "selector" ? T("Выбрать ") + label(best.t) : T("Переключить сейчас")),
+      h("button", { class: "btn small", type: "button", disabled: r.switching || undefined, onclick: () => probeServers(n) }, T("Проверить снова"))) : null;
     return h("div", { class: "probe-group" },
       h("div", { class: "probe-head" }, r.section,
-        h("span", { class: "muted" }, " · " + (ok === 1 ? T("отвечает ") : T("отвечают ")) + ok + T(" из ") + list.length)),
-      h("ul", {}, shown.map((x) => h("li", { class: x.d ? "" : "dead" },
-        h("span", { class: "dot " + (x.d ? "ok" : "err"), "aria-hidden": "true" }),
-        h("span", { class: "name" }, memberLabel({ section: r.section }, x.t)),
+        h("span", { class: "muted" }, r.after ? T(" · проверю после перезапуска") : checking ? T(" · проверяю серверы…") : " · " + (ok === 1 ? T("отвечает ") : T("отвечают ")) + ok + T(" из ") + list.length)),
+      h("ul", { "aria-busy": checking ? "true" : null }, shown.map((x) => h("li", { class: checking ? "wait" : x.d ? "" : "dead" },
+        h("span", { class: "dot " + (checking ? "idle" : x.d ? "ok" : "err"), "aria-hidden": "true" }),
+        h("span", { class: "name" }, label(x.t)),
         x.t === now ? h("span", { class: "now" }, T("сейчас")) : null,
-        h("span", { class: "ms" }, x.d ? x.d + T(" мс") : T("не отвечает"))))),
+        h("span", { class: "ms" }, checking ? "…" : x.d ? x.d + T(" мс") : T("не отвечает"))))),
       list.length > LIMIT ? h("div", { class: "muted small" }, T("и ещё ") + (list.length - LIMIT)) : null,
+      next,
       r.error ? h("div", { class: "muted small" }, r.error) : null);
   }));
+}
+
+// A config that ran before an apply, opened as the draft: its change list is the way back, and
+// «Применить» runs it. The draft it replaces can come back while the toast is up.
+async function openSnapshot(id, at) {
+  let cfg;
+  try { cfg = (await api("snapshots/" + encodeURIComponent(id))).config; } catch (e) { toast(plainError(e.message).text, "err"); return; }
+  const was = S.cfg, uids = S.cfg.sections.map((s) => s._uid), saved = JSON.parse(S.saved), used = new Set();
+  cfg.settings = Object.assign({}, cfg.settings);
+  if ((S.cfg.settings || {}).language !== undefined) cfg.settings.language = S.cfg.settings.language; else delete cfg.settings.language;
+  if ("core" in S.cfg) cfg.core = S.cfg.core; else delete cfg.core;  // switched at once, never part of a draft
+  S.cfg = cfg;
+  S.cfg.sections.forEach((s) => {
+    const j = saved.sections.findIndex((x, k) => x.name === s.name && !used.has(k));
+    if (j >= 0) { used.add(j); tagUid(s, "saved:" + j); } else tagUid(s);
+  });
+  S.notice = null; render();
+  if (!dirty()) { toast(T("Эта конфигурация уже работает: менять нечего.")); return; }
+  showChanges(true);
+  toast(T("Конфигурация, работавшая до ") + fmtTime(at) + T(", открыта как черновик: проверьте изменения и нажмите «Применить»."), "",
+    { label: T("Отменить"), run: () => { S.cfg = was; S.cfg.sections.forEach((s, i) => tagUid(s, uids[i])); render(); } });
 }
 
 // Throws the draft away (asked first in the change list), with a way back while the toast is up.
@@ -536,6 +596,34 @@ function sectionChange(s) {
   if (i < 0) return "new";
   return JSON.stringify(saved[i]) === JSON.stringify(s) ? null : "changed";
 }
+// What exactly changed in a section, in a few words: «выключена», «+ сервер Test», «− список Реклама».
+const SECTION_FIELDS = { destinations: "свои адреса", ports: "порты", devices: "устройства", all_traffic_devices: "весь трафик устройств",
+  urltest: "выбор серверов", entries: "точки входа", match_all: "весь трафик", rule_sets: "наборы правил", failover: "резерв" };
+function sectionDiff(was, now) {
+  const out = [], same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  if (was.name !== now.name) out.push(T("название: ") + was.name + " → " + now.name);
+  if ((was.enabled !== false) !== (now.enabled !== false)) out.push(now.enabled === false ? T("выключена") : T("включена"));
+  if (was.action !== now.action) out.push(T("действие: ") + T(ACTIONS[now.action] || now.action).toLowerCase());
+  const byName = (xs) => new Map((xs || []).map((c) => [c.name, c]));
+  const a = byName(was.connections), b = byName(now.connections);
+  for (const [n, c] of b) if (!a.has(n)) out.push("+ " + T("сервер ") + n);
+  for (const n of a.keys()) if (!b.has(n)) out.push("− " + T("сервер ") + n);
+  for (const [n, c] of b) if (a.has(n) && !same(a.get(n), c)) out.push(T("сервер ") + n + T(" изменён"));
+  if (a.size === b.size && [...a.keys()].join("\n") !== [...b.keys()].join("\n") && [...a.keys()].every((n) => b.has(n))) out.push(T("порядок серверов"));
+  const la = new Set(was.lists || []), lb = new Set(now.lists || []);
+  for (const l of lb) if (!la.has(l)) out.push("+ " + T("список ") + listTitle(l));
+  for (const l of la) if (!lb.has(l)) out.push("− " + T("список ") + listTitle(l));
+  const lines = (v) => String(v || "").split("\n").map((x) => x.trim()).filter((x) => x && !x.startsWith("#"));
+  if (!same(was.destinations || "", now.destinations || "")) {
+    const da = new Set(lines(was.destinations)), db = new Set(lines(now.destinations));
+    const add = [...db].filter((x) => !da.has(x)).length, del = [...da].filter((x) => !db.has(x)).length;
+    out.push(T("свои адреса") + (add || del ? ": " + [add ? "+" + add : "", del ? "−" + del : ""].filter(Boolean).join(" ") : T(" изменены")));
+  }
+  const known = new Set(["name", "enabled", "action", "connections", "lists", "destinations"]);
+  const keys = [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((k) => !known.has(k) && k !== "_uid" && !same(was[k], now[k]));
+  if (keys.length) out.push(keys.map((k) => T(SECTION_FIELDS[k] || k)).join(", ") + (keys.length === 1 ? T(" — изменено") : T(" — изменены")));
+  return out;
+}
 // Each change can be taken back on its own (undo), back to how it is saved.
 function changes() {
   if (!dirty()) return [];
@@ -548,7 +636,7 @@ function changes() {
       cur.splice(cur.indexOf(s), 1);
       for (const k of refKeys) if (ST()[k] === s.name) ST()[k] = saved.settings[k] || "";
     } });
-    else if (kind) out.push({ text: T("Изменена секция ") + q(s.name), open: () => editSection(s), key: "sec:" + i, undo: () => {
+    else if (kind) out.push({ text: T("Изменена секция ") + q(s.name), detail: sectionDiff(saved.sections[+s._uid.slice(6)], s), open: () => editSection(s), key: "sec:" + i, undo: () => {
       const was = saved.sections[+s._uid.slice(6)];
       for (const k of refKeys) if (ST()[k] === s.name && s.name !== was.name) ST()[k] = was.name;
       cur[cur.indexOf(s)] = tagUid(clone(was), s._uid);
@@ -574,7 +662,11 @@ function changes() {
     cur.forEach((s) => { if (s.entries) s.entries = s.entries.filter((x) => ids.has(x)); });
   } });
   const keys = Object.keys(Object.assign({}, saved.settings, ST())).filter((k) => k !== "language" && JSON.stringify(saved.settings[k]) !== JSON.stringify(ST()[k]));
-  if (keys.length) out.push({ text: T("Настройки: ") + keys.map((k) => T(SETTING_LABELS[k] || k)).join(", "), go: "settings", undo: () => {
+  const val = (v) => (v === undefined || v === "" ? T("по умолчанию") : v === true ? T("вкл.") : v === false ? T("выкл.") : typeof v === "object" ? null : String(v));
+  if (keys.length) out.push({ text: T("Настройки"), detail: keys.map((k) => {
+    const a = val(saved.settings[k]), b = val(ST()[k]), label = T(SETTING_LABELS[k] || k);
+    return a !== null && b !== null && (a + b).length < 48 ? label + ": " + a + " → " + b : label;
+  }), go: "settings", undo: () => {
     keys.forEach((k) => { if (k in saved.settings) ST()[k] = clone(saved.settings[k]); else delete ST()[k]; });
   } });
   const rest = Object.keys(saved).filter((k) => !["sections", "entries", "settings"].includes(k) && JSON.stringify(saved[k]) !== JSON.stringify(S.cfg[k]));
@@ -594,9 +686,10 @@ function showChanges(open) {
   const list = changes();
   const again = () => { render(); if (changes().length) { showChanges(true); } else focusKey("apply"); };
   const row = (c, i) => {
+    const what = [h("span", { class: "change-what" }, c.text), c.detail && c.detail.length ? h("span", { class: "change-detail" }, c.detail.join(" · ")) : null];
     const main = c.open || c.go
-      ? h("button", { type: "button", class: "grow", onclick: () => { showChanges(false); if (c.go) go(c.go); else { if (S.page !== "sections") go("sections"); c.open(); } } }, c.text)
-      : h("span", { class: "grow" }, c.text);
+      ? h("button", { type: "button", class: "grow", onclick: () => { showChanges(false); if (c.go) go(c.go); else { if (S.page !== "sections") go("sections"); c.open(); } } }, what)
+      : h("span", { class: "grow" }, what);
     return h("div", { class: "change" }, main, c.undo ? h("button", { type: "button", class: "btn small", "data-focus-key": "undo:" + i,
       "aria-label": (c.undoLabel || T("Вернуть")) + ": " + c.text, onclick: () => { c.undo(); again(); focusKey("undo:" + Math.max(0, i - 1)); } }, c.undoLabel || T("Вернуть")) : null);
   };
@@ -708,7 +801,10 @@ function routeSummary(s) {
   const mode = s.fallback && s.fallback.enabled ? T(MODES.fallback) : s.urltest && s.urltest.enabled ? T(MODES.urltest) : names.length > 1 ? T(MODES.selector) : "";
   return (names.length <= 2 ? names.join(", ") : names.slice(0, 2).join(", ") + " +" + (names.length - 2)) + (mode ? " · " + mode.toLowerCase() : "");
 }
-const actionChip = (s) => h("span", { class: "chip " + (s.action === "connection" ? "blue" : s.action === "block" ? "red" : "") }, routeSummary(s));
+// Where a section sends traffic is an ordinary choice, not a health state: neutral chips told apart by an icon;
+// red and amber stay for things that are wrong.
+const ACTION_ICON = { connection: "globe", direct: "direct", block: "block" };
+const actionChip = (s, text) => h("span", { class: "chip act" }, icon(ACTION_ICON[s.action] || "direct"), text == null ? routeSummary(s) : text);
 const hasConditions = (s) => !!(s.all_traffic || (s.lists || []).length || condLines(s.destinations).length || (s.rule_sets || []).length ||
   String(s.ports || "").trim() || (s.devices || []).length || (s.all_traffic_devices || []).length);
 const usesDevices = (s) => (s.devices || []).length || (s.all_traffic_devices || []).length;
@@ -849,10 +945,22 @@ const PAGES = [
 ];
 const pageTitle = () => T((PAGES.find((p) => p[0] === S.page) || [, ""])[1]);
 
+// On a phone the menu is a tab bar at the bottom, under the thumb: the three pages of daily use and
+// «Ещё», which opens the rest above it. The bar stays put while the page scrolls.
+const TAB_MAIN = ["overview", "monitor", "sections"];
+let navMoreOpen = false;
 function renderNav() {
+  const more = PAGES.filter((p) => p !== "-" && !TAB_MAIN.includes(p[0]));
+  const inMore = more.find((p) => p[0] === S.page);
   fill($("nav"), ...PAGES.map((p) => p === "-" ? h("hr") :
-    h("button", { "aria-current": S.page === p[0] ? "page" : null, "data-page": p[0], onclick: () => go(p[0]) },
-      icon(NAV_ICON[p[0]]), h("span", { class: "nav-l" }, T(p[1])), p[2] ? navCount(p) : null)));
+    h("button", { "aria-current": S.page === p[0] ? "page" : null, "data-page": p[0], class: TAB_MAIN.includes(p[0]) ? "tab-main" : "tab-more", onclick: () => { navMoreOpen = false; go(p[0]); } },
+      icon(NAV_ICON[p[0]]), h("span", { class: "nav-l" }, T(p[1])), p[2] ? navCount(p) : null)),
+    h("button", { class: "nav-more-btn", type: "button", "aria-expanded": String(navMoreOpen), "aria-controls": "nav-more", "aria-current": inMore ? "page" : null,
+      onclick: () => { navMoreOpen = !navMoreOpen; renderNav(); if (navMoreOpen) { const f = document.querySelector("#nav-more button"); if (f) f.focus(); } } },
+      icon("more"), h("span", { class: "nav-l" }, inMore ? T(inMore[1]) : T("Ещё"))),
+    navMoreOpen ? h("div", { class: "nav-more", id: "nav-more", role: "menu" }, more.map((p) =>
+      h("button", { role: "menuitem", type: "button", "aria-current": S.page === p[0] ? "page" : null, onclick: () => { navMoreOpen = false; go(p[0]); } },
+        icon(NAV_ICON[p[0]]), h("span", {}, T(p[1]))))) : null);
   const cur = $("nav").querySelector("[aria-current]");
   if (cur && document.querySelector(".side").scrollWidth > document.querySelector(".side").clientWidth) cur.scrollIntoView({ block: "nearest", inline: "nearest" });
   navEdge();
@@ -868,6 +976,8 @@ function navEdge() {
   side.classList.toggle("more", side.scrollWidth - side.scrollLeft - side.clientWidth > 4);
 }
 document.querySelector(".side").addEventListener("scroll", navEdge, { passive: true });
+document.addEventListener("click", (e) => { if (navMoreOpen && !e.target.closest(".nav-more,.nav-more-btn")) { navMoreOpen = false; renderNav(); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && navMoreOpen) { navMoreOpen = false; renderNav(); const b = document.querySelector(".nav-more-btn"); if (b) b.focus(); } });
 window.addEventListener("resize", navEdge);
 
 // One verb for the one action. The draft's count opens its list; discarding lives in that list.
@@ -877,10 +987,11 @@ const applyButton = (cls, label, quiet) => h("button", { class: "btn " + (quiet 
   title: T("Применить: sing-box перезапустится"), "aria-keyshortcuts": "Control+S" },
   S.busy ? T("Применяю…") : label || T("Применить"), S.busy ? null : kbd(MAC ? "⌘S" : "Ctrl+S"));
 const changesButton = (cls, n) => h("span", { class: "changes " + cls }, h("button", { class: "btn draft-btn", type: "button", "data-focus-key": "changes", "aria-expanded": "false", "aria-controls": "changes-pop",
-  onclick: () => showChanges(!changesOpen) }, h("span", { class: "dot warn", "aria-hidden": "true" }), T("Черновик: ") + plural(n, "изменение", "изменения", "изменений"), h("span", { class: "caret", "aria-hidden": "true" }, "▾")));
+  onclick: () => showChanges(!changesOpen) }, h("span", { class: "dot warn", "aria-hidden": "true" }), T("Черновик: ") + plural(n, "изменение", "изменения", "изменений"), caretIcon(changesOpen)));
 function renderTop() {
   const si = serviceInfo();
-  const kids = [h("span", { class: "state" }, h("span", { class: "dot " + si.dot, "aria-hidden": "true" }), si.label)];
+  // «Обзор» opens with the service card, which says the same and more: the header does not repeat it.
+  const kids = S.page === "overview" ? [] : [h("span", { class: "state" }, h("span", { class: "dot " + si.dot, "aria-hidden": "true" }), si.label)];
   const n = changes().length;
   if (n) {
     kids.push(changesButton("on-bar", n), applyButton("on-bar"));
@@ -932,9 +1043,12 @@ function noticeBanner() {
   } else {
     body = [(n.lines || []).map((l) => h("div", {}, l)),
       n.probe ? probeView(n) : null,
-      n.warnings && n.warnings.length ? h("ul", { class: n.probe ? "probe-warn" : null }, n.warnings.map((w) => h("li", {}, n.kind === "err" ? errorText(w) : w))) : null,
+      n.warnings && n.warnings.length ? (n.kind === "ok"
+        ? h("div", { class: "banner-sub" }, h("div", { class: "sub-title" }, icon("warn"), T("Обратите внимание")), h("ul", {}, n.warnings.map((w) => h("li", {}, w))))
+        : h("ul", {}, n.warnings.map((w) => h("li", {}, n.kind === "err" ? errorText(w) : w)))) : null,
       n.applyErr ? h("div", { class: "hint" }, T("Почему не запустилось — в журнале:"), " ", cmd("journalctl -u unikop -n 50")) : null,
-      sec || n.applyErr || n.reload ? h("div", { class: "toolbar" },
+      sec || n.applyErr || n.reload || n.snapshot ? h("div", { class: "toolbar" },
+        n.snapshot ? btn(T("Вернуть как было"), () => openSnapshot(n.snapshot, n.snapshotAt)) : null,
         sec ? btn(T("Открыть секцию ") + q(sec.name), open(sec)) : null,
         n.reload ? btn(T("Обновить состояние"), reloadState, "primary") : null,
         n.applyErr ? btn(T("Применить"), () => saveAndApply(true)) : null) : null];
@@ -953,7 +1067,13 @@ function render() {
   if (root) { key = act.dataset.focusKey || null; if (!key && root.id === "content") nth = [...root.querySelectorAll(FOCUSABLE)].indexOf(act); }
   renderNav(); renderTop();
   if (!VIEWS[S.page]) S.page = "overview";
+  // The result of «Применить» appears above the page: a reader scrolled down keeps what was under the cursor.
+  const bannerH = () => { const f = $("content").firstElementChild; return f && f.classList.contains("banner") ? f.offsetHeight : 0; };
+  const samePage = render.page === S.page, wasH = bannerH();
   fill($("content"), noticeBanner(), ...[].concat(VIEWS[S.page]()), pageFoot());
+  render.page = S.page;
+  const dh = bannerH() - wasH;
+  if (samePage && dh && window.scrollY > 0) window.scrollBy(0, dh);
   keepDraft();
   if (root && !act.isConnected && !topDrawer()) {
     const el = key ? byFocusKey(key) : nth >= 0 ? $("content").querySelectorAll(FOCUSABLE)[nth] : null;
@@ -990,10 +1110,10 @@ function go(page) {
       }, 30000);
     }
   }
-  if (page === "settings") { loadUpdate().then(() => S.page === "settings" && render()); loadLists(); }
+  if (page === "settings") { S.setTab = full === "settings/system" ? "system" : "routing"; S.snaps.list = null; loadUpdate().then(() => S.page === "settings" && render()); loadLists(); }
   if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); loadLogs().then(() => S.page === "logs" && render()); }
   if (page === "setup") { S.setupStep = null; monitorTimer = setupPoll(); loadRuntime().then(() => S.page === "setup" && render()); }
-  history.replaceState(null, "", page === "monitor" ? monHash() : "#" + page);
+  history.replaceState(null, "", page === "monitor" ? monHash() : page === "settings" && S.setTab === "system" ? "#settings/system" : "#" + page);
   render();
   // #sections/<name> opens that section's card.
   const sec = page === "sections" && /^sections\/(.+)$/.exec(full);

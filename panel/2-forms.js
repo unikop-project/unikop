@@ -122,8 +122,12 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
       h("button", { class: "btn", type: "button", onclick: () => cancelDrawer(el) }, T("Отмена")),
       h("button", { class: "btn primary", type: "button", title: "Ctrl+Enter", "aria-keyshortcuts": "Control+Enter", onclick: save }, saveLabel)]));
   const hid = "drawer-title-" + (++drawerSeq);
-  const el = h("div", { class: "drawer" + (level > 1 ? " l2" : "") + (wide ? " wide" : ""), style: "z-index:" + (z + 1), role: "dialog", "aria-modal": "true", "aria-labelledby": hid, tabindex: "-1" },
-    h("header", {}, h("h3", { id: hid }, title), h("button", { class: "btn ghost", type: "button", onclick: () => askClose(el), "aria-label": T("Закрыть") }, icon("close"))),
+  // A step over another card covers it exactly (no clipped strip of the parent) and names where it came from.
+  const parent = level > 1 ? topDrawer() : null;
+  const crumb = parent && parent.querySelector("header h3") ? h("div", { class: "drawer-crumb" }, parent.querySelector("header h3").textContent, " ›") : null;
+  const heading = h("h3", { id: hid, tabindex: "-1" }, title);
+  const el = h("div", { class: "drawer" + (level > 1 ? " l2" : "") + (wide ? " wide" : ""), style: "z-index:" + (z + 1) + (parent ? ";min-width:min(" + parent.offsetWidth + "px,100vw)" : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": hid, tabindex: "-1" },
+    h("header", {}, h("div", { class: "drawer-title" }, crumb, heading), h("button", { class: "btn ghost", type: "button", onclick: () => askClose(el), "aria-label": T("Закрыть") }, icon("close"))),
     bodyEl, foot);
   el._opener = opener; el._shade = shade; el._dirty = isDirty; el._save = save; el._onCancel = onCancel; el._hash = hash;
   // #sections/<name>: a reload or a shared link opens the same card.
@@ -139,11 +143,12 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
   });
   document.body.append(shade, el);
   syncInert();
-  // Callers fill the body after this returns: look for the first field on the next turn.
+  // Callers fill the body after this returns. A new item starts in its first field; an existing one starts
+  // on the heading, so a stray keystroke does not overwrite its name.
   setTimeout(() => {
     if (!el.isConnected) return;
-    const first = el.querySelector(".body input:not([type=hidden]):not([type=checkbox]):not([type=radio]),.body select,.body textarea");
-    (first || el).focus();
+    const first = onDelete || readOnly ? null : el.querySelector(".body input:not([type=hidden]):not([type=checkbox]):not([type=radio]),.body select,.body textarea");
+    (first || heading).focus();
   });
   return bodyEl;
 }

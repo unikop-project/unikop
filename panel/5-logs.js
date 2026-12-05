@@ -2,7 +2,8 @@
 // ------------------------------------------------------------------ logs: journald of the unikop services
 // Newest first, refreshed every 5 s. «Очистить» hides what is there now (journald itself is UniFi's too
 // and is not touched); the router remembers the moment, so every browser sees the same.
-const LOG_SOURCES = [["", "Все"], ["core", "sing-box"], ["awg", "AmneziaWG"], ["maint", "Обслуживание"], ["api", "Панель"]];
+const LOG_SOURCES = [["", "Все"], ["core", "sing-box", "Маршрутизация трафика"], ["awg", "AmneziaWG", "Отдельный процесс для AmneziaWG и xhttp (с ядром sing-box 1.13)"],
+  ["maint", "Обслуживание", "Проверки раз в 30 секунд"], ["api", "Панель", "Эта страница и её API"]];
 const LOG_LEVELS = [["error", "Ошибки"], ["warning", "Предупреждения и ошибки"], ["info", "Всё"], ["debug", "Всё и отладка"]];
 const LOG_LEVEL_WORD = { error: "Ошибка", warning: "Предупреждение" };
 if (!S.logs) S.logs = { data: null, source: "", level: "info", q: "", paused: false, ask: false, busy: false };
@@ -78,8 +79,8 @@ async function clearLogs() {
 VIEWS.logs = () => {
   const L = S.logs;
   const reload = () => { L.data = null; render(); loadLogs().then(() => S.page === "logs" && render()); };
-  const src = h("div", { class: "seg small", role: "group", "aria-label": T("Служба") }, LOG_SOURCES.map(([k, label]) =>
-    h("button", { type: "button", "aria-pressed": String(L.source === k), "data-focus-key": "log-src:" + k, onclick: () => { L.source = k; reload(); focusKey("log-src:" + k); } }, T(label))));
+  const src = h("div", { class: "seg small", role: "group", "aria-label": T("Служба") }, LOG_SOURCES.map(([k, label, about]) =>
+    h("button", { type: "button", "aria-pressed": String(L.source === k), title: about ? T(about) : null, "data-focus-key": "log-src:" + k, onclick: () => { L.source = k; reload(); focusKey("log-src:" + k); } }, T(label))));
   const levelSel = select(L.level, LOG_LEVELS.map(([v, t]) => ({ v, t: T(t) })), { id: "log-level", "data-focus-key": "log-level", onchange: (e) => { L.level = e.target.value; reload(); focusKey("log-level"); } });
   const level = h("span", { class: "log-level" }, h("label", { for: "log-level", class: "muted" }, T("Уровень:")), levelSel);
   const search = h("input", { type: "search", value: L.q, placeholder: T("Поиск по тексту"), "aria-label": T("Поиск по тексту"), "data-focus-key": "log-q",
@@ -96,13 +97,13 @@ VIEWS.logs = () => {
       h("button", { class: "btn", type: "button", onclick: () => { L.ask = false; render(); focusKey("logs-clear"); } }, T("Отмена")))) : null;
   const lvl = (S.cfg.settings || {}).log_level || "warn";
   const quiet = (L.level === "info" || L.level === "debug") && (lvl === "error" || lvl === "warn" || (L.level === "debug" && lvl !== "debug"))
-    ? h("p", { class: "hint muted" }, T("sing-box пишет в логи только уровень «") + lvl + T("» и выше. Подробнее — "),
+    ? h("p", { class: "hint muted" }, T("sing-box сейчас пишет только «") + T((LOG_LEVELS.find((x) => x[0] === (lvl === "warn" ? "warning" : lvl)) || [, lvl])[1]) + T("». Изменить — "),
       h("button", { class: "btn link-btn", type: "button", onclick: () => go("settings") }, T("Настройки → Логи")), ".") : null;
   return [
     card(T("Логи служб"), h("span", { id: "logs-count" }, logCount()), null, h("div", { class: "card-body" },
       h("div", { class: "log-tools" }, src, level, search), tools, ask, quiet,
       h("div", { id: "logs-body", class: "logs-body", "aria-live": "off" }, logLines()))),
-    h("p", { class: "muted fine" }, T("sing-box — маршрутизация трафика, AmneziaWG — отдельный процесс для AmneziaWG и xhttp (с ядром sing-box 1.13), обслуживание — проверки раз в 30 секунд, панель — эта страница и её API. Ошибки соединений с разбором по устройствам — на странице «Трафик»."))];
+    h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ".")];
 };
 
 // ------------------------------------------------------------------ version

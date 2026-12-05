@@ -27,7 +27,7 @@ Object.assign(ICONS, {
 const NAV_ICON = { overview: "dash", monitor: "activity", sections: "layers", entries: "vpn", settings: "gear", logs: "file", setup: "plug" };
 // A leading icon in a list row, as UniFi draws its device and network lists.
 const rowIco = (name, tone) => h("span", { class: "row-ico" + (tone ? " " + tone : ""), "aria-hidden": "true" }, icon(name));
-const SECTION_ICON = { block: ["block", "red"], bypass: ["direct", ""], connection: ["globe", "blue"] };
+const SECTION_ICON = { block: ["block", ""], bypass: ["direct", ""], connection: ["globe", "blue"] };
 const sectionIco = (s) => rowIco(...(SECTION_ICON[s.action] || ["layers", ""]));
 // The kind of device from its UniFi name: only a picture, so a wrong guess costs nothing.
 function deviceIcon(name) {
@@ -60,8 +60,8 @@ function tunnelCell(id) {
       h("div", { class: "muted small" }, t.iface + " · " + (serviceUp() ? (t.handshake ? T("последнее ") + fmtAgo(t.handshake) : T("ещё не было")) : T("служба не работает")))];
     case "none": return [h("span", { class: "dot", "aria-hidden": "true" }), T("Нет VPN Client"),
       h("div", {}, h("button", { class: "btn small ghost link-btn", type: "button", onclick: (ev) => { ev.stopPropagation(); go("setup"); } }, T("Как подключить")))];
-    case "unknown": return h("span", { class: "muted", title: T("На роутере нет команды wg: состояние не проверить") }, "—");
-    default: return h("span", { class: "muted" }, "—");
+    case "unknown": return h("span", { class: "muted", title: T("На роутере нет команды wg: состояние не проверить") }, T("не проверить"), h("div", { class: "small" }, T("нет команды wg")));
+    default: return h("span", { class: "muted", title: T("Точка входа ещё не применена: её файл и состояние появятся после «Применить».") }, T("после «Применить»"));
   }
 }
 
@@ -93,7 +93,10 @@ function serviceControlCard() {
   let actions;
   if (S.svcAsk) {
     actions = h("div", { class: "svc-ask", role: "group", "aria-label": T("Остановить службу?") },
-      h("p", {}, h("b", {}, T("Остановить sing-box?")), " ", T("Устройства, которые Policy Engine направляет в VPN Client unikop, останутся без интернета, если в правиле включён Kill Switch; без него пойдут напрямую через провайдера, мимо секций. Панель продолжит работать.")),
+      h("p", {}, h("b", {}, T("Остановить sing-box?")), " ", T("Что станет с устройствами секций, зависит от правила в Policy Engine:")),
+      h("ul", { class: "svc-ask-list" }, h("li", {}, h("b", {}, T("с Kill Switch")), T(" — останутся без интернета;")),
+        h("li", {}, h("b", {}, T("без Kill Switch")), T(" — пойдут напрямую через провайдера, мимо секций."))),
+      h("p", { class: "muted" }, T("Панель продолжит работать.")),
       h("div", { class: "toolbar" },
         h("button", { class: "btn danger", type: "button", "data-focus-key": "svc-stop-yes", onclick: () => serviceAction("stop") }, icon("stop"), T("Остановить")),
         h("button", { class: "btn", type: "button", onclick: () => { S.svcAsk = false; render(); focusKey("svc-stop"); } }, T("Отмена"))));
@@ -107,7 +110,7 @@ function serviceControlCard() {
       icon("play"), busy === "start" ? T("Запускаю…") : T("Запустить")), noRun ? h("span", { class: "muted" }, T("Сначала создайте секции и нажмите «Применить».")) : null);
   }
   return card(T("Служба"), T("sing-box, который ведёт трафик секций"), null, h("div", { class: "card-body svc-ctl" }, lines, actions,
-    h("p", { class: "hint muted" }, T("Останавливается только sing-box: панель, защита портов и таймер обслуживания продолжают работать. Остановленную из панели службу таймер сам не запускает; после перезагрузки роутера она запустится снова."))));
+    h("p", { class: "hint muted" }, T("Останавливается только sing-box, панель продолжает работать. После перезагрузки роутера служба запустится снова."))));
 }
 
 // ------------------------------------------------------------------ first run: connecting UniFi
@@ -147,11 +150,18 @@ VIEWS.setup = () => {
   const ok = setupChecks();
   if (S.setupStep == null) S.setupStep = Math.max(0, SETUP_STEPS.findIndex(([k]) => !ok[k]));
   const i = S.setupStep, [key] = SETUP_STEPS[i];
-  const steps = h("ol", { class: "wz-steps" }, SETUP_STEPS.map(([k, label], n) => h("li", {},
-    h("button", { type: "button", class: "wz-step" + (ok[k] ? " done" : ""), "aria-current": n === i ? "step" : null, "data-focus-key": "step:" + k,
-      onclick: () => { S.setupStep = n; render(); focusKey("step:" + k); } },
-      h("span", { class: "wz-n", "aria-hidden": "true" }, ok[k] ? icon("check") : n + 1),
-      h("span", {}, T(label), ok[k] ? h("span", { class: "visually-hidden" }, " — " + T("готово")) : null)))));
+  // A step counts as done only when every step before it is: a rule found ahead of its tunnel is not progress yet.
+  const firstOpen = SETUP_STEPS.findIndex(([k]) => !ok[k]);
+  const steps = h("ol", { class: "wz-steps" }, SETUP_STEPS.map(([k, label], n) => {
+    const done = ok[k] && (firstOpen < 0 || n < firstOpen), ahead = ok[k] && !done;
+    return h("li", {},
+      h("button", { type: "button", class: "wz-step" + (done ? " done" : ahead ? " ahead" : ""), "aria-current": n === i ? "step" : null, "data-focus-key": "step:" + k,
+        title: ahead ? T("Найдено; проверим после шага ") + (firstOpen + 1) : null,
+        onclick: () => { S.setupStep = n; render(); focusKey("step:" + k); } },
+        h("span", { class: "wz-n", "aria-hidden": "true" }, done ? icon("check") : n + 1),
+        h("span", {}, T(label), done ? h("span", { class: "visually-hidden" }, " — " + T("готово"))
+          : ahead ? h("span", { class: "wz-ahead" }, T("проверим после шага ") + (firstOpen + 1)) : null)));
+  }));
   const nav = h("div", { class: "toolbar setup-nav" },
     i > 0 ? h("button", { class: "btn", type: "button", onclick: () => { S.setupStep = i - 1; render(); window.scrollTo(0, 0); } }, icon("arrowl"), T("Назад")) : null,
     h("span", { class: "grow" }),

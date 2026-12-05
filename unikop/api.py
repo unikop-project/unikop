@@ -428,6 +428,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send(200, core.save_and_apply(body.get("config"), base=body.get("base"),
                                            force_subs=bool(body.get("refresh")), log=lambda *_: None))
 
+    def h_get_snapshots(self, rest):
+        """The configs that ran before the last applies: a list, or one of them ({"config": …}) by id."""
+        if not rest:
+            return self.send(200, {"snapshots": core.snapshots()})
+        if len(rest) != 1:
+            return self.fail(404, tr("не найдено"))
+        self.send(200, {"config": core.snapshot(rest[0])})
+
     def h_get_entries(self, rest):
         if len(rest) != 2 or rest[1] != "conf":
             return self.fail(404, tr("не найдено"))

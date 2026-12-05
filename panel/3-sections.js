@@ -66,9 +66,16 @@ function failuresLine() {
   if (log.error) return h("div", { class: "muted" }, T("Сбои за 15 минут не проверены: история соединений не загрузилась."));
   const list = problems();
   if (!list.length) return h("div", { class: "svc-line" }, h("span", { class: "dot ok", "aria-hidden": "true" }), T("Сбоев за 15 минут нет"));
-  const more = list.length > 1 ? "; " + T("и ещё %s").replace("%s", list.length - 1) : "";
-  return h("div", { class: "svc-line warn" }, h("span", { class: "dot " + (list[0].sev === "high" ? "err" : "warn"), "aria-hidden": "true" }),
-    h("span", {}, h("b", {}, plural(list.length, "проблема", "проблемы", "проблем") + T(" за 15 минут: ")), problemTitle(list[0]) + more, " ", toTraffic(T("Подробнее"), "monitor/conns?state=error&win=15")));
+  // «2 проблемы за 15 мин · NL не ответил вовремя (Заблокированное) и ещё 1 →»: one separator, no nesting.
+  const p = list[0];
+  let first = problemTitle(p);
+  if (p.outbound) {
+    const r = connRoute(p.latest), what = errDiagnosis(p.latest).title.replace(/^Сервер «[^»]*» /, "").replace(/^Server "[^"]*" /, "");
+    first = tagLabel(p.outbound) + " " + what + (r.sec ? " (" + r.sec.name + ")" : "");
+  }
+  return h("div", { class: "svc-line warn" }, h("span", { class: "dot " + (p.sev === "high" ? "err" : "warn"), "aria-hidden": "true" }),
+    h("span", {}, h("b", {}, plural(list.length, "проблема", "проблемы", "проблем") + T(" за 15 мин")), " · " + first + (list.length > 1 ? " " + T("и ещё %s").replace("%s", list.length - 1) : ""), " ",
+      toTraffic(T("Подробнее"), "monitor/conns?state=error&win=15")));
 }
 // Failures of the last 15 minutes by section: a section whose server fails is not «→ NL ● 87 мс».
 function sectionFailures() {
@@ -87,11 +94,12 @@ function flowCard() {
   const rt = S.runtime;
   const groupOf = (s) => rt && !rt.error ? (rt.groups || []).find((g) => g.section === s.name) : null;
   const where = (s, failing) => {
-    if (s.action !== "connection") return h("span", { class: "chip " + (s.action === "block" ? "red" : "") }, T(ACTIONS[s.action]));
-    const g = groupOf(s), cls = "chip " + (failing ? "warn" : "blue");
-    if (!g) return h("span", { class: cls }, routeSummary(s));
+    if (s.action !== "connection") return actionChip(s, T(ACTIONS[s.action]));
+    const g = groupOf(s);
+    const chip = (text) => { const c = actionChip(s, text); if (failing) c.classList.add("warn"); return c; };
+    if (!g) return chip(routeSummary(s));
     const now = g.members.find((m) => m.tag === g.now) || {};
-    return h("span", { class: cls }, memberLabel(g, g.now || "") + (now.delay && !failing ? " · " + now.delay + T(" мс") : ""));
+    return chip(memberLabel(g, g.now || "") + (now.delay && !failing ? " · " + now.delay + T(" мс") : ""));
   };
   const fails = sectionFailures();
   // What would make a section not do what it says, and the servers that fail now: under its step,
@@ -110,7 +118,7 @@ function flowCard() {
   };
   const off = S.cfg.sections.filter((s) => s.enabled === false).length;
   const entries = S.cfg.entries.map((e) => (e.name || e.id) + " :" + e.port).join(", ");
-  const steps = [h("li", { class: "flow-src" }, h("span", { class: "muted" }, T("Устройства → Policy Engine UniFi → ")), entries || "—")];
+  const steps = [h("li", { class: "flow-src" }, h("span", { class: "muted" }, T("Устройства → Policy Engine UniFi → ")), entries || h("span", {}, T("точек входа нет · "), h("button", { class: "btn link-btn", type: "button", onclick: () => go("setup") }, T("Как подключить"))))];
   // Disabled sections keep their number, greyed: the order reads the same as on «Секции».
   S.cfg.sections.forEach((s, i) => {
     const isOff = s.enabled === false;
@@ -305,13 +313,23 @@ VIEWS.sections = () => {
     if (i + d < 0 || i + d >= list.length) return;
     move(list, i, d); focusKey("sec:" + (i + d));
   };
+  // Several sections at once: tick them, then switch them on or off or move them to an end of the list.
+  const sel = S.secSel || (S.secSel = new Set());
+  [...sel].forEach((u) => { if (!list.some((x) => x._uid === u)) sel.delete(u); });
+  const tick = (s) => h("input", { type: "checkbox", class: "sec-tick", checked: sel.has(s._uid) || null, "aria-label": T("Выбрать: ") + s.name, "data-focus-key": "tick:" + s._uid,
+    onclick: (e) => e.stopPropagation(), onchange: (e) => { if (e.target.checked) sel.add(s._uid); else sel.delete(s._uid); render(); focusKey("tick:" + s._uid); } });
+  const allOn = list.length && list.every((x) => sel.has(x._uid));
+  const tickAll = h("input", { type: "checkbox", class: "sec-tick", checked: allOn || null, "aria-label": T("Выбрать все секции"), "data-focus-key": "tick:all",
+    onchange: (e) => { list.forEach((x) => (e.target.checked ? sel.add(x._uid) : sel.delete(x._uid))); render(); focusKey("tick:all"); } });
+  if (sel.size && !allOn) tickAll.indeterminate = true;
   const body = h("table", { class: "fit" },
-    h("thead", {}, h("tr", {}, h("th", { class: "num" }, h("span", { class: "visually-hidden" }, T("Порядок"))), h("th", {}, h("span", { class: "visually-hidden" }, T("Переместить"))),
+    h("thead", {}, h("tr", {}, h("th", { class: "tick" }, tickAll), h("th", { class: "num" }, h("span", { class: "visually-hidden" }, T("Порядок"))), h("th", {}, h("span", { class: "visually-hidden" }, T("Переместить"))),
       h("th", {}, T("Секция")), h("th", { class: "hide-sm" }, T("Условия")), h("th", { class: "hide-sm" }, T("Действие")), h("th", { class: "num" }, T("Вкл.")))),
     h("tbody", {},
       list.map((s, i) => {
         const change = sectionChange(s);
-        return h("tr", { class: "clickable" + (s.enabled === false ? " off" : ""), onclick: () => editSection(s), "data-q": (s.name + " " + condSummary(s) + " " + routeSummary(s)).toLowerCase(), "data-i": i },
+        return h("tr", { class: "clickable" + (s.enabled === false ? " off" : "") + (sel.has(s._uid) ? " picked" : ""), onclick: () => editSection(s), "data-q": (s.name + " " + condSummary(s) + " " + routeSummary(s)).toLowerCase(), "data-i": i },
+          h("td", { class: "tick", onclick: (e) => e.stopPropagation() }, tick(s)),
           h("td", { class: "idx" }, i + 1),
           h("td", { style: "width:1%" }, orderButtons(list, i, null, s.name)),
           h("td", {}, h("div", { class: "cell-main" }, sectionIco(s), h("div", { class: "cell-text" }, rowLink(s.name, () => editSection(s), "sec:" + i, keys(i)),
@@ -324,7 +342,7 @@ VIEWS.sections = () => {
           h("td", { class: "actions" }, toggle(s.enabled !== false, (v) => { s.enabled = v; render(); }, { name: T("Секция включена") + ": " + s.name })));
       }),
       h("tr", { class: "rest" },
-        h("td", { class: "idx" }), h("td", {}),
+        h("td", {}), h("td", { class: "idx" }), h("td", {}),
         h("td", {}, h("div", { class: "cell-main" }, rowIco("direct"), h("div", { class: "cell-text" }, T("Всё остальное"), h("div", { class: "show-sm muted" }, T("не подошло ни в одну секцию")), h("div", { class: "show-sm" }, h("span", { class: "chip" }, T("Напрямую")))))),
         h("td", { class: "hide-sm" }, T("не подошло ни в одну секцию")),
         h("td", { class: "hide-sm" }, h("span", { class: "chip" }, T("Напрямую"))),
@@ -345,9 +363,17 @@ VIEWS.sections = () => {
   const search = list.length >= 5 || S.secFilter ? h("input", { type: "search", value: S.secFilter, "aria-label": T("Найти секцию"), placeholder: T("Найти секцию"), "data-focus-key": "sec-filter",
     oninput: (e) => { S.secFilter = e.target.value; filterRows(); } }) : null;
   filterRows();
-  const add = h("button", { class: "btn primary", onclick: () => editSection(null), "data-focus-key": "add-section", title: T("Клавиша N"), "aria-keyshortcuts": "N" }, icon("plus"), T("Добавить секцию"), kbd("N"));
+  const picked = list.filter((x) => sel.has(x._uid));
+  const bulkSel = picked.length ? h("div", { class: "toolbar wrap sel-bar", role: "group", "aria-label": T("Действия с выбранными") },
+    h("b", {}, T("Выбрано: ") + picked.length),
+    h("button", { class: "btn small", type: "button", onclick: () => { picked.forEach((x) => { x.enabled = true; }); render(); } }, T("Включить")),
+    h("button", { class: "btn small", type: "button", onclick: () => { picked.forEach((x) => { x.enabled = false; }); render(); } }, T("Выключить")),
+    h("button", { class: "btn small", type: "button", onclick: () => { S.cfg.sections = [...picked, ...list.filter((x) => !sel.has(x._uid))]; render(); } }, T("В начало списка")),
+    h("button", { class: "btn small", type: "button", onclick: () => { S.cfg.sections = [...list.filter((x) => !sel.has(x._uid)), ...picked]; render(); } }, T("В конец списка")),
+    h("button", { class: "btn small ghost", type: "button", onclick: () => { sel.clear(); render(); focusKey("tick:all"); } }, T("Снять выбор"))) : null;
+  const add = h("button", { class: "btn" + (changes().length ? "" : " primary"), onclick: () => editSection(null), "data-focus-key": "add-section", title: T("Клавиша N"), "aria-keyshortcuts": "N" }, icon("plus"), T("Добавить секцию"), kbd("N"));
   return card(T("Секции"), T("Проверяются сверху вниз, срабатывает первая подходящая. Переместить: стрелки или Alt+↑/↓ на названии."),
-    h("div", { class: "sec-tools" }, search, add), [bulk, h("div", { class: "table-wrap" }, body)], { help: helpLink("how", T("Секции")) });
+    h("div", { class: "sec-tools" }, search, add), [bulkSel, bulk, h("div", { class: "table-wrap" }, body)], { help: helpLink("how", T("Секции")) });
 };
 
 // ------------------------------------------------------------------ section editor
@@ -458,6 +484,10 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
   if (focus) focusKey(focus);
 }
 
+function hostPort(text) {
+  const m = /^(.*?)(:\d+)?$/.exec(String(text));
+  return h("div", { class: "muted mono conn-addr hp", title: text }, h("span", { class: "hp-host" }, m[1]), m[2] ? h("span", { class: "hp-port" }, m[2]) : null);
+}
 const serverMode = (w) => (w.fallback && w.fallback.enabled ? "fallback" : w.urltest && w.urltest.enabled ? "urltest" : "selector");
 const firstN = (names, n) => (names.length <= n ? names.join(", ") : names.slice(0, n).join(", ") + T(" и ещё ") + (names.length - n));
 // The rule in words, with what is missing in red.
@@ -465,12 +495,13 @@ function sectionSentence(w, st) {
   const b = (t) => h("b", {}, t), bad = (t) => h("span", { class: "bad" }, t);
   const join = (items, sep) => items.flatMap((x, i) => (i ? [sep, x] : [x]));
   const addr = [];
-  if ((w.lists || []).length) addr.push(b(firstN(w.lists.map(listTitle), 2)));
+  // «адрес есть в RU Blocked или в 3 своих записях»: every source in the same case.
+  if ((w.lists || []).length) addr.push([T("в "), b(firstN(w.lists.map(listTitle), 2))]);
   const d = condLines(w.destinations).length;
-  if (d) addr.push(b(plural(d, "своя запись", "своих записи", "своих записей")));
-  if ((w.rule_sets || []).length) addr.push(b(plural(w.rule_sets.length, "набор правил", "набора правил", "наборов правил")));
+  if (d) addr.push([T("в "), b(plural(d, "своей записи", "своих записях", "своих записях"))]);
+  if ((w.rule_sets || []).length) addr.push([T("в "), b(plural(w.rule_sets.length, "наборе правил", "наборах правил", "наборах правил"))]);
   const what = [];
-  if (addr.length) what.push([T("адрес из "), join(addr, T(" или "))]);
+  if (addr.length) what.push([T("адрес есть "), join(addr, T(" или "))]);
   if ((w.all_traffic_devices || []).length) what.push([T("весь трафик "), b(plural(w.all_traffic_devices.length, "устройства", "устройств", "устройств"))]);
   if (w.all_traffic) what.push(b(T("весь трафик точек входа")));
   const limits = [];
@@ -482,10 +513,13 @@ function sectionSentence(w, st) {
   if (w.action === "bypass") act = b(T("напрямую"));
   else if (w.action === "block") act = b(T("блокировать"));
   else {
-    const names = (w.connections || []).map((c) => c.name);
-    const mode = serverMode(w);
-    act = names.length ? [b(T("через сервер")), " " + firstN(names, 3), mode !== "selector" && names.length > 1 ? [", ", b(T(MODES[mode]).toLowerCase())] : null]
-      : [b(T("через сервер")), " — ", bad(T("сервер не выбран"))];
+    // A subscription is many servers: it is named as one, so the choice among them reads right.
+    const conns = w.connections || [];
+    const names = conns.map((c) => (c.type === "subscription" ? c.name + T(" (подписка)") : c.name));
+    const mode = serverMode(w), many = conns.length > 1 || (conns[0] && conns[0].type === "subscription");
+    act = !names.length ? [b(T("через сервер")), " — ", bad(T("сервер не выбран"))]
+      : !many ? [b(T("через сервер")), " " + names[0]]
+      : [b(mode === "urltest" ? T("через самый быстрый из:") : mode === "fallback" ? T("через первый отвечающий из:") : T("через выбранный вручную из:")), " " + firstN(names, 3)];
   }
   const total = st.others.length + 1;
   return h("div", { class: "sentence", "aria-live": "polite" }, cond, " → ", act, ".",
@@ -599,7 +633,9 @@ function routeStep(w, st, paint) {
   out.push(h("div", { class: "list" }, w.connections.length ? w.connections.map((c, i) => h("div", { class: "item" },
     orderButtons(w.connections, i, paint, c.name),
     h("div", { class: "grow" }, h("div", {}, c.name),
-      h("div", { class: "conn-meta" }, connFormats(w, c).map((f) => h("span", { class: "chip fmt" }, f)), h("span", { class: "muted" + (c.type === "link" || c.type === "wireguard" ? " mono" : "") }, connSummary(w, c)))),
+      // The address on its own line, cut in the middle of the host so the port stays readable.
+      h("div", { class: "conn-meta" }, connFormats(w, c).map((f) => h("span", { class: "chip fmt" }, f))),
+      c.type === "link" || c.type === "wireguard" ? hostPort(connSummary(w, c)) : h("div", { class: "muted conn-addr" }, connSummary(w, c))),
     h("button", { class: "btn small", type: "button", "aria-label": T("Изменить") + ": " + c.name, "data-focus-key": "conn:" + i, onclick: () => editConnection(w, c, c.type, paint, st) }, T("Изменить"))))
     : h("div", { class: "empty" }, T("Серверов пока нет. Добавьте хотя бы один — или выберите «Напрямую»."))));
   out.push(h("div", { style: "margin:10px 0 14px" }, h("button", { class: "btn small" + (w.connections.length ? "" : " primary"), type: "button", "data-field": "add-conn", "data-focus-key": "add-conn",
@@ -628,11 +664,15 @@ function routeStep(w, st, paint) {
     const det = h("details", { class: "fold", open: st.foldUt || (st.foldUt === null && custom) ? true : null, ontoggle: (e) => { st.foldUt = e.target.open; } },
       h("summary", {}, title, h("span", {}, custom ? T("изменены") : T("по умолчанию: раз в 3 мин, запас 50 мс"))),
       h("div", { class: "in" },
-        h("div", { class: "row" },
-          field(T("Проверять каждые"), durationInput(ut, "interval", "3m", "ut-interval")),
-          field(T("Менять сервер, если быстрее на"), h("div", { class: "unit", "data-single": "1" }, bNumber(ut, "tolerance", { min: 0, max: 10000, placeholder: "50", field: "ut-tol" }), h("span", {}, T("мс")))),
-          field(T("Без трафика засыпать через"), durationInput(ut, "idle_timeout", "30m", "ut-idle"))),
-        h("div", { class: "hint", style: "margin:-8px 0 14px" }, T("Запас нужен, чтобы не переключаться между почти равными серверами. Во сне проверки не идут. Серые числа — значения по умолчанию.")),
+        // Short labels keep the inputs on one line; the default is said in words under each field.
+        h("div", { class: "row ut-row" },
+          field(T("Проверять каждые"), durationInput(ut, "interval", "3m", "ut-interval"), ut.interval ? null : T("по умолчанию: 3 мин")),
+          field(T("Запас"), h("div", { class: "unit", "data-single": "1" }, bNumber(ut, "tolerance", { min: 0, max: 10000, placeholder: "50", field: "ut-tol" }), h("span", {}, T("мс"))), ut.tolerance !== undefined ? null : T("по умолчанию: 50 мс")),
+          field(T("Засыпать без трафика"), durationInput(ut, "idle_timeout", "30m", "ut-idle"), ut.idle_timeout ? null : T("по умолчанию: через 30 мин"))),
+        h("div", { class: "hint", style: "margin:-8px 0 14px" }, T("Запас — насколько другой сервер должен быть быстрее, чтобы секция на него перешла: без него она прыгала бы между почти равными. Во сне проверки не идут."),
+          custom ? [" ", h("button", { class: "btn link-btn", type: "button", "data-focus-key": "ut-reset", onclick: () => {
+            ["interval", "tolerance", "idle_timeout", "url", "interrupt"].forEach((k) => delete ut[k]); ut.filter = { mode: "all" }; paint(); focusKey("ut-reset");
+          } }, T("Вернуть всё по умолчанию"))] : null),
         field(T("Адрес проверки"), testUrlField(ut, "url", { inherit: T("Как в настройках") + " — " + String(ST().latency_test_url || TEST_URLS[0][0]).replace(/^https:\/\//, "") })),
         filterBox(ut, "filter", T("Какие серверы участвуют"), names),
         bCheck(ut, "interrupt", T("Обрывать текущие соединения при смене сервера"))));
