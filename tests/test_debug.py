@@ -89,9 +89,32 @@ class Route(Root):
         r = debug.route("phone.example")
         self.assertEqual(r["verdict"]["kind"], "final")
         self.assertEqual(r["device_sections"], ["Телефон"])
+        # without «Сохранять IP устройств» the core sees the tunnel's address: device rules do not match
         r = debug.route("phone.example", device="192.168.1.40")
-        self.assertEqual(r["verdict"]["section"], "Телефон")
+        self.assertEqual((r["verdict"]["kind"], r["device_ignored"]), ("final", True))
+        cfg = core.load_config()
+        cfg["settings"]["preserve_source_ip"] = True
+        core.save_config(cfg)
+        core.write_atomic(core.applied_path(), json.dumps(cfg))
+        r = debug.route("phone.example", device="192.168.1.40")
+        self.assertEqual((r["verdict"]["section"], r["device_ignored"]), ("Телефон", False))
         self.assertEqual(debug.route("phone.example", device="192.168.1.41")["verdict"]["kind"], "final")
+
+    def test_trail_says_how_each_section_met_the_connection(self):
+        r = debug.route("m.blocked.example")
+        self.assertEqual([(t["section"], t["state"]) for t in r["trail"]],
+                         [("Реклама", "miss"), ("Телефон", "device"), ("Свои", "miss"), ("Списки", "hit")])
+        r = debug.route("ads.example")
+        self.assertEqual([t["state"] for t in r["trail"]], ["hit", "after", "after", "after"])
+
+    def test_single_server_section_names_its_server(self):
+        debug._now_server = lambda tag: None
+        v = debug.route("own.example")["verdict"]
+        self.assertTrue(v["server"])
+
+    def test_idn_is_shown_as_typed(self):
+        self.assertEqual(debug.shown_host("xn--e1afmkfd.xn--p1ai"), "пример.рф")
+        self.assertEqual(debug.shown_host("example.com"), "example.com")
 
     def test_ip_entry_and_port(self):
         self.assertEqual(debug.route("45.9.1.2")["verdict"]["section"], "Свои")
@@ -129,6 +152,15 @@ class Commands(Root):
         self.assertEqual(r["summary"], {"sent": 4, "received": 3, "avg_ms": 20.5})
         self.assertEqual(self.calls[0][-1], "example.com")
         self.assertEqual(self.calls[0][0], "ping")
+
+    def test_traceroute_hops(self):
+        self.fake("traceroute to x (1.2.3.4), 20 hops max\n 1  192.168.1.1  0.5 ms\n 2  *\n 3  1.2.3.4  12.9 ms\n")
+        r = debug.traceroute("x.example")
+        self.assertEqual(r["hops"], 3)
+        self.assertEqual(r["rows"][1], {"n": 2, "addr": None, "ms": None})
+        self.assertEqual(r["rows"][2]["ms"], 12.9)
+        tp = debug.parse_hops(" 1?: [LOCALHOST] pmtu 1500\n 1:  192.168.1.1  0.512ms\n 1:  192.168.1.1  0.4ms\n 2:  no reply\n")
+        self.assertEqual([(h["n"], h["addr"]) for h in tp], [(1, "192.168.1.1"), (2, None)])
 
     def test_one_at_a_time(self):
         debug._busy.acquire()

@@ -237,6 +237,10 @@ function ddPlace() {
     s.setAttribute("aria-expanded", "true");
   }
   const r = s.getBoundingClientRect(), p = DD.pop;
+  // follows the select while it scrolls; when nothing moved, no style is written (no forced layout per frame)
+  const at = [r.left, r.top, r.width, innerWidth, innerHeight].join();
+  if (at === DD.at) { DD.raf = requestAnimationFrame(ddPlace); return; }
+  DD.at = at;
   const below = innerHeight - r.bottom - 12, above = r.top - 12;
   const up = below < Math.min(p.scrollHeight, 200) && above > below;
   p.style.minWidth = r.width + "px";
@@ -247,6 +251,7 @@ function ddPlace() {
 }
 function ddOpen(s) {
   ddClose(false);
+  DD.at = null;
   const id = "dd-" + (++DD.n);
   const name = s.getAttribute("aria-label") || (s.labels && s.labels[0] ? s.labels[0].textContent : null);
   const pop = h("div", { class: "dd-pop", role: "listbox", tabindex: "-1", id, "aria-label": name },

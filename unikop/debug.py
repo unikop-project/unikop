@@ -150,8 +150,28 @@ def traceroute(host):
     except core.UnikopError as exc:
         return {"host": host, "ok": False, "output": str(exc), "hops": 0}
     text = p.stdout or ""
-    hops = len([l for l in text.splitlines() if re.match(r"^\s*\d+[:\s]", l)])
-    return {"host": host, "ok": p.returncode == 0, "output": _clip(text), "hops": hops}
+    rows = parse_hops(text)
+    return {"host": host, "ok": p.returncode == 0, "output": _clip(text), "hops": len({r["n"] for r in rows}),
+            "rows": rows[:40]}
+
+
+def parse_hops(text):
+    """traceroute / tracepath lines as [{"n", "addr" (None: no answer), "ms"}]."""
+    rows = []
+    for line in text.splitlines():
+        m = re.match(r"^\s*(\d+):?\s+(.*)$", line)
+        if not m:
+            continue
+        rest = m.group(2)
+        addr = next((t for t in rest.split() if re.match(r"^[0-9a-fA-F.:]+$", t) and any(c.isdigit() for c in t)
+                     and not re.match(r"^[\d.]+ms$", t)), None)
+        ms = re.search(r"([\d.]+)\s*ms", rest)
+        if addr and ms and addr == ms.group(1):
+            addr = None
+        if rows and rows[-1]["n"] == int(m.group(1)):
+            continue  # tracepath repeats a hop it is still probing
+        rows.append({"n": int(m.group(1)), "addr": addr, "ms": float(ms.group(1)) if ms and addr else None})
+    return rows
 
 
 def dns_query(server, name, qtype=1, port=53, timeout=3):
@@ -227,8 +247,11 @@ def dns(host, cfg=None):
         except socket.timeout:
             rows.append({"via": via, "addresses": [], "ms": None, "error": tr("не ответил за 3 с")})
         except (OSError, ValueError, IndexError, struct.error) as exc:
-            rows.append({"via": via, "addresses": [], "ms": None, "error": str(exc) or exc.__class__.__name__})
-    return {"host": host, "rows": rows}
+            words = {"NXDOMAIN": tr("такого имени нет (NXDOMAIN)"), "SERVFAIL": tr("сервер не смог ответить (SERVFAIL)"),
+                     "REFUSED": tr("сервер отказал (REFUSED)")}
+            rows.append({"via": via, "addresses": [], "ms": None,
+                         "error": words.get(str(exc)) or str(exc) or exc.__class__.__name__})
+    return {"host": host, "rows": rows, "dns_mode": (cfg.get("settings") or {}).get("dns_mode")}
 
 
 @exclusive
@@ -513,17 +536,22 @@ def route(query, device=None, port_number=None, entry=None, cfg=None, matchers=N
                 return k
         return None
 
-    probe = Probe(domain, ips, port_number, device, inbound_tag(entry) if entry else None, match_set)
+    # without «Сохранять IP устройств» every device reaches the core with the tunnel's address
+    preserve = bool((cfg.get("settings") or {}).get("preserve_source_ip"))
+    probe = Probe(domain, ips, port_number, device if preserve else None,
+                  inbound_tag(entry) if entry else None, match_set)
     rules = sb["route"]["rules"]
     notes = meta.get("rules") or [None] * len(rules)
     titles = list_titles(cfg)
-    hit, device_sections = None, []
+    hit, device_sections, tried = None, [], set()
     for i, rule in enumerate(rules):
         if rule.get("action") not in ("route", "reject"):
             continue
         probe.needs_device = False
         ok, detail = probe.match(rule)
         section = (notes[i] or {}).get("section")
+        if section:
+            tried.add(section)
         if probe.needs_device and section and section not in device_sections:
             device_sections.append(section)
         if ok:
@@ -538,7 +566,39 @@ def route(query, device=None, port_number=None, entry=None, cfg=None, matchers=N
     if hit is None:
         hit = {"index": None, "kind": "final", "section": None, "action": "route", "outbound": sb["route"]["final"]}
     if hit["action"] == "route" and hit["outbound"] not in (None, "direct"):
-        hit["server"] = _now_server(hit["outbound"])
-    return {"host": host, "domain": domain, "ips": ips, "port": port_number, "device": device, "entry": entry,
+        outs = {o.get("tag"): o for o in sb.get("outbounds") or []}
+        tag = hit["outbound"]
+        # down through groups of one (a section with one server still has its failover selector)
+        def servers(t):
+            return [m for m in outs[t].get("outbounds") or [] if m not in ("direct", "block")]
+        while (outs.get(tag) or {}).get("type") in ("selector", "urltest") and len(servers(tag)) == 1:
+            tag = servers(tag)[0]
+        group = (outs.get(tag) or {}).get("type") in ("selector", "urltest")
+        hit["server"] = _now_server(hit["outbound"]) or (None if group else tag)
+    # the sections in their order, and how each one met the connection
+    trail = []
+    for s in cfg.get("sections") or []:
+        name = s.get("name")
+        if not s.get("enabled", True):
+            state = "off"
+        elif name == hit.get("section"):
+            state = "hit"
+        elif name in device_sections:
+            state = "device"
+        elif name in tried:
+            state = "miss"
+        else:
+            state = "after" if hit.get("section") or hit["kind"] != "final" else "miss"
+        trail.append({"section": name, "state": state})
+    return {"host": host, "shown": shown_host(host), "domain": domain, "ips": ips, "port": port_number,
+            "device": device, "device_ignored": bool(device) and not preserve, "entry": entry,
             "applied": applied is not None, "verdict": hit, "device_sections": device_sections,
-            "unchecked": [titles.get(k, k) for k in unchecked]}
+            "trail": trail, "unchecked": [titles.get(k, k) for k in unchecked]}
+
+
+def shown_host(host):
+    """An IDN as its owner typed it (пример.рф), not as punycode."""
+    try:
+        return host.encode("ascii").decode("idna") if "xn--" in host else host
+    except UnicodeError:
+        return host

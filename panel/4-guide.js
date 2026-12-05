@@ -147,10 +147,11 @@ const SETUP_STEPS = [["conf", "Файл точки входа"], ["client", "VPN
 
 function setupPoll() {
   let last = JSON.stringify(setupChecks()) + (S.status && S.status.service);
+  let inFlight = false;
   return setInterval(async () => {
-    if (document.hidden || S.page !== "setup" || topDrawer()) return;
-    try { S.status = await api("status"); } catch (_) { return; }
-    await loadRuntime();
+    if (document.hidden || S.page !== "setup" || topDrawer() || inFlight) return;
+    inFlight = true;
+    try { S.status = await api("status"); await loadRuntime(); } catch (_) { return; } finally { inFlight = false; }
     const now = JSON.stringify(setupChecks()) + S.status.service;
     if (now !== last) { last = now; render(); }
     else { const live = $("setup-live"); if (live) fill(live, setupLive()); }

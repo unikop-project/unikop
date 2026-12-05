@@ -51,14 +51,18 @@ function serviceCard() {
   if (live) {
     // Right after an apply the way back is one click away, not three levels deep in Settings.
     const back = recentApply();
-    lines.push(h("div", { class: "muted" }, T("применено ") + fmtAgo(st.applied_at), back ? [" · ", h("button", { class: "link-btn", type: "button", "data-focus-key": "svc-undo",
-      title: T("Открыть конфигурацию, работавшую до этого «Применить», как черновик"), onclick: () => openSnapshot(back.snapshot, back.at) }, T("вернуть как было"))] : null));
+    lines.push(h("div", { class: "muted" }, T("применено ") + fmtAgo(st.applied_at)));
+    if (back && !S.busy) lines.push(h("div", { class: "svc-undo" }, undoButton(back.snapshot, back.at, "svc-undo")));
     if (rt && rt.total) lines.push(h("div", {}, trafficLine(rt), " ", toTraffic()));
     else if (rt && rt.error) lines.push(h("div", { class: "muted" }, errorText(rt.error)));
     lines.push(failuresLine());
     // Sections set up so that they will not do what they say: named here, the reasons stand in the flow below.
     const broken = [...new Set(problemsOf(S.cfg).filter((p) => p.section.enabled !== false).map((p) => p.section.name))];
     if (broken.length) lines.push(h("div", { class: "svc-warn" }, T("Не всё сработает как задумано: ") + plural(broken.length, "секция", "секции", "секций") + " (" + firstN(broken, 3) + ")" + T(": причины ниже, в «Как идёт трафик».")));
+    const set = S.cfg.settings || {};
+    if (!set.preserve_source_ip && (set.excluded_devices || []).length) lines.push(h("div", { class: "svc-warn" },
+      T("Исключённые устройства не действуют: выключено «Сохранять IP устройств»."), " ",
+      h("button", { class: "btn small", type: "button", onclick: () => srcipRun() }, T("Проверить и включить"))));
     if (si.install) lines.push(h("div", { class: "svc-warn" }, si.detail, " ", installCoreButton("primary")));
   } else {
     if (si.detail) lines.push(h("div", {}, si.detail, si.cmd ? [" ", cmd(si.cmd)] : null));
@@ -159,9 +163,14 @@ function delayBadge(d, failed) {
 // Servers checked from this page: {tag: {delay, at}}; the core's history catches up on the next refresh.
 S.tested = S.tested || {};
 S.openGroups = S.openGroups || {};
+// One reading of a server's state everywhere (tiles, the server card): this page's check, else the core's
+// last probe, where 0 with a probe time means it did not answer — not «не проверен».
 const memberDelay = (m) => {
   const t = S.tested[m.tag];
-  return t && t.at > Date.now() - 60000 ? { d: t.delay, failed: !t.delay } : { d: m.delay, failed: false };
+  if (t && t.at > Date.now() - 60000) return { d: t.delay, failed: !t.delay };
+  const rt = S.runtime && !S.runtime.error ? S.runtime : null;
+  const last = rt && rt.delays && m.tag in rt.delays ? rt.delays[m.tag] : m.delay;
+  return { d: last, failed: !last && !!(rt && rt.probed && rt.probed[m.tag]) };
 };
 const typeLabel = (t) => ({ URLTest: T(MODES.urltest), Selector: T("Группа"), Direct: T("Напрямую") })[t] || t || "";
 
@@ -247,7 +256,17 @@ function eventsCard() {
       h("td", { class: "muted" }, fmtTime(e.ts)), h("td", {}, tagSection(e.group) || tagLabel(e.group)),
       h("td", {}, tagLabel(e.from), h("span", { class: "muted" }, " → "), tagLabel(e.to)), h("td", { class: "muted hide-sm" }, e.reason)))))
     : h("div", { class: "empty" }, T("Переключений пока нет. История пишется раз в минуту, пока работает панель."));
-  return card(T("Переключения серверов"), null, null, body);
+  // History is sampled once a minute: a switch and a switch back between two samples leave no trace,
+  // so the newest entry can disagree with what is selected now. Say so instead of looking wrong.
+  const groups = (S.runtime && S.runtime.groups) || [], seen = new Set();
+  const stale = ev.some((e) => {
+    if (seen.has(e.group)) return false;
+    seen.add(e.group);
+    const g = groups.find((x) => x.tag === e.group);
+    return g && g.now && g.now !== e.to;
+  });
+  return card(T("Переключения серверов"), null, null, h("div", {}, body,
+    stale ? h("p", { class: "hint card-body" }, T("Сейчас выбран другой сервер, чем в последней записи: история пишется раз в минуту, и быстрое переключение туда и обратно между записями в неё не попадает.")) : null));
 }
 
 // ------------------------------------------------------------------ sections

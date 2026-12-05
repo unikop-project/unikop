@@ -95,7 +95,12 @@ async function api(path, opts = {}) {
     init.headers["Content-Type"] = "application/octet-stream";
   }
   Object.assign(init.headers, opts.headers || {});
-  let res;
+  // A router that never answers must not leave a button «Выполняется…» for ever: past the nginx read
+  // timeout (120 s) the request is given up. Uploads go as long as they take.
+  const ctl = opts.raw === undefined ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), opts.timeout || 130000) : 0;
+  if (ctl) init.signal = ctl.signal;
+  let res, text;
   try {
     if (init.method !== "GET") {
       // UniFi hands out the session's CSRF token on responses; take a fresh one right before a change.
@@ -106,10 +111,10 @@ async function api(path, opts = {}) {
       if (S.csrf) init.headers["X-Csrf-Token"] = S.csrf;  // compared by UniFi's auth.conf and by us
     }
     res = await fetch("api/" + path, init);
-  } catch (_) { throw apiError(0); }
+    text = await res.text();
+  } catch (_) { throw apiError(0); } finally { clearTimeout(timer); }
   const token = res.headers.get("X-Csrf-Token");
   if (token) S.csrf = token;
-  const text = await res.text();
   let data = null;
   try { data = text ? JSON.parse(text) : {}; } catch (_) { data = null; /* an HTML page from nginx */ }
   if (res.status === 401 || (res.status === 403 && !(data && data.error))) throw apiError(401);
@@ -117,6 +122,14 @@ async function api(path, opts = {}) {
   return data || {};
 }
 
+// One live node outside #content: a render replaces the page, and a region inserted with its text is
+// not reliably read. Results that do not take the focus are said here.
+function announce(text) {
+  const el = document.getElementById("sr-status");
+  if (!el) return;
+  el.textContent = "";
+  setTimeout(() => { el.textContent = text; }, 60);
+}
 const TOAST_KINDS = { ok: "ok", warn: "warn", err: "err" };
 // action: {label, run}: the toast waits longer and offers to take the step back.
 function toast(msg, kind = "", action = null) {
@@ -204,7 +217,7 @@ function errorText(msg, extra) {
 }
 
 // ------------------------------------------------------------------ state
-const S = { saved: null, cfg: null, status: null, runtime: null, lists: [], page: "overview", busy: false, filter: "", secFilter: "", notice: null, connSort: { k: "start", dir: -1 }, connState: "all", connWindow: "all", connGroup: "none", connDev: "", connSrv: "", chartMode: "dir", connlog: null, monPaused: false, monView: "devices", devSort: { k: "total", dir: -1 }, devFilter: "", devShow: "all", devForget: { ask: false, busy: false }, clients: null };
+const S = { saved: null, cfg: null, status: null, runtime: null, lists: [], page: "overview", busy: false, filter: "", secFilter: "", notice: null, connSort: { k: "start", dir: -1 }, connState: "all", connWindow: "15", connGroup: "none", connDev: "", connSrv: "", chartMode: "dir", connlog: null, monPaused: false, monView: "devices", devSort: { k: "total", dir: -1 }, devFilter: "", devShow: "all", devForget: { ask: false, busy: false }, clients: null };
 const dirty = () => S.cfg && JSON.stringify(S.cfg) !== S.saved;
 const ST = () => S.cfg.settings;
 // Sections carry a hidden id from the last load, so the change list can tell a renamed section from a new one.
@@ -322,7 +335,12 @@ async function loadClients() {
   try { S.clients = await api("clients?hours=6"); } catch (e) { S.clients = { error: e.message }; }
 }
 async function loadRuntime() {
-  try { S.history = await api("history?hours=6"); } catch (_) { S.history = null; }
+  // The 6-hour history (minute points) only where it is drawn, and not more often than it changes.
+  const now = Date.now();
+  if ((S.page === "overview" || S.page === "sections") && !(S.historyAt > now - 55000)) {
+    S.historyAt = now;
+    try { S.history = await api("history?hours=6"); } catch (_) { S.history = null; }
+  }
   if (S.status && S.status.service !== "active") { S.runtime = null; return; }
   try { S.runtime = await api("runtime"); } catch (e) { S.runtime = { error: e.message }; }
 }
@@ -429,7 +447,20 @@ function recentApply() {
   const a = S.lastApply;
   return a && Date.now() / 1000 - a.at < UNDO_MIN * 60 ? a : null;
 }
-const undoButton = (snapshot, at, cls) => h("button", { class: "btn small " + (cls || ""), type: "button", "data-focus-key": "undo-apply", onclick: () => openSnapshot(snapshot, at) }, icon("undo"), T("Вернуть как было"));
+// «Вернуть как было» does what it says: asked once, then the config that ran before is applied again.
+// Opening it as a draft (to look first) stays one click away.
+function undoButton(snapshot, at, key = "undo-apply") {
+  if (S.undoAsk !== key + snapshot) {
+    return h("button", { class: "btn small", type: "button", "data-focus-key": key, onclick: () => { S.undoAsk = key + snapshot; render(); focusKey(key + "-yes"); } }, icon("undo"), T("Вернуть как было"));
+  }
+  const cancel = () => { S.undoAsk = null; render(); focusKey(key); };
+  return h("div", { class: "svc-ask undo-ask", role: "group", "aria-label": T("Вернуть как было?") },
+    h("p", {}, h("b", {}, T("Вернуть конфигурацию, работавшую до ") + fmtClock(at) + "?"), " ", T("Служба перезапустится, открытые соединения прервутся на пару секунд.")),
+    h("div", { class: "toolbar wrap" },
+      h("button", { class: "btn primary small", type: "button", "data-focus-key": key + "-yes", onclick: () => { S.undoAsk = null; openSnapshot(snapshot, at, true); } }, icon("undo"), T("Вернуть и применить")),
+      h("button", { class: "btn small", type: "button", onclick: () => { S.undoAsk = null; openSnapshot(snapshot, at); } }, T("Сначала посмотреть изменения")),
+      h("button", { class: "btn small", type: "button", onclick: cancel }, T("Отмена"))));
+}
 async function applyFailed(e, draft, base, baseRev) {
   S.cfg = draft;
   if (e.status === 409) {  // changed elsewhere: load what is there now, keep this draft on top of it
@@ -557,7 +588,7 @@ function probeLead(n) {
     return h("div", { class: "probe-next" },
       h("span", { class: "grow" }, h("b", {}, r.section + ": "), a.g.type === "selector"
         ? label(a.now) + T(" выбран вручную и не отвечает. Отвечает ") + label(a.best.t) + " (" + a.best.d + T(" мс") + ")."
-        : T("сейчас работает ") + label(a.now) + T(", он не отвечает. Секция сама перейдёт на ") + label(a.best.t) + T(" при следующей проверке.")),
+        : T("сейчас выбран ") + label(a.now) + T(", но он не отвечает. Секция сама перейдёт на ") + label(a.best.t) + T(" при следующей проверке.")),
       h("button", { class: "btn small primary", type: "button", disabled: r.switching || undefined, onclick: () => switchNow(n, r, a.g, a.best.t) },
         r.switching ? T("Переключаю…") : T("Переключить на ") + label(a.best.t)),
       h("button", { class: "btn small", type: "button", disabled: r.switching || undefined, onclick: () => probeServers(n) }, T("Проверить снова")));
@@ -586,7 +617,7 @@ function probeView(n) {
 
 // A config that ran before an apply, opened as the draft: its change list is the way back, and
 // «Применить» runs it. The draft it replaces can come back while the toast is up.
-async function openSnapshot(id, at) {
+async function openSnapshot(id, at, apply) {
   let cfg;
   try { cfg = (await api("snapshots/" + encodeURIComponent(id))).config; } catch (e) { toast(plainError(e.message).text, "err"); return; }
   const was = S.cfg, uids = S.cfg.sections.map((s) => s._uid), saved = JSON.parse(S.saved), used = new Set();
@@ -600,6 +631,7 @@ async function openSnapshot(id, at) {
   });
   S.notice = null; render();
   if (!dirty()) { toast(T("Эта конфигурация уже работает: менять нечего.")); return; }
+  if (apply) { saveAndApply(true); return; }  // it ran before: no preflight between the owner and the way back
   showChanges(true);
   toast(T("Конфигурация, работавшая до ") + fmtTime(at) + T(", открыта как черновик: проверьте изменения и нажмите «Применить»."), "",
     { label: T("Отменить"), run: () => { S.cfg = was; S.cfg.sections.forEach((s, i) => tagUid(s, uids[i])); render(); } });
@@ -1117,11 +1149,11 @@ function renderTop() {
   document.body.classList.toggle("has-savebar", !!n);
   if (n) fill(bar, changesButton("", n), applyButton(""));
   // Toasts stand above the bar instead of covering it.
-  document.body.style.setProperty("--savebar-h", n ? bar.offsetHeight + "px" : "0px");
+  document.documentElement.style.setProperty("--savebar-h", n ? bar.offsetHeight + "px" : "0px");
   if (changesOpen && n) showChanges(true); else { changesOpen = false; askDiscard = false; }
   // The sticky header's height, for tables whose heading sticks under it.
   const top = $("title").parentElement;
-  document.body.style.setProperty("--top-h", getComputedStyle(top).position === "sticky" ? top.offsetHeight + "px" : "0px");
+  document.documentElement.style.setProperty("--top-h", getComputedStyle(top).position === "sticky" ? top.offsetHeight + "px" : "0px");
   $("title").textContent = pageTitle();
   document.title = "unikop · " + pageTitle();
 }
@@ -1196,8 +1228,13 @@ function render() {
   stripEdges();
   if (root && !act.isConnected && !topDrawer()) {
     const el = key ? byFocusKey(key) : nth >= 0 ? $("content").querySelectorAll(FOCUSABLE)[nth] : null;
-    if (el) el.focus({ preventScroll: true });
-  }
+    if (el && el.disabled) render.waiting = key;  // a button shut while its request runs: back when it opens
+    else if (el) el.focus({ preventScroll: true });
+  } else if (render.waiting && (!act || act === document.body) && !topDrawer()) {
+    const el = byFocusKey(render.waiting);
+    if (!el) render.waiting = null;
+    else if (!el.disabled) { render.waiting = null; el.focus({ preventScroll: true }); }
+  } else if (root) render.waiting = null;
 }
 
 let monitorTimer = null;
@@ -1215,25 +1252,30 @@ function go(page, replace) {
     if (page === "monitor") {
       Promise.all([loadRuntime(), loadClients(), loadConnlog()]).then(render);
       // Connections every 3 s; the per-device numbers change every 10 s on the router, so every third tick.
-      let n = 0;
+      let n = 0, inFlight = false;
       monitorTimer = setInterval(() => {
-        if (document.hidden || S.monPaused) return;
-        n++;
+        // a slow router: the next tick waits for the last one instead of piling requests up
+        if (document.hidden || S.monPaused || inFlight) return;
+        n++; inFlight = true;
         // The journal on both views: the summary of failures stands above either.
-        Promise.all([loadRuntime(), n % 3 === 0 ? loadConnlog() : null, n % 3 === 0 && S.monView === "devices" ? loadClients() : null]).then(() => S.page === "monitor" && paintMonitor());
+        Promise.all([loadRuntime(), n % 3 === 0 ? loadConnlog() : null, n % 3 === 0 && S.monView === "devices" ? loadClients() : null])
+          .then(() => S.page === "monitor" && paintMonitor()).finally(() => { inFlight = false; });
       }, 3000);
     } else {
       // The overview's «Сбоев за 15 минут нет» is a claim: checked on open and every 30 s, and not
       // repainted under an open card or the draft's list.
       Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "overview" && render());
+      // Not under an open help either, nor while text on the page is selected (a reader copying a name).
+      const calm = () => !topDrawer() && !changesOpen && !helpOpen && !S.undoAsk && !String(window.getSelection() || "");
       monitorTimer = setInterval(() => {
-        if (document.hidden || topDrawer() || changesOpen) return;
-        Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "overview" && !topDrawer() && !changesOpen && render());
+        if (document.hidden || !calm()) return;
+        Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "overview" && calm() && render());
       }, 30000);
     }
   }
   if (page === "settings") { S.setTab = full === "settings/system" ? "system" : "routing"; S.snaps.list = null; loadUpdate().then(() => S.page === "settings" && render()); loadLists(); }
   if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); loadLogs().then(() => S.page === "logs" && render()); }
+  if (page === "servers" && S.status && S.status.service === "active") loadRuntime().then(() => S.page === "servers" && !topDrawer() && render());
   if (page === "setup") { S.setupStep = null; monitorTimer = setupPoll(); loadRuntime().then(() => S.page === "setup" && render()); }
   const want = page === "monitor" ? monHash() : page === "settings" && S.setTab === "system" ? "#settings/system" : "#" + page;
   history[replace || location.hash === want ? "replaceState" : "pushState"](null, "", want);

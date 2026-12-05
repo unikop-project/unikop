@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/adkhomukha/unikop/actions/workflows/ci.yml/badge.svg)](https://github.com/adkhomukha/unikop/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/adkhomukha/unikop?include_prereleases&label=версия)](https://github.com/adkhomukha/unikop/releases) [![License](https://img.shields.io/badge/license-GPL--2.0-blue)](LICENSE)
 
-> Текущая версия — `0.2.3`. Установленная видна внизу каждой страницы панели и в Настройки → «О программе».
+> Текущая версия — `0.3.0`. Установленная видна внизу каждой страницы панели и в Настройки → «О программе».
 >
 > **Проверено на:** UDM SE (UniFi OS 6.1.7) · UniFi Network 11.1.61.
 >
@@ -90,8 +90,8 @@ unikop srcip enable     # если итог «sing-box видит адреса �
 Проверка запускается на шлюзе, ничего не ставит и не меняет системные файлы:
 
 ```sh
-cd /tmp && curl -fsSLO https://github.com/adkhomukha/unikop/releases/download/v0.2.3/unikop-0.2.3.tar.gz
-tar -xzf unikop-0.2.3.tar.gz && python3 unikop/tools/preflight.py
+cd /tmp && curl -fsSLO https://github.com/adkhomukha/unikop/releases/download/v0.3.0/unikop-0.3.0.tar.gz
+tar -xzf unikop-0.3.0.tar.gz && python3 unikop/tools/preflight.py
 ```
 
 Что она делает:
@@ -108,7 +108,7 @@ tar -xzf unikop-0.2.3.tar.gz && python3 unikop/tools/preflight.py
 На шлюзе по SSH, от root — установщик из [релиза](https://github.com/adkhomukha/unikop/releases):
 
 ```sh
-curl -fsSL https://github.com/adkhomukha/unikop/releases/download/v0.2.3/install.sh | sh
+curl -fsSL https://github.com/adkhomukha/unikop/releases/download/v0.3.0/install.sh | sh
 ```
 
 `install.sh` релиза знает свою версию и SHA-256 архива: скачивает `unikop-<версия>.tar.gz` этого релиза и сверяет хеш. Всё ставится в `/data/unikop`. Ядро (sing-box-extended 1.14.6-extended-2.7.4) скачивается с GitHub автора и тоже проверяется по SHA-256 (`unikop core ensure`). Если на шлюзе уже выбрано другое ядро, обновление его не меняет.
@@ -117,8 +117,8 @@ curl -fsSL https://github.com/adkhomukha/unikop/releases/download/v0.2.3/install
 
 **Обновление из панели** — Настройки → «Обновления unikop»:
 
-- **Канал обновлений**: «Релизы (main)» — опубликованные релизы с проверкой SHA-256 (по умолчанию); «Бета (dev)» — последний коммит ветки `dev`, то есть всё, что уже сделано, но ещё не выпущено. Сборка dev видна как `0.2.3 · dev 1a2b3c4` и предлагается, пока на роутере не тот же коммит. Вернуться на релизы — переключить канал обратно: панель предложит «Перейти на релиз …».
-- **Проверить обновления**: роутер сам спрашивает GitHub о релизах (и раз в сутки по таймеру обслуживания); новая версия видна в карточке и внизу каждой страницы («доступна 0.2.3») вместе с «Что нового» из CHANGELOG. Бета-версии предлагаются, только если сейчас стоит бета.
+- **Канал обновлений**: «Релизы (main)» — опубликованные релизы с проверкой SHA-256 (по умолчанию); «Бета (dev)» — последний коммит ветки `dev`, то есть всё, что уже сделано, но ещё не выпущено. Сборка dev видна как `0.3.0 · dev 1a2b3c4` и предлагается, пока на роутере не тот же коммит. Вернуться на релизы — переключить канал обратно: панель предложит «Перейти на релиз …».
+- **Проверить обновления**: роутер сам спрашивает GitHub о релизах (и раз в сутки по таймеру обслуживания); новая версия видна в карточке и внизу каждой страницы («доступна 0.3.0») вместе с «Что нового» из CHANGELOG. Бета-версии предлагаются, только если сейчас стоит бета.
 - **Обновить до …**: роутер скачивает архив релиза, сверяет его SHA-256 с `SHA256SUMS` релиза и запускает тот же `install.sh` отдельной службой (`unikop-update`), потому что установщик перезапускает API панели. Панель показывает ход установки и сама перезагружается новой версией.
 - **Установить из файла…**: архив релиза (`.tar.gz`) или тестовая сборка (`.zip`) прямо из браузера, без scp. До установки панель показывает, какая версия в файле.
 - **Откат**: прошлая версия остаётся в `/data/unikop/app.prev`. Если установка не удалась после того, как новый код встал на место, прежний возвращается сам. «Вернуть» в карточке переключает на прошлую версию и обратно.

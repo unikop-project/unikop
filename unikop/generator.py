@@ -295,7 +295,7 @@ def build_members(s, b, subscription_links):
 
     for c in s.get("connections") or []:
         ctype, cname = c["type"], c["name"]
-        where = tr("секция %r, сервер %r") % (s["name"], cname)
+        where = tr("секция «%s», сервер «%s»") % (s["name"], cname)
         if ctype == "subscription":
             links = subscription_links.get(subscription_key(s["name"], cname, c.get("shared")), [])
             if not links:

@@ -327,6 +327,33 @@ def _retry_note(key, failed):
     write_atomic(_retry_path(), json.dumps(state))
 
 
+def fetch_reason(exc):
+    """Why a download failed, in words: not «<urlopen error …>»."""
+    import socket
+    import ssl
+    if isinstance(exc, urllib.error.HTTPError):
+        why = {401: tr("ссылка устарела или провайдер не пускает этот запрос"),
+               403: tr("ссылка устарела или провайдер не пускает этот запрос"),
+               404: tr("адреса больше нет — ссылка устарела"),
+               429: tr("провайдер ограничил частоту запросов, попробуйте позже")}.get(
+            exc.code, tr("сбой у провайдера, попробуйте позже") if exc.code >= 500 else "")
+        return tr("сервер ответил %d") % exc.code + (" — " + why if why else "")
+    reason = getattr(exc, "reason", exc)
+    if isinstance(reason, (socket.timeout, TimeoutError)):
+        return tr("сервер не ответил вовремя")
+    if isinstance(reason, socket.gaierror):
+        return tr("имя сервера не найдено (DNS роутера)")
+    if isinstance(reason, ConnectionRefusedError):
+        return tr("сервер отказал в соединении")
+    if isinstance(reason, ssl.SSLError):
+        return tr("не удалось проверить сертификат сервера (TLS)")
+    text = str(reason)
+    m = re.search(r"Tunnel connection failed: (\d+)", text)
+    if m:
+        return tr("прокси на пути не пропустил запрос (%s)") % m.group(1)
+    return text or exc.__class__.__name__
+
+
 def fetch_subscription(conn, via_proxy=False):
     url = conn.get("url", "")
     if url.startswith("/"):
@@ -443,10 +470,10 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False)
                 _note_failure("sub:%s:%s" % (key, fp))
                 if moved:
                     refused.append(tr("подписка %s: новый адрес не скачался (%s); серверы прежнего адреса "
-                                      "не используются") % (label, exc))
+                                      "не используются") % (label, fetch_reason(exc)))
                 else:
                     warnings.append(tr("подписка %s не обновлена%s: %s") % (
-                        label, tr(" (используется прежний список)") if os.path.exists(path) else "", exc))
+                        label, tr(" (используется прежний список)") if os.path.exists(path) else "", fetch_reason(exc)))
         elif moved:
             refused.append(tr("подписка %s: адрес изменился, новый список ещё не скачан; серверы прежнего "
                               "адреса не используются") % label)
@@ -479,7 +506,7 @@ def preview_subscription(conn, cached_key=None, fetch=None):
         try:
             body = (fetch or fetch_subscription)(conn)
         except Exception as exc:  # network, TLS, HTTP status: the provider's answer, said plainly
-            raise UnikopError(tr("подписка не скачалась: %s") % exc)
+            raise UnikopError(tr("подписка не скачалась: %s") % fetch_reason(exc))
         links, errs = parse_subscription(body)
         if not links:
             raise UnikopError("; ".join(errs[:3]) or tr("пустая подписка"))
