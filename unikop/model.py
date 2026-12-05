@@ -3,6 +3,7 @@
     {
       "version": 3,
       "entries":  [{"id": "main", "name": "Основной", "port": 51821}],
+      "servers":  [{"type": "subscription", "name": "Провайдер", "url": "https://…"}],  # shared, see below
       "settings": {...},                       # DNS, traffic, updates, service (see DEFAULT_SETTINGS)
       "sections": [{
         "name": "Заблокированное", "enabled": true,
@@ -13,7 +14,8 @@
           {"type": "subscription", "name": "Провайдер", "url": "https://…", "user_agent": "Happ",
            "hwid": "", "update_interval": "1h", "prefix": "", "suffix": "", "rename": "", "patch": {},
            "filter": {"mode": "all"}},
-          {"type": "json", "name": "Свой", "outbound": {...}}],
+          {"type": "json", "name": "Свой", "outbound": {...}},
+          {"type": "server", "name": "Провайдер"}],  # one of "servers", shared by several sections
         "urltest":  {"enabled": false, "filter": {"mode": "all"}, "url": "", "interval": "3m",
                      "tolerance": 50, "idle_timeout": "30m", "interrupt": false},
         "fallback": {"enabled": false, "groups": [{"name": "…", "mode": "only|except|rest|direct",
@@ -41,6 +43,7 @@ from .i18n import tr
 VERSION = 3  # 3: DNS through sing-box (DoH) and FakeIP by default; older configs keep UniFi DNS
 ACTIONS = ("connection", "bypass", "block")
 CONNECTION_TYPES = ("link", "wireguard", "subscription", "json")
+SHARED = "server"  # a section's reference to a server in the config's own "servers" list
 FILTER_MODES = ("all", "except", "only")
 FALLBACK_MODES = ("only", "except", "rest", "direct")
 DNS_STRATEGIES = ("prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only")
@@ -304,6 +307,42 @@ def name_filter(f):
     return ok
 
 
+def _check_connection(c, seen, where, types):
+    """One server: of a section or of the shared list. Names are unique within where they stand."""
+    _expect(c, dict, tr("%s: сервер") % where)
+    ctype, cname = c.get("type"), str(c.get("name", "")).strip()
+    if ctype not in types:
+        raise ModelError(tr("%s: неизвестный тип сервера %r") % (where, ctype))
+    if not cname or "/" in cname:
+        raise ModelError(tr("%s: у сервера нет имени или в нём «/»") % where)
+    if cname in seen:
+        raise ModelError(tr("%s: два сервера с именем %r") % (where, cname))
+    seen.add(cname)
+    c["name"] = cname
+    if ctype == "json":
+        from .generator import ConfigError, check_outbound
+        try:
+            check_outbound(c.get("outbound"), tr("сервер %r") % cname)
+        except ConfigError as exc:
+            raise ModelError(str(exc))
+    if ctype == "subscription":
+        check_subscription(c, cname)
+
+
+def section_connections(cfg, s):
+    """A section's servers with the shared ones in place of their references, in the section's order.
+    A shared server keeps its own name and is marked "shared" (its subscription is cached once)."""
+    shared = {c["name"]: c for c in cfg.get("servers") or []}
+    out = []
+    for c in s.get("connections") or []:
+        if c.get("type") == SHARED:
+            if c.get("name") in shared:
+                out.append(dict(shared[c["name"]], shared=True))
+        else:
+            out.append(c)
+    return out
+
+
 def check_subscription(c, cname):
     """Validate a subscription connection in place (fills its defaults). Also used by the panel's
     «Проверить», before the connection is saved."""
@@ -351,6 +390,12 @@ def normalize(cfg):
     _expect(cfg["entries"], list, "entries")
     for e in cfg["entries"]:
         _expect(e, dict, tr("точка входа"))
+    # Servers kept once and used by any section: a provider's subscription is added (and downloaded) once.
+    servers = cfg.setdefault("servers", [])
+    _expect(servers, list, "servers")
+    shared = set()
+    for c in servers:
+        _check_connection(c, shared, tr("список серверов"), CONNECTION_TYPES)
     if cfg.get("core", "sing-box") not in ("sing-box", "forkop", "extended"):
         raise ModelError(tr("ядро %r: допустимо sing-box, extended или forkop") % cfg["core"])
     sections = cfg.get("sections") or []
@@ -376,24 +421,13 @@ def normalize(cfg):
         _expect(s["connections"], list, tr("секция %r: connections") % name)
         child = set()
         for c in s["connections"]:
-            _expect(c, dict, tr("секция %r: сервер") % name)
-            ctype, cname = c.get("type"), str(c.get("name", "")).strip()
-            if ctype not in CONNECTION_TYPES:
-                raise ModelError(tr("секция %r: неизвестный тип сервера %r") % (name, ctype))
-            if not cname or "/" in cname:
-                raise ModelError(tr("секция %r: у сервера нет имени или в нём «/»") % name)
-            if cname in child:
-                raise ModelError(tr("в секции %r два сервера с именем %r") % (name, cname))
-            child.add(cname)
-            c["name"] = cname
-            if ctype == "json":
-                from .generator import ConfigError, check_outbound
-                try:
-                    check_outbound(c.get("outbound"), tr("сервер %r") % cname)
-                except ConfigError as exc:
-                    raise ModelError(str(exc))
-            if ctype == "subscription":
-                check_subscription(c, cname)
+            _check_connection(c, child, tr("секция %r") % name, CONNECTION_TYPES + (SHARED,))
+            if c["type"] == SHARED:
+                if c["name"] not in shared:
+                    raise ModelError(tr("секция %r: сервера %r нет в списке серверов") % (name, c["name"]))
+                for k in list(c):  # a reference carries nothing of its own
+                    if k not in ("type", "name"):
+                        del c[k]
         ut = s.setdefault("urltest", {"enabled": False})
         _expect(ut, dict, tr("URLTest секции %r") % name)
         for key in ("interval", "idle_timeout"):

@@ -114,8 +114,10 @@ def rule_set_key(url, with_ips=False):
     return "rs-" + short_hash(url) + ("-ip" if with_ips else "")
 
 
-def subscription_key(section, name):
-    return "%s/%s" % (section, name)
+def subscription_key(section, name, shared=False):
+    """The cache key of a subscription: per section, or one for a shared server («:» never stands in a
+    section's name, so the two kinds cannot meet)."""
+    return ":servers/" + name if shared else "%s/%s" % (section, name)
 
 
 def section_target_tag(s):
@@ -295,7 +297,7 @@ def build_members(s, b, subscription_links):
         ctype, cname = c["type"], c["name"]
         where = tr("секция %r, сервер %r") % (s["name"], cname)
         if ctype == "subscription":
-            links = subscription_links.get(subscription_key(s["name"], cname), [])
+            links = subscription_links.get(subscription_key(s["name"], cname, c.get("shared")), [])
             if not links:
                 b.warnings.append(tr("%s: подписка ещё не загружена или пуста") % where)
             for name, kind, payload in subscription_nodes(c, links, b.warnings, b.core):
@@ -612,7 +614,8 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
     for s in sections:
         if s["action"] != "connection":
             continue
-        members = build_members(s, b, subscription_links)
+        from .model import section_connections
+        members = build_members(dict(s, connections=section_connections(cfg, s)), b, subscription_links)
         target = build_section_target(s, members, settings, b)
         if target is None:
             b.warnings.append(tr("секция %r: нет ни одного сервера — её трафик идёт %s") % (

@@ -184,13 +184,16 @@ def sub_path(key):
 
 
 def section_subscriptions(cfg):
-    """[(key, connection)] for every subscription of every section."""
+    """[(key, connection)] for every subscription of every section; a shared one once."""
     from .generator import subscription_key
-    out = []
+    from .model import section_connections
+    out, seen = [], set()
     for s in cfg.get("sections") or []:
-        for c in s.get("connections") or []:
-            if c.get("type") == "subscription":
-                out.append((subscription_key(s["name"], c["name"]), c))
+        for c in section_connections(cfg, s):
+            key = subscription_key(s["name"], c["name"], c.get("shared"))
+            if c.get("type") == "subscription" and key not in seen:
+                seen.add(key)
+                out.append((key, {k: v for k, v in c.items() if k != "shared"}))
     return out
 
 
