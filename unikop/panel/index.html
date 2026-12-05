@@ -1042,6 +1042,7 @@ const EN = /*EN-BEGIN*/{
 " · с их начала ↓ ": " · since they opened ↓ ",
 " · сейчас ": " · now ",
 " · сейчас ↓ ": " · now ↓ ",
+" · секции выбирают их в шаге «Куда отправлять»": " · sections pick them in the «Where to send» step",
 " · снова активны и оставлены: ": " · active again and kept: ",
 " · устройство определено предположительно": " · the device is a guess",
 " · через sing-box-forkop": " · via sing-box-forkop",
@@ -1072,7 +1073,6 @@ const EN = /*EN-BEGIN*/{
 " не скачано": " not downloaded",
 " от ": " from ",
 " перед применением": " before applying",
-" перенесён в «Серверы»: теперь его можно выбрать в любой секции.": " moved to «Servers»: any section can now pick it.",
 " по ": " to ",
 " пока не виден. Проверяю каждые 3 секунды…": " is not visible yet. Checking every 3 seconds…",
 " прервалась. Посмотрите журнал ниже или повторите.": " stopped halfway. See the log below or try again.",
@@ -1081,12 +1081,11 @@ const EN = /*EN-BEGIN*/{
 " с ": " from ",
 " с ошибкой": " with errors",
 " теперь «Напрямую».": " now \"Direct\".",
-" убран из секции; в списке серверов он остался.": " removed from the section; it stays in the server list.",
+" убран из секции; в «Серверах» он остался.": " removed from the section; it stays in «Servers».",
 " удалена.": " deleted.",
 " удалён.": " deleted.",
 " уже входят в ": " are already in ",
 " уже есть": " already exists",
-" уже есть свой сервер ": " already has its own server ",
 " ч назад": " h ago",
 " через сервер «": " via server \"",
 " — в подробностях": " more — see details",
@@ -1123,13 +1122,12 @@ const EN = /*EN-BEGIN*/{
 ", рукопожатие ": ", handshake ",
 ", рукопожатия пока нет — подождите полминуты": ", no handshake yet — give it half a minute",
 ", сейчас ↓ ": ", now ↓ ",
-". Если один сервер нужен нескольким секциям, перенесите его в «Серверы».": ". If several sections need one server, move it to «Servers».",
 ". Конфигурация изменилась после запуска? Примените её.": ". Did the configuration change since it started? Apply it.",
 ". Конфигурация применена — всё готово.": ". The configuration is applied — all done.",
 ". Они хранятся только в этом браузере.": ". They are kept only in this browser.",
 ". Осталось нажать «Применить».": ". What is left is to press Apply.",
 ". Правка коснётся всех.": ". A change affects all of them.",
-". Секции выберут их в шаге «Куда».": ". Sections pick them in the «Where» step.",
+". Секции выбирают их в шаге «Куда отправлять».": ". Sections pick them in the «Where to send» step.",
 ". Стрелки — по шагам.": ". Arrow keys step through.",
 "1 ч": "1 h",
 "1 час": "1 hour",
@@ -1138,7 +1136,6 @@ const EN = /*EN-BEGIN*/{
 "30 мин": "30 min",
 "6 часов": "6 hours",
 ": ниже её трафик забирала бы эта секция.": ": below it, that section would take its traffic.",
-": переименуйте этот сервер.": ": rename this server.",
 ": последние 1000 закрытых и 300 ошибок. ": ": the last 1000 closed and 300 errors. ",
 ": причины ниже, в «Как идёт трафик».": ": the reasons are below, in «How traffic flows».",
 ": с ": ": from ",
@@ -1224,18 +1221,15 @@ const EN = /*EN-BEGIN*/{
 "Блокировать": "Block",
 "Блокировать трафик секции (ничего не уходит мимо прокси)": "Block section traffic (nothing bypasses the proxy)",
 "Будет скачано ~%s МБ.": "About %s MB will be downloaded.",
+"В «Серверах» уже есть сервер ": "«Servers» already has a server ",
+"В «Серверах»: ": "In «Servers»: ",
 "В имени не может быть «/»": "The name can't contain \"/\"",
 "В конец списка": "Move to bottom",
 "В названии не может быть «/» и «:»": "The name can't contain \"/\" or \":\"",
 "В начало списка": "Move to top",
 "В объекте нет поля type": "The object has no type field",
-"В секции ": "Section ",
-"В секции уже есть сервер ": "The section already has a server ",
 "В секцию": "To section",
 "В сетях ": "The networks ",
-"В списке серверов уже есть ": "The server list already has ",
-"В списке серверов: ": "In the server list: ",
-"В списке уже есть сервер ": "The list already has a server ",
 "В старых версиях UniFi Network это Settings → Routing → Policy-Based Routes (или Traffic Routes).": "In older UniFi Network versions this is Settings → Routing → Policy-Based Routes (or Traffic Routes).",
 "В файле — закрытый ключ туннеля. Он работает только внутри роутера, но пересылать файл всё равно не нужно. Ключ не меняется при «Применить», так что VPN Client настраивается один раз.": "The file holds the tunnel's private key. It only works inside the router, but there is still no need to pass the file around. Apply does not change the key, so the VPN Client is set up once.",
 "В черновике уже есть другие изменения (": "The draft already has other changes (",
@@ -1331,11 +1325,13 @@ const EN = /*EN-BEGIN*/{
 "Добавить карточку «Unikop» в Settings → VPN интерфейса UniFi Network. Файлы UniFi не меняются: nginx отдаёт изменённые копии двух файлов интерфейса.": "Add a “Unikop” card to Settings → VPN in UniFi Network. UniFi's files are not changed: nginx serves patched copies of two interface files.",
 "Добавить секцию": "Add section",
 "Добавить условия": "Add conditions",
+"Добавить:": "Add:",
 "Добавлены «Реклама» и «Российское». Осталось дать «Заблокированному» сервер.": "Added \"Ads\" and \"Russian\". Now give \"Blocked\" a server.",
 "Добавлены три секции; «Заблокированное» идёт через ": "Three sections added; «Blocked» goes through ",
 "Добавляет карточку «Unikop» в Settings → VPN интерфейса UniFi. Файлы UniFi не меняются: nginx отдаёт изменённые копии. После обновления UniFi встраивание повторяется само.": "Adds a “Unikop” card to Settings → VPN in the UniFi interface. UniFi's files are not changed: nginx serves patched copies. After a UniFi update the embedding is redone by itself.",
 "Добавьте группу или выберите другой способ": "Add a group or choose another way",
 "Добавьте ещё сервер или временно отправьте секцию напрямую.": "Add another server, or send the section direct for now.",
+"Добавьте подписку VPN-провайдера или отдельный сервер. Секции выбирают их в шаге «Куда отправлять», подписка скачивается один раз для всех.": "Add your VPN provider's subscription or a single server. Sections pick them in the «Where to send» step; a subscription is downloaded once for all of them.",
 "Добавьте сервер: ссылку, подписку, WireGuard или JSON sing-box": "Add a server: a link, subscription, WireGuard, or sing-box JSON",
 "Домены секций узнаются из самих соединений: по имени сайта в начале TLS- и HTTP-соединения (SNI, Host). DNS решает другое: кто видит, какие сайты открывают устройства, и какой адрес сайта получит прокси.": "Section domains are taken from the connections themselves: the site name at the start of a TLS or HTTP connection (SNI, Host). DNS decides something else: who sees which sites the devices open, and which address of a site the proxy gets.",
 "Дополнительно": "Advanced",
@@ -1344,7 +1340,6 @@ const EN = /*EN-BEGIN*/{
 "Другие": "Other",
 "Других ядер нет.": "No other cores.",
 "Другое": "Other",
-"Другой сервер…": "Another server…",
 "Дублировать": "Duplicate",
 "Единица": "Unit",
 "Если ": "If ",
@@ -1397,7 +1392,6 @@ const EN = /*EN-BEGIN*/{
 "Идентификатор устройства. Нужен, только если провайдер привязывает подписку к устройству.": "A device ID. Needed only if the provider ties the subscription to a device.",
 "Идёт": "Running for",
 "Из адреса, если пусто": "From the URL if empty",
-"Из списка серверов:": "From the server list:",
 "Из ссылки, если пусто": "From the link if empty",
 "Из файла — архив релиза (.tar.gz) или тестовая сборка (.zip). Ключи, секции и настройки при обновлении сохраняются.": "From a file: a release archive (.tar.gz) or a test build (.zip). Keys, sections and settings are kept by an update.",
 "Изменена секция ": "Changed section ",
@@ -1534,11 +1528,12 @@ const EN = /*EN-BEGIN*/{
 "Новая секция ": "New section ",
 "Новая точка входа": "New entry point",
 "Новый сервер": "New server",
+"Новый сервер появится и в «Серверах»: там его можно выбрать для других секций.": "A new server also appears in «Servers», where other sections can pick it.",
+"Новый сервер…": "New server…",
 "Новых записей нет с ": "No new entries since ",
 "Новых серьёзных ошибок нет уже несколько минут; проблема уйдёт из списка, когда её ошибки выйдут из окна 15 минут.": "No new serious errors for a few minutes; the problem leaves the list once its errors are older than 15 minutes.",
 "Новых соединений через точку входа не было. Откройте сайт на устройстве из правила и проверьте снова.": "No new connections came through the entry. Open a site on a device from the rule and check again.",
 "Нужен https-адрес подписки": "A subscription https URL is required",
-"Нужен и в других секциях?": "Needed in other sections too?",
 "О программе": "About",
 "Обзор": "Overview",
 "Обновить": "Refresh",
@@ -1633,7 +1628,6 @@ const EN = /*EN-BEGIN*/{
 "Переключить…": "Switch…",
 "Переместить": "Move",
 "Переместить: стрелки или Alt+↑/↓ на названии.": "To move: the arrows or Alt+↑/↓ on the name.",
-"Перенести в «Серверы»": "Move to «Servers»",
 "По SSH:": "Over SSH:",
 "По адресу": "By address",
 "По возрастанию, сменить": "Ascending, change",
@@ -1777,7 +1771,6 @@ const EN = /*EN-BEGIN*/{
 "Сброшено: ": "Discarded: ",
 "Свернуть": "Collapse",
 "Свои домены и IP": "Own domains and IPs",
-"Свои серверы уже есть в секциях: ": "Sections already have their own servers: ",
 "Свои списки: sing-box .srs или .json, или текст — по домену или подсети на строку.": "Your own lists: sing-box .srs or .json, or text with one domain or subnet per line.",
 "Свой адрес проверки": "Custom check address",
 "Свой адрес…": "Custom address…",
@@ -1811,12 +1804,12 @@ const EN = /*EN-BEGIN*/{
 "Сервер переключён": "Server switched",
 "Сервер секции": "Section server",
 "Сервер: ": "Server: ",
+"Серверов пока нет": "No servers yet",
 "Серверов пока нет. Добавьте хотя бы один — или выберите «Напрямую».": "No servers yet. Add at least one, or choose \"Direct\".",
 "Серверов пока нет: добавьте их в секцию.": "No servers yet: add them to the section.",
 "Серверов после фильтров: ": "Servers after filters: ",
 "Серверы": "Servers",
 "Серверы секции ": "Servers of section ",
-"Серверы, которые нужны нескольким секциям: обычно подписка вашего VPN-провайдера. Добавьте её здесь один раз, а в секции выберите в шаге «Куда»: роутер скачает её один раз для всех.": "Servers that several sections need: usually your VPN provider's subscription. Add it here once and pick it in a section's «Where» step: the router downloads it once for all of them.",
 "Сервисы": "Services",
 "Сертификат сервера не прошёл проверку.": "The server's certificate failed verification.",
 "Сессия UniFi истекла — обновите страницу и войдите снова": "UniFi session expired. Refresh the page and sign in again.",
@@ -1903,7 +1896,6 @@ const EN = /*EN-BEGIN*/{
 "Списки обновлены": "Lists updated",
 "Списки обновлены, конфигурация пересобрана": "Lists updated, config rebuilt",
 "Список": "List",
-"Список пуст. Свой сервер секции можно добавить и прямо в ней: этот список нужен, когда один и тот же сервер стоит в нескольких секциях.": "The list is empty. A section's own server can be added right in the section: this list is for a server that stands in several sections.",
 "Справка": "Help",
 "Срабатывает первая подходящая секция: частные случаи ставьте выше общих.": "The first matching section wins: put specific cases above general ones.",
 "Сразу применить (служба unikop перезапустится, соединения прервутся на пару секунд)": "Apply right away (the unikop service restarts, connections drop for a couple of seconds)",
@@ -1919,8 +1911,7 @@ const EN = /*EN-BEGIN*/{
 "ТБ": "TB",
 "ТВ-приставки": "TV boxes",
 "Таблицей": "As a table",
-"Так сервер называется в секции и в режимах «Самый быстрый» и «По приоритету».": "The server's name in the section and in the \"Fastest\" and \"By priority\" modes.",
-"Так сервер называется в списке и в секциях, которые его используют.": "The server's name in the list and in the sections that use it.",
+"Так сервер называется в «Серверах» и в секциях, которые его используют.": "The server's name in «Servers» and in the sections that use it.",
 "Также разорвать открытые соединения — устройства переподключатся, и новые соединения пойдут по текущим секциям": "Also cut open connections: devices reconnect, and the new connections follow the current sections",
 "Такого адреса нет, или DNS недоступен. Если так со всеми сайтами — проверьте DNS роутера.": "No such address, or DNS is unreachable. If every site fails, check the router's DNS.",
 "Такой ID уже есть": "This ID already exists",
@@ -2049,7 +2040,7 @@ const EN = /*EN-BEGIN*/{
 "Эти адреса не открываются напрямую — обычно их блокирует провайдер. Добавьте их в секцию, которая идёт через сервер: соединения с ними пойдут через VPN.": "These addresses do not open directly — usually the provider blocks them. Add them to a section that goes through a server: connections to them will go through the VPN.",
 "Эти настройки не ждут «Применить»: меняются сразу.": "These settings do not wait for Apply: they change at once.",
 "Это адрес подписки, а не ссылка сервера.": "This is a subscription address, not a server link.",
-"Этого сервера больше нет в списке серверов: уберите его из секции.": "This server is no longer in the server list: remove it from the section.",
+"Этого сервера больше нет в «Серверах»: уберите его из секции.": "This server is no longer in «Servers»: remove it from the section.",
 "Ядро": "Core",
 "Ядро не получило ответ от DNS-сервера. Если так со многими адресами — проверьте настройку DNS и связь роутера.": "The core got no answer from the DNS server. If many addresses fail like this, check the DNS setting and the router's connection.",
 "Ядро переключено": "Core switched",
@@ -2113,7 +2104,6 @@ const EN = /*EN-BEGIN*/{
 "и куда они ушли": "and where they went",
 "идёт трафик: ": "traffic: ",
 "из ": "from ",
-"из списка серверов": "from the server list",
 "изменена": "changed",
 "изменение": "change",
 "изменений": "changes",
@@ -2150,7 +2140,7 @@ const EN = /*EN-BEGIN*/{
 "не сработает": "won't work",
 "не сработает: условия по устройствам": "won't work: device conditions",
 "неизвестно": "unknown",
-"нет в списке серверов": "not in the server list",
+"нет в «Серверах»": "not in «Servers»",
 "нет данных": "no data",
 "нет ответа": "no answer",
 "нет сервера": "no server",
@@ -3133,7 +3123,7 @@ function subKey(s, c, sectionName) { return c.shared || c.type === "server" ? ":
 const serverUsers = (name) => S.cfg.sections.filter((s) => (s.connections || []).some((c) => c.type === "server" && c.name === name));
 function connSummary(s, c) {
   c = resolveConn(c);
-  if (c.type === "missing") return T("нет в списке серверов");
+  if (c.type === "missing") return T("нет в «Серверах»");
   if (c.type === "link") return linkSummary(c.link || "");
   if (c.type === "wireguard") return wgSummary(c.conf || "");
   if (c.type === "json") return T("JSON sing-box") + ((c.outbound || {}).server ? " · " + c.outbound.server + (c.outbound.server_port ? ":" + c.outbound.server_port : "") : "");
@@ -4625,31 +4615,34 @@ function routeStep(w, st, paint) {
   if (w.action !== "connection") return out;
 
   out.push(h("div", { class: "sub-h" }, T("Серверы")));
+  // A section only points at servers of the shared list: one server, one place, whatever section uses it.
   out.push(h("div", { class: "list" }, w.connections.length ? w.connections.map((ref, i) => {
-    const c = resolveConn(ref), shared = ref.type === "server";
-    const others = shared ? serverUsers(ref.name).filter((x) => x.name !== st.savedName).map((x) => x.name) : [];
+    const c = resolveConn(ref);
+    const others = serverUsers(ref.name).filter((x) => x.name !== st.savedName).map((x) => x.name);
     return h("div", { class: "item" },
       orderButtons(w.connections, i, paint, c.name),
-      h("div", { class: "grow" }, h("div", {}, c.name, shared ? h("span", { class: "chip shared", title: others.length ? T("Ещё в секциях: ") + others.join(", ") : null }, icon("server"), T("из списка серверов")) : null),
+      h("div", { class: "grow" }, h("div", {}, c.name),
         // The address on its own line, cut in the middle of the host so the port stays readable.
-        c.type === "missing" ? h("div", { class: "bad small" }, T("Этого сервера больше нет в списке серверов: уберите его из секции.")) : [
+        c.type === "missing" ? h("div", { class: "bad small" }, T("Этого сервера больше нет в «Серверах»: уберите его из секции.")) : [
           h("div", { class: "conn-meta" }, connFormats(w, c).map((f) => h("span", { class: "chip fmt" }, f))),
-          c.type === "link" || c.type === "wireguard" ? hostPort(connSummary(w, c)) : h("div", { class: "muted conn-addr" }, connSummary(w, c))]),
-      shared ? h("div", { class: "toolbar" },
+          c.type === "link" || c.type === "wireguard" ? hostPort(connSummary(w, c)) : h("div", { class: "muted conn-addr" }, connSummary(w, c)),
+          others.length ? h("div", { class: "muted small" }, T("Ещё в секциях: ") + others.join(", ")) : null]),
+      h("div", { class: "toolbar" },
         c.type === "missing" ? null : h("button", { class: "btn small", type: "button", "aria-label": T("Изменить") + ": " + c.name, "data-focus-key": "conn:" + i, onclick: () => editSharedServer(sharedServer(ref.name), paint) }, T("Изменить")),
         h("button", { class: "btn small", type: "button", "aria-label": T("Убрать из секции") + ": " + c.name, "data-focus-key": "unref:" + i, onclick: () => {
           w.connections.splice(i, 1); paint(); focusKey("add-conn");
-          toast(T("Сервер ") + q(c.name) + T(" убран из секции; в списке серверов он остался."), "", { label: T("Вернуть"), run: () => { w.connections.splice(Math.min(i, w.connections.length), 0, ref); paint(); } });
-        } }, T("Убрать")))
-      : h("button", { class: "btn small", type: "button", "aria-label": T("Изменить") + ": " + c.name, "data-focus-key": "conn:" + i, onclick: () => editConnection(w, c, c.type, paint, st) }, T("Изменить")));
+          toast(T("Сервер ") + q(c.name) + T(" убран из секции; в «Серверах» он остался."), "", { label: T("Вернуть"), run: () => { w.connections.splice(Math.min(i, w.connections.length), 0, ref); paint(); } });
+        } }, T("Убрать"))));
   }) : h("div", { class: "empty" }, T("Серверов пока нет. Добавьте хотя бы один — или выберите «Напрямую»."))));
-  // Servers of the shared list go in with one click; a new one is added to the section only.
+  // The servers not in the section yet go in with one click; a new one lands in «Серверы» and here.
   const pick = (S.cfg.servers || []).filter((x) => !w.connections.some((c) => c.name === x.name));
+  const add = (c) => { w.connections.push({ type: "server", name: c.name }); paint(); focusKey("conn:" + (w.connections.length - 1)); };
   out.push(h("div", { class: "toolbar wrap add-conns", style: "margin:10px 0 14px" },
-    pick.length ? [h("span", { class: "muted" }, T("Из списка серверов:")), pick.map((x) => h("button", { class: "btn small" + (w.connections.length ? "" : " primary"), type: "button", "data-focus-key": "ref:" + x.name,
-      onclick: () => { w.connections.push({ type: "server", name: x.name }); paint(); focusKey("conn:" + (w.connections.length - 1)); } }, icon("plus"), x.name))] : null,
+    pick.length ? [h("span", { class: "muted" }, T("Добавить:")), pick.map((x) => h("button", { class: "btn small" + (w.connections.length ? "" : " primary"), type: "button", "data-focus-key": "ref:" + x.name,
+      onclick: () => add(x) }, icon("plus"), x.name))] : null,
     h("button", { class: "btn small" + (w.connections.length || pick.length ? "" : " primary"), type: "button", "data-field": "add-conn", "data-focus-key": "add-conn",
-      onclick: () => editConnection(w, null, "link", paint, st) }, pick.length ? T("Другой сервер…") : T("+ Сервер"))));
+      onclick: () => editSharedServer(null, paint, "link", add) }, pick.length ? T("Новый сервер…") : T("+ Сервер"))),
+    h("p", { class: "hint muted" }, T("Новый сервер появится и в «Серверах»: там его можно выбрать для других секций.")));
 
   const ut = w.urltest, fb = w.fallback, mode = serverMode(w);
   // Choosing makes sense from two servers on; a mode set earlier stays visible to be undone.
@@ -4981,7 +4974,7 @@ const setupChecks = () => {
     conf: !!S.setupDl || anyTunnel() || seen,
     client: anyTunnel() || seen,
     policy: seen,
-    vpn: (S.cfg.servers || []).length > 0 || S.cfg.sections.some((s) => s.action === "connection" && (s.connections || []).length),
+    vpn: (S.cfg.servers || []).length > 0,
     sections: S.cfg.sections.length > 0 && !!st.applied_at && !st.config_changed,
     devices: new Set(conns.map((c) => c.source).filter(Boolean)).size, conns: conns.length,
   };
@@ -5102,14 +5095,12 @@ const SETUP_BODY = {
   // subscription. Kept once in «Серверы», it is then chosen in any section.
   vpn: () => {
     const list = S.cfg.servers || [];
-    const own = S.cfg.sections.filter((s) => s.action === "connection" && (s.connections || []).some((c) => c.type !== "server"));
     return h("div", { class: "setup-one" },
       h("p", {}, T("unikop сам не VPN: трафик секций уходит через ваш сервер. Обычно это подписка VPN-провайдера — https-адрес из его приложения или личного кабинета; подойдёт и одна ссылка vless://, trojan:// и т. п., или конфиг WireGuard.")),
-      list.length ? h("p", {}, T("В списке серверов: ") + list.map((c) => c.name).join(", ") + T(". Секции выберут их в шаге «Куда»."))
-        : own.length ? h("p", {}, T("Свои серверы уже есть в секциях: ") + own.map((s) => s.name).join(", ") + T(". Если один сервер нужен нескольким секциям, перенесите его в «Серверы».")) : null,
+      list.length ? h("p", {}, T("В «Серверах»: ") + list.map((c) => c.name).join(", ") + T(". Секции выбирают их в шаге «Куда отправлять».")) : null,
       h("div", { class: "toolbar wrap" },
         list.length ? h("button", { class: "btn", type: "button", onclick: () => go("servers") }, icon("server"), T("Открыть «Серверы»")) : [
-          h("button", { class: "btn" + (own.length ? "" : " primary"), type: "button", "data-focus-key": "setup-sub", onclick: () => { go("servers"); editSharedServer(null, render, "subscription"); } }, icon("plus"), T("Подписка провайдера")),
+          h("button", { class: "btn primary", type: "button", "data-focus-key": "setup-sub", onclick: () => { go("servers"); editSharedServer(null, render, "subscription"); } }, icon("plus"), T("Подписка провайдера")),
           h("button", { class: "btn", type: "button", onclick: () => { go("servers"); editSharedServer(null, render); } }, T("Ссылка, WireGuard или JSON"))]),
       h("p", { class: "hint muted" }, T("Адрес подписки хранится только на роутере. Роутер скачивает её сам и обновляет по расписанию.")));
   },
@@ -5562,7 +5553,7 @@ function updateCard() {
   body.append(updTokenBlock(d));
   return card(T("Обновления unikop"), null, null, body);
 }
-
+// ------------------------------------------------------------------ server editor (a server of «Серверы»)
 // ------------------------------------------------------------------ connection editor (a section's own, or the shared list's)
 // A name from the subscription's address when none is given: sub.provider.net → provider.
 function nameFromUrl(url) {
@@ -5655,7 +5646,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     b.disabled = false;
   } }, T("Проверить"));
   nameInput = bText(c, "name", { placeholder: c.type === "subscription" ? T("Из адреса, если пусто") : c.type === "link" ? T("Из ссылки, если пусто") : T("напр. NL"), "data-field": "name", maxlength: 64 });
-  const nameField = field(T("Имя"), nameInput, st.shared ? T("Так сервер называется в списке и в секциях, которые его используют.") : T("Так сервер называется в секции и в режимах «Самый быстрый» и «По приоритету»."));
+  const nameField = field(T("Имя"), nameInput, T("Так сервер называется в «Серверах» и в секциях, которые его используют."));
   const kindBox = h("div", { "aria-live": "polite" });
   const kindText = (k) => ({ url: T("Это адрес подписки, а не ссылка сервера."), base64: T("Похоже на содержимое подписки, а не на ссылку сервера: вставьте её https-адрес в тип «Подписка»."),
     many: T("Здесь несколько ссылок, а одна ссылка — один сервер. Добавьте их по одной или возьмите адрес подписки у провайдера.") })[k] || "";
@@ -5668,7 +5659,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
   };
   kindNote();
   const body = [];
-  const users = st.shared && !isNew ? serverUsers(orig.name) : [];
+  const users = isNew ? [] : serverUsers(orig.name);
   if (users.length) body.push(h("div", { class: "note" }, h("span", {}, T("Используется в секциях: ") + users.map((x) => x.name).join(", ") + T(". Правка коснётся всех."))));
   // A new server starts as a link; the other kinds are one click away, the name carries over.
   if (isNew) body.push(h("div", { class: "seg type-seg", role: "group", "aria-label": T("Тип сервера") }, Object.entries(CONN_TYPES).map(([k, t]) =>
@@ -5693,7 +5684,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     // touched fields wait under «Дополнительно».
     Object.assign(c, Object.assign({ user_agent: "Happ", update_interval: "1h", prefix: "", suffix: "", rename: "", hwid: "", filter: { mode: "all" } }, c));
     c.patch_text = c.patch_text ?? (c.patch && Object.keys(c.patch).length ? JSON.stringify(c.patch, null, 2) : "");
-    const key = isNew ? null : st.shared ? subKey(null, { shared: true, name: orig.name }) : st.savedName ? subKey(null, orig, st.savedName) : null;
+    const key = isNew ? null : subKey(null, { shared: true, name: orig.name });
     const known = key && (S.status.subscriptions || {})[key];
     const advanced = c.user_agent !== "Happ" || c.update_interval !== "1h" || c.hwid || c.prefix || c.suffix || c.rename || c.patch_text || c.allow_insecure;
     // A loaded subscription opens on what the router has, not on «Вставьте и нажмите…».
@@ -5727,16 +5718,6 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         } }, T("Обновить сейчас"))) : null);
   }
   if (c.type !== "subscription") body.push(h("div", { style: "margin-top:12px" }, checkBtn, preview));
-  // A server another section needs too goes to the shared list: kept (and downloaded) once.
-  if (!isNew && !st.shared) body.push(h("div", { class: "toolbar wrap to-shared" }, h("span", { class: "muted" }, T("Нужен и в других секциях?")),
-    h("button", { class: "btn small", type: "button", "data-focus-key": "to-shared", onclick: () => {
-      if (sharedServer(orig.name)) { toast(T("В списке серверов уже есть ") + q(orig.name) + T(": переименуйте этот сервер."), "err"); return; }
-      S.cfg.servers = S.cfg.servers || [];
-      S.cfg.servers.push(clone(orig));
-      w.connections[w.connections.indexOf(orig)] = { type: "server", name: orig.name };
-      closeDrawer(); paint();
-      toast(T("Сервер ") + q(orig.name) + T(" перенесён в «Серверы»: теперь его можно выбрать в любой секции."), "ok");
-    } }, icon("server"), T("Перенести в «Серверы»"))));
   const initial = JSON.stringify(c);
   drawer((isNew ? T("Новый сервер") : q(orig.name)) + " · " + T(CONN_TYPES[c.type]), body, {
     level: 2,
@@ -5764,12 +5745,8 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       } else if (!(await check())) return false;
       if (!c.name) throw new FieldError("name", T("Укажите имя"));
       if (c.name.includes("/")) throw new FieldError("name", T("В имени не может быть «/»"));
-      if (w.connections.some((x) => x !== orig && x.name === c.name)) throw new FieldError("name", (st.shared ? T("В списке уже есть сервер ") : T("В секции уже есть сервер ")) + q(c.name));
-      const renamed = st.shared && !isNew && c.name !== orig.name;
-      if (renamed) {
-        const clash = users.find((x) => (x.connections || []).some((y) => y.type !== "server" && y.name === c.name));
-        if (clash) throw new FieldError("name", T("В секции ") + q(clash.name) + T(" уже есть свой сервер ") + q(c.name));
-      }
+      if (w.connections.some((x) => x !== orig && x.name === c.name)) throw new FieldError("name", T("В «Серверах» уже есть сервер ") + q(c.name));
+      const renamed = !isNew && c.name !== orig.name;
       if (c.type === "subscription") {
         const p = subPayload(c);
         if (p.patch) c.patch = p.patch; else delete c.patch;
@@ -5780,6 +5757,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       if (c.type === "wireguard") c.conf = String(c.conf || "").trim() + "\n";
       if (!c.allow_insecure) delete c.allow_insecure;
       if (isNew) w.connections.push(c); else w.connections[w.connections.indexOf(orig)] = c;
+      if (isNew && st.onAdd) st.onAdd(c);
       // The sections follow a renamed shared server.
       if (renamed) users.forEach((x) => x.connections.forEach((y) => { if (y.type === "server" && y.name === orig.name) y.name = c.name; }));
       paint();
@@ -5789,20 +5767,19 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
 
 // ------------------------------------------------------------------ servers (the shared list)
 // A server kept once and chosen in any section: a provider's subscription is added and downloaded once.
-function editSharedServer(orig, paint, type) {
+// onAdd: a section that asked for a new server gets it too.
+function editSharedServer(orig, paint, type, onAdd) {
   S.cfg.servers = S.cfg.servers || [];
-  editConnection({ name: "", connections: S.cfg.servers }, orig || null, orig ? orig.type : type || "link", paint || render, { shared: true, savedName: null });
+  editConnection({ name: "", connections: S.cfg.servers }, orig || null, orig ? orig.type : type || "link", paint || render, { shared: true, savedName: null, onAdd });
 }
 VIEWS.servers = () => {
   const list = S.cfg.servers || [];
   const add = h("button", { class: "btn primary", type: "button", "data-focus-key": "add-server", onclick: () => editSharedServer(null, render) }, icon("plus"), T("Добавить"));
-  const lead = h("div", { class: "banner" }, h("div", { class: "grow" },
-    T("Серверы, которые нужны нескольким секциям: обычно подписка вашего VPN-провайдера. Добавьте её здесь один раз, а в секции выберите в шаге «Куда»: роутер скачает её один раз для всех.")));
-  if (!list.length) return [lead, card(T("Серверы"), null, null, h("div", { class: "empty" },
-    h("p", {}, T("Список пуст. Свой сервер секции можно добавить и прямо в ней: этот список нужен, когда один и тот же сервер стоит в нескольких секциях.")),
+  // Every server of the router lives here; a section only points at the ones it uses.
+  if (!list.length) return [card(T("Серверов пока нет"), T("Добавьте подписку VPN-провайдера или отдельный сервер. Секции выбирают их в шаге «Куда отправлять», подписка скачивается один раз для всех."), null,
     h("div", { class: "toolbar wrap" },
       h("button", { class: "btn primary", type: "button", "data-focus-key": "add-server", onclick: () => editSharedServer(null, render, "subscription") }, icon("plus"), T("Подписка провайдера")),
-      h("button", { class: "btn", type: "button", onclick: () => editSharedServer(null, render) }, T("Ссылка, WireGuard или JSON")))))];
+      h("button", { class: "btn", type: "button", onclick: () => editSharedServer(null, render) }, T("Ссылка, WireGuard или JSON"))))];
   const body = h("table", { class: "fit servers" }, h("thead", {}, h("tr", {}, h("th", {}, T("Сервер")), h("th", { class: "hide-sm" }, T("Формат")), h("th", {}, T("Где используется")))),
     h("tbody", {}, list.map((c, i) => {
       const users = serverUsers(c.name), r = Object.assign({}, c, { shared: true });
@@ -5813,7 +5790,7 @@ VIEWS.servers = () => {
         h("td", { class: "hide-sm" }, h("div", { class: "conn-meta" }, connFormats(null, r).map((f) => h("span", { class: "chip fmt" }, f)))),
         h("td", {}, users.length ? users.map((x) => x.name).join(", ") : h("span", { class: "muted" }, T("ни в одной секции"))));
     })));
-  return [lead, card(T("Серверы"), plural(list.length, "сервер", "сервера", "серверов"), add, body)];
+  return [card(T("Все серверы"), [plural(list.length, "сервер", "сервера", "серверов"), T(" · секции выбирают их в шаге «Куда отправлять»")], add, body)];
 };
 
 // ------------------------------------------------------------------ entries

@@ -107,14 +107,23 @@ class Api(Root):
 
 class Diff(unittest.TestCase):
     def test_from_the_snapshot_side(self):
-        snap = {"sections": [{"name": "A"}, {"name": "B", "enabled": False}, {"name": "Old"}], "settings": {"x": 1}}
-        cur = {"sections": [{"name": "B"}, {"name": "A"}, {"name": "New"}], "settings": {"x": 1}, "servers": [{"name": "S"}]}
+        snap = {"version": 3, "sections": [{"name": "A"}, {"name": "B", "enabled": False}, {"name": "Old"}]}
+        cur = {"version": 3, "sections": [{"name": "B"}, {"name": "A"}, {"name": "New"}],
+               "servers": [{"type": "link", "name": "S", "link": "trojan://pw@s.example:443?security=tls#S"}]}
         d = core.snapshot_diff(snap, cur)
         self.assertEqual(d["back"], ["Old"])
         self.assertEqual(d["gone"], ["New"])
         self.assertEqual(d["changed"], ["B"])
         self.assertTrue(d["order"])
         self.assertEqual(d["other"], ["servers"])
+
+    def test_own_servers_of_an_older_snapshot_are_not_a_change(self):
+        nl = {"type": "link", "name": "NL", "link": "trojan://pw@nl.example:443?security=tls#NL"}
+        snap = {"version": 3, "sections": [{"name": "A", "destinations": "a.example", "connections": [dict(nl)]}]}
+        cur = {"version": 3, "servers": [dict(nl)],
+               "sections": [{"name": "A", "destinations": "a.example", "connections": [{"type": "server", "name": "NL"}]}]}
+        d = core.snapshot_diff(snap, cur)
+        self.assertEqual((d["changed"], d["other"]), ([], []))
 
     def test_listed_against_the_saved_config(self):
         self.assertEqual(core.snapshot_diff({"sections": []}, {"sections": []}),

@@ -660,31 +660,34 @@ function routeStep(w, st, paint) {
   if (w.action !== "connection") return out;
 
   out.push(h("div", { class: "sub-h" }, T("Серверы")));
+  // A section only points at servers of the shared list: one server, one place, whatever section uses it.
   out.push(h("div", { class: "list" }, w.connections.length ? w.connections.map((ref, i) => {
-    const c = resolveConn(ref), shared = ref.type === "server";
-    const others = shared ? serverUsers(ref.name).filter((x) => x.name !== st.savedName).map((x) => x.name) : [];
+    const c = resolveConn(ref);
+    const others = serverUsers(ref.name).filter((x) => x.name !== st.savedName).map((x) => x.name);
     return h("div", { class: "item" },
       orderButtons(w.connections, i, paint, c.name),
-      h("div", { class: "grow" }, h("div", {}, c.name, shared ? h("span", { class: "chip shared", title: others.length ? T("Ещё в секциях: ") + others.join(", ") : null }, icon("server"), T("из списка серверов")) : null),
+      h("div", { class: "grow" }, h("div", {}, c.name),
         // The address on its own line, cut in the middle of the host so the port stays readable.
-        c.type === "missing" ? h("div", { class: "bad small" }, T("Этого сервера больше нет в списке серверов: уберите его из секции.")) : [
+        c.type === "missing" ? h("div", { class: "bad small" }, T("Этого сервера больше нет в «Серверах»: уберите его из секции.")) : [
           h("div", { class: "conn-meta" }, connFormats(w, c).map((f) => h("span", { class: "chip fmt" }, f))),
-          c.type === "link" || c.type === "wireguard" ? hostPort(connSummary(w, c)) : h("div", { class: "muted conn-addr" }, connSummary(w, c))]),
-      shared ? h("div", { class: "toolbar" },
+          c.type === "link" || c.type === "wireguard" ? hostPort(connSummary(w, c)) : h("div", { class: "muted conn-addr" }, connSummary(w, c)),
+          others.length ? h("div", { class: "muted small" }, T("Ещё в секциях: ") + others.join(", ")) : null]),
+      h("div", { class: "toolbar" },
         c.type === "missing" ? null : h("button", { class: "btn small", type: "button", "aria-label": T("Изменить") + ": " + c.name, "data-focus-key": "conn:" + i, onclick: () => editSharedServer(sharedServer(ref.name), paint) }, T("Изменить")),
         h("button", { class: "btn small", type: "button", "aria-label": T("Убрать из секции") + ": " + c.name, "data-focus-key": "unref:" + i, onclick: () => {
           w.connections.splice(i, 1); paint(); focusKey("add-conn");
-          toast(T("Сервер ") + q(c.name) + T(" убран из секции; в списке серверов он остался."), "", { label: T("Вернуть"), run: () => { w.connections.splice(Math.min(i, w.connections.length), 0, ref); paint(); } });
-        } }, T("Убрать")))
-      : h("button", { class: "btn small", type: "button", "aria-label": T("Изменить") + ": " + c.name, "data-focus-key": "conn:" + i, onclick: () => editConnection(w, c, c.type, paint, st) }, T("Изменить")));
+          toast(T("Сервер ") + q(c.name) + T(" убран из секции; в «Серверах» он остался."), "", { label: T("Вернуть"), run: () => { w.connections.splice(Math.min(i, w.connections.length), 0, ref); paint(); } });
+        } }, T("Убрать"))));
   }) : h("div", { class: "empty" }, T("Серверов пока нет. Добавьте хотя бы один — или выберите «Напрямую»."))));
-  // Servers of the shared list go in with one click; a new one is added to the section only.
+  // The servers not in the section yet go in with one click; a new one lands in «Серверы» and here.
   const pick = (S.cfg.servers || []).filter((x) => !w.connections.some((c) => c.name === x.name));
+  const add = (c) => { w.connections.push({ type: "server", name: c.name }); paint(); focusKey("conn:" + (w.connections.length - 1)); };
   out.push(h("div", { class: "toolbar wrap add-conns", style: "margin:10px 0 14px" },
-    pick.length ? [h("span", { class: "muted" }, T("Из списка серверов:")), pick.map((x) => h("button", { class: "btn small" + (w.connections.length ? "" : " primary"), type: "button", "data-focus-key": "ref:" + x.name,
-      onclick: () => { w.connections.push({ type: "server", name: x.name }); paint(); focusKey("conn:" + (w.connections.length - 1)); } }, icon("plus"), x.name))] : null,
+    pick.length ? [h("span", { class: "muted" }, T("Добавить:")), pick.map((x) => h("button", { class: "btn small" + (w.connections.length ? "" : " primary"), type: "button", "data-focus-key": "ref:" + x.name,
+      onclick: () => add(x) }, icon("plus"), x.name))] : null,
     h("button", { class: "btn small" + (w.connections.length || pick.length ? "" : " primary"), type: "button", "data-field": "add-conn", "data-focus-key": "add-conn",
-      onclick: () => editConnection(w, null, "link", paint, st) }, pick.length ? T("Другой сервер…") : T("+ Сервер"))));
+      onclick: () => editSharedServer(null, paint, "link", add) }, pick.length ? T("Новый сервер…") : T("+ Сервер"))),
+    h("p", { class: "hint muted" }, T("Новый сервер появится и в «Серверах»: там его можно выбрать для других секций.")));
 
   const ut = w.urltest, fb = w.fallback, mode = serverMode(w);
   // Choosing makes sense from two servers on; a mode set earlier stays visible to be undone.

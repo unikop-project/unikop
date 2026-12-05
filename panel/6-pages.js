@@ -1,4 +1,4 @@
-
+// ------------------------------------------------------------------ server editor (a server of «Серверы»)
 // ------------------------------------------------------------------ connection editor (a section's own, or the shared list's)
 // A name from the subscription's address when none is given: sub.provider.net → provider.
 function nameFromUrl(url) {
@@ -91,7 +91,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     b.disabled = false;
   } }, T("Проверить"));
   nameInput = bText(c, "name", { placeholder: c.type === "subscription" ? T("Из адреса, если пусто") : c.type === "link" ? T("Из ссылки, если пусто") : T("напр. NL"), "data-field": "name", maxlength: 64 });
-  const nameField = field(T("Имя"), nameInput, st.shared ? T("Так сервер называется в списке и в секциях, которые его используют.") : T("Так сервер называется в секции и в режимах «Самый быстрый» и «По приоритету»."));
+  const nameField = field(T("Имя"), nameInput, T("Так сервер называется в «Серверах» и в секциях, которые его используют."));
   const kindBox = h("div", { "aria-live": "polite" });
   const kindText = (k) => ({ url: T("Это адрес подписки, а не ссылка сервера."), base64: T("Похоже на содержимое подписки, а не на ссылку сервера: вставьте её https-адрес в тип «Подписка»."),
     many: T("Здесь несколько ссылок, а одна ссылка — один сервер. Добавьте их по одной или возьмите адрес подписки у провайдера.") })[k] || "";
@@ -104,7 +104,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
   };
   kindNote();
   const body = [];
-  const users = st.shared && !isNew ? serverUsers(orig.name) : [];
+  const users = isNew ? [] : serverUsers(orig.name);
   if (users.length) body.push(h("div", { class: "note" }, h("span", {}, T("Используется в секциях: ") + users.map((x) => x.name).join(", ") + T(". Правка коснётся всех."))));
   // A new server starts as a link; the other kinds are one click away, the name carries over.
   if (isNew) body.push(h("div", { class: "seg type-seg", role: "group", "aria-label": T("Тип сервера") }, Object.entries(CONN_TYPES).map(([k, t]) =>
@@ -129,7 +129,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     // touched fields wait under «Дополнительно».
     Object.assign(c, Object.assign({ user_agent: "Happ", update_interval: "1h", prefix: "", suffix: "", rename: "", hwid: "", filter: { mode: "all" } }, c));
     c.patch_text = c.patch_text ?? (c.patch && Object.keys(c.patch).length ? JSON.stringify(c.patch, null, 2) : "");
-    const key = isNew ? null : st.shared ? subKey(null, { shared: true, name: orig.name }) : st.savedName ? subKey(null, orig, st.savedName) : null;
+    const key = isNew ? null : subKey(null, { shared: true, name: orig.name });
     const known = key && (S.status.subscriptions || {})[key];
     const advanced = c.user_agent !== "Happ" || c.update_interval !== "1h" || c.hwid || c.prefix || c.suffix || c.rename || c.patch_text || c.allow_insecure;
     // A loaded subscription opens on what the router has, not on «Вставьте и нажмите…».
@@ -163,16 +163,6 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         } }, T("Обновить сейчас"))) : null);
   }
   if (c.type !== "subscription") body.push(h("div", { style: "margin-top:12px" }, checkBtn, preview));
-  // A server another section needs too goes to the shared list: kept (and downloaded) once.
-  if (!isNew && !st.shared) body.push(h("div", { class: "toolbar wrap to-shared" }, h("span", { class: "muted" }, T("Нужен и в других секциях?")),
-    h("button", { class: "btn small", type: "button", "data-focus-key": "to-shared", onclick: () => {
-      if (sharedServer(orig.name)) { toast(T("В списке серверов уже есть ") + q(orig.name) + T(": переименуйте этот сервер."), "err"); return; }
-      S.cfg.servers = S.cfg.servers || [];
-      S.cfg.servers.push(clone(orig));
-      w.connections[w.connections.indexOf(orig)] = { type: "server", name: orig.name };
-      closeDrawer(); paint();
-      toast(T("Сервер ") + q(orig.name) + T(" перенесён в «Серверы»: теперь его можно выбрать в любой секции."), "ok");
-    } }, icon("server"), T("Перенести в «Серверы»"))));
   const initial = JSON.stringify(c);
   drawer((isNew ? T("Новый сервер") : q(orig.name)) + " · " + T(CONN_TYPES[c.type]), body, {
     level: 2,
@@ -200,12 +190,8 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       } else if (!(await check())) return false;
       if (!c.name) throw new FieldError("name", T("Укажите имя"));
       if (c.name.includes("/")) throw new FieldError("name", T("В имени не может быть «/»"));
-      if (w.connections.some((x) => x !== orig && x.name === c.name)) throw new FieldError("name", (st.shared ? T("В списке уже есть сервер ") : T("В секции уже есть сервер ")) + q(c.name));
-      const renamed = st.shared && !isNew && c.name !== orig.name;
-      if (renamed) {
-        const clash = users.find((x) => (x.connections || []).some((y) => y.type !== "server" && y.name === c.name));
-        if (clash) throw new FieldError("name", T("В секции ") + q(clash.name) + T(" уже есть свой сервер ") + q(c.name));
-      }
+      if (w.connections.some((x) => x !== orig && x.name === c.name)) throw new FieldError("name", T("В «Серверах» уже есть сервер ") + q(c.name));
+      const renamed = !isNew && c.name !== orig.name;
       if (c.type === "subscription") {
         const p = subPayload(c);
         if (p.patch) c.patch = p.patch; else delete c.patch;
@@ -216,6 +202,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       if (c.type === "wireguard") c.conf = String(c.conf || "").trim() + "\n";
       if (!c.allow_insecure) delete c.allow_insecure;
       if (isNew) w.connections.push(c); else w.connections[w.connections.indexOf(orig)] = c;
+      if (isNew && st.onAdd) st.onAdd(c);
       // The sections follow a renamed shared server.
       if (renamed) users.forEach((x) => x.connections.forEach((y) => { if (y.type === "server" && y.name === orig.name) y.name = c.name; }));
       paint();
@@ -225,20 +212,19 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
 
 // ------------------------------------------------------------------ servers (the shared list)
 // A server kept once and chosen in any section: a provider's subscription is added and downloaded once.
-function editSharedServer(orig, paint, type) {
+// onAdd: a section that asked for a new server gets it too.
+function editSharedServer(orig, paint, type, onAdd) {
   S.cfg.servers = S.cfg.servers || [];
-  editConnection({ name: "", connections: S.cfg.servers }, orig || null, orig ? orig.type : type || "link", paint || render, { shared: true, savedName: null });
+  editConnection({ name: "", connections: S.cfg.servers }, orig || null, orig ? orig.type : type || "link", paint || render, { shared: true, savedName: null, onAdd });
 }
 VIEWS.servers = () => {
   const list = S.cfg.servers || [];
   const add = h("button", { class: "btn primary", type: "button", "data-focus-key": "add-server", onclick: () => editSharedServer(null, render) }, icon("plus"), T("Добавить"));
-  const lead = h("div", { class: "banner" }, h("div", { class: "grow" },
-    T("Серверы, которые нужны нескольким секциям: обычно подписка вашего VPN-провайдера. Добавьте её здесь один раз, а в секции выберите в шаге «Куда»: роутер скачает её один раз для всех.")));
-  if (!list.length) return [lead, card(T("Серверы"), null, null, h("div", { class: "empty" },
-    h("p", {}, T("Список пуст. Свой сервер секции можно добавить и прямо в ней: этот список нужен, когда один и тот же сервер стоит в нескольких секциях.")),
+  // Every server of the router lives here; a section only points at the ones it uses.
+  if (!list.length) return [card(T("Серверов пока нет"), T("Добавьте подписку VPN-провайдера или отдельный сервер. Секции выбирают их в шаге «Куда отправлять», подписка скачивается один раз для всех."), null,
     h("div", { class: "toolbar wrap" },
       h("button", { class: "btn primary", type: "button", "data-focus-key": "add-server", onclick: () => editSharedServer(null, render, "subscription") }, icon("plus"), T("Подписка провайдера")),
-      h("button", { class: "btn", type: "button", onclick: () => editSharedServer(null, render) }, T("Ссылка, WireGuard или JSON")))))];
+      h("button", { class: "btn", type: "button", onclick: () => editSharedServer(null, render) }, T("Ссылка, WireGuard или JSON"))))];
   const body = h("table", { class: "fit servers" }, h("thead", {}, h("tr", {}, h("th", {}, T("Сервер")), h("th", { class: "hide-sm" }, T("Формат")), h("th", {}, T("Где используется")))),
     h("tbody", {}, list.map((c, i) => {
       const users = serverUsers(c.name), r = Object.assign({}, c, { shared: true });
@@ -249,7 +235,7 @@ VIEWS.servers = () => {
         h("td", { class: "hide-sm" }, h("div", { class: "conn-meta" }, connFormats(null, r).map((f) => h("span", { class: "chip fmt" }, f)))),
         h("td", {}, users.length ? users.map((x) => x.name).join(", ") : h("span", { class: "muted" }, T("ни в одной секции"))));
     })));
-  return [lead, card(T("Серверы"), plural(list.length, "сервер", "сервера", "серверов"), add, body)];
+  return [card(T("Все серверы"), [plural(list.length, "сервер", "сервера", "серверов"), T(" · секции выбирают их в шаге «Куда отправлять»")], add, body)];
 };
 
 // ------------------------------------------------------------------ entries

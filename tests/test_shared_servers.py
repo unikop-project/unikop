@@ -49,15 +49,14 @@ class Expansion(unittest.TestCase):
         c = cfg([dict(SUB)], ("A", [dict(NL), {"type": "server", "name": "Провайдер"}]))
         got = section_connections(c, c["sections"][0])
         self.assertEqual([x["name"] for x in got], ["NL", "Провайдер"])
-        self.assertTrue(got[1]["shared"])
-        self.assertNotIn("shared", got[0])
+        self.assertTrue(all(x["shared"] for x in got))
         self.assertNotIn("shared", c["servers"][0])  # the list itself is not touched
 
     def test_subscription_is_fetched_once(self):
         c = cfg([dict(SUB)], ("A", [{"type": "server", "name": "Провайдер"}]),
                 ("B", [{"type": "server", "name": "Провайдер"}]), ("C", [dict(SUB)]))
         subs = core.section_subscriptions(c)
-        self.assertEqual([k for k, _ in subs], [":servers/Провайдер", "C/Провайдер"])
+        self.assertEqual([k for k, _ in subs], [":servers/Провайдер"])  # C's identical copy is the same server
         self.assertNotIn("shared", subs[0][1])
 
     def test_unused_shared_server_is_not_fetched(self):
@@ -65,6 +64,51 @@ class Expansion(unittest.TestCase):
 
     def test_key_cannot_meet_a_section_key(self):
         self.assertNotEqual(generator.subscription_key("servers", "x"), generator.subscription_key("A", "x", True))
+
+
+class MoveToList(unittest.TestCase):
+    """A section's own server (an older config) moves to the shared list on load."""
+    def test_own_server_becomes_a_reference(self):
+        c = cfg([], ("A", [dict(NL)]))
+        self.assertEqual(c["sections"][0]["connections"], [{"type": "server", "name": "NL"}])
+        self.assertEqual([x["name"] for x in c["servers"]], ["NL"])
+
+    def test_the_same_server_in_two_sections_is_kept_once(self):
+        c = cfg([], ("A", [dict(NL)]), ("B", [dict(NL)]))
+        self.assertEqual(len(c["servers"]), 1)
+        self.assertEqual(c["sections"][1]["connections"], [{"type": "server", "name": "NL"}])
+
+    def test_another_server_with_a_taken_name_is_renamed(self):
+        other = dict(NL, link="trojan://pw@nl2.example:443?security=tls#NL")
+        c = normalize({"version": 3, "sections": [
+            {"name": "A", "action": "connection", "destinations": "a.example", "connections": [dict(NL)]},
+            {"name": "B", "action": "connection", "destinations": "b.example",
+             "connections": [other, dict(NL, name="DE", link="trojan://pw@de.example:443?security=tls#DE")],
+             "urltest": {"enabled": True, "filter": {"mode": "only", "include": ["NL"]}},
+             "fallback": {"enabled": False, "groups": [{"mode": "except", "exclude": ["NL", "DE"]}]}}]})
+        self.assertEqual([x["name"] for x in c["servers"]], ["NL", "NL (B)", "DE"])
+        b = c["sections"][1]
+        self.assertEqual([x["name"] for x in b["connections"]], ["NL (B)", "DE"])
+        self.assertEqual(b["urltest"]["filter"]["include"], ["NL (B)"])
+        self.assertEqual(b["fallback"]["groups"][0]["exclude"], ["NL (B)", "DE"])
+        self.assertEqual(normalize(c), c)  # once moved, nothing moves again
+
+    def test_cached_list_follows_the_move(self):
+        import shutil
+        import tempfile
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        old_subs = core.P.subs
+        core.P.subs = d
+        self.addCleanup(setattr, core.P, "subs", old_subs)
+        sub = dict(SUB)
+        with open(core.sub_path("A/Провайдер"), "w") as f:
+            f.write("trojan://pw@de.example:443#DE\n")
+        with open(core._source_path("A/Провайдер"), "w") as f:
+            f.write(core.source_fingerprint(dict(sub, user_agent="Happ")) + "\n")
+        c = cfg([], ("A", [sub]))
+        info = core.subscription_info(c)
+        self.assertEqual(info[":servers/Провайдер"]["nodes"], 1)
 
 
 class Generator(unittest.TestCase):

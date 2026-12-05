@@ -1,21 +1,21 @@
-"""Config model v3, shaped after Forkop: a section is a rule with an action, and owns its connections.
+"""Config model v3, shaped after Forkop: a section is a rule with an action; its servers are kept in the
+config's own "servers" list and the section points at the ones it uses.
 
     {
       "version": 3,
       "entries":  [{"id": "main", "name": "Основной", "port": 51821}],
-      "servers":  [{"type": "subscription", "name": "Провайдер", "url": "https://…"}],  # shared, see below
-      "settings": {...},                       # DNS, traffic, updates, service (see DEFAULT_SETTINGS)
-      "sections": [{
-        "name": "Заблокированное", "enabled": true,
-        "action": "connection" | "bypass" | "block",
-        "connections": [                       # only for action "connection"
+      "servers":  [                            # every server, kept once (see move_servers_to_list)
           {"type": "link", "name": "NL", "link": "vless://…"},
           {"type": "wireguard", "name": "Дом", "conf": "[Interface]…"},      # WireGuard or AmneziaWG
           {"type": "subscription", "name": "Провайдер", "url": "https://…", "user_agent": "Happ",
            "hwid": "", "update_interval": "1h", "prefix": "", "suffix": "", "rename": "", "patch": {},
            "filter": {"mode": "all"}},
-          {"type": "json", "name": "Свой", "outbound": {...}},
-          {"type": "server", "name": "Провайдер"}],  # one of "servers", shared by several sections
+          {"type": "json", "name": "Свой", "outbound": {...}}],
+      "settings": {...},                       # DNS, traffic, updates, service (see DEFAULT_SETTINGS)
+      "sections": [{
+        "name": "Заблокированное", "enabled": true,
+        "action": "connection" | "bypass" | "block",
+        "connections": [{"type": "server", "name": "NL"}, {"type": "server", "name": "Провайдер"}],
         "urltest":  {"enabled": false, "filter": {"mode": "all"}, "url": "", "interval": "3m",
                      "tolerance": 50, "idle_timeout": "30m", "interrupt": false},
         "fallback": {"enabled": false, "groups": [{"name": "…", "mode": "only|except|rest|direct",
@@ -329,6 +329,48 @@ def _check_connection(c, seen, where, types):
         check_subscription(c, cname)
 
 
+def _same_server(a, b):
+    strip = lambda c: {k: v for k, v in c.items() if k not in ("name", "shared")}
+    return strip(a) == strip(b)
+
+
+def move_servers_to_list(cfg):
+    """Servers live only in the config's own list; a section refers to them by name. A section's own
+    server (older configs, an edit over SSH, a draft from an older panel) moves there in place: the
+    same server under the same name is kept once, another one with a taken name becomes «NL (Секция)»,
+    and the section's URLTest and Fallback name lists follow the new name. Works in place."""
+    servers = cfg.setdefault("servers", [])
+    if not isinstance(servers, list):
+        return cfg
+    for s in cfg.get("sections") or []:
+        if not isinstance(s, dict) or not isinstance(s.get("connections"), list):
+            continue
+        renamed = {}
+        for i, c in enumerate(s["connections"]):
+            if not isinstance(c, dict) or c.get("type") not in CONNECTION_TYPES:
+                continue
+            name = str(c.get("name", "")).strip()
+            have = next((x for x in servers if isinstance(x, dict) and x.get("name") == name), None)
+            if have is None or not _same_server(have, c):
+                if have is not None:
+                    base = "%s (%s)" % (name, str(s.get("name", "")).strip())
+                    new, n = base, 2
+                    while any(isinstance(x, dict) and x.get("name") == new for x in servers):
+                        new, n = "%s %d" % (base, n), n + 1
+                    renamed[name] = new
+                    name = new
+                servers.append(dict(c, name=name))
+            s["connections"][i] = {"type": SHARED, "name": name}
+        if renamed:
+            filters = [(s.get("urltest") or {}).get("filter")] + list((s.get("fallback") or {}).get("groups") or [])
+            for f in filters:
+                if isinstance(f, dict):
+                    for key in ("include", "exclude"):
+                        if isinstance(f.get(key), list):
+                            f[key] = [renamed.get(x, x) for x in f[key]]
+    return cfg
+
+
 def section_connections(cfg, s):
     """A section's servers with the shared ones in place of their references, in the section's order.
     A shared server keeps its own name and is marked "shared" (its subscription is cached once)."""
@@ -393,6 +435,7 @@ def normalize(cfg):
     # Servers kept once and used by any section: a provider's subscription is added (and downloaded) once.
     servers = cfg.setdefault("servers", [])
     _expect(servers, list, "servers")
+    move_servers_to_list(cfg)
     shared = set()
     for c in servers:
         _check_connection(c, shared, tr("список серверов"), CONNECTION_TYPES)

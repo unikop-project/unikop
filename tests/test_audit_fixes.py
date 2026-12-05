@@ -103,7 +103,7 @@ class LocalFiles(unittest.TestCase):
         cfg = model.normalize({"version": 2, "sections": [{"name": "S", "connections": [
             {"type": "subscription", "name": "x", "url": path}]}]})
         subs, warnings, _ = core.refresh_subscriptions(cfg, force=True)
-        self.assertEqual(subs["S/x"], [])
+        self.assertEqual(subs[":servers/x"], [])
         self.assertNotIn("hunter2", " ".join(warnings))
         self.assertNotIn("secret", " ".join(warnings))
 

@@ -137,7 +137,7 @@ const setupChecks = () => {
     conf: !!S.setupDl || anyTunnel() || seen,
     client: anyTunnel() || seen,
     policy: seen,
-    vpn: (S.cfg.servers || []).length > 0 || S.cfg.sections.some((s) => s.action === "connection" && (s.connections || []).length),
+    vpn: (S.cfg.servers || []).length > 0,
     sections: S.cfg.sections.length > 0 && !!st.applied_at && !st.config_changed,
     devices: new Set(conns.map((c) => c.source).filter(Boolean)).size, conns: conns.length,
   };
@@ -258,14 +258,12 @@ const SETUP_BODY = {
   // subscription. Kept once in «Серверы», it is then chosen in any section.
   vpn: () => {
     const list = S.cfg.servers || [];
-    const own = S.cfg.sections.filter((s) => s.action === "connection" && (s.connections || []).some((c) => c.type !== "server"));
     return h("div", { class: "setup-one" },
       h("p", {}, T("unikop сам не VPN: трафик секций уходит через ваш сервер. Обычно это подписка VPN-провайдера — https-адрес из его приложения или личного кабинета; подойдёт и одна ссылка vless://, trojan:// и т. п., или конфиг WireGuard.")),
-      list.length ? h("p", {}, T("В списке серверов: ") + list.map((c) => c.name).join(", ") + T(". Секции выберут их в шаге «Куда»."))
-        : own.length ? h("p", {}, T("Свои серверы уже есть в секциях: ") + own.map((s) => s.name).join(", ") + T(". Если один сервер нужен нескольким секциям, перенесите его в «Серверы».")) : null,
+      list.length ? h("p", {}, T("В «Серверах»: ") + list.map((c) => c.name).join(", ") + T(". Секции выбирают их в шаге «Куда отправлять».")) : null,
       h("div", { class: "toolbar wrap" },
         list.length ? h("button", { class: "btn", type: "button", onclick: () => go("servers") }, icon("server"), T("Открыть «Серверы»")) : [
-          h("button", { class: "btn" + (own.length ? "" : " primary"), type: "button", "data-focus-key": "setup-sub", onclick: () => { go("servers"); editSharedServer(null, render, "subscription"); } }, icon("plus"), T("Подписка провайдера")),
+          h("button", { class: "btn primary", type: "button", "data-focus-key": "setup-sub", onclick: () => { go("servers"); editSharedServer(null, render, "subscription"); } }, icon("plus"), T("Подписка провайдера")),
           h("button", { class: "btn", type: "button", onclick: () => { go("servers"); editSharedServer(null, render); } }, T("Ссылка, WireGuard или JSON"))]),
       h("p", { class: "hint muted" }, T("Адрес подписки хранится только на роутере. Роутер скачивает её сам и обновляет по расписанию.")));
   },

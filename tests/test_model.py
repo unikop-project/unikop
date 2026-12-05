@@ -138,7 +138,7 @@ class Generate(unittest.TestCase):
     def setUp(self):
         self.cfg = example()
         self.keys = keys_for(self.cfg)
-        self.subs = {"Заблокированное/Провайдер": SUB}
+        self.subs = {":servers/Провайдер": SUB}
         self.files = {k: "/d/rs/%s.srs" % k for k, _, _, _ in wanted_rule_sets(normalize(self.cfg))}
 
     def gen(self, cfg=None, files=None):
@@ -173,7 +173,7 @@ class Generate(unittest.TestCase):
         self.assertEqual(blocked_list, {"rule_set": ["list-ru_blocked_all"], "action": "route",
                                         "outbound": "fo:ut:Заблокированное"})
         self.assertEqual(blocked_own["outbound"], "fo:ut:Заблокированное")
-        self.assertEqual(tv, {"source_ip_cidr": ["192.168.0.60/32"], "action": "route", "outbound": "fo:ТВ/NL"})
+        self.assertEqual(tv, {"source_ip_cidr": ["192.168.0.60/32"], "action": "route", "outbound": "fo:ТВ/NL (ТВ)"})
         self.assertEqual(sb["route"]["final"], "direct")
         self.assertEqual(warnings, [])
 
@@ -305,7 +305,7 @@ class Generate(unittest.TestCase):
         sb, warnings, _ = self.gen(cfg)
         rules = sb["route"]["rules"]
         self.assertIn({"protocol": "quic", "action": "reject"}, rules)
-        self.assertIn({"inbound": ["lists-in"], "action": "route", "outbound": "fo:ТВ/NL"}, rules)
+        self.assertIn({"inbound": ["lists-in"], "action": "route", "outbound": "fo:ТВ/NL (ТВ)"}, rules)
         self.assertEqual(sb["inbounds"][0]["listen"], "127.0.0.1")
         empty = next(r for r in rules if r.get("domain_suffix") == ["x.com"])
         self.assertEqual(empty["outbound"], "direct")
@@ -323,7 +323,7 @@ class Generate(unittest.TestCase):
         sb, _, _ = self.gen(cfg)
         rules = sb["route"]["rules"]
         self.assertFalse(any(r.get("rule_set") == ["list-ads"] for r in rules))
-        self.assertEqual(rules[-1], {"inbound": ["in-tv"], "action": "route", "outbound": "fo:ТВ/NL"})
+        self.assertEqual(rules[-1], {"inbound": ["in-tv"], "action": "route", "outbound": "fo:ТВ/NL (ТВ)"})
 
     def test_errors_surface_as_config_errors(self):
         cfg = example()

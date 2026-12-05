@@ -356,6 +356,36 @@ def _source_path(key):
     return sub_path(key)[:-4] + ".src"
 
 
+def _adopt_cache(key, conn):
+    """A subscription that moved (a section's own one became a shared server, a server was renamed)
+    keeps its downloaded list: the cache of the same source under its old key is copied to the new
+    one, so the move neither waits for the provider nor goes without servers. Same source = the same
+    fingerprint; a cache without one is not taken."""
+    path = sub_path(key)
+    if os.path.exists(path) or not os.path.isdir(P.subs):
+        return
+    fp = source_fingerprint(conn)
+    for name in sorted(os.listdir(P.subs)):
+        if not name.endswith(".src"):
+            continue
+        src = os.path.join(P.subs, name)
+        try:
+            with open(src) as f:
+                if f.read().strip() != fp:
+                    continue
+            with open(src[:-4] + ".txt", encoding="utf-8") as f:
+                text = f.read()
+        except OSError:
+            continue
+        try:
+            write_atomic(path, text)
+            write_atomic(_source_path(key), fp + "\n")
+            os.utime(path, (os.path.getmtime(src[:-4] + ".txt"),) * 2)
+        except OSError:
+            pass
+        return
+
+
 def _cached_source(key):
     try:
         with open(_source_path(key)) as f:
@@ -372,6 +402,7 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False)
     fetch = fetch or fetch_subscription
     result, warnings, changed, refused = {}, [], False, []
     for key, conn in section_subscriptions(cfg):
+        _adopt_cache(key, conn)
         path = sub_path(key)
         fp = source_fingerprint(conn)
         # a cache from before fingerprints counts as this source: no refetch storm on an update
@@ -457,7 +488,8 @@ def preview_subscription(conn, cached_key=None, fetch=None):
 
 def subscription_info(cfg):
     info = {}
-    for key, _ in section_subscriptions(cfg):
+    for key, conn in section_subscriptions(cfg):
+        _adopt_cache(key, conn)
         path = sub_path(key)
         if os.path.exists(path):
             links = _cached_links(key)
@@ -811,7 +843,10 @@ def validate(cfg):
     except ModelError as exc:
         raise UnikopError(str(exc))
     keys = read_json(P.keys, {})
-    subs = {key: _cached_links(key) for key, _ in section_subscriptions(cfg)}
+    subs = {}
+    for key, conn in section_subscriptions(cfg):
+        _adopt_cache(key, conn)
+        subs[key] = _cached_links(key)
     # Entries without keys yet get throwaway ones: they are created for real on save.
     from .wgkeys import keypair
     probe = dict(keys)
@@ -926,7 +961,14 @@ def list_snapshot_ids():
 def snapshot_diff(snap, cur):
     """How a snapshot differs from the saved config, from the snapshot's side: sections it has that the
     config lacks ("back"), the config's sections it lacks ("gone"), those that differ ("changed"), and
-    which other parts differ ("other": settings, servers, entries)."""
+    which other parts differ ("other": settings, servers, entries). Both sides are compared as the
+    model has them: an older snapshot with the sections' own servers is not «changed» for that."""
+    from .model import ModelError, normalize
+
+    try:
+        snap, cur = normalize(snap), normalize(cur)
+    except (ModelError, TypeError, ValueError, AttributeError):
+        pass  # one side does not read as a model config: compared as it is
     a = {s.get("name"): s for s in snap.get("sections") or []}
     b = {s.get("name"): s for s in cur.get("sections") or []}
     return {"back": [n for n in a if n not in b], "gone": [n for n in b if n not in a],

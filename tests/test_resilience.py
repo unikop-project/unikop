@@ -101,12 +101,12 @@ class RuleSets(Root):
             seen.append(conn["hwid"])
             return "trojan://pw@a.example:443#A\n"
         subs, warnings, changed = core.refresh_subscriptions(normalize(cfg), fetch=fetch)
-        self.assertEqual((subs, warnings, changed, seen), ({"S/P": ["trojan://pw@a.example:443#A"]}, [], True, ["abc"]))
+        self.assertEqual((subs, warnings, changed, seen), ({":servers/P": ["trojan://pw@a.example:443#A"]}, [], True, ["abc"]))
 
         def down(conn):
             raise OSError("down")
         subs, warnings, _ = core.refresh_subscriptions(normalize(cfg), force=True, fetch=down)
-        self.assertEqual(subs["S/P"], ["trojan://pw@a.example:443#A"])
+        self.assertEqual(subs[":servers/P"], ["trojan://pw@a.example:443#A"])
         self.assertIn("используется прежний", warnings[0])
 
 
@@ -125,31 +125,31 @@ class SubscriptionSource(Root):
                 raise OSError("down")
             return "trojan://pw@a.example:443#A\n"
         subs, _, _ = core.refresh_subscriptions(self.cfg("https://a.example/s"), fetch=fetch)
-        self.assertEqual(subs["S/P"], ["trojan://pw@a.example:443#A"])
+        self.assertEqual(subs[":servers/P"], ["trojan://pw@a.example:443#A"])
         subs, _, _ = core.refresh_subscriptions(self.cfg("https://a.example/s"), fetch=fetch)
         self.assertEqual(asked, ["https://a.example/s"])  # fresh: not asked again
         subs, warnings, _ = core.refresh_subscriptions(self.cfg("https://b.example/s"), fetch=fetch)
         self.assertEqual(asked[-1], "https://b.example/s")  # a new address is asked at once
-        self.assertEqual(subs["S/P"], [])                   # and A's servers are not B's
+        self.assertEqual(subs[":servers/P"], [])                   # and A's servers are not B's
         self.assertIn("новый адрес", warnings[0])
         with self.assertRaises(core.UnikopError):
             core.refresh_subscriptions(self.cfg("https://b.example/s"), fetch=fetch, strict=True)
         # back to A: its list is still the cached one
         subs, _, _ = core.refresh_subscriptions(self.cfg("https://a.example/s"), fetch=fetch)
-        self.assertEqual(subs["S/P"], ["trojan://pw@a.example:443#A"])
+        self.assertEqual(subs[":servers/P"], ["trojan://pw@a.example:443#A"])
 
     def test_new_address_that_works_replaces_the_list(self):
         lists = {"https://a.example/s": "trojan://pw@a.example:443#A\n", "https://b.example/s": "trojan://pw@b.example:443#B\n"}
         core.refresh_subscriptions(self.cfg("https://a.example/s"), fetch=lambda c: lists[c["url"]])
         subs, warnings, changed = core.refresh_subscriptions(self.cfg("https://b.example/s"), fetch=lambda c: lists[c["url"]])
-        self.assertEqual((subs["S/P"], warnings, changed), (["trojan://pw@b.example:443#B"], [], True))
+        self.assertEqual((subs[":servers/P"], warnings, changed), (["trojan://pw@b.example:443#B"], [], True))
 
     def test_cache_from_before_fingerprints_is_kept(self):
         os.makedirs(core.P.subs, exist_ok=True)
-        with open(core.sub_path("S/P"), "w") as f:
+        with open(core.sub_path(":servers/P"), "w") as f:
             f.write("trojan://pw@old.example:443#O\n")
         subs, _, _ = core.refresh_subscriptions(self.cfg("https://a.example/s"), fetch=lambda c: 1 / 0)
-        self.assertEqual(subs["S/P"], ["trojan://pw@old.example:443#O"])
+        self.assertEqual(subs[":servers/P"], ["trojan://pw@old.example:443#O"])
 
 
 class FirstApplyWarnings(Root):

@@ -831,7 +831,7 @@ function subKey(s, c, sectionName) { return c.shared || c.type === "server" ? ":
 const serverUsers = (name) => S.cfg.sections.filter((s) => (s.connections || []).some((c) => c.type === "server" && c.name === name));
 function connSummary(s, c) {
   c = resolveConn(c);
-  if (c.type === "missing") return T("нет в списке серверов");
+  if (c.type === "missing") return T("нет в «Серверах»");
   if (c.type === "link") return linkSummary(c.link || "");
   if (c.type === "wireguard") return wgSummary(c.conf || "");
   if (c.type === "json") return T("JSON sing-box") + ((c.outbound || {}).server ? " · " + c.outbound.server + (c.outbound.server_port ? ":" + c.outbound.server_port : "") : "");

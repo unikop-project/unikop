@@ -151,7 +151,7 @@ class GeneratorTunnels(unittest.TestCase):
         conns = cfg["sections"][0]["connections"]
         conns.insert(0, {"type": "link", "name": "xh", "link": self.X})
         conns.append({"type": "subscription", "name": "prov", "url": "https://s.example/x"})
-        sb, _, items = generate_all(cfg, keys_for(cfg), {"x/prov": [self.X, "trojan://pw@t.example:443#T"]})
+        sb, _, items = generate_all(cfg, keys_for(cfg), {":servers/prov": [self.X, "trojan://pw@t.example:443#T"]})
         self.assertEqual([(t, k) for t, k, _ in items], [("x/xh", "link"), ("x/awg", "awg"), ("x/XH", "link")])
         ports = {o["tag"]: o["server_port"] for o in sb["outbounds"] if o["type"] == "socks"}
         self.assertEqual(ports, {"x/xh": 52080, "x/awg": 52081, "x/XH": 52082})
