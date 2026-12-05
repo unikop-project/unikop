@@ -325,6 +325,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise UnikopError(tr("lines: нужно число"))
         self.send(200, logs.read(q.get("source"), (q.get("level") or ["info"])[0], lines))
 
+    def h_post_srcip(self, rest):
+        """POST /api/srcip/check {"wait": 20}: whether the devices' own addresses reach sing-box (see srcip.check)."""
+        from . import srcip
+        if rest != ["check"]:
+            return self.fail(404, tr("не найдено"))
+        self.send(200, srcip.check(self.body().get("wait", 20)))
+
     def h_post_logs(self, rest):
         """POST /api/logs/clear: entries up to now are left out of the Logs page (journald keeps them)."""
         from . import logs

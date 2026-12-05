@@ -107,3 +107,36 @@ def verdict(sources):
         return "no-traffic"
     tunnel = [s for s in sources if s.startswith("10.77.")]
     return "masqueraded" if len(tunnel) == len(sources) else "preserved"
+
+
+_checking = __import__("threading").Lock()
+
+
+def check(wait=20, clash=None, sleep=None, clock=None):
+    """The panel's «Проверить и включить»: the exemption on for `wait` seconds (it goes back off unless
+    the setting is on), the sources of new connections through our entries counted meanwhile.
+    {"verdict": "preserved" | "masqueraded" | "no-traffic" | "no-entry", "sources": [[ip, n], …]}"""
+    import time
+    clash = clash or core.clash
+    sleep, clock = sleep or time.sleep, clock or time.time
+    if not _checking.acquire(blocking=False):
+        raise core.UnikopError(tr("проверка уже идёт — дождитесь её итога"))
+    try:
+        on = bool(core.load_config()["settings"].get("preserve_source_ip"))
+        ifaces = entry_interfaces()
+        if not ifaces:
+            return {"verdict": "no-entry", "sources": []}
+        apply(True, ifaces)
+        seen = collections.Counter()
+        try:
+            deadline = clock() + max(5, min(int(wait), 60))
+            while clock() < deadline:
+                for k, v in observed_sources(clash("/connections").get("connections")).items():
+                    seen[k] = max(seen[k], v)
+                sleep(2)
+        finally:
+            if not on:
+                apply(False)
+        return {"verdict": verdict(seen), "sources": [list(x) for x in seen.most_common(10)]}
+    finally:
+        _checking.release()

@@ -342,11 +342,8 @@ function durationInput(o, k, def, key) {
   if (secs !== null && !(Number.isInteger(secs) && secs > 0)) return bText(o, k, { placeholder: def, "data-field": key });
   const unit = [...DUR_UNITS].reverse().find(([, , m]) => show % m === 0) || DUR_UNITS[0];
   const num = h("input", { type: "number", inputmode: "numeric", min: 1, step: 1, "data-field": key,
-    value: secs === null ? "" : secs / unit[2], placeholder: String(defSecs / unit[2]), oninput: () => sync() });
-  const sel = select(unit[0], DUR_UNITS.map(([v, t]) => ({ v, t: T(t) })), { "aria-label": T("Единица"), onchange: () => {
-    if (num.value === "") num.placeholder = String(Math.max(1, Math.round(defSecs / DUR_UNITS.find((u) => u[0] === sel.value)[2])));
-    sync();
-  } });
+    value: secs === null ? "" : secs / unit[2], oninput: () => sync() });  // empty = the default, said under the field
+  const sel = select(unit[0], DUR_UNITS.map(([v, t]) => ({ v, t: T(t) })), { "aria-label": T("Единица"), onchange: () => sync() });
   const sync = () => { o[k] = num.value === "" ? "" : Math.round(+num.value) + sel.value; };
   return h("div", { class: "unit", "data-single": "1" }, num, sel);
 }
@@ -381,12 +378,31 @@ function secret(o, k, placeholder, key) {
 }
 // A warning with a way out, inside a form.
 const note = (text, ...actions) => h("div", { class: "note", role: "note" }, h("div", {}, text), actions.length ? h("div", { class: "toolbar wrap" }, actions) : null);
+// «Сохранять IP устройств» is turned on only once the router shows it works: for 20 seconds the router
+// lets the devices' own addresses through and looks at what arrives. The SSH command stays for the curious.
+let srcipBusy = false;
+async function srcipRun(after) {
+  if (srcipBusy) return;
+  srcipBusy = true;
+  toast(T("Проверяю 20 секунд: откройте пару сайтов на устройстве из правила Policy Engine."), "");
+  try {
+    const r = await api("srcip/check", { method: "POST", body: { wait: 20 } });
+    if (r.verdict === "preserved") {
+      ST().preserve_source_ip = true;
+      toast(T("Адреса устройств доходят (") + r.sources.slice(0, 3).map((x) => x[0]).join(", ") + T("): «Сохранять IP устройств» включится после «Применить»."), "ok");
+    } else if (r.verdict === "masqueraded") toast(T("Все соединения пришли с адреса туннеля: UniFi подменяет адреса иначе, включать бесполезно. Условия по устройствам здесь не сработают."), "err");
+    else if (r.verdict === "no-entry") toast(T("VPN Client UniFi, подключённый к точке входа, не найден: сначала пройдите «Настройка UniFi»."), "warn");
+    else toast(T("Новых соединений через точку входа не было. Откройте сайт на устройстве из правила и проверьте снова."), "warn");
+  } catch (e) { toast(plainError(e.message).text, "err"); }
+  srcipBusy = false;
+  if (after) after(); else render();
+}
+const srcipSsh = () => h("details", { class: "ssh-fold" }, h("summary", {}, T("То же по SSH")), h("div", {}, cmd("unikop srcip check")));
 // Device conditions match the device's own address, which only reaches sing-box with this setting on.
 function srcipNote(after) {
   if (ST().preserve_source_ip) return null;
-  return note([T("Условия по устройствам не сработают: выключено «Сохранять IP устройств», и sing-box видит у всех один адрес туннеля. Перед включением проверьте роутер:"), " ", cmd("unikop srcip check")],
-    h("button", { class: "btn small", type: "button", onclick: () => { ST().preserve_source_ip = true; toast(T("«Сохранять IP устройств» включится после «Применить»"), "ok"); after(); } },
-      T("Включить «Сохранять IP устройств»")));
+  return note([T("Условия по устройствам не сработают: выключено «Сохранять IP устройств», и служба видит у всех один адрес туннеля."), srcipSsh()],
+    h("button", { class: "btn small", type: "button", onclick: () => srcipRun(after) }, T("Проверить и включить")));
 }
 
 // UniFi clients, for the device pickers: same origin when the panel runs inside UniFi.

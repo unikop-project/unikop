@@ -265,7 +265,7 @@ VIEWS.entries = () => {
         icon("download"), h("span", { class: "hide-sm" }, ".conf")) : h("span", { class: "muted" }, T("сохраните, чтобы скачать")))))));
   return [
     h("div", { class: "banner" }, h("div", { class: "grow" }, T("Точка входа — WireGuard VPN Client в UniFi, через который Policy Engine отправляет устройства в секции. Обычно хватает одной: устройства различаются в секциях по IP. Несколько нужно, если удобнее делить по сетям или VLAN.")),
-      h("div", { class: "toolbar" }, h("button", { class: "btn small", type: "button", onclick: () => go("setup") }, icon("plug"), T("Подключение")))),
+      h("div", { class: "toolbar" }, h("button", { class: "btn small", type: "button", onclick: () => go("setup") }, icon("plug"), T("Настройка UniFi")))),
     card(T("Точки входа"), T("До четырёх"), S.cfg.entries.length < 4 ? h("button", { class: "btn primary", onclick: () => editEntry(null), "data-focus-key": "add-entry" }, icon("plus"), T("Добавить")) : null, body, { help: helpLink("setup", T("Точки входа")) }),
   ];
 };
@@ -327,6 +327,19 @@ VIEWS.settings = () => {
   if (system) return [...head, serviceControlCard(), languageCard(), uiCard(), coreCard(), aboutCard(), updateCard()];
   return [
     ...head,
+    card(T("Поведение трафика"), null, null, h("div", { class: "card-body" },
+      field(T("Если сервер секции не отвечает"), bSelect(st, "on_failure", [
+        { v: "direct", t: T("Пускать трафик секции напрямую, пока не восстановится (сеть не пропадает)") },
+        { v: "block", t: T("Блокировать трафик секции (ничего не уходит мимо прокси)") }], rerender), T("Проверка каждые 30 секунд по адресу проверки задержки: напрямую — после двух неудачных проверок подряд, обратно — после трёх удачных. Если пропал весь интернет, ничего не переключается.")),
+      field(T("Адрес проверки задержки"), testUrlField(st, "latency_test_url", { focusKey: "latency-url", after: rerender }),
+        T("По нему проверяются серверы и интернет напрямую. Секция может задать свой в «Самый быстрый».")),
+      bCheck(st, "disable_quic", T("Отключить QUIC (HTTP/3) — сайты перейдут на TCP, это часто ускоряет YouTube через прокси"), rerender),
+      bCheck(st, "bittorrent_direct", T("BitTorrent всегда напрямую"), rerender),
+      bCheck(st, "private_direct", T("Локальные адреса (10.x, 192.168.x и т. п.) всегда напрямую"), rerender),
+      bCheck(st, "preserve_source_ip", T("Сохранять IP устройств — нужно для условий «Только для устройств» и «Весь трафик устройств»"), rerender),
+      h("div", { class: "hint muted srcip-hint" }, T("Убирает NAT UniFi только для своего VPN Client."),
+        st.preserve_source_ip ? null : [" ", h("button", { class: "btn link-btn", type: "button", onclick: () => srcipRun() }, T("Проверить и включить")), srcipSsh()]),
+      devicesField(st, "excluded_devices", T("Исключённые устройства"), st.preserve_source_ip ? T("Их трафик всегда идёт напрямую, мимо всех секций.") : T("Их трафик всегда идёт напрямую, мимо всех секций. Работает только с «Сохранять IP устройств»."))), { help: helpLink("srcip", T("Поведение трафика")) }),
     card("DNS", T("Домены секций узнаются из самих соединений: по имени сайта в начале TLS- и HTTP-соединения (SNI, Host). DNS решает другое: кто видит, какие сайты открывают устройства, и какой адрес сайта получит прокси."), null, h("div", { class: "card-body" },
       field(T("DNS устройств"), bSelect(st, "dns_mode", [
         { v: "unifi", t: T("DNS UniFi — как без unikop") },
@@ -347,31 +360,21 @@ VIEWS.settings = () => {
           ? T("Устройства остаются на sing-box: пока его DNS-сервер не отвечает, у них не открываются сайты, но имена не видит ни UniFi, ни провайдер. Остановка службы unikop всё равно возвращает устройства на DNS UniFi.")
           : T("Через полторы минуты без ответов устройства временно спрашивают UniFi (имена видит его DNS-сервер), а через минуту после восстановления возвращаются.")) : null,
       field(T("DNS-серверы"), onBlur(bList(st, "dns_servers", { style: "min-height:76px", placeholder: "https://1.1.1.1/dns-query\ntls://dns.google\n8.8.8.8" })), st.dns_mode === "singbox" ? T("Используется первый сервер из списка.") : T("Используется первый сервер из списка. Пусто — резолвер самого роутера: надёжнее, не зависит от внешнего DNS.")),
-      field(T("Bootstrap DNS (для имён DNS-серверов)"), onBlur(bList(st, "bootstrap_dns", { style: "min-height:40px", placeholder: T("напр. 77.88.8.8") })), T("Только IP. Через него роутер узнаёт адрес DNS-сервера, заданного именем, например dns.google.")),
-      h("div", { class: "row" },
+      field(T("DNS через секцию"), bSelect(st, "dns_detour_section", sectionOpts(T("Напрямую"), "dns_detour_section"), rerender)),
+      // Rarely touched: open by itself when something here is set.
+      h("details", { class: "more", open: (st.bootstrap_dns || []).some((x) => String(x).trim()) || (st.dns_strategy && st.dns_strategy !== "prefer_ipv4") || String(st.static_hosts || "").trim() ? true : null },
+        h("summary", {}, T("Дополнительно")),
+        field(T("Bootstrap DNS (для имён DNS-серверов)"), onBlur(bList(st, "bootstrap_dns", { style: "min-height:40px", placeholder: T("напр. 77.88.8.8") })), T("Только IP. Через него роутер узнаёт адрес DNS-сервера, заданного именем, например dns.google.")),
         field(T("Стратегия"), bSelect(st, "dns_strategy", [{ v: "prefer_ipv4", t: T("Сначала IPv4") }, { v: "prefer_ipv6", t: T("Сначала IPv6") }, { v: "ipv4_only", t: T("Только IPv4") }, { v: "ipv6_only", t: T("Только IPv6") }], rerender)),
-        field(T("DNS через секцию"), bSelect(st, "dns_detour_section", sectionOpts(T("Напрямую"), "dns_detour_section"), rerender))),
-      field(T("Статические записи"), onBlur(bArea(st, "static_hosts", { style: "min-height:56px", placeholder: T("напр. 192.168.0.20 nas.home media.home") })), T("Как в hosts: IP и имена через пробел."))), {}),
-    card(T("Трафик"), null, null, h("div", { class: "card-body" },
-      field(T("Если сервер секции не отвечает"), bSelect(st, "on_failure", [
-        { v: "direct", t: T("Пускать трафик секции напрямую, пока не восстановится (сеть не пропадает)") },
-        { v: "block", t: T("Блокировать трафик секции (ничего не уходит мимо прокси)") }], rerender), T("Проверка каждые 30 секунд по адресу проверки задержки: напрямую — после двух неудачных проверок подряд, обратно — после трёх удачных. Если пропал весь интернет, ничего не переключается.")),
-      bCheck(st, "disable_quic", T("Отключить QUIC (HTTP/3) — сайты перейдут на TCP, это часто ускоряет YouTube через прокси"), rerender),
-      bCheck(st, "bittorrent_direct", T("BitTorrent всегда напрямую"), rerender),
-      bCheck(st, "private_direct", T("Локальные адреса (10.x, 192.168.x и т. п.) всегда напрямую"), rerender),
-      bCheck(st, "preserve_source_ip", T("Сохранять IP устройств — нужно для условий «Только для устройств» и «Весь трафик устройств»"), rerender),
-      h("div", { class: "hint muted", style: "font-size:12px;margin:-6px 0 14px 40px" }, T("Убирает NAT UniFi только для своего VPN Client. Перед включением проверьте на роутере:"), " ", cmd("unikop srcip check")),
-      devicesField(st, "excluded_devices", T("Исключённые устройства"), st.preserve_source_ip ? T("Их трафик всегда идёт напрямую, мимо всех секций.") : T("Их трафик всегда идёт напрямую, мимо всех секций. Работает только с «Сохранять IP устройств»."))), { help: helpLink("srcip", T("Трафик")) }),
+        field(T("Статические записи"), onBlur(bArea(st, "static_hosts", { style: "min-height:56px", placeholder: T("напр. 192.168.0.20 nas.home media.home") })), T("Как в hosts: IP и имена через пробел.")))), {}),
     card(T("Списки и наборы правил"), null, null, h("div", { class: "card-body" },
       h("div", { class: "row" },
         field(T("Обновлять"), bSelect(st, "update_interval", [["1h", 1, "ч"], ["3h", 3, "ч"], ["6h", 6, "ч"], ["12h", 12, "ч"], ["1d", 1, "д"], ["3d", 3, "д"], ["7d", 7, "д"]]
           .concat(["1h", "3h", "6h", "12h", "1d", "3d", "7d"].includes(st.update_interval) ? [] : [[st.update_interval, st.update_interval, ""]])
           .map(([v, n, u]) => ({ v, t: u ? (n === 1 && u === "ч" ? T("раз в час") : n === 1 && u === "д" ? T("раз в день") : T("раз в ") + n + " " + T(u)) : v })), rerender)),
         field(T("Скачивать через секцию"), bSelect(st, "lists_via_section", sectionOpts(T("Напрямую"), "lists_via_section"), rerender))),
-      listsStatus(),
-      field(T("Адрес проверки задержки"), testUrlField(st, "latency_test_url", { focusKey: "latency-url", after: rerender }),
-        T("По нему проверяются серверы и интернет напрямую. Секция может задать свой в «Самый быстрый»."))), {}),
-    card(T("Логи"), null, null, h("div", { class: "card-body" }, field(T("Уровень логов"), bSelect(st, "log_level", [["error", "error"], ["warn", "warning"], ["info", "info"], ["debug", "debug"]].map(([v, k]) => ({ v, t: T(LOG_LEVELS.find((x) => x[0] === k)[1]) + " · " + v })), rerender), T("Сколько пишет sing-box. «Всё и отладка» — для разбора проблем: журнал быстро растёт.")),
+      listsStatus()), {}),
+    card(T("Уровень логов"), null, null, h("div", { class: "card-body" }, field(T("Уровень"), bSelect(st, "log_level", [["error", "error"], ["warn", "warning"], ["info", "info"], ["debug", "debug"]].map(([v, k]) => ({ v, t: T(LOG_LEVELS.find((x) => x[0] === k)[1]) + " · " + v })), rerender), T("Сколько пишет служба. «Всё и отладка» — для разбора проблем: журнал быстро растёт.")),
       h("div", { class: "hint" }, T("Смотреть: страница"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("logs") }, T("Логи")), T(", или по SSH:"), " ", cmd("journalctl -u unikop -f"))), {}),
     snapshotsCard(),
   ];
@@ -385,6 +388,17 @@ async function loadSnapshots() {
   S.snaps.loading = false;
   if (S.page === "settings") render();
 }
+// What opening a snapshot would change against the saved config, in a line.
+const SNAP_OTHER = { settings: "настройки", servers: "серверы", entries: "точки входа" };
+function snapDiffText(d) {
+  const out = [];
+  if (d.back.length) out.push(T("вернёт: ") + firstN(d.back, 2));
+  if (d.gone.length) out.push(T("уберёт: ") + firstN(d.gone, 2));
+  if (d.changed.length) out.push(T("другие: ") + firstN(d.changed, 2));
+  if (d.order && !d.back.length && !d.gone.length) out.push(T("другой порядок секций"));
+  if (d.other.length) out.push(T("иначе: ") + d.other.map((k) => T(SNAP_OTHER[k])).join(", "));
+  return out.length ? out.join(" · ") : T("совпадает с текущей");
+}
 function snapshotsCard() {
   const sn = S.snaps;
   if (!sn.list && !sn.error && !sn.loading) loadSnapshots();
@@ -393,7 +407,8 @@ function snapshotsCard() {
     : !sn.list.length ? h("div", { class: "card-body muted" }, T("Пока пусто: снимок появится после следующего «Применить», которое что-то изменит."))
     : h("table", { class: "snaps" }, h("tbody", {}, sn.list.map((x) => h("tr", {},
         h("td", {}, T("работала до ") + fmtTime(x.at), h("div", { class: "muted small" }, fmtAgo(x.at))),
-        h("td", { class: "muted" }, plural(x.sections, "секция", "секции", "секций") + (x.enabled !== x.sections ? T(", включено ") + x.enabled : "")),
+        h("td", { class: "muted" }, plural(x.sections, "секция", "секции", "секций") + (x.enabled !== x.sections ? T(", включено ") + x.enabled : ""),
+          x.diff ? h("div", { class: "small snap-diff" }, snapDiffText(x.diff)) : null),
         h("td", { class: "act" }, h("button", { class: "btn small", type: "button", onclick: () => openSnapshot(x.id, x.at) }, T("Открыть как черновик")))))));
   return card(T("Прежние конфигурации"), T("Перед каждым «Применить», которое что-то меняет, роутер сохраняет конфигурацию, работавшую до него. Последние 10."), null, body);
 }
@@ -539,7 +554,7 @@ function coreCard() {
   const ask = coreAsk ? info(coreAsk) : null;
   const askBox = ask ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Переключить ядро?") },
     h("p", {}, h("b", {}, T("Переключить на ") + ask.title + "?"), " ",
-      T("sing-box перезапустится, соединения устройств оборвутся на несколько секунд.") + (ask.installed ? "" : " " + T("Будет скачано ~%s МБ.").replace("%s", sizes[ask.name] || 12)) + " " + T("Если новое ядро не запустится, вернётся прежнее.")),
+      T("Служба unikop перезапустится, соединения устройств оборвутся на несколько секунд.") + (ask.installed ? "" : " " + T("Будет скачано ~%s МБ.").replace("%s", sizes[ask.name] || 12)) + " " + T("Если новое ядро не запустится, вернётся прежнее.")),
     h("div", { class: "toolbar" },
       h("button", { class: "btn primary", type: "button", "data-focus-key": "core-yes", onclick: (e) => run(ask.name, e.currentTarget) }, T("Переключить")),
       h("button", { class: "btn", type: "button", onclick: () => { coreAsk = null; render(); focusKey("core-pick:" + ask.name); } }, T("Отмена")))) : null;
@@ -640,7 +655,7 @@ function routeViaDrawer(hosts) {
       })),
       secs.length ? field(T("В секцию"), select(w.section, secs.map((s) => ({ v: s.name, t: s.name + " → " + routeSummary(s) })), { onchange: (e) => { w.section = e.target.value; paint(); } })) : null,
       !secs.length ? null : others ? h("p", { class: "hint" }, T("В черновике уже есть другие изменения (") + others + T("), поэтому адреса добавятся в черновик. Проверьте его и примените всё вместе."))
-        : h("label", { class: "checks" }, toggle(w.apply, (v) => { w.apply = v; }, { inLabel: true }), T("Сразу применить (sing-box перезапустится, соединения прервутся на пару секунд)")));
+        : h("label", { class: "checks" }, toggle(w.apply, (v) => { w.apply = v; }, { inLabel: true }), T("Сразу применить (служба unikop перезапустится, соединения прервутся на пару секунд)")));
   };
   paint();
   drawer(T("Через сервер"), body, {
@@ -1403,7 +1418,9 @@ function statusOf(c, recent) {
   if (c.state === "open") return h("div", { class: "st st-open" }, T("открыто"));
   if (c.state === "closed") return h("div", { class: "st st-closed" }, T("закрыто"));
   const sev = errSeverity(c, recent);
-  return h("div", { class: "st st-error sev-" + sev, title: sev === "high" ? T("Повторяется или задевает несколько сайтов и устройств") : T("Разовый сбой") }, kindLabel(errDiagnosis(c).kind));
+  return h("div", { class: "st st-error sev-" + sev, title: sev === "high" ? T("Повторяется или задевает несколько сайтов и устройств") : T("Разовый сбой") },
+    // The colour is said in words too: red repeats or spreads, amber happened once.
+    kindLabel(errDiagnosis(c).kind), h("span", { class: "st-sev" }, sev === "high" ? T(" · повторяется") : T(" · разово")));
 }
 function whenCell(c, recent) {
   const open = connOpen.has(c.key);
@@ -1528,7 +1545,7 @@ function monitorRows() {
       T(t), extra ? extra(v) : null)));
   // Until the journal answers, closed and errors are unknown, not zero.
   const countOf = (v) => (!ready && (v === "closed" || v === "error" || v === "all") ? "…" : counts[v]);
-  const stateSeg = seg(STATES, S.connState, "cstate", T("Показать"), (v) => { S.connState = v; }, (v) => h("span", { class: "count" + (v === "error" && counts.error ? " bad" : "") }, countOf(v)), "states");
+  const stateSeg = seg(STATES, S.connState, "cstate", T("Показать"), (v) => { S.connState = v; }, (v) => h("span", { class: "count" + (v === "error" && counts.error ? " bad" : ""), title: S.connWindow === "all" ? T("За всё, что хранит журнал") : T("За ") + T(WINDOWS[S.connWindow]) }, countOf(v)), "states");
   const windowSeg = seg(WINDOWS, S.connWindow, "cwin", T("За какое время"), (v) => { S.connWindow = v; });
   const groupSeg = h("label", { class: "inline-field" }, T("Группировать"), select(S.connGroup, Object.entries(GROUPS).map(([v, t]) => ({ v, t: T(t) })), {
     "data-focus-key": "cgroup", onchange: (e) => { S.connGroup = e.target.value; paintMonitor(true); syncMonHash(); focusKey("cgroup"); } }));
@@ -1712,11 +1729,13 @@ function refill(id, node) {
   old.replaceWith(node);
   if (key) focusKey(key);
 }
+// The tab's count says its window; the menu's counts problems (errors grouped by cause) over the same 15 minutes.
+const errCountText = (n) => plural(n, "ошибка", "ошибки", "ошибок") + T(" за 15 мин");
 function paintCounts() {
   const n = recentErrors().length, np = problems().length;
   // Every copy of the tab (phone and desktop layouts), without asking which is visible: that would
   // force a layout in the middle of the repaint.
-  document.querySelectorAll('[data-focus-key="mview:conns"] .count').forEach((c) => { c.textContent = n || ""; c.hidden = !n; });
+  document.querySelectorAll('[data-focus-key="mview:conns"] .count').forEach((c) => { c.textContent = n ? errCountText(n) : ""; c.hidden = !n; });
   const nav = document.querySelector('#nav [data-page="monitor"] .count');
   if (nav) { nav.textContent = np || ""; nav.hidden = !np; }
 }
@@ -1813,7 +1832,7 @@ VIEWS.monitor = () => {
     onclick: () => { S.monPaused = !S.monPaused; render(); } }, S.monPaused ? T("Продолжить") : T("Пауза")) : null;
   const nErr = recentErrors().length;
   const view = (k, label, key) => h("button", { type: "button", "aria-pressed": String(S.monView === k), "data-focus-key": "mview:" + k, "aria-keyshortcuts": key, title: T("Клавиша ") + key.toUpperCase(),
-    onclick: () => switchView(k) }, label, k === "conns" && nErr ? h("span", { class: "count bad", title: T("Ошибки за 15 минут") }, plural(nErr, "ошибка", "ошибки", "ошибок")) : null);
+    onclick: () => switchView(k) }, label, k === "conns" && nErr ? h("span", { class: "count bad" }, errCountText(nErr)) : null);
   chartMinute = S.clients && S.clients.live_at && Math.floor(S.clients.live_at / 60);
   paintedClients = S.clients;
   setTimeout(() => { syncMonHash(); if (connAnnounce) { connAnnounce = false; announceRows(); } });

@@ -621,4 +621,5 @@ EN = {
     "%s: два сервера с именем %r": "%s: two servers are named %r",
     "секция %r: сервера %r нет в списке серверов": "section %r: server %r is not in the server list",
     "список серверов": "the server list",
+    "проверка уже идёт — дождитесь её итога": "a check is already running: wait for its result",
 }

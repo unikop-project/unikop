@@ -5,7 +5,13 @@ const VIEWS = {};
 function applyNowButton(label) {
   return h("button", { class: "btn small", type: "button", disabled: S.busy || dirty(), onclick: () => saveAndApply(true) }, label || T("Применить"));
 }
-const trafficLine = (rt) => plural(rt.total.count, "соединение", "соединения", "соединений") + " · ↑ " + fmtBytes(rt.total.up) + " · ↓ " + fmtBytes(rt.total.down);
+// Who is online and how many connections, not bytes: the open connections' total reads as «almost
+// nothing» right after they reopen. The bytes stay, said as what these connections carried so far.
+const trafficLine = (rt) => {
+  const devs = new Set((rt.connections || []).map((c) => c.source).filter(Boolean)).size;
+  return plural(rt.total.count, "открытое соединение", "открытых соединения", "открытых соединений") + (devs ? T(" от ") + plural(devs, "устройства", "устройств", "устройств") : "")
+    + " · " + T("передали ") + "↓ " + fmtBytes(rt.total.down) + " ↑ " + fmtBytes(rt.total.up);
+};
 
 VIEWS.overview = () => {
   const st = S.status, rt = S.runtime;
@@ -47,6 +53,9 @@ function serviceCard() {
     if (rt && rt.total) lines.push(h("div", {}, trafficLine(rt), " ", toTraffic()));
     else if (rt && rt.error) lines.push(h("div", { class: "muted" }, errorText(rt.error)));
     lines.push(failuresLine());
+    // Sections set up so that they will not do what they say: named here, the reasons stand in the flow below.
+    const broken = [...new Set(problemsOf(S.cfg).filter((p) => p.section.enabled !== false).map((p) => p.section.name))];
+    if (broken.length) lines.push(h("div", { class: "svc-warn" }, T("Не всё сработает как задумано: ") + plural(broken.length, "секция", "секции", "секций") + " (" + firstN(broken, 3) + ")" + T(": причины ниже, в «Как идёт трафик».")));
     if (si.install) lines.push(h("div", { class: "svc-warn" }, si.detail, " ", installCoreButton("primary")));
   } else {
     if (si.detail) lines.push(h("div", {}, si.detail, si.cmd ? [" ", cmd(si.cmd)] : null));
@@ -118,7 +127,8 @@ function flowCard() {
         toTraffic(T("Что случилось"), "monitor/conns?state=error&win=15&srv=" + encodeURIComponent(bad[0].outbound))) : null);
   };
   const off = S.cfg.sections.filter((s) => s.enabled === false).length;
-  const entries = S.cfg.entries.map((e) => (e.name || e.id) + " :" + e.port).join(", ");
+  // Entry names only: the ports are the router's business and live on «Точки входа».
+  const entries = S.cfg.entries.map((e) => e.name || e.id).join(", ");
   const steps = [h("li", { class: "flow-src" }, h("span", { class: "muted" }, T("Устройства → Policy Engine UniFi → ")), entries || h("span", {}, T("точек входа нет · "), h("button", { class: "btn link-btn", type: "button", onclick: () => go("setup") }, T("Как подключить"))))];
   // Disabled sections keep their number, greyed: the order reads the same as on «Секции».
   S.cfg.sections.forEach((s, i) => {
@@ -223,7 +233,7 @@ function groupsRuntimeCard() {
           h("button", { class: "btn small", type: "button", "data-focus-key": "grp-test:" + g.tag, "aria-label": T("Проверить задержку") + ": " + g.section, onclick: (ev) => testGroup(g, ev.currentTarget) }, T("Проверить")))),
       open ? h("div", { class: "grp-grid", id: gridId }, serversGrid(g)) : null);
   });
-  return card(T("Выбор серверов"), T("Секции с несколькими серверами: какой работает сейчас и с какой задержкой. «Серверы» — все серверы секции с задержкой каждого; в режиме «Вручную» сервер выбирается нажатием."), null,
+  return card(T("Выбор серверов"), T("Какой сервер работает сейчас и с какой задержкой; в режиме «Вручную» — выбор нажатием."), null,
     h("div", { class: "groups-rt" }, head, rows), { help: helpLink("groups", T("Выбор серверов")) });
 }
 
@@ -254,8 +264,8 @@ function sectionProblems(s, i) {
       } } });
   }
   if (usesDevices(s) && !ST().preserve_source_ip) {
-    out.push({ key: "srcip", chip: T("не сработает: условия по устройствам"), text: [T("Условия по устройствам не сработают, пока выключено «Сохранять IP устройств». Перед включением проверьте роутер:"), " ", cmd("unikop srcip check")],
-      fix: { label: T("Включить «Сохранять IP устройств»"), run: () => { ST().preserve_source_ip = true; } } });
+    out.push({ key: "srcip", chip: T("не сработает: условия по устройствам"), text: T("Условия по устройствам не сработают, пока выключено «Сохранять IP устройств»: роутер проверит, доходят ли адреса устройств, и включит его."),
+      fix: { label: T("Проверить и включить"), run: () => srcipRun() } });
   }
   return out;
 }
@@ -687,14 +697,15 @@ function routeStep(w, st, paint) {
   const utFold = (title) => {
     const custom = ut.interval || ut.tolerance !== undefined || ut.idle_timeout || ut.url || ut.interrupt || (ut.filter && ut.filter.mode !== "all");
     const det = h("details", { class: "fold", open: st.foldUt || (st.foldUt === null && custom) ? true : null, ontoggle: (e) => { st.foldUt = e.target.open; } },
-      h("summary", {}, title, h("span", {}, custom ? T("изменены") : T("по умолчанию: раз в 3 мин, запас 50 мс"))),
+      h("summary", {}, title, h("span", {}, custom ? T("изменены") : T("по умолчанию: раз в 3 мин, переход от 50 мс"))),
       h("div", { class: "in" },
-        // Short labels keep the inputs on one line; the default is said in words under each field.
+        // Each label says what the number does; an empty field means the default, said in words under it
+        // (a grey number in the box would read as a disabled value).
         h("div", { class: "row ut-row" },
           field(T("Проверять каждые"), durationInput(ut, "interval", "3m", "ut-interval"), ut.interval ? null : T("по умолчанию: 3 мин")),
-          field(T("Запас"), h("div", { class: "unit", "data-single": "1" }, bNumber(ut, "tolerance", { min: 0, max: 10000, placeholder: "50", field: "ut-tol" }), h("span", {}, T("мс"))), ut.tolerance !== undefined ? null : T("по умолчанию: 50 мс")),
-          field(T("Засыпать без трафика"), durationInput(ut, "idle_timeout", "30m", "ut-idle"), ut.idle_timeout ? null : T("по умолчанию: через 30 мин"))),
-        h("div", { class: "hint", style: "margin:-8px 0 14px" }, T("Запас — насколько другой сервер должен быть быстрее, чтобы секция на него перешла: без него она прыгала бы между почти равными. Во сне проверки не идут."),
+          field(T("Переключать, если быстрее на"), h("div", { class: "unit", "data-single": "1" }, bNumber(ut, "tolerance", { min: 0, max: 10000, field: "ut-tol" }), h("span", {}, T("мс"))), ut.tolerance !== undefined ? null : T("по умолчанию: 50 мс")),
+          field(T("Не проверять, если нет трафика"), durationInput(ut, "idle_timeout", "30m", "ut-idle"), ut.idle_timeout ? null : T("по умолчанию: 30 мин"))),
+        h("div", { class: "hint", style: "margin:-8px 0 14px" }, T("Без запаса в скорости секция прыгала бы между почти равными серверами. Без трафика проверки не идут, чтобы не будить сервер зря."),
           custom ? [" ", h("button", { class: "btn link-btn", type: "button", "data-focus-key": "ut-reset", onclick: () => {
             ["interval", "tolerance", "idle_timeout", "url", "interrupt"].forEach((k) => delete ut[k]); ut.filter = { mode: "all" }; paint(); focusKey("ut-reset");
           } }, T("Вернуть всё по умолчанию"))] : null),

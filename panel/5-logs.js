@@ -97,7 +97,7 @@ VIEWS.logs = () => {
       h("button", { class: "btn", type: "button", onclick: () => { L.ask = false; render(); focusKey("logs-clear"); } }, T("Отмена")))) : null;
   const lvl = (S.cfg.settings || {}).log_level || "warn";
   const quiet = (L.level === "info" || L.level === "debug") && (lvl === "error" || lvl === "warn" || (L.level === "debug" && lvl !== "debug"))
-    ? h("p", { class: "hint muted" }, T("sing-box сейчас пишет только «") + T((LOG_LEVELS.find((x) => x[0] === (lvl === "warn" ? "warning" : lvl)) || [, lvl])[1]) + T("». Изменить — "),
+    ? h("p", { class: "hint muted" }, T("Служба сейчас пишет только «") + T((LOG_LEVELS.find((x) => x[0] === (lvl === "warn" ? "warning" : lvl)) || [, lvl])[1]) + T("». Изменить — "),
       h("button", { class: "btn link-btn", type: "button", onclick: () => go("settings") }, T("Настройки → Логи")), ".") : null;
   return [
     card(T("Логи служб"), h("span", { id: "logs-count" }, logCount()), null, h("div", { class: "card-body" },

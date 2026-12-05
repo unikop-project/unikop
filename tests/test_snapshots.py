@@ -105,6 +105,22 @@ class Api(Root):
         self.assertEqual(sent[2][0], 404)
 
 
+class Diff(unittest.TestCase):
+    def test_from_the_snapshot_side(self):
+        snap = {"sections": [{"name": "A"}, {"name": "B", "enabled": False}, {"name": "Old"}], "settings": {"x": 1}}
+        cur = {"sections": [{"name": "B"}, {"name": "A"}, {"name": "New"}], "settings": {"x": 1}, "servers": [{"name": "S"}]}
+        d = core.snapshot_diff(snap, cur)
+        self.assertEqual(d["back"], ["Old"])
+        self.assertEqual(d["gone"], ["New"])
+        self.assertEqual(d["changed"], ["B"])
+        self.assertTrue(d["order"])
+        self.assertEqual(d["other"], ["servers"])
+
+    def test_listed_against_the_saved_config(self):
+        self.assertEqual(core.snapshot_diff({"sections": []}, {"sections": []}),
+                         {"back": [], "gone": [], "changed": [], "order": False, "other": []})
+
+
 class RealityKey(unittest.TestCase):
     BASE = "vless://11111111-2222-3333-4444-555555555555@h.example:443?security=reality&sni=www.example.com"
 

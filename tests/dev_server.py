@@ -218,6 +218,11 @@ def demo_updates(run):
     return wrapped
 
 
+def _time_sleep(n):
+    import time
+    time.sleep(n)
+
+
 def main(port):
     root = tempfile.mkdtemp(prefix="unikop-dev-")
     core.set_root(root)
@@ -258,6 +263,8 @@ def main(port):
     core.guard = lambda: None
     core.restart = lambda: None
     core.check_ports = lambda: []
+    from unikop import srcip
+    srcip.check = lambda wait=20: (_time_sleep(3), {"verdict": "preserved", "sources": [["192.168.1.23", 14], ["192.168.1.40", 6]]})[1]
     core.run = demo_updates(demo_journal(core.run))
     from unikop.history import History
     hist = History()
@@ -266,9 +273,11 @@ def main(port):
     now = int(_t.time())
     for i in range(360, 0, -1):
         d1 = None if 200 < i < 206 else random.randint(70, 110)
-        cur = "de" if i < 120 else "nl"
-        hist.record({"ut:Заблокированное": {"type": "URLTest", "now": cur, "all": ["nl", "de"]},
-                     "nl": {"history": [{"delay": d1 or 0}]}, "de": {"history": [{"delay": random.randint(100, 140)}]}},
+        # Tags as the generator names them: "<section>/<server>".
+        nl, de = "Заблокированное/NL", "Заблокированное/DE"
+        cur = de if i < 120 else nl
+        hist.record({"ut:Заблокированное": {"type": "URLTest", "now": cur, "all": [nl, de]},
+                     nl: {"history": [{"delay": d1 or 0}]}, de: {"history": [{"delay": random.randint(100, 140)}]}},
                     now=now - i * 60)
     demo_clients(hist, now)
     clash = http.server.HTTPServer(("127.0.0.1", 0), DemoClash)

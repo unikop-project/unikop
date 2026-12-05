@@ -923,15 +923,36 @@ def list_snapshot_ids():
     return sorted(ids, key=int, reverse=True)
 
 
+def snapshot_diff(snap, cur):
+    """How a snapshot differs from the saved config, from the snapshot's side: sections it has that the
+    config lacks ("back"), the config's sections it lacks ("gone"), those that differ ("changed"), and
+    which other parts differ ("other": settings, servers, entries)."""
+    a = {s.get("name"): s for s in snap.get("sections") or []}
+    b = {s.get("name"): s for s in cur.get("sections") or []}
+    return {"back": [n for n in a if n not in b], "gone": [n for n in b if n not in a],
+            "changed": [n for n in a if n in b and a[n] != b[n]],
+            "order": [n for n in a if n in b] != [n for n in b if n in a],
+            "other": [k for k in ("settings", "servers", "entries") if snap.get(k, []) != cur.get(k, [])]}
+
+
 def snapshots():
-    """[{id, at, sections, enabled}], newest first; an unreadable file is skipped."""
+    """[{id, at, sections, enabled, diff}], newest first; an unreadable file is skipped. diff (see
+    snapshot_diff) compares with the saved config; it is absent when that cannot be read."""
     out = []
+    try:
+        cur = read_json(P.config)
+    except (OSError, ValueError, UnikopError):
+        cur = None
     for sid in list_snapshot_ids():
         try:
             data = read_json(os.path.join(P.snapshots, sid + ".json"))
-            secs = (data.get("config") or {}).get("sections") or []
-            out.append({"id": sid, "at": data.get("at"), "sections": len(secs),
-                        "enabled": sum(1 for s in secs if s.get("enabled", True) is not False)})
+            cfg = data.get("config") or {}
+            secs = cfg.get("sections") or []
+            item = {"id": sid, "at": data.get("at"), "sections": len(secs),
+                    "enabled": sum(1 for s in secs if s.get("enabled", True) is not False)}
+            if isinstance(cur, dict):
+                item["diff"] = snapshot_diff(cfg, cur)
+            out.append(item)
         except (OSError, ValueError, AttributeError, UnikopError):
             continue
     return out

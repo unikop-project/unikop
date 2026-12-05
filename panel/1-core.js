@@ -156,7 +156,7 @@ const HELP_TEXT = {
   failures: "Ошибки за 15 минут, собранные по причине: ошибки одного сервера — одна проблема, сбои DNS — одна, остальные — по адресу. Красное — повторяется или задевает несколько сайтов и устройств, жёлтое — разовый сбой.",
   setup: "Точка входа — WireGuard VPN Client в UniFi. Скачайте её .conf, загрузите в Settings → VPN → VPN Client и в Policy Engine направьте нужные устройства или сети в этот клиент.",
   how: "Каждое соединение проверяется по секциям сверху вниз; первая подходящая решает, куда его отправить. Что не подошло ни в одну — идёт напрямую. Поэтому частные случаи (YouTube) ставят выше общих (RU Blocked).",
-  srcip: "Без «Сохранять IP устройств» UniFi подменяет адреса устройств адресом туннеля, и условия по устройствам не срабатывают. Перед включением проверьте роутер командой unikop srcip check.",
+  srcip: "Без «Сохранять IP устройств» UniFi подменяет адреса устройств адресом туннеля, и условия по устройствам не срабатывают. Кнопка «Проверить и включить» сначала проверяет роутер: включается, только если адреса устройств доходят.",
   embed: "Добавляет карточку «Unikop» в Settings → VPN интерфейса UniFi. Файлы UniFi не меняются: nginx отдаёт изменённые копии. После обновления UniFi встраивание повторяется само.",
   cores: "Ядро — программа sing-box, которая ведёт трафик. Официальная сборка 1.13 проверена на UniFi; для AmneziaWG и xhttp рядом с ней сам запускается sing-box-forkop. sing-box-extended 1.14 умеет всё это сам, одним процессом, и работает в отдельном сетевом пространстве шлюза.",
   groups: "Вручную — работает выбранный сервер. Самый быстрый (URLTest) — раз в несколько минут меряет задержку и берёт лучший. По приоритету (Fallback) — группы по порядку: следующая, только если предыдущая не отвечает.",
@@ -189,7 +189,7 @@ function plainError(msg) {
       T("Роутер не достучался до сервера: адрес недоступен с роутера или закрыт сетью.")],
     [/CERTIFICATE_VERIFY_FAILED|SSL|certificate/i, T("Сертификат сервера не прошёл проверку.")],
     [/HTTP Error (\d+)/i, (x) => T("Сервер ответил ошибкой HTTP ") + x[1] + "."],
-    [/Job for unikop|systemctl \S+ unikop\.service|start-limit|exit-code|Main process exited/i, T("sing-box не запустился с новой конфигурацией.")],
+    [/Job for unikop|systemctl \S+ unikop\.service|start-limit|exit-code|Main process exited/i, T("Служба unikop не запустилась с новой конфигурацией.")],
   ];
   for (const [re, text] of rules) {
     const x = m.match(re);
@@ -384,7 +384,7 @@ async function saveAndApply(force) {
   // Apply restarts sing-box: said while it happens, not only on the button.
   S.busy = true; showChanges(false);
   // The servers that will be checked are listed already, so the result does not push the page down.
-  S.notice = { kind: "", title: T("Применяю…"), lines: [T("sing-box перезапускается: открытые соединения прервутся на пару секунд.")] };
+  S.notice = { kind: "", title: T("Применяю…"), lines: [T("Служба unikop перезапускается: открытые соединения прервутся на пару секунд.")] };
   const ahead = probeTargets();
   if (ahead.length) { ahead.forEach((r) => { r.delays = null; r.after = true; }); S.notice.probe = ahead; }
   render();
@@ -730,7 +730,7 @@ function showChanges(open) {
     ? h("div", { class: "changes-foot ask", role: "alert" }, h("span", { class: "grow" }, T("Сбросить ") + plural(list.length, "правку", "правки", "правок") + "?"),
         h("button", { class: "btn small danger", type: "button", "data-focus-key": "discard-yes", onclick: discard }, T("Сбросить")),
         h("button", { class: "btn small", type: "button", onclick: () => { askDiscard = false; showChanges(true); focusKey("discard"); } }, T("Отмена")))
-    : h("div", { class: "changes-foot" }, h("span", { class: "grow hint" }, T("«Применить» перезапустит sing-box: соединения прервутся на пару секунд.")),
+    : h("div", { class: "changes-foot" }, h("span", { class: "grow hint" }, T("«Применить» перезапустит службу unikop: соединения прервутся на пару секунд.")),
         h("button", { class: "btn small ghost danger", type: "button", "data-focus-key": "discard", onclick: () => { askDiscard = true; showChanges(true); focusKey("discard-yes"); } }, T("Сбросить все")));
   const pop = h("div", { class: "changes-pop" + (btn.closest("#savebar") ? " up" : ""), id: "changes-pop" },
     h("div", { class: "changes-rows" }, list.map(row)), foot);  // a long list scrolls, the foot stays
@@ -993,8 +993,8 @@ function serviceInfo() {
     case "activating": case "reloading": return { dot: "warn", label: T("Запускается…") };
     case "deactivating": return { dot: "warn", label: T("Останавливается…") };
     case "failed": {
-      const why = { "exit-code": T("sing-box завершился с ошибкой") + (u.exit && u.exit !== "0" ? T(" (код ") + u.exit + ")" : ""),
-        signal: T("sing-box остановлен сигналом"), "core-dump": T("sing-box аварийно завершился"), timeout: T("sing-box не запустился вовремя"),
+      const why = { "exit-code": T("Служба завершилась с ошибкой") + (u.exit && u.exit !== "0" ? T(" (код ") + u.exit + ")" : ""),
+        signal: T("Служба остановлена сигналом"), "core-dump": T("Служба аварийно завершилась"), timeout: T("Служба не запустилась вовремя"),
         "start-limit-hit": T("слишком много перезапусков подряд") }[u.result] || u.result || "";
       return { dot: "err", label: T("Служба упала"), detail: (why ? why + ". " : "") + T("Причина — в журнале:"), cmd: "journalctl -u unikop -n 50", apply: true };
     }
@@ -1011,7 +1011,7 @@ function serviceInfo() {
 const PAGES = [
   ["overview", "Обзор"], ["monitor", "Трафик", () => (S.connlog && !S.connlog.error ? problems().length : 0), "bad"],
   "-", ["sections", "Секции", () => S.cfg.sections.length], ["servers", "Серверы", () => (S.cfg.servers || []).length], ["entries", "Точки входа", () => S.cfg.entries.length], ["settings", "Настройки"],
-  "-", ["logs", "Логи"], ["setup", "Подключение"],
+  "-", ["logs", "Логи"], ["setup", "Настройка UniFi"],
 ];
 const pageTitle = () => T((PAGES.find((p) => p[0] === S.page) || [, ""])[1]);
 
@@ -1038,7 +1038,7 @@ function renderNav() {
 // A count beside a menu item; «Трафик» counts the errors of the last 15 minutes and hides at zero.
 function navCount(p) {
   const n = p[2]();
-  return h("span", { class: "count" + (p[3] ? " " + p[3] : ""), hidden: p[3] && !n, title: p[3] ? T("Проблемы за 15 минут") : null }, n || (p[3] ? "" : n));
+  return h("span", { class: "count" + (p[3] ? " " + p[3] : ""), hidden: p[3] && !n, title: p[3] ? T("Проблемы за 15 минут") : null, "aria-label": p[3] && n ? T("проблем за 15 минут: ") + n : null }, n || (p[3] ? "" : n));
 }
 // On a phone the menu is a scrolling strip: fade its right edge while more items wait there.
 function navEdge() {
@@ -1054,7 +1054,7 @@ window.addEventListener("resize", navEdge);
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform || "");
 const kbd = (keys) => h("kbd", { class: "hide-sm", "aria-hidden": "true" }, keys);
 const applyButton = (cls, label, quiet) => h("button", { class: "btn " + (quiet ? "" : "primary ") + cls, type: "button", onclick: () => saveAndApply(), disabled: S.busy, "data-focus-key": "apply",
-  title: T("Применить: sing-box перезапустится"), "aria-keyshortcuts": "Control+S" },
+  title: T("Применить: служба unikop перезапустится"), "aria-keyshortcuts": "Control+S" },
   S.busy ? T("Применяю…") : label || T("Применить"), S.busy ? null : kbd(MAC ? "⌘S" : "Ctrl+S"));
 const changesButton = (cls, n) => h("span", { class: "changes " + cls }, h("button", { class: "btn draft-btn", type: "button", "data-focus-key": "changes", "aria-expanded": "false", "aria-controls": "changes-pop",
   onclick: () => showChanges(!changesOpen) }, h("span", { class: "dot warn", "aria-hidden": "true" }), T("Черновик: ") + plural(n, "изменение", "изменения", "изменений"), caretIcon(changesOpen)));
@@ -1106,7 +1106,7 @@ function noticeBanner() {
           render(); focusKey("changes");
         }))];
   } else if (n.core) {
-    body = [h("div", {}, T("Без файла ядра sing-box не перезапустится. Установите его — правки останутся в черновике, затем нажмите «Применить».")),
+    body = [h("div", {}, T("Без файла ядра служба не перезапустится. Установите его — правки останутся в черновике, затем нажмите «Применить».")),
       h("div", { class: "toolbar" }, installCoreButton("primary"), btn(T("Отмена"), () => { S.notice = null; render(); }))];
   } else if (n.preflight) {
     // These came with this draft: going back to fix them is the first choice.

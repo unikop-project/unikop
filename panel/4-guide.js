@@ -62,7 +62,12 @@ function tunnelCell(id) {
       h("div", { class: "muted small" }, t.iface + " · " + (serviceUp() ? (t.handshake ? T("последнее ") + fmtAgo(t.handshake) : T("ещё не было")) : T("служба не работает")))];
     case "none": return [h("span", { class: "dot", "aria-hidden": "true" }), T("Нет VPN Client"),
       h("div", {}, h("button", { class: "btn small ghost link-btn", type: "button", onclick: (ev) => { ev.stopPropagation(); go("setup"); } }, T("Как подключить")))];
-    case "unknown": return h("span", { class: "muted", title: T("На роутере нет команды wg: состояние не проверить") }, T("не проверить"), h("div", { class: "small" }, T("нет команды wg")));
+    // Without wg the tunnel itself is not visible; traffic coming in through the entry proves it works.
+    case "unknown": {
+      const n = entryConns().filter((c) => String(c.inbound || "").split("/").pop() === "in-" + id).length;  // "wireguard/in-main"
+      return n ? [h("span", { class: "dot ok", "aria-hidden": "true" }), T("Работает"), h("div", { class: "muted small" }, T("идёт трафик: ") + plural(n, "соединение", "соединения", "соединений"))]
+        : [h("span", { class: "dot", "aria-hidden": "true" }), T("Трафика пока нет"), h("div", { class: "muted small" }, T("подключение видно по трафику устройств"))];
+    }
     default: return h("span", { class: "muted", title: T("Точка входа ещё не применена: её файл и состояние появятся после «Применить».") }, T("после «Применить»"));
   }
 }
@@ -95,7 +100,7 @@ function serviceControlCard() {
   let actions;
   if (S.svcAsk) {
     actions = h("div", { class: "svc-ask", role: "group", "aria-label": T("Остановить службу?") },
-      h("p", {}, h("b", {}, T("Остановить sing-box?")), " ", T("Что станет с устройствами секций, зависит от правила в Policy Engine:")),
+      h("p", {}, h("b", {}, T("Остановить службу unikop?")), " ", T("Что станет с устройствами секций, зависит от правила в Policy Engine:")),
       h("ul", { class: "svc-ask-list" }, h("li", {}, h("b", {}, T("с Kill Switch")), T(" — останутся без интернета;")),
         h("li", {}, h("b", {}, T("без Kill Switch")), T(" — пойдут напрямую через провайдера, мимо секций."))),
       h("p", { class: "muted" }, T("Панель продолжит работать.")),
@@ -111,8 +116,8 @@ function serviceControlCard() {
     actions = h("div", { class: "toolbar wrap" }, h("button", { class: "btn primary", type: "button", disabled: !!busy || noRun, "data-focus-key": "svc-start", onclick: () => serviceAction("start") },
       icon("play"), busy === "start" ? T("Запускаю…") : T("Запустить")), noRun ? h("span", { class: "muted" }, T("Сначала создайте секции и нажмите «Применить».")) : null);
   }
-  return card(T("Служба"), T("sing-box, который ведёт трафик секций"), null, h("div", { class: "card-body svc-ctl" }, lines, actions,
-    h("p", { class: "hint muted" }, T("Останавливается только sing-box, панель продолжает работать. После перезагрузки роутера служба запустится снова."))));
+  return card(T("Служба"), T("Ведёт трафик секций"), null, h("div", { class: "card-body svc-ctl" }, lines, actions,
+    h("p", { class: "hint muted" }, T("Останавливается только служба, панель продолжает работать. После перезагрузки роутера служба запустится снова."))));
 }
 
 // ------------------------------------------------------------------ first run: connecting UniFi
@@ -126,10 +131,12 @@ const needsSetup = () => { const st = S.status || {}; return st.tunnels_known ? 
 const entryConns = () => ((S.runtime && !S.runtime.error && S.runtime.connections) || []).filter((c) => /\bin-|^wireguard/.test(String(c.inbound || "")));
 const setupChecks = () => {
   const st = S.status || {}, conns = entryConns();
+  // Traffic through an entry proves the steps before it too: the file is loaded and the client is up.
+  const seen = !!(S.setupSeen = S.setupSeen || conns.length > 0);
   return {
-    conf: !!S.setupDl || anyTunnel(),
-    client: anyTunnel(),
-    policy: !!(S.setupSeen = S.setupSeen || conns.length > 0),
+    conf: !!S.setupDl || anyTunnel() || seen,
+    client: anyTunnel() || seen,
+    policy: seen,
     vpn: (S.cfg.servers || []).length > 0 || S.cfg.sections.some((s) => s.action === "connection" && (s.connections || []).length),
     sections: S.cfg.sections.length > 0 && !!st.applied_at && !st.config_changed,
     devices: new Set(conns.map((c) => c.source).filter(Boolean)).size, conns: conns.length,
@@ -170,10 +177,10 @@ VIEWS.setup = () => {
     h("span", { class: "grow" }),
     i < SETUP_STEPS.length - 1
       ? h("button", { class: "btn " + (ok[key] ? "primary" : ""), type: "button", "data-focus-key": "setup-next", onclick: () => { S.setupStep = i + 1; render(); window.scrollTo(0, 0); focusKey("setup-next"); } }, T("Далее"), icon("arrowr"))
-      : h("button", { class: "btn primary", type: "button", onclick: () => { markSetup(true); S.setupStep = null; toast(T("Мастер всегда можно открыть снова: «Подключение» в меню."), "ok"); go("overview"); } }, T("Готово")));
+      : h("button", { class: "btn primary", type: "button", onclick: () => { markSetup(true); S.setupStep = null; toast(T("Мастер всегда можно открыть снова: «Настройка UniFi» в меню."), "ok"); go("overview"); } }, T("Готово")));
   const head = h("div", { class: "setup-head" },
     h("p", {}, T("Устройства попадают в секции unikop через WireGuard VPN Client в UniFi Network. Пять шагов, около пяти минут; панель проверяет роутер сама и отмечает, что уже сделано.")),
-    setupDone() ? null : h("button", { class: "btn small ghost", type: "button", onclick: () => { markSetup(true); go("overview"); } }, T("Скрыть «Подключение»")));
+    setupDone() ? null : h("button", { class: "btn small ghost", type: "button", onclick: () => { markSetup(true); go("overview"); } }, T("Скрыть «Настройка UniFi»")));
   return [head, steps, card(T(SETUP_STEPS[i][1]), null, null, h("div", { class: "card-body setup-step" }, SETUP_BODY[key](ok)), { level: 2 }), nav];
 };
 
@@ -182,7 +189,8 @@ function setupLive() {
   const st = S.status || {}, k = SETUP_STEPS[S.setupStep || 0][0], ok = setupChecks();
   const line = (dot, ...text) => h("div", { class: "live-line" }, h("span", { class: "dot " + dot, "aria-hidden": "true" }), h("span", {}, ...text));
   if (k === "client" || k === "conf") {
-    if (!st.tunnels_known) return line("", T("Проверить не получится: на роутере нет команды wg. Убедитесь сами, что VPN Client в UniFi в состоянии Connected."));
+    if (!st.tunnels_known) return ok.policy ? line("ok", T("Через точку входа идёт трафик: VPN Client работает."))
+      : line("", T("Сам туннель роутер не показывает, поэтому шаг отметится, когда через него пойдёт трафик (шаг 3). Пока проверьте в UniFi, что VPN Client в состоянии Connected."));
     const up = (st.entries || []).filter((e) => e.iface);
     if (!up.length) return line("warn", T("VPN Client с адресом 127.0.0.1:") + ((st.entries || [])[0] || {}).port + T(" пока не виден. Проверяю каждые 3 секунды…"));
     return up.map((e) => { const t = tunnelOf(e.id);
@@ -367,7 +375,7 @@ function templateDrawing() {
     const out = [].concat(overview());
     if (!setupDone() && needsSetup()) out.unshift(h("div", { class: "banner" }, h("div", { class: "grow" }, h("div", { class: "title" }, T("UniFi ещё не подключён")),
       T("Ни один VPN Client в UniFi не смотрит на unikop, поэтому трафик устройств сюда не попадает.")),
-      h("div", { class: "toolbar" }, h("button", { class: "btn primary small", type: "button", onclick: () => go("setup") }, icon("plug"), T("Открыть «Подключение»")))));
+      h("div", { class: "toolbar" }, h("button", { class: "btn primary small", type: "button", onclick: () => go("setup") }, icon("plug"), T("Открыть «Настройка UniFi»")))));
     return out;
   };
 }
