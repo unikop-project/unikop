@@ -14,6 +14,7 @@ Object.assign(ICONS, {
   download: "M8 2.5v7.5M4.5 7l3.5 3.5L11.5 7M3 13.5h10", upload: "M8 10.5V3M4.5 6.5L8 3l3.5 3.5M3 13.5h10",
   play: "M5 3l8 5-8 5z",
   stop: "M4 4h8v8H4z",
+  pause: "M5.5 3.5v9M10.5 3.5v9",
   restart: "M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3",
   block: "M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM3.4 3.4l9.2 9.2",
   direct: "M2 8h11M9.5 4.5L13 8l-3.5 3.5",

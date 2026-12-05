@@ -1697,8 +1697,14 @@ def runtime():
     # server card shows it even for a section with one server and no group to choose from.
     delays = {tag: delay(tag) for tag, p in proxies.items()
               if p.get("type") not in ("URLTest", "Selector", "Direct", "Reject", "Block", "DNS") and p.get("history")}
+    # When each was last probed (epoch seconds), so the card can say how fresh its verdict is.
+    probed = {}
+    for tag in delays:
+        at = parse_time(((proxies.get(tag) or {}).get("history") or [{}])[-1].get("time"))
+        if at:
+            probed[tag] = int(at)
     return {"groups": sorted(groups, key=lambda g: g["tag"]), "failover": failover, "delays": delays,
-            "formats": {t: f for t, f in formats.items() if isinstance(f, str)},
+            "probed": probed, "formats": {t: f for t, f in formats.items() if isinstance(f, str)},
             "connections": items,
             "total": {"up": conns.get("uploadTotal", 0), "down": conns.get("downloadTotal", 0),
                       "count": len(conns.get("connections") or [])}}

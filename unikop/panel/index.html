@@ -263,9 +263,10 @@ body.drawer-open .toasts{bottom:84px}
 .loading{padding:60px;text-align:center;color:var(--faint)}
 .spark{display:block;width:160px;height:28px}
 .spark path{fill:none;stroke:var(--blue);stroke-width:1.5}
-.spark .gap{stroke:var(--red);stroke-width:2}
+.spark .gap{stroke:var(--red);stroke-width:1.5;stroke-opacity:.85}
+.spark-wrap{display:inline-flex;align-items:center;gap:6px}.spark-n{font-size:11.5px;color:var(--red-text);font-variant-numeric:tabular-nums;white-space:nowrap}
 .spark .band{fill:var(--blue);fill-opacity:.16;stroke:none}
-.spark-key{display:inline-flex;align-items:center;gap:4px;margin-left:10px;font-size:11.5px;font-weight:400}.spark-miss{display:inline-block;width:8px;height:2px;background:var(--red)}
+.spark-key{display:inline-flex;align-items:center;gap:4px;margin-left:10px;font-size:11.5px;font-weight:400}.spark-miss{display:inline-block;width:2px;height:11px;background:var(--red)}
 .seg{display:inline-flex;gap:2px;padding:2px;background:var(--field);border-radius:6px}
 .seg button{border:0;background:none;padding:5px 12px;border-radius:4px;cursor:pointer;color:var(--muted);transition:background-color .12s,color .12s}
 .seg button:hover{color:var(--text)}
@@ -503,7 +504,8 @@ details.view-pop[open]>summary::after{transform:rotate(-90deg)}
 .fail-line{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;margin:0 0 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--warn-soft);color:var(--text);text-align:left;font:inherit;cursor:pointer;min-height:48px}
 .fail-line.sev-high{background:var(--red-soft)}
 .fail-line .icon{color:var(--orange)}.fail-line.sev-high .icon{color:var(--red)}
-.fail-line .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fail-line .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.fail-line .fail-first{color:var(--muted);font-size:13px;overflow-wrap:break-word}
 th button.sort{border:0;background:none;font:inherit;color:inherit;cursor:pointer;padding:2px 4px;border-radius:3px}
 th button.sort[aria-sort],th button.sort.on{color:var(--blue)}
 .dev-ip{color:var(--faint)}
@@ -627,7 +629,7 @@ table.dev-conns td{padding:8px 4px}
 .conn-states .count.bad,.conn-bar .count.bad{color:var(--red-text);font-weight:600}
 table.connlog td{vertical-align:top}
 table.connlog td.when{white-space:nowrap}
-table.connlog .host{max-width:280px;overflow-wrap:anywhere}
+table.connlog .host{max-width:280px;overflow-wrap:break-word}
 table.connlog .addr,table.connlog .dev-ip{font-size:12px}
 table.connlog tr.closed td:not(.num){color:var(--muted)}
 .st{display:inline-block;font-size:12px;margin-top:2px}
@@ -636,7 +638,8 @@ table.connlog tr.closed td:not(.num){color:var(--muted)}
 .st-error{color:var(--red-text)}
 .st-error.warnlvl{color:var(--text)}
 .st-error.warnlvl::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--orange);margin-right:5px;vertical-align:1px}
-.st-sev{font-weight:400;opacity:1;color:var(--muted)}
+.st-sev{font-weight:400;opacity:1;color:var(--muted)}.st-sev::before{content:" · "}
+td.when .st-sev{display:block}td.when .st-sev::before{content:none}
 .st-error:not(.warnlvl)::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin-right:5px;vertical-align:1px}
 tr.err-row td{background:var(--red-soft)}
 tr.err-row.warnlvl td{background:var(--warn-soft)}
@@ -646,7 +649,7 @@ tr.err-row.warnlvl td{background:var(--warn-soft)}
 .more-row{padding:12px 18px;border-top:1px solid var(--border)}
 .conn-down{margin-bottom:16px}
 table.dev-conns td.when-s{white-space:nowrap;font-size:12px;width:1%}
-table.dev-conns .host{overflow-wrap:anywhere}
+table.dev-conns .host{overflow-wrap:break-word}
 table.dev-conns td.num{white-space:nowrap}
 .conn-states{max-width:100%;overflow-x:auto}
 @media (max-width:600px){.conn-bar{padding:10px 12px}.conn-states button{padding:6px 8px;font-size:13px;gap:4px}}
@@ -710,8 +713,14 @@ tr.err-mini.warnlvl .st-error{color:var(--text)}
   table.connlog:not(.grouped) tr.err-row{background:var(--red-soft)}
   table.connlog:not(.grouped) tr.err-row.warnlvl{background:var(--warn-soft)}
   table.connlog:not(.grouped) td.when{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline}
-  table.connlog:not(.grouped) td.who,table.connlog:not(.grouped) td.dest,table.connlog:not(.grouped) td.route,table.connlog:not(.grouped) td.err-text{grid-column:1/-1}
-  table.connlog:not(.grouped) td.num{text-align:left}
+  /* a compact card: the time and state, the address, then the device beside the numbers, then the route */
+  table.connlog:not(.grouped) tr:not(.detail){grid-template-columns:minmax(0,1fr) auto auto auto;gap:2px 12px;padding:10px 14px}
+  table.connlog:not(.grouped) td.dest,table.connlog:not(.grouped) td.route,table.connlog:not(.grouped) td.err-text{grid-column:1/-1}
+  table.connlog:not(.grouped) td.dest{order:1}table.connlog:not(.grouped) td.who{order:2;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  table.connlog:not(.grouped) td.num{order:3;text-align:right;font-size:12.5px;white-space:nowrap}
+  table.connlog:not(.grouped) td.route{order:4;font-size:13px}table.connlog:not(.grouped) td.err-text{order:5}
+  table.connlog:not(.grouped) td.dest .host{font-weight:600;max-width:none}
+  table.connlog:not(.grouped) td.who button,table.connlog:not(.grouped) td.route button{min-height:32px}
   table.connlog:not(.grouped) tr.detail{display:block;padding:0}
   table.connlog:not(.grouped) tr.detail td{display:block;padding:12px 14px;background:var(--surface-2)!important}
   .conn-dl{grid-template-columns:minmax(0,1fr)}
@@ -805,7 +814,7 @@ table.connlog col.c-route{width:22%}
   .seg.small.states button{padding:6px 4px;font-size:13px;white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:0;line-height:1.2}
   .seg.small.states .count{margin-left:0}
   .conn-bar.collapsed>.states{display:grid}
-  .mon-switch{flex-wrap:nowrap}.mon-switch .seg{flex:1 1 auto;min-width:0}.mon-switch .seg button{flex:1;white-space:nowrap}.mon-switch>.btn{flex:none}
+  .mon-switch{flex-wrap:nowrap}.mon-switch .seg{flex:1 1 auto;min-width:0}.mon-switch .seg button{flex:1;white-space:nowrap}.mon-switch>.btn{flex:none}.mon-switch>.btn .pause-l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   .mon-tools{width:100%}.mon-tools input[type=search]{flex:1 1 160px;min-width:140px}
   /* Segments of three keep each label on one line; four go two by two. */
   .seg>button{white-space:nowrap}
@@ -823,6 +832,7 @@ table.connlog col.c-route{width:22%}
 }
 table.devices td.num{white-space:nowrap}
 .warn-text{color:var(--red-text)}
+.count-sub{font-size:11px;color:var(--muted);margin-left:5px;font-weight:400}
 /* «Отладка» */
 .chip.green{background:var(--ok-soft);border-color:transparent;color:var(--green-text)}
 .ok-text{color:var(--green-text)}
@@ -1043,24 +1053,23 @@ const EN = /*EN-BEGIN*/{
 " (идёт сейчас)": " (flowing now)",
 " (код ": " (code ",
 " (копия)": " (copy)",
-" (повторов всего ": " (total repeats: ",
 " (подписка)": " (subscription)",
 " (секции больше нет)": " (section no longer exists)",
 " (секция «": " (section \"",
+" · 15 мин": " · 15 min",
 " · возможно, это устройство": " · possibly this device",
 " · для части ошибок устройство определено предположительно": " · for some errors the device is a guess",
+" · ещё не проверялся": " · not checked yet",
 " · замер ": " · sampled ",
 " · обновлено ": " · updated ",
 " · отдельный процесс sing-box-forkop": " · separate sing-box-forkop process",
 " · пауза": " · paused",
 " · пиров: ": " · peers: ",
-" · повторяется": " · repeats",
 " · порт ": " · port ",
 " · последняя ошибка ": " · last error ",
 " · предположительно": " · device guessed",
 " · проверю после перезапуска": " · will check after the restart",
 " · проверяю серверы…": " · probing servers…",
-" · разово": " · once",
 " · с ": " · since ",
 " · с их начала ↓ ": " · since they opened ↓ ",
 " · сейчас ": " · now ",
@@ -1143,6 +1152,7 @@ const EN = /*EN-BEGIN*/{
 "+ подсети": "+ subnets",
 ", в среднем ": ", on average ",
 ", включено ": ", on: ",
+", за 15 мин ": ", in 15 min ",
 ", загружено ": ", loaded ",
 ", записи служб — в ": ", service records in ",
 ", или по SSH:": ", or over SSH:",
@@ -1403,6 +1413,7 @@ const EN = /*EN-BEGIN*/{
 "Ещё действия": "More actions",
 "Ещё не проверялся": "Not checked yet",
 "За ": "Over ",
+"За 15 мин ": "In 15 min: ",
 "За 6 ч": "Last 6 h",
 "За 6 часов": "Last 6 hours",
 "За всё, что хранит журнал": "Over everything the log keeps",
@@ -1544,6 +1555,7 @@ const EN = /*EN-BEGIN*/{
 "Не всё сработает как задумано: ": "Not everything will work as intended: ",
 "Не занимайте порты VPN-сервера и Teleport UniFi.": "Don't use ports of the UniFi VPN Server or Teleport.",
 "Не определено": "Unknown",
+"Не отвечает на проверку": "Does not answer the check",
 "Не открывается напрямую: ": "Does not open directly: ",
 "Не переключать": "Do not switch",
 "Не применено: конфигурацию изменили в другом месте": "Not applied: the config was changed elsewhere",
@@ -1619,6 +1631,7 @@ const EN = /*EN-BEGIN*/{
 "Остановлена из панели": "Stopped from the panel",
 "От 0 до 10000 мс": "From 0 to 10000 ms",
 "Отвечает ли адрес роутеру и с какой задержкой.": "Whether the address answers the router, and how fast.",
+"Отвечает на проверку, но за 15 мин ": "Answers the check, but in 15 min: ",
 "Отдано": "Sent",
 "Отдельный процесс для AmneziaWG и xhttp (с ядром sing-box 1.13)": "A separate process for AmneziaWG and xhttp (with the sing-box 1.13 core)",
 "Отключить QUIC (HTTP/3) — сайты перейдут на TCP, это часто ускоряет YouTube через прокси": "Disable QUIC (HTTP/3): sites fall back to TCP, which often speeds up YouTube over a proxy",
@@ -1646,6 +1659,7 @@ const EN = /*EN-BEGIN*/{
 "Отмена": "Cancel",
 "Отменить": "Undo",
 "Отметьте секции, чтобы включить, выключить или переместить их вместе.": "Tick sections to turn them on, off or move them together.",
+"Отрезков без ответа за 6 часов": "Stretches without an answer in 6 hours",
 "Официальная сборка sing-box 1.13 — если с рекомендуемым ядром что-то не так.": "The official sing-box 1.13 build — if something is wrong with the recommended core.",
 "Очистить": "Clear",
 "Очистить историю соединений?": "Clear connection history?",
@@ -1659,8 +1673,8 @@ const EN = /*EN-BEGIN*/{
 "Ошибка шифрования": "Encryption error",
 "Ошибка ядра": "Core error",
 "Ошибки": "Errors",
+"Ошибки за 15 мин": "Errors in 15 min",
 "Ошибки за 15 минут, собранные по причине: ошибки одного сервера — одна проблема, сбои DNS — одна, остальные — по адресу. Красное — повторяется или задевает несколько сайтов и устройств, жёлтое — разовый сбой.": "Errors from the last 15 minutes, grouped by cause: one server's errors are one problem, DNS failures are one, the rest are grouped by address. Red means it repeats or hits several sites and devices, yellow is a one-off failure.",
-"Ошибки за час": "Errors in the last hour",
 "Ошибки соединений по устройствам — на странице": "Connection errors by device are on the page",
 "Ошибок": "Errors",
 "Панель": "Panel",
@@ -1670,6 +1684,7 @@ const EN = /*EN-BEGIN*/{
 "Панель продолжит работать.": "The panel keeps working.",
 "Панель, сообщения об ошибках и карточка в Settings → VPN.": "The panel, error messages and the card in Settings → VPN.",
 "Пауза": "Pause",
+"Пауза обновления": "Pause updates",
 "Первая секция": "First section",
 "Перед каждым «Применить», которое что-то меняет, роутер сохраняет конфигурацию, работавшую до него. Последние 10.": "Before every Apply that changes something, the router keeps the configuration that ran until then. The last 10.",
 "Перезапускаю…": "Restarting…",
@@ -1738,8 +1753,6 @@ const EN = /*EN-BEGIN*/{
 "Последнее": "Last",
 "Последние соединения": "Recent connections",
 "Последний трафик": "Last traffic",
-"Последняя проверка: ": "Last check: ",
-"Последняя проверка: не ответил": "Last check: no answer",
 "Поставить перед ": "Move above ",
 "Похоже на содержимое подписки, а не на ссылку сервера: вставьте её https-адрес в тип «Подписка».": "This looks like the contents of a subscription, not a server link: paste its https address into the \"Subscription\" type.",
 "Почему не запустилось — в журнале:": "Why it didn't start is in the log:",
@@ -1783,6 +1796,7 @@ const EN = /*EN-BEGIN*/{
 "Проверяются сверху вниз, срабатывает первая подходящая.": "Checked top to bottom; the first match wins.",
 "Проверяю…": "Checking…",
 "Продолжить": "Resume",
+"Продолжить обновление": "Resume updates",
 "Продолжить правку": "Keep editing",
 "Прямое соединение не прошло — скорее всего, провайдер блокирует этот адрес. Если он нужен, добавьте его в секцию «через сервер».": "The direct connection failed — most likely the provider blocks this address. If you need it, add it to a section that goes via a server.",
 "Пускать трафик секции напрямую, пока не восстановится (сеть не пропадает)": "Send section traffic direct until it recovers (no loss of connectivity)",
@@ -1844,8 +1858,6 @@ const EN = /*EN-BEGIN*/{
 "Свой адрес…": "Custom address…",
 "Связь прервалась, но конфигурация применена": "The connection dropped, but the config is applied",
 "Сейчас": "Current",
-"Сейчас не ответил за 5 с": "No answer within 5 s just now",
-"Сейчас отвечает: ": "Answers now: ",
 "Сейчас работает": "Working now",
 "Сейчас:": "Now:",
 "Секции": "Sections",
@@ -2172,6 +2184,7 @@ const EN = /*EN-BEGIN*/{
 "ещё не было": "none yet",
 "ещё не загружена": "not loaded yet",
 "за ": "in ",
+"за 15 мин: ": "in 15 min: ",
 "за 15 минут: ": "in 15 minutes: ",
 "за 6 ч ↓ ": "last 6 h ↓ ",
 "закрыто": "closed",
@@ -2249,8 +2262,11 @@ const EN = /*EN-BEGIN*/{
 "открытых соединений": "open connections",
 "открытых соединения": "open connections",
 "ошибка": "error",
+"ошибка соединения": "connection error",
 "ошибки": "errors",
+"ошибки соединений": "connection errors",
 "ошибок": "errors",
+"ошибок соединений": "connection errors",
 "пауза": "paused",
 "передали ": "carried ",
 "перекрыта ": "shadowed by ",
@@ -2262,6 +2278,7 @@ const EN = /*EN-BEGIN*/{
 "по умолчанию: 30 мин": "default: 30 min",
 "по умолчанию: 50 мс": "default: 50 ms",
 "по умолчанию: раз в 3 мин, переход от 50 мс": "default: every 3 min, switch from 50 ms",
+"повторяется": "repeats",
 "подключение видно по трафику устройств": "the connection shows in device traffic",
 "подписка · ": "subscription · ",
 "подсети": "subnets",
@@ -2290,6 +2307,7 @@ const EN = /*EN-BEGIN*/{
 "проблема": "problem",
 "проблемы": "problems",
 "проверено ": "checked ",
+"проверка ": "checked ",
 "работает ": "running for ",
 "работала до ": "ran until ",
 "раз": "times",
@@ -2297,6 +2315,7 @@ const EN = /*EN-BEGIN*/{
 "раз в день": "once a day",
 "раз в час": "once an hour",
 "раза": "times",
+"разово": "once",
 "резерв": "fallback",
 "рекомендуем": "recommended",
 "рекомендуется": "recommended",
@@ -3308,13 +3327,13 @@ function sparkline(points) {
     if (v) sl.v.push(v); else sl.miss = true;
   }
   const x = (i) => ((i + 0.5) / N) * W, y = (v) => H - 2 - (v / max) * (H - 4);
-  let line = "", top = [], bottom = [], gaps = "", pen = false;
+  let line = "", top = [], bottom = [], gaps = "", pen = false, misses = 0;
   const flush = () => {
     if (top.length > 1) { const b = document.createElementNS(ns, "path"); b.setAttribute("class", "band"); b.setAttribute("d", "M" + top.join("L") + "L" + bottom.reverse().join("L") + "Z"); svg.append(b); }
     top = []; bottom = [];
   };
   slots.forEach((sl, i) => {
-    if (sl.miss) gaps += "M" + (x(i) - 1).toFixed(1) + " " + (H - 1) + "h2";
+    if (sl.miss) { gaps += "M" + x(i).toFixed(1) + " 1V" + (H - 1); misses++; }
     if (!sl.v.length) { pen = false; flush(); return; }
     const sorted = sl.v.slice().sort((p, q) => p - q), med = sorted[Math.floor(sorted.length / 2)];
     line += (pen ? "L" : "M") + x(i).toFixed(1) + " " + y(med).toFixed(1); pen = true;
@@ -3325,6 +3344,7 @@ function sparkline(points) {
   if (gaps) { const g = document.createElementNS(ns, "path"); g.setAttribute("class", "gap"); g.setAttribute("d", gaps); svg.append(g); }
   const title = document.createElementNS(ns, "title");
   title.textContent = vals.length ? T("мин ") + Math.min(...vals) + T(" мс, макс ") + Math.max(...vals) + T(" мс за 6 ч") : T("нет данных");
+  svg.dataset.miss = misses;
   svg.append(title);
   return svg;
 }
@@ -4316,7 +4336,7 @@ function groupsRuntimeCard() {
         h("span", { class: "grp-name" }, g.section, " ", h("span", { class: "chip" }, T(MODES[g.type]))),
         h("span", { class: "grp-pick" }, h("span", { class: "grp-lbl muted", "aria-hidden": "true" }, T("Сейчас:")), pick),
         h("span", { class: "num grp-delay" }, now.tag ? delayBadge(nd.d, nd.failed) : "—"),
-        h("span", { class: "hide-sm" }, sparkline(S.history && S.history.series ? S.history.series[g.tag] : null)),
+        h("span", { class: "hide-sm" }, sparkMisses(sparkline(S.history && S.history.series ? S.history.series[g.tag] : null))),
         h("span", { class: "toolbar grp-act" },
           h("button", { class: "btn small", type: "button", "aria-expanded": String(open), "aria-controls": gridId, "data-focus-key": "grp-open:" + g.tag,
             onclick: () => { S.openGroups[g.tag] = !open; render(); focusKey("grp-open:" + g.tag); } },
@@ -4407,6 +4427,11 @@ function startTemplate() {
   open();
 }
 const isTyping = (e) => e.target.closest && e.target.closest("input,textarea,select,[contenteditable]");
+// Failures stand as full-height marks on the line and, not by colour alone, as a number beside it.
+function sparkMisses(svg) {
+  const n = +svg.dataset.miss || 0;
+  return h("span", { class: "spark-wrap" }, svg, n ? h("span", { class: "spark-n", title: T("Отрезков без ответа за 6 часов") }, "× " + n) : null);
+}
 VIEWS.sections = () => {
   const list = S.cfg.sections;
   if (!list.length) {
@@ -4987,6 +5012,7 @@ Object.assign(ICONS, {
   download: "M8 2.5v7.5M4.5 7l3.5 3.5L11.5 7M3 13.5h10", upload: "M8 10.5V3M4.5 6.5L8 3l3.5 3.5M3 13.5h10",
   play: "M5 3l8 5-8 5z",
   stop: "M4 4h8v8H4z",
+  pause: "M5.5 3.5v9M10.5 3.5v9",
   restart: "M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3",
   block: "M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM3.4 3.4l9.2 9.2",
   direct: "M2 8h11M9.5 4.5L13 8l-3.5 3.5",
@@ -6528,7 +6554,7 @@ function serverDrawer(secName, tag) {
     const groups = rt ? rt.groups.filter((g) => g.section === secName) : [];
     const now = Date.now() / 1000;
     const all = connEntries();
-    const errs = all.filter((c) => c.state === "error" && c.outbound === tag && c.start > now - 3600);
+    const errs = all.filter((c) => c.state === "error" && c.outbound === tag && c.start >= now - RECENT);
     const sec = S.cfg.sections.find((s) => s.name === secName);
     // Its last measured delay: the health check probes every server, a group also measures its members.
     const member = groups.flatMap((g) => g.members).find((m) => m.tag === tag);
@@ -6537,12 +6563,19 @@ function serverDrawer(secName, tag) {
     const okAt = via.reduce((a, c) => Math.max(a, c.state === "open" ? now : Math.min(c.end || 0, now)), 0);
     const devs = [...new Set(errs.flatMap((e) => (e.source ? [e.source] : e.maybe || [])))];
     const hosts = [...new Set(errs.map((e) => e.host).filter(Boolean))];
+    // One verdict from both sources: the latest probe (its age) and the connections of the last hour.
+    const probed = probe && "delay" in probe;
+    const delayNow = probed ? probe.delay : last;
+    const at = probed ? now : rt && rt.probed && rt.probed[tag];
+    const age = at ? h("span", { class: "muted" }, " · " + (probed ? T("только что") : T("проверка ") + fmtAgo(at))) : null;
+    const nErr = plural(errs.length, "ошибка соединения", "ошибки соединений", "ошибок соединений");
+    const verdict = (dot, text, ...more) => h("span", { class: "srv-verdict", role: "status" }, h("span", { class: "dot " + dot, "aria-hidden": "true" }), h("b", {}, text), ...more);
     const state = probe && probe.busy ? h("span", { class: "muted" }, T("Проверяю…"))
-      : probe && "delay" in probe ? (probe.delay ? h("span", {}, h("span", { class: "dot ok", "aria-hidden": "true" }), T("Сейчас отвечает: ") + probe.delay + T(" мс"))
-        : h("span", {}, h("span", { class: "dot err", "aria-hidden": "true" }), T("Сейчас не ответил за 5 с")))
       : probe && probe.error ? h("span", { class: "st st-error" }, probe.error)
-      : last ? h("span", {}, h("span", { class: "dot ok", "aria-hidden": "true" }), T("Последняя проверка: ") + last + T(" мс"))
-      : last === 0 ? h("span", {}, h("span", { class: "dot err", "aria-hidden": "true" }), T("Последняя проверка: не ответил"))
+      : delayNow && !errs.length ? verdict("ok", T("Работает"), " · " + delayNow + T(" мс"), age)
+      : delayNow ? verdict("warn", T("Отвечает на проверку, но за 15 мин ") + nErr, " · " + delayNow + T(" мс"), age)
+      : delayNow === 0 || (probed && !delayNow) ? verdict("err", T("Не отвечает на проверку") + (errs.length ? T(", за 15 мин ") + nErr : ""), age)
+      : errs.length ? verdict("warn", T("За 15 мин ") + nErr, h("span", { class: "muted" }, T(" · ещё не проверялся")))
       : h("span", { class: "muted" }, T("Ещё не проверялся"));
     const test = rt ? h("button", { class: "btn small", type: "button", "data-focus-key": "srv-test", disabled: !!(probe && probe.busy), onclick: async () => {
       probe = { busy: true }; paint(); focusKey("srv-test");
@@ -6555,8 +6588,7 @@ function serverDrawer(secName, tag) {
     item(T("Секция"), sec ? h("button", { type: "button", class: "link-btn", onclick: () => openSectionRoute(sec) }, sec.name) : secName || "—");
     item(T("Последний трафик"), okAt ? fmtStamp(okAt) + (okAt >= now - 30 ? T(" (идёт сейчас)") : "") : T("не видно в истории соединений"));
     if (errs.length) {
-      const times = errs.reduce((a, e) => a + (e.repeat || 1), 0);
-      item(T("Ошибки за час"), plural(errs.length, "ошибка", "ошибки", "ошибок") + (times > errs.length ? T(" (повторов всего ") + times + ")" : "") + T(", последняя ") + fmtStamp(errs[0].start) + ": " + errDiagnosis(errs[0]).title);
+      item(T("Ошибки за 15 мин"), plural(errs.length, "ошибка", "ошибки", "ошибок") + T(", последняя ") + fmtStamp(errs[0].start) + ": " + errDiagnosis(errs[0]).title);
       item(T("Затронуты"), devs.length ? h("span", {}, devs.map((ip, i) => [i ? ", " : "", h("button", { type: "button", class: "link-btn", onclick: () => deviceDrawer(ip) }, deviceName(ip) || ip)])) : T("устройство не определено"));
       item(T("Сайты"), hosts.slice(0, 5).join(", ") + (hosts.length > 5 ? T(" и ещё ") + (hosts.length - 5) : ""));
     }
@@ -7250,10 +7282,12 @@ function devButton(ip, focusable) {
   return h("button", { type: "button", class: "link-btn dev", tabindex: focusable ? null : "-1", title: T("Карточка устройства"), onclick: (e) => { e.stopPropagation(); deviceDrawer(ip); } },
     name ? [h("span", {}, name), h("span", { class: "dev-ip mono" }, ip)] : h("span", { class: "mono" }, ip));
 }
+// A host name with break chances after its dots and dashes: «www.\u200bexample.\u200bcom».
+const breakable = (name) => String(name).split(/(?<=[.\-:])/).flatMap((part, i) => (i ? [h("wbr"), part] : [part]));
 function destCell(c) {
   const addr = c.ip && c.ip !== c.host ? c.ip : "";
-  return h("td", { class: "dest" }, h("div", { class: "host" }, c.host || h("span", { class: "muted" }, "—")),
-    h("div", { class: "muted mono addr" }, [addr ? addr + (c.port ? ":" + c.port : "") : c.port ? T("порт ") + c.port : "", c.network].filter(Boolean).join(" · ")));
+  return h("td", { class: "dest" }, h("div", { class: "host" }, c.host ? breakable(c.host) : h("span", { class: "muted" }, "—")),
+    h("div", { class: "muted mono addr" }, breakable([addr ? addr + (c.port ? ":" + c.port : "") : c.port ? T("порт ") + c.port : "", c.network].filter(Boolean).join(" · "))));
 }
 const routeCell = (c) => h("td", { class: "route" }, routeLine(connRoute(c)));
 // The status says what failed (DNS, the server, the address), colored by how much it hurt.
@@ -7263,7 +7297,7 @@ function statusOf(c, recent) {
   const sev = errSeverity(c, recent);
   return h("div", { class: "st st-error sev-" + sev, title: sev === "high" ? T("Повторяется или задевает несколько сайтов и устройств") : T("Разовый сбой") },
     // The colour is said in words too: red repeats or spreads, amber happened once.
-    kindLabel(errDiagnosis(c).kind), h("span", { class: "st-sev" }, sev === "high" ? T(" · повторяется") : T(" · разово")));
+    kindLabel(errDiagnosis(c).kind), h("span", { class: "st-sev" }, sev === "high" ? T("повторяется") : T("разово")));
 }
 function whenCell(c, recent) {
   const open = connOpen.has(c.key);
@@ -7389,7 +7423,10 @@ function monitorRows() {
       T(t), extra ? extra(v) : null)));
   // Until the journal answers, closed and errors are unknown, not zero.
   const countOf = (v) => (!ready && (v === "closed" || v === "error" || v === "all") ? "…" : counts[v]);
-  const stateSeg = seg(STATES, S.connState, "cstate", T("Показать"), (v) => { S.connState = v; }, (v) => h("span", { class: "count" + (v === "error" && counts.error ? " bad" : ""), title: S.connWindow === "all" ? T("За всё, что хранит журнал") : T("За ") + T(WINDOWS[S.connWindow]) }, countOf(v)), "states");
+  const n15 = ready ? recentErrors().length : 0;
+  const stateSeg = seg(STATES, S.connState, "cstate", T("Показать"), (v) => { S.connState = v; }, (v) => [h("span", { class: "count" + (v === "error" && counts.error ? " bad" : ""), title: S.connWindow === "all" ? T("За всё, что хранит журнал") : T("За ") + T(WINDOWS[S.connWindow]) }, countOf(v)),
+    // the tab and the menu count 15 minutes: here the same number stands beside the window's own
+    v === "error" && ready && S.connWindow !== "15" && n15 !== counts.error ? h("span", { class: "count-sub hide-sm-inline" }, T("за 15 мин: ") + n15) : null], "states");
   const windowSeg = seg(WINDOWS, S.connWindow, "cwin", T("За какое время"), (v) => { S.connWindow = v; });
   const groupSeg = h("label", { class: "inline-field" }, T("Группировать"), select(S.connGroup, Object.entries(GROUPS).map(([v, t]) => ({ v, t: T(t) })), {
     "data-focus-key": "cgroup", onchange: (e) => { S.connGroup = e.target.value; paintMonitor(true); syncMonHash(); focusKey("cgroup"); } }));
@@ -7505,7 +7542,7 @@ function failuresCard() {
   if (PHONE.matches && !failOpen) {
     return h("div", { id: "fail-summary" }, h("button", { type: "button", class: "fail-line sev-" + list[0].sev, "aria-expanded": "false", "data-focus-key": "fail-open",
       onclick: () => { failOpen = true; paintMonitor(true); focusKey("fail-close"); } },
-      icon("warn"), h("span", { class: "grow" }, h("b", {}, plural(list.length, "проблема", "проблемы", "проблем") + T(" за 15 мин")), h("span", { class: "muted" }, " · " + problemTitle(list[0]))), chevIcon(false)));
+      icon("warn"), h("span", { class: "grow" }, h("b", {}, plural(list.length, "проблема", "проблемы", "проблем") + T(" за 15 мин")), h("span", { class: "fail-first" }, problemTitle(list[0]) + (list.length > 1 ? T(" и ещё ") + (list.length - 1) : ""))), chevIcon(false)));
   }
   const shown = showAllProblems ? list : list.slice(0, 3);
   const names = (set) => [...set].map((ip) => deviceName(ip) || ip);
@@ -7574,7 +7611,7 @@ function refill(id, node) {
   if (key) focusKey(key);
 }
 // The tab's count says its window; the menu's counts problems (errors grouped by cause) over the same 15 minutes.
-const errCountText = (n) => [plural(n, "ошибка", "ошибки", "ошибок"), h("span", { class: "hide-sm-inline" }, T(" за 15 мин"))];
+const errCountText = (n) => [h("span", { class: "hide-sm-inline" }, plural(n, "ошибка", "ошибки", "ошибок") + T(" за 15 мин")), h("span", { class: "show-sm-inline" }, n + T(" · 15 мин"))];
 function paintCounts() {
   const n = recentErrors().length, np = problems().length;
   // Every copy of the tab (phone and desktop layouts), without asking which is visible: that would
@@ -7672,8 +7709,10 @@ async function clearConnlog() {
 VIEWS.monitor = () => {
   loadDeviceNames();
   const hasData = S.monView === "conns" || deviceList().length;
-  const pause = hasData ? h("button", { class: "btn", type: "button", "aria-pressed": String(S.monPaused), "data-focus-key": "mon-pause",
-    onclick: () => { S.monPaused = !S.monPaused; render(); } }, S.monPaused ? T("Продолжить") : T("Пауза")) : null;
+  const pauseText = S.monPaused ? T("Продолжить обновление") : T("Пауза обновления");
+  // On a phone only its icon fits beside the views; the words stay for screen readers and the tooltip.
+  const pause = hasData ? h("button", { class: "btn", type: "button", "data-focus-key": "mon-pause", title: pauseText,
+    onclick: () => { S.monPaused = !S.monPaused; render(); } }, icon(S.monPaused ? "play" : "pause"), h("span", { class: "pause-l" }, pauseText)) : null;
   const nErr = recentErrors().length;
   const view = (k, label, key) => h("button", { type: "button", "aria-pressed": String(S.monView === k), "data-focus-key": "mview:" + k, "aria-keyshortcuts": key, title: T("Клавиша ") + key.toUpperCase(),
     onclick: () => switchView(k) }, label, k === "conns" && nErr ? h("span", { class: "count bad" }, errCountText(nErr)) : null);

@@ -33,8 +33,8 @@ class DemoClash(FakeClash):
             return self.reply({"proxies": {
                 "ut:Заблокированное": {"type": "URLTest", "now": B + "NL", "all": [B + "NL", B + "DE", B + "P 🇩🇪 Германия"]},
                 "fo:ut:Заблокированное": {"type": "Selector", "now": "ut:Заблокированное", "all": ["ut:Заблокированное", "direct"]},
-                B + "NL": {"type": "VLESS", "history": [{"delay": 87}]},
-                B + "DE": {"type": "Hysteria2", "history": [{"delay": 131}]},
+                B + "NL": {"type": "VLESS", "history": [{"delay": 87, "time": st(140)}]},
+                B + "DE": {"type": "Hysteria2", "history": [{"delay": 131, "time": st(140)}]},
                 B + "P 🇩🇪 Германия": {"type": "Trojan", "history": []},
             }})
         if self.path == "/connections":

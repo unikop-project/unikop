@@ -228,7 +228,7 @@ function groupsRuntimeCard() {
         h("span", { class: "grp-name" }, g.section, " ", h("span", { class: "chip" }, T(MODES[g.type]))),
         h("span", { class: "grp-pick" }, h("span", { class: "grp-lbl muted", "aria-hidden": "true" }, T("Сейчас:")), pick),
         h("span", { class: "num grp-delay" }, now.tag ? delayBadge(nd.d, nd.failed) : "—"),
-        h("span", { class: "hide-sm" }, sparkline(S.history && S.history.series ? S.history.series[g.tag] : null)),
+        h("span", { class: "hide-sm" }, sparkMisses(sparkline(S.history && S.history.series ? S.history.series[g.tag] : null))),
         h("span", { class: "toolbar grp-act" },
           h("button", { class: "btn small", type: "button", "aria-expanded": String(open), "aria-controls": gridId, "data-focus-key": "grp-open:" + g.tag,
             onclick: () => { S.openGroups[g.tag] = !open; render(); focusKey("grp-open:" + g.tag); } },
@@ -319,6 +319,11 @@ function startTemplate() {
   open();
 }
 const isTyping = (e) => e.target.closest && e.target.closest("input,textarea,select,[contenteditable]");
+// Failures stand as full-height marks on the line and, not by colour alone, as a number beside it.
+function sparkMisses(svg) {
+  const n = +svg.dataset.miss || 0;
+  return h("span", { class: "spark-wrap" }, svg, n ? h("span", { class: "spark-n", title: T("Отрезков без ответа за 6 часов") }, "× " + n) : null);
+}
 VIEWS.sections = () => {
   const list = S.cfg.sections;
   if (!list.length) {

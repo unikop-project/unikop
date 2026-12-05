@@ -915,13 +915,13 @@ function sparkline(points) {
     if (v) sl.v.push(v); else sl.miss = true;
   }
   const x = (i) => ((i + 0.5) / N) * W, y = (v) => H - 2 - (v / max) * (H - 4);
-  let line = "", top = [], bottom = [], gaps = "", pen = false;
+  let line = "", top = [], bottom = [], gaps = "", pen = false, misses = 0;
   const flush = () => {
     if (top.length > 1) { const b = document.createElementNS(ns, "path"); b.setAttribute("class", "band"); b.setAttribute("d", "M" + top.join("L") + "L" + bottom.reverse().join("L") + "Z"); svg.append(b); }
     top = []; bottom = [];
   };
   slots.forEach((sl, i) => {
-    if (sl.miss) gaps += "M" + (x(i) - 1).toFixed(1) + " " + (H - 1) + "h2";
+    if (sl.miss) { gaps += "M" + x(i).toFixed(1) + " 1V" + (H - 1); misses++; }
     if (!sl.v.length) { pen = false; flush(); return; }
     const sorted = sl.v.slice().sort((p, q) => p - q), med = sorted[Math.floor(sorted.length / 2)];
     line += (pen ? "L" : "M") + x(i).toFixed(1) + " " + y(med).toFixed(1); pen = true;
@@ -932,6 +932,7 @@ function sparkline(points) {
   if (gaps) { const g = document.createElementNS(ns, "path"); g.setAttribute("class", "gap"); g.setAttribute("d", gaps); svg.append(g); }
   const title = document.createElementNS(ns, "title");
   title.textContent = vals.length ? T("мин ") + Math.min(...vals) + T(" мс, макс ") + Math.max(...vals) + T(" мс за 6 ч") : T("нет данных");
+  svg.dataset.miss = misses;
   svg.append(title);
   return svg;
 }

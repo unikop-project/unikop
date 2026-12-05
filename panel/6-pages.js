@@ -671,7 +671,7 @@ function serverDrawer(secName, tag) {
     const groups = rt ? rt.groups.filter((g) => g.section === secName) : [];
     const now = Date.now() / 1000;
     const all = connEntries();
-    const errs = all.filter((c) => c.state === "error" && c.outbound === tag && c.start > now - 3600);
+    const errs = all.filter((c) => c.state === "error" && c.outbound === tag && c.start >= now - RECENT);
     const sec = S.cfg.sections.find((s) => s.name === secName);
     // Its last measured delay: the health check probes every server, a group also measures its members.
     const member = groups.flatMap((g) => g.members).find((m) => m.tag === tag);
@@ -680,12 +680,19 @@ function serverDrawer(secName, tag) {
     const okAt = via.reduce((a, c) => Math.max(a, c.state === "open" ? now : Math.min(c.end || 0, now)), 0);
     const devs = [...new Set(errs.flatMap((e) => (e.source ? [e.source] : e.maybe || [])))];
     const hosts = [...new Set(errs.map((e) => e.host).filter(Boolean))];
+    // One verdict from both sources: the latest probe (its age) and the connections of the last hour.
+    const probed = probe && "delay" in probe;
+    const delayNow = probed ? probe.delay : last;
+    const at = probed ? now : rt && rt.probed && rt.probed[tag];
+    const age = at ? h("span", { class: "muted" }, " · " + (probed ? T("только что") : T("проверка ") + fmtAgo(at))) : null;
+    const nErr = plural(errs.length, "ошибка соединения", "ошибки соединений", "ошибок соединений");
+    const verdict = (dot, text, ...more) => h("span", { class: "srv-verdict", role: "status" }, h("span", { class: "dot " + dot, "aria-hidden": "true" }), h("b", {}, text), ...more);
     const state = probe && probe.busy ? h("span", { class: "muted" }, T("Проверяю…"))
-      : probe && "delay" in probe ? (probe.delay ? h("span", {}, h("span", { class: "dot ok", "aria-hidden": "true" }), T("Сейчас отвечает: ") + probe.delay + T(" мс"))
-        : h("span", {}, h("span", { class: "dot err", "aria-hidden": "true" }), T("Сейчас не ответил за 5 с")))
       : probe && probe.error ? h("span", { class: "st st-error" }, probe.error)
-      : last ? h("span", {}, h("span", { class: "dot ok", "aria-hidden": "true" }), T("Последняя проверка: ") + last + T(" мс"))
-      : last === 0 ? h("span", {}, h("span", { class: "dot err", "aria-hidden": "true" }), T("Последняя проверка: не ответил"))
+      : delayNow && !errs.length ? verdict("ok", T("Работает"), " · " + delayNow + T(" мс"), age)
+      : delayNow ? verdict("warn", T("Отвечает на проверку, но за 15 мин ") + nErr, " · " + delayNow + T(" мс"), age)
+      : delayNow === 0 || (probed && !delayNow) ? verdict("err", T("Не отвечает на проверку") + (errs.length ? T(", за 15 мин ") + nErr : ""), age)
+      : errs.length ? verdict("warn", T("За 15 мин ") + nErr, h("span", { class: "muted" }, T(" · ещё не проверялся")))
       : h("span", { class: "muted" }, T("Ещё не проверялся"));
     const test = rt ? h("button", { class: "btn small", type: "button", "data-focus-key": "srv-test", disabled: !!(probe && probe.busy), onclick: async () => {
       probe = { busy: true }; paint(); focusKey("srv-test");
@@ -698,8 +705,7 @@ function serverDrawer(secName, tag) {
     item(T("Секция"), sec ? h("button", { type: "button", class: "link-btn", onclick: () => openSectionRoute(sec) }, sec.name) : secName || "—");
     item(T("Последний трафик"), okAt ? fmtStamp(okAt) + (okAt >= now - 30 ? T(" (идёт сейчас)") : "") : T("не видно в истории соединений"));
     if (errs.length) {
-      const times = errs.reduce((a, e) => a + (e.repeat || 1), 0);
-      item(T("Ошибки за час"), plural(errs.length, "ошибка", "ошибки", "ошибок") + (times > errs.length ? T(" (повторов всего ") + times + ")" : "") + T(", последняя ") + fmtStamp(errs[0].start) + ": " + errDiagnosis(errs[0]).title);
+      item(T("Ошибки за 15 мин"), plural(errs.length, "ошибка", "ошибки", "ошибок") + T(", последняя ") + fmtStamp(errs[0].start) + ": " + errDiagnosis(errs[0]).title);
       item(T("Затронуты"), devs.length ? h("span", {}, devs.map((ip, i) => [i ? ", " : "", h("button", { type: "button", class: "link-btn", onclick: () => deviceDrawer(ip) }, deviceName(ip) || ip)])) : T("устройство не определено"));
       item(T("Сайты"), hosts.slice(0, 5).join(", ") + (hosts.length > 5 ? T(" и ещё ") + (hosts.length - 5) : ""));
     }
@@ -1393,10 +1399,12 @@ function devButton(ip, focusable) {
   return h("button", { type: "button", class: "link-btn dev", tabindex: focusable ? null : "-1", title: T("Карточка устройства"), onclick: (e) => { e.stopPropagation(); deviceDrawer(ip); } },
     name ? [h("span", {}, name), h("span", { class: "dev-ip mono" }, ip)] : h("span", { class: "mono" }, ip));
 }
+// A host name with break chances after its dots and dashes: «www.\u200bexample.\u200bcom».
+const breakable = (name) => String(name).split(/(?<=[.\-:])/).flatMap((part, i) => (i ? [h("wbr"), part] : [part]));
 function destCell(c) {
   const addr = c.ip && c.ip !== c.host ? c.ip : "";
-  return h("td", { class: "dest" }, h("div", { class: "host" }, c.host || h("span", { class: "muted" }, "—")),
-    h("div", { class: "muted mono addr" }, [addr ? addr + (c.port ? ":" + c.port : "") : c.port ? T("порт ") + c.port : "", c.network].filter(Boolean).join(" · ")));
+  return h("td", { class: "dest" }, h("div", { class: "host" }, c.host ? breakable(c.host) : h("span", { class: "muted" }, "—")),
+    h("div", { class: "muted mono addr" }, breakable([addr ? addr + (c.port ? ":" + c.port : "") : c.port ? T("порт ") + c.port : "", c.network].filter(Boolean).join(" · "))));
 }
 const routeCell = (c) => h("td", { class: "route" }, routeLine(connRoute(c)));
 // The status says what failed (DNS, the server, the address), colored by how much it hurt.
@@ -1406,7 +1414,7 @@ function statusOf(c, recent) {
   const sev = errSeverity(c, recent);
   return h("div", { class: "st st-error sev-" + sev, title: sev === "high" ? T("Повторяется или задевает несколько сайтов и устройств") : T("Разовый сбой") },
     // The colour is said in words too: red repeats or spreads, amber happened once.
-    kindLabel(errDiagnosis(c).kind), h("span", { class: "st-sev" }, sev === "high" ? T(" · повторяется") : T(" · разово")));
+    kindLabel(errDiagnosis(c).kind), h("span", { class: "st-sev" }, sev === "high" ? T("повторяется") : T("разово")));
 }
 function whenCell(c, recent) {
   const open = connOpen.has(c.key);
@@ -1532,7 +1540,10 @@ function monitorRows() {
       T(t), extra ? extra(v) : null)));
   // Until the journal answers, closed and errors are unknown, not zero.
   const countOf = (v) => (!ready && (v === "closed" || v === "error" || v === "all") ? "…" : counts[v]);
-  const stateSeg = seg(STATES, S.connState, "cstate", T("Показать"), (v) => { S.connState = v; }, (v) => h("span", { class: "count" + (v === "error" && counts.error ? " bad" : ""), title: S.connWindow === "all" ? T("За всё, что хранит журнал") : T("За ") + T(WINDOWS[S.connWindow]) }, countOf(v)), "states");
+  const n15 = ready ? recentErrors().length : 0;
+  const stateSeg = seg(STATES, S.connState, "cstate", T("Показать"), (v) => { S.connState = v; }, (v) => [h("span", { class: "count" + (v === "error" && counts.error ? " bad" : ""), title: S.connWindow === "all" ? T("За всё, что хранит журнал") : T("За ") + T(WINDOWS[S.connWindow]) }, countOf(v)),
+    // the tab and the menu count 15 minutes: here the same number stands beside the window's own
+    v === "error" && ready && S.connWindow !== "15" && n15 !== counts.error ? h("span", { class: "count-sub hide-sm-inline" }, T("за 15 мин: ") + n15) : null], "states");
   const windowSeg = seg(WINDOWS, S.connWindow, "cwin", T("За какое время"), (v) => { S.connWindow = v; });
   const groupSeg = h("label", { class: "inline-field" }, T("Группировать"), select(S.connGroup, Object.entries(GROUPS).map(([v, t]) => ({ v, t: T(t) })), {
     "data-focus-key": "cgroup", onchange: (e) => { S.connGroup = e.target.value; paintMonitor(true); syncMonHash(); focusKey("cgroup"); } }));
@@ -1648,7 +1659,7 @@ function failuresCard() {
   if (PHONE.matches && !failOpen) {
     return h("div", { id: "fail-summary" }, h("button", { type: "button", class: "fail-line sev-" + list[0].sev, "aria-expanded": "false", "data-focus-key": "fail-open",
       onclick: () => { failOpen = true; paintMonitor(true); focusKey("fail-close"); } },
-      icon("warn"), h("span", { class: "grow" }, h("b", {}, plural(list.length, "проблема", "проблемы", "проблем") + T(" за 15 мин")), h("span", { class: "muted" }, " · " + problemTitle(list[0]))), chevIcon(false)));
+      icon("warn"), h("span", { class: "grow" }, h("b", {}, plural(list.length, "проблема", "проблемы", "проблем") + T(" за 15 мин")), h("span", { class: "fail-first" }, problemTitle(list[0]) + (list.length > 1 ? T(" и ещё ") + (list.length - 1) : ""))), chevIcon(false)));
   }
   const shown = showAllProblems ? list : list.slice(0, 3);
   const names = (set) => [...set].map((ip) => deviceName(ip) || ip);
@@ -1717,7 +1728,7 @@ function refill(id, node) {
   if (key) focusKey(key);
 }
 // The tab's count says its window; the menu's counts problems (errors grouped by cause) over the same 15 minutes.
-const errCountText = (n) => [plural(n, "ошибка", "ошибки", "ошибок"), h("span", { class: "hide-sm-inline" }, T(" за 15 мин"))];
+const errCountText = (n) => [h("span", { class: "hide-sm-inline" }, plural(n, "ошибка", "ошибки", "ошибок") + T(" за 15 мин")), h("span", { class: "show-sm-inline" }, n + T(" · 15 мин"))];
 function paintCounts() {
   const n = recentErrors().length, np = problems().length;
   // Every copy of the tab (phone and desktop layouts), without asking which is visible: that would
@@ -1815,8 +1826,10 @@ async function clearConnlog() {
 VIEWS.monitor = () => {
   loadDeviceNames();
   const hasData = S.monView === "conns" || deviceList().length;
-  const pause = hasData ? h("button", { class: "btn", type: "button", "aria-pressed": String(S.monPaused), "data-focus-key": "mon-pause",
-    onclick: () => { S.monPaused = !S.monPaused; render(); } }, S.monPaused ? T("Продолжить") : T("Пауза")) : null;
+  const pauseText = S.monPaused ? T("Продолжить обновление") : T("Пауза обновления");
+  // On a phone only its icon fits beside the views; the words stay for screen readers and the tooltip.
+  const pause = hasData ? h("button", { class: "btn", type: "button", "data-focus-key": "mon-pause", title: pauseText,
+    onclick: () => { S.monPaused = !S.monPaused; render(); } }, icon(S.monPaused ? "play" : "pause"), h("span", { class: "pause-l" }, pauseText)) : null;
   const nErr = recentErrors().length;
   const view = (k, label, key) => h("button", { type: "button", "aria-pressed": String(S.monView === k), "data-focus-key": "mview:" + k, "aria-keyshortcuts": key, title: T("Клавиша ") + key.toUpperCase(),
     onclick: () => switchView(k) }, label, k === "conns" && nErr ? h("span", { class: "count bad" }, errCountText(nErr)) : null);

@@ -263,9 +263,10 @@ body.drawer-open .toasts{bottom:84px}
 .loading{padding:60px;text-align:center;color:var(--faint)}
 .spark{display:block;width:160px;height:28px}
 .spark path{fill:none;stroke:var(--blue);stroke-width:1.5}
-.spark .gap{stroke:var(--red);stroke-width:2}
+.spark .gap{stroke:var(--red);stroke-width:1.5;stroke-opacity:.85}
+.spark-wrap{display:inline-flex;align-items:center;gap:6px}.spark-n{font-size:11.5px;color:var(--red-text);font-variant-numeric:tabular-nums;white-space:nowrap}
 .spark .band{fill:var(--blue);fill-opacity:.16;stroke:none}
-.spark-key{display:inline-flex;align-items:center;gap:4px;margin-left:10px;font-size:11.5px;font-weight:400}.spark-miss{display:inline-block;width:8px;height:2px;background:var(--red)}
+.spark-key{display:inline-flex;align-items:center;gap:4px;margin-left:10px;font-size:11.5px;font-weight:400}.spark-miss{display:inline-block;width:2px;height:11px;background:var(--red)}
 .seg{display:inline-flex;gap:2px;padding:2px;background:var(--field);border-radius:6px}
 .seg button{border:0;background:none;padding:5px 12px;border-radius:4px;cursor:pointer;color:var(--muted);transition:background-color .12s,color .12s}
 .seg button:hover{color:var(--text)}
@@ -503,7 +504,8 @@ details.view-pop[open]>summary::after{transform:rotate(-90deg)}
 .fail-line{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;margin:0 0 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--warn-soft);color:var(--text);text-align:left;font:inherit;cursor:pointer;min-height:48px}
 .fail-line.sev-high{background:var(--red-soft)}
 .fail-line .icon{color:var(--orange)}.fail-line.sev-high .icon{color:var(--red)}
-.fail-line .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fail-line .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.fail-line .fail-first{color:var(--muted);font-size:13px;overflow-wrap:break-word}
 th button.sort{border:0;background:none;font:inherit;color:inherit;cursor:pointer;padding:2px 4px;border-radius:3px}
 th button.sort[aria-sort],th button.sort.on{color:var(--blue)}
 .dev-ip{color:var(--faint)}
@@ -627,7 +629,7 @@ table.dev-conns td{padding:8px 4px}
 .conn-states .count.bad,.conn-bar .count.bad{color:var(--red-text);font-weight:600}
 table.connlog td{vertical-align:top}
 table.connlog td.when{white-space:nowrap}
-table.connlog .host{max-width:280px;overflow-wrap:anywhere}
+table.connlog .host{max-width:280px;overflow-wrap:break-word}
 table.connlog .addr,table.connlog .dev-ip{font-size:12px}
 table.connlog tr.closed td:not(.num){color:var(--muted)}
 .st{display:inline-block;font-size:12px;margin-top:2px}
@@ -636,7 +638,8 @@ table.connlog tr.closed td:not(.num){color:var(--muted)}
 .st-error{color:var(--red-text)}
 .st-error.warnlvl{color:var(--text)}
 .st-error.warnlvl::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--orange);margin-right:5px;vertical-align:1px}
-.st-sev{font-weight:400;opacity:1;color:var(--muted)}
+.st-sev{font-weight:400;opacity:1;color:var(--muted)}.st-sev::before{content:" · "}
+td.when .st-sev{display:block}td.when .st-sev::before{content:none}
 .st-error:not(.warnlvl)::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin-right:5px;vertical-align:1px}
 tr.err-row td{background:var(--red-soft)}
 tr.err-row.warnlvl td{background:var(--warn-soft)}
@@ -646,7 +649,7 @@ tr.err-row.warnlvl td{background:var(--warn-soft)}
 .more-row{padding:12px 18px;border-top:1px solid var(--border)}
 .conn-down{margin-bottom:16px}
 table.dev-conns td.when-s{white-space:nowrap;font-size:12px;width:1%}
-table.dev-conns .host{overflow-wrap:anywhere}
+table.dev-conns .host{overflow-wrap:break-word}
 table.dev-conns td.num{white-space:nowrap}
 .conn-states{max-width:100%;overflow-x:auto}
 @media (max-width:600px){.conn-bar{padding:10px 12px}.conn-states button{padding:6px 8px;font-size:13px;gap:4px}}
@@ -710,8 +713,14 @@ tr.err-mini.warnlvl .st-error{color:var(--text)}
   table.connlog:not(.grouped) tr.err-row{background:var(--red-soft)}
   table.connlog:not(.grouped) tr.err-row.warnlvl{background:var(--warn-soft)}
   table.connlog:not(.grouped) td.when{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline}
-  table.connlog:not(.grouped) td.who,table.connlog:not(.grouped) td.dest,table.connlog:not(.grouped) td.route,table.connlog:not(.grouped) td.err-text{grid-column:1/-1}
-  table.connlog:not(.grouped) td.num{text-align:left}
+  /* a compact card: the time and state, the address, then the device beside the numbers, then the route */
+  table.connlog:not(.grouped) tr:not(.detail){grid-template-columns:minmax(0,1fr) auto auto auto;gap:2px 12px;padding:10px 14px}
+  table.connlog:not(.grouped) td.dest,table.connlog:not(.grouped) td.route,table.connlog:not(.grouped) td.err-text{grid-column:1/-1}
+  table.connlog:not(.grouped) td.dest{order:1}table.connlog:not(.grouped) td.who{order:2;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  table.connlog:not(.grouped) td.num{order:3;text-align:right;font-size:12.5px;white-space:nowrap}
+  table.connlog:not(.grouped) td.route{order:4;font-size:13px}table.connlog:not(.grouped) td.err-text{order:5}
+  table.connlog:not(.grouped) td.dest .host{font-weight:600;max-width:none}
+  table.connlog:not(.grouped) td.who button,table.connlog:not(.grouped) td.route button{min-height:32px}
   table.connlog:not(.grouped) tr.detail{display:block;padding:0}
   table.connlog:not(.grouped) tr.detail td{display:block;padding:12px 14px;background:var(--surface-2)!important}
   .conn-dl{grid-template-columns:minmax(0,1fr)}
@@ -805,7 +814,7 @@ table.connlog col.c-route{width:22%}
   .seg.small.states button{padding:6px 4px;font-size:13px;white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:0;line-height:1.2}
   .seg.small.states .count{margin-left:0}
   .conn-bar.collapsed>.states{display:grid}
-  .mon-switch{flex-wrap:nowrap}.mon-switch .seg{flex:1 1 auto;min-width:0}.mon-switch .seg button{flex:1;white-space:nowrap}.mon-switch>.btn{flex:none}
+  .mon-switch{flex-wrap:nowrap}.mon-switch .seg{flex:1 1 auto;min-width:0}.mon-switch .seg button{flex:1;white-space:nowrap}.mon-switch>.btn{flex:none}.mon-switch>.btn .pause-l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   .mon-tools{width:100%}.mon-tools input[type=search]{flex:1 1 160px;min-width:140px}
   /* Segments of three keep each label on one line; four go two by two. */
   .seg>button{white-space:nowrap}
@@ -823,6 +832,7 @@ table.connlog col.c-route{width:22%}
 }
 table.devices td.num{white-space:nowrap}
 .warn-text{color:var(--red-text)}
+.count-sub{font-size:11px;color:var(--muted);margin-left:5px;font-weight:400}
 /* «Отладка» */
 .chip.green{background:var(--ok-soft);border-color:transparent;color:var(--green-text)}
 .ok-text{color:var(--green-text)}
