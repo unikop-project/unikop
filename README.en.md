@@ -46,7 +46,7 @@ A **section** is a rule with an action:
   - [itdoginfo/allow-domains](https://github.com/itdoginfo/allow-domains) — the ones podkop uses: Russia inside, Russia outside, Ukraine, Geo Block, Block, News, services; Discord, Meta, Twitter, Telegram, Cloudflare, Hetzner, OVH, DigitalOcean, CloudFront, Roblox and Google Meet come with IPv4 subnets, as in podkop;
   - [runetfreedom](https://github.com/runetfreedom/russia-v2ray-rules-dat): RU Blocked (the RKN registry and re:filter, domains and subnets), RU Inside Only, Russian sites and subnets, AI services, ads, Windows telemetry.
 
-  The router downloads the lists itself and updates them on a schedule (Settings → "Updates": from hourly to weekly, optionally through a section). The same card shows when each file was updated and what failed, with "Update now". A file that fails to download keeps the previous one. As in Forkop and podkop, a list already inside a chosen one (YouTube in RU Blocked or in Russia inside) can't be chosen in the same section.
+  The router downloads the lists itself and updates them on a schedule (Settings → "Lists and rule sets": from hourly to weekly, optionally through a section). The same card shows when each file was updated and what failed, with "Update now". A file that fails to download keeps the previous one. As in Forkop and podkop, a list already inside a chosen one (YouTube in RU Blocked or in Russia inside) can't be chosen in the same section.
 - **Rule sets**: `.srs`, `.json` or a text list, with a "use IPs" flag.
 - **Ports**.
 - **Only for devices** and **All traffic of devices**, by IP. This needs the "Keep device IPs" setting (see below).
@@ -58,7 +58,7 @@ A **section** is a rule with an action:
 
 - **DNS**: devices' DNS (UniFi or through sing-box), what to do when DNS fails, servers, bootstrap, strategy, "DNS through section", static records.
 - **Traffic**: excluded devices, turning off QUIC, BitTorrent direct, behaviour when a server is down.
-- **Updates**: interval, "download lists through section", latency test URL.
+- **Lists and rule sets**: update interval, "download through section", latency test URL.
 
 Domains are recognized from the connections themselves (TLS SNI, HTTP Host, QUIC), not from DNS. Forkop's "DNS" action is not here. FakeIP is turned on separately, for chosen devices. Who answers devices' DNS queries is chosen in the settings, see [DNS and IPv6](#dns-and-ipv6).
 
@@ -113,7 +113,7 @@ A release's `install.sh` knows its version and the archive's SHA-256: it downloa
 
 **Updating** is the same command with the new release's address. WireGuard keys, sections and settings stay, the VPN Client in UniFi needs no changes. The installed version: `unikop --version` or the bottom of any panel page.
 
-**Updating from the panel**: Settings → "Updates":
+**Updating from the panel**: Settings → "unikop updates":
 
 - **Update channel**: "Releases (main)" — published releases, checked with SHA-256 (the default); "Beta (dev)" — the newest commit of the `dev` branch, i.e. everything done but not yet released. A dev build shows as `0.2.3 · dev 1a2b3c4` and is offered while the router has a different commit. To go back to releases, switch the channel back: the panel offers "Switch to release …".
 - **Check for updates**: the router asks GitHub for releases itself (and once a day from the maintenance timer); a new version shows in the card and at the bottom of every page ("available: 0.2.3") with "What's new" from the CHANGELOG. Betas are offered only while a beta is installed.
