@@ -246,6 +246,12 @@ function editSharedServer(orig, paint, type, onAdd) {
   editConnection({ name: "", connections: S.cfg.servers }, orig || null, orig ? orig.type : type || first, paint || render, { shared: true, savedName: null, onAdd });
 }
 // A shared server's state from its copies in the sections that use it (the core probes each as «Section/name»).
+function savedSubscription(c) {
+  let saved = [];
+  try { saved = JSON.parse(S.saved || "{}").servers || []; } catch (_) { /* nothing saved yet */ }
+  return saved.find((x) => x.type === "subscription" && x.name === c.name
+    && ["url", "user_agent", "hwid"].every((k) => (x[k] || "") === (c[k] || "")));
+}
 function sharedServerState(c) {
   const rt = S.runtime && !S.runtime.error ? S.runtime : null;
   const tags = serverUsers(c.name).map((x) => x.name + "/" + c.name);
@@ -275,6 +281,8 @@ VIEWS.servers = () => {
     if (c.type === "subscription") {
       const info = (S.status.subscriptions || {})[subKey(null, Object.assign({}, c, { shared: true }))];
       if (info && info.updated) return h("span", { class: "muted" }, plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated));
+      // The router downloads only what is saved: a new or changed subscription is fetched by «Применить».
+      if (!savedSubscription(c)) return h("span", { class: "muted" }, T("скачается при «Применить»"));
       return h("button", { class: "btn small", type: "button", "data-focus-key": "sub-load:" + i, onclick: async (e) => {
         e.stopPropagation(); const b = e.currentTarget; b.disabled = true; b.textContent = T("Скачиваю…");
         try {
