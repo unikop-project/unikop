@@ -15,7 +15,7 @@ body:
     attributes:
       label: Версия unikop / unikop version
       description: Внизу любой страницы панели или `unikop --version` / At the bottom of any panel page or `unikop --version`
-      placeholder: 0.3.1
+      placeholder: 0.3.2
     validations:
       required: true
   - type: input
@@ -63,7 +63,7 @@ body:
     attributes:
       label: Диагностический архив / Diagnostic archive
       description: Перетащите сюда `unikop-diag-….tar.gz` / Drop `unikop-diag-….tar.gz` here
-      placeholder: unikop-diag-0.3.1-20261205-1200.tar.gz
+      placeholder: unikop-diag-0.3.2-20261205-1200.tar.gz
   - type: checkboxes
     id: checks
     attributes:

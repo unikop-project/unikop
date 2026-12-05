@@ -67,6 +67,23 @@ const byFocusKey = (key) => {
   return all.find((el) => el.offsetParent || el.getClientRects().length) || null;
 };
 const focusKey = (key) => setTimeout(() => { const el = byFocusKey(key); if (el) el.focus(); });
+// A button busy with its request: aria-disabled, not disabled, so the focus stays on it (a disabled
+// button drops the focus to <body>); a click on it while busy goes nowhere. hold() is false when it
+// already is busy; the label, when given, stands in while it runs (icons stay).
+function hold(b, label) {
+  if (!b || b.getAttribute("aria-busy") === "true") return false;
+  b.setAttribute("aria-disabled", "true"); b.setAttribute("aria-busy", "true");
+  if (label) { const t = [...b.childNodes].reverse().find((n) => n.nodeType === 3); b._was = t ? t.textContent : b.textContent; if (t) t.textContent = label; else b.textContent = label; }
+  return true;
+}
+function release(b) {
+  if (!b) return;
+  b.removeAttribute("aria-disabled"); b.removeAttribute("aria-busy");
+  if (b._was !== undefined) { const t = [...b.childNodes].reverse().find((n) => n.nodeType === 3); if (t) t.textContent = b._was; b._was = undefined; }
+}
+document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest('[aria-busy="true"]'); if (b) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+// Text selected on the page: a timer does not repaint under it (the reader is copying a name or a line).
+const selecting = () => !!String(window.getSelection() || "");
 // For a card that a later load paints (the update card waits for /api/update): asks again for a second.
 const focusSoon = (key, n = 12) => setTimeout(() => { const el = byFocusKey(key); if (el) el.focus(); else if (n > 0) focusSoon(key, n - 1); }, 100);
 
@@ -1028,7 +1045,7 @@ const CORE_MB = { extended: 35 };
 async function installCore(btn) {
   const c = coreMissing();
   if (!c) return;
-  if (btn) { btn.disabled = true; btn.textContent = T("Устанавливаю…"); }
+  if (btn) hold(btn, T("Устанавливаю…"));
   try {
     const r = await api("core", { method: "POST", body: { name: c.name } });
     (r.warnings || []).forEach((w) => toast(w, "warn"));
@@ -1230,12 +1247,12 @@ function render() {
   stripEdges();
   if (root && !act.isConnected && !topDrawer()) {
     const el = key ? byFocusKey(key) : nth >= 0 ? $("content").querySelectorAll(FOCUSABLE)[nth] : null;
-    if (el && el.disabled) render.waiting = key;  // a button shut while its request runs: back when it opens
+    if (el && (el.disabled || el.getAttribute("aria-busy") === "true")) render.waiting = key;  // a button shut while its request runs: back when it opens
     else if (el) el.focus({ preventScroll: true });
   } else if (render.waiting && (!act || act === document.body) && !topDrawer()) {
     const el = byFocusKey(render.waiting);
     if (!el) render.waiting = null;
-    else if (!el.disabled) { render.waiting = null; el.focus({ preventScroll: true }); }
+    else if (!el.disabled && el.getAttribute("aria-busy") !== "true") { render.waiting = null; el.focus({ preventScroll: true }); }
   } else if (root) render.waiting = null;
 }
 
@@ -1261,7 +1278,7 @@ function go(page, replace) {
         n++; inFlight = true;
         // The journal on both views: the summary of failures stands above either.
         Promise.all([loadRuntime(), n % 3 === 0 ? loadConnlog() : null, n % 3 === 0 && S.monView === "devices" ? loadClients() : null])
-          .then(() => S.page === "monitor" && paintMonitor()).finally(() => { inFlight = false; });
+          .then(() => S.page === "monitor" && !selecting() && paintMonitor()).finally(() => { inFlight = false; });
       }, 3000);
     } else {
       // The overview's «Сбоев за 15 минут нет» is a claim: checked on open and every 30 s, and not

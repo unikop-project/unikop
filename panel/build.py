@@ -49,7 +49,13 @@ def build():
     unused = sorted(set(en) - set(need))
     cat = json.dumps({k: en[k] for k in need if k in en}, ensure_ascii=False, indent=0)
     cat = "{\n" + cat[2:]  # one entry per line
-    return head.replace(SLOT, "/*EN-BEGIN*/" + cat + "/*EN-END*/") + script, missing, unused
+    return head.replace(SLOT, "/*EN-BEGIN*/" + cat + "/*EN-END*/") + strip_comments(script), missing, unused
+
+
+def strip_comments(script):
+    """Whole-line // comments stay in panel/ for the reader and are left out of the page: ~45 KB, ~20 KB
+    gzipped. The panel has no multi-line template strings, so a line that starts with // is a comment."""
+    return "".join(line for line in script.splitlines(True) if not line.lstrip().startswith("//"))
 
 
 def main(argv):

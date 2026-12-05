@@ -104,9 +104,9 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     autoT = setTimeout(() => { if (topDrawer() && document.contains(preview)) check().catch(() => {}); }, 450);
   };
   const checkBtn = h("button", { class: "btn small", type: "button", onclick: async (ev) => {
-    const b = ev.currentTarget; b.disabled = true;
+    const b = ev.currentTarget; if (!hold(b)) return;
     try { await check(); } catch (e) { showError(topDrawer(), e); }
-    b.disabled = false;
+    release(b);
   } }, T("Проверить"));
   nameInput = bText(c, "name", { placeholder: c.type === "subscription" ? T("Из адреса, если пусто") : c.type === "link" ? T("Из ссылки, если пусто") : T("напр. NL"), "data-field": "name", maxlength: 64 });
   const nameField = field(T("Имя"), nameInput, T("Так сервер называется в «Серверах» и в секциях, которые его используют."));
@@ -168,7 +168,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       checkBtn.textContent = T("Проверить снова");
     } else if (key && S.subErr[key]) {
       preview.className = "preview err";
-      fill(preview, T("Роутер не скачал её: ") + S.subErr[key]);
+      fill(preview, T("Роутер не скачал её: ") + subReason(S.subErr[key]));
     }
     const allNames = async () => (await api("subscriptions/preview", { method: "POST", body: { connection: subPayload(Object.assign({}, c, { filter: { mode: "all" } })), cached_key: key } })).names;
     body.push(
@@ -186,14 +186,14 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         bCheck(c, "allow_insecure", T("Разрешить небезопасные серверы: без проверки сертификата или без шифрования"))),
       known && known.updated ? h("div", { class: "toolbar wrap", style: "margin-top:12px" }, h("span", { class: "muted" }, T("Скачать подписку снова, не дожидаясь расписания:")),
         h("button", { class: "btn small", type: "button", onclick: async (e) => {
-          const b = e.currentTarget; b.disabled = true;
+          const b = e.currentTarget; if (!hold(b, T("Скачиваю…"))) return;
           try {
             const r = await api("subscriptions/refresh", { method: "POST", body: { key } });
             if (r.warnings.length) { S.subErr[key] = r.warnings.join("; "); r.warnings.forEach((x) => toast(x, "err")); }
             else { delete S.subErr[key]; toast(r.changed ? T("Подписка скачана, список изменился — нажмите «Применить»") : T("Подписка скачана, изменений нет"), "ok"); }
             S.status = (await api("state")).status;
           } catch (er) { toast(plainError(er.message).text, "err"); }
-          b.disabled = false;
+          release(b);
         } }, T("Скачать снова"))) : null);
   }
   if (c.type !== "subscription") body.push(h("div", { style: "margin-top:12px" }, checkBtn, preview));
@@ -216,9 +216,8 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         // Downloaded once more only when the address or what shapes the names changed since the last check.
         const same = checked === JSON.stringify(subPayload(c)) || (!isNew && JSON.stringify(subPayload(c)) === JSON.stringify(subPayload(orig)));
         if (!force && !same) {
-          checkBtn.disabled = true;
-          const ok = await check();
-          checkBtn.disabled = false;
+          hold(checkBtn);
+          const ok = await check().finally(() => release(checkBtn));
           if (!ok) { preview.scrollIntoView({ block: "nearest" }); return false; }
         }
       } else if (!(await check())) return false;
@@ -274,6 +273,8 @@ function editSharedServer(orig, paint, type, onAdd) {
   editConnection({ name: "", connections: S.cfg.servers }, orig || null, orig ? orig.type : type || first, paint || render, { shared: true, savedName: null, onAdd });
 }
 // A shared server's state from its copies in the sections that use it (the core probes each as «Section/name»).
+// «подписка «X» не скачалась: сервер ответил 404 — …» under a label that already says it: the reason alone.
+const subReason = (msg) => String(msg).replace(/^[^:]*?(не скачалась|не обновлена|not updated|did not download)[^:]*:\s*/, "");
 function savedSubscription(c) {
   let saved = [];
   try { saved = JSON.parse(S.saved || "{}").servers || []; } catch (_) { /* nothing saved yet */ }
@@ -313,7 +314,7 @@ VIEWS.servers = () => {
       if (!savedSubscription(c)) return h("span", { class: "muted" }, T("сначала «Применить»"));
       const key = subKey(null, Object.assign({}, c, { shared: true })), failed = S.subErr[key];
       const btn = h("button", { class: "btn small sub-load", type: "button", "data-focus-key": "sub-load:" + i, onclick: async (e) => {
-        e.stopPropagation(); const b = e.currentTarget; b.disabled = true; b.textContent = T("Скачиваю…");
+        e.stopPropagation(); const b = e.currentTarget; if (!hold(b, T("Скачиваю…"))) return;
         try {
           const r = await api("subscriptions/refresh", { method: "POST", body: { key } });
           if (r.warnings.length) {
@@ -330,7 +331,7 @@ VIEWS.servers = () => {
         render(); focusKey("sub-load:" + i);
       } }, failed ? T("Скачать снова") : T("Скачать"));
       return failed ? h("div", { class: "sub-failed" }, h("span", { class: "fail-text" }, T("не скачалась")), " ", btn,
-        h("div", { class: "muted small" }, failed)) : btn;
+        h("div", { class: "muted small" }, subReason(failed))) : btn;
     }
     if (!users.length) return h("span", { class: "muted" }, "—");
     const x = sharedServerState(c);
@@ -610,8 +611,8 @@ function uiCard() {
       h("p", { style: "margin:0 0 12px" }, on ? T("Панель встроена: Settings → VPN → «Unikop».") : T("Добавить карточку «Unikop» в Settings → VPN интерфейса UniFi Network. Файлы UniFi не меняются: nginx отдаёт изменённые копии двух файлов интерфейса.")),
       typeof st.error === "string" && st.error && st.enabled ? h("p", { class: "muted", style: "margin:0 0 12px" }, st.error) : null,
       h("div", { class: "toolbar wrap" },
-        h("button", { class: "btn", type: "button", onclick: async (e) => {
-          e.currentTarget.disabled = true;
+        h("button", { class: "btn", type: "button", "data-focus-key": "ui-embed", onclick: async (e) => {
+          if (!hold(e.currentTarget)) return;
           try { await api("ui", { method: "POST", body: { enable: !on } }); toast(on ? T("Встраивание убрано") : T("Встроено. Откройте ссылку «Сбросить кеш», чтобы увидеть карточку."), "ok"); }
           catch (er) { toast(plainError(er.message).text, "err"); }
           render();
@@ -639,7 +640,7 @@ function coreCard() {
   const live = S.status.service === "active";
   const run = async (name, btn) => {
     if (dirty()) { toast(T("Сначала сохраните или отмените изменения"), "warn"); return; }
-    if (btn) { btn.disabled = true; btn.textContent = name === cur ? T("Устанавливаю…") : T("Переключаю…"); }
+    if (btn && !hold(btn, name === cur ? T("Устанавливаю…") : T("Переключаю…"))) return;
     try {
       const r = await api("core", { method: "POST", body: { name } });
       r.warnings.forEach((w) => toast(w, "warn"));
@@ -842,9 +843,9 @@ function serverDrawer(secName, tag) {
         closeDrawer(true); Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connSrv: tag, connDev: "", filter: "" }); connAnnounce = true; render(); focusKey("conn-filter"); } }, T("Показать ошибки"))) : null,
       groups.map((g) => h("div", { class: "srv-group" },
         h("div", { class: "sub-h" }, h("span", {}, T("Режим секции: ") + T(MODES[g.type]).toLowerCase()), h("button", { class: "btn small", type: "button", onclick: async (ev) => {
-          const b = ev.currentTarget; b.disabled = true; b.textContent = T("Проверяю…");
+          const b = ev.currentTarget; if (!hold(b, T("Проверяю…"))) return;
           try { await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} }); await loadRuntime(); paint(); toast(T("Задержка проверена"), "ok"); }
-          catch (er) { toast(plainError(er.message).text, "err"); b.disabled = false; b.textContent = T("Проверить все"); } } }, T("Проверить все"))),
+          catch (er) { toast(plainError(er.message).text, "err"); release(b); } } }, T("Проверить все"))),
         h("table", { class: "fit" }, h("thead", { class: "visually-hidden" }, h("tr", {}, h("th", {}, T("Сервер")), h("th", {}, T("Задержка")), h("th", {}, T("Действие")))),
           h("tbody", {}, g.members.map((m) => h("tr", { class: m.tag === g.now ? "now" : null },
             h("td", {}, m.tag === tag ? h("b", {}, memberLabel(g, m.tag)) : memberLabel(g, m.tag), m.tag === g.now ? h("span", { class: "chip blue" }, T("сейчас")) : null),
@@ -1342,7 +1343,7 @@ function loadFailed(what, err, retry) {
   return h("div", { class: "banner err", role: "alert" }, h("div", { class: "grow" },
     h("div", { class: "title" }, what), h("div", {}, errorText(err)),
     h("div", { class: "hint" }, T("Если не проходит — журнал панели:"), " ", cmd("journalctl -u unikop-api -n 50"))),
-    h("button", { class: "btn small", type: "button", "data-focus-key": "retry", onclick: async (ev) => { ev.currentTarget.disabled = true; await retry(); render(); focusKey("retry"); } }, T("Повторить")));
+    h("button", { class: "btn small", type: "button", "data-focus-key": "retry", onclick: async (ev) => { if (!hold(ev.currentTarget)) return; await retry(); render(); focusKey("retry"); } }, T("Повторить")));
 }
 const liveTotal = (devs) => devs.reduce((a, d) => ({ down: a.down + d.live.down, up: a.up + d.live.up }), { down: 0, up: 0 });
 function devicesView() {

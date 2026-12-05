@@ -13,10 +13,20 @@ async function loadLogs() {
   const qs = "level=" + L.level + "&lines=500" + (L.source ? "&source=" + L.source : "");
   try { L.data = await api("logs?" + qs); } catch (e) { L.data = { error: e.message, entries: [] }; }
 }
+// A slow router: the next tick waits for the last answer instead of piling requests up, and an answer
+// that brings nothing new repaints nothing (a selection or the scroll position stay).
+const logsKey = (d) => d ? JSON.stringify([d.error, d.cleared_at, (d.entries || []).length, ((d.entries || [])[0] || {}).ts, ((d.entries || []).slice(-1)[0] || {}).ts]) : "";
 function logsPoll() {
+  let inFlight = false;
   return setInterval(() => {
-    if (document.hidden || S.logs.paused || S.logs.ask) return;
-    loadLogs().then(() => S.page === "logs" && paintLogs());
+    if (document.hidden || S.logs.paused || S.logs.ask || inFlight || selecting()) return;
+    inFlight = true;
+    const was = logsKey(S.logs.data);
+    loadLogs().then(() => {
+      if (S.page !== "logs") return;
+      if (logsKey(S.logs.data) === was) { const n = $("logs-count"); if (n) n.textContent = logCount(); return; }
+      paintLogs();
+    }).finally(() => { inFlight = false; });
   }, 5000);
 }
 // Day and time; the date only when it is not today.
@@ -55,14 +65,16 @@ function logLines() {
     h("span", { class: "log-text" }, LOG_LEVEL_WORD[e.level] ? h("span", { class: "chip " + (e.level === "error" ? "red" : "warn") }, T(LOG_LEVEL_WORD[e.level])) : null, e.text)))),
     d.truncated ? h("p", { class: "muted fine" }, T("Показаны последние 500 записей. Остальные — по SSH: "), cmd("journalctl -u unikop")) : null];
 }
+// Newest first: new records come in above. A reader at the top keeps seeing the newest; one scrolled
+// down into the box keeps the record they read (the box grows above it by what came in).
 function paintLogs() {
   const body = $("logs-body");
   if (!body) return render();
-  const top = body.getBoundingClientRect().top < 0 ? null : 0;
+  const atTop = body.scrollTop < 8, before = body.scrollHeight, at = body.scrollTop;
   fill(body, ...logLines());
   const n = $("logs-count");
   if (n) n.textContent = logCount();
-  if (top === 0) body.scrollTop = 0;
+  body.scrollTop = atTop ? 0 : at + (body.scrollHeight - before);
 }
 function logCount() {
   const d = S.logs.data;
@@ -114,7 +126,7 @@ VIEWS.logs = () => {
   return [
     card(T("Логи служб"), h("span", { id: "logs-count" }, logCount()), null, h("div", { class: "card-body" },
       h("div", { class: "log-tools" }, src, level, search), tools, ask, quiet,
-      h("div", { id: "logs-body", class: "logs-body", "aria-live": "off" }, logLines()))),
+      h("div", { id: "logs-body", class: "logs-body", "aria-live": "off", tabindex: "0", role: "region", "aria-label": T("Записи логов") }, logLines()))),
     h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ". ",
       T("Для отчёта об ошибке — диагностический архив в"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings/system"); focusSoon("diag"); } }, T("О программе")), ".")];
 };

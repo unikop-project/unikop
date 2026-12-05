@@ -121,6 +121,7 @@ EN = {
     "в файле нет ссылок": "no links in the file",
     "подписка %s не обновлена%s: %s": "subscription %s not updated%s: %s",
     "подписка %s не скачалась: %s": "subscription %s did not download: %s",
+    "архив собирается только по GET": "the archive is built for GET only",
     "список %s не обновлён%s: %s": "list %s not updated%s: %s",
     "пустая подписка": "empty subscription",
     " (используется прежний список)": " (using the previous list)",

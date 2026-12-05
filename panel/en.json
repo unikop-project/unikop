@@ -422,6 +422,7 @@
  "Закрыть панель или меню": "Close the panel or menu",
  "Заменить": "Replace",
  "Записей нет.": "No entries.",
+ "Записи логов": "Log records",
  "Записи логов, новые сверху": "Log entries, newest first",
  "Записи, что есть сейчас, перестанут показываться здесь — для всех, кто открывает панель. Системный журнал роутера не меняется: по SSH они видны, как прежде.": "The entries there are now stop showing here, for everyone who opens the panel. The router's system journal is not changed: over SSH they are still there.",
  "Запрос слишком большой (HTTP 413)": "The request is too large (HTTP 413)",

@@ -32,8 +32,8 @@ _panel_cache = {}
 
 
 def panel_page():
-    """(bytes, gzip bytes, ETag) of the panel, read and compressed once per version of the file: 535 KB
-    becomes ~155 KB on the wire, and a reload of the same version is a 304."""
+    """(bytes, gzip bytes, ETag) of the panel, read and compressed once per version of the file: ~700 KB
+    becomes ~200 KB on the wire, and a reload of the same version is a 304."""
     import gzip
     import hashlib
     st = os.stat(PANEL)
@@ -335,6 +335,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def h_get_diag(self, rest):
         """GET /api/diag?logs=0: the diagnostic archive (diag.build) as a download."""
         from . import diag
+        if self.command == "HEAD":  # collecting runs commands on the router: only for a real download
+            return self.fail(405, tr("архив собирается только по GET"))
         q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
         name, data = diag.build(include_logs=(q.get("logs") or ["1"])[0] != "0")
         self.send(200, data, "application/gzip", {"Content-Disposition": 'attachment; filename="%s"' % name})

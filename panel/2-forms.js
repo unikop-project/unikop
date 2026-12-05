@@ -451,9 +451,9 @@ function devicesField(o, k, label, hint, key) {
   const pick = async (ev) => {
     const btn = ev.currentTarget;
     let clients;
-    btn.disabled = true;
-    try { clients = await unifiClients(); } catch (e) { toast(plainError(e.message).text, "err"); btn.disabled = false; return; }
-    btn.disabled = false;
+    if (!hold(btn)) return;
+    try { clients = await unifiClients(); } catch (e) { toast(plainError(e.message).text, "err"); release(btn); return; }
+    release(btn);
     const chosen = new Set((o[k] || []).map((v) => v.split("#")[0].trim()));
     picker(T("Клиенты UniFi"), T("Условие работает по IP-адресу: закрепите адрес устройства в UniFi (Fixed IP), иначе он может смениться."),
       clients.map((c) => ({ value: c.ip, label: c.name, extra: c.ip, chip: c.fixed ? null : h("span", { class: "chip", title: T("Адрес может смениться: закрепите его в UniFi (Fixed IP)") }, "DHCP") })),

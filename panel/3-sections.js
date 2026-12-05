@@ -186,7 +186,7 @@ async function selectMember(g, tag) {
   } catch (er) { toast(plainError(er.message).text, "err"); }
 }
 async function testMember(g, tag, btn) {
-  if (btn) btn.disabled = true;
+  if (btn && !hold(btn)) return;
   try {
     const r = await api("proxies/test", { method: "POST", body: { tag } });
     S.tested[tag] = { delay: r.delay || null, at: Date.now() };
@@ -194,7 +194,7 @@ async function testMember(g, tag, btn) {
   await loadRuntime(); render(); focusKey("srv-test:" + tag);
 }
 async function testGroup(g, btn) {
-  if (btn) btn.disabled = true;
+  if (btn && !hold(btn)) return;
   try {
     // sing-box answers with the servers that answered: the others get «нет ответа»
     const r = await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} }) || {};
@@ -642,10 +642,10 @@ function namesField(o, k, label, source, key) {
   const ta = bList(o, k, { style: "min-height:56px", placeholder: T("напр. NL") + "\nDE", "data-field": key });
   const pick = async (ev) => {
     const btn = ev.currentTarget;
-    btn.disabled = true; btn.textContent = T("Загружаю…");
+    if (!hold(btn, T("Загружаю…"))) return;
     let names;
     try { names = await source(); } catch (e) { toast(plainError(e.message).text, "err"); }
-    btn.disabled = false; btn.textContent = T("Выбрать из серверов");
+    release(btn);
     if (!names) return;
     if (!names.length) return toast(T("Серверов пока нет: добавьте их в секцию."), "warn");
     picker(label, T("Имена после переименования и фильтров подписки — так их видят URLTest и Fallback."),

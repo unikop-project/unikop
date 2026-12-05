@@ -298,7 +298,14 @@ function sv(tag, attrs, ...kids) {
   for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
   return el;
 }
-const schematic = (label, svg) => h("figure", { class: "sch" }, svg, h("figcaption", {}, label));
+// The picture is named by its caption; on a narrow screen it scrolls sideways, so it takes the focus
+// (arrow keys scroll it).
+let schSeq = 0;
+const schematic = (label, svg) => {
+  const id = "sch-cap-" + (++schSeq);
+  svg.setAttribute("aria-labelledby", id);
+  return h("figure", { class: "sch", tabindex: "0", "aria-labelledby": id }, svg, h("figcaption", { id }, label));
+};
 const frame = (w, hgt, ...kids) => sv("svg", { viewBox: "0 0 " + w + " " + hgt, role: "img", class: "sch-svg" + (w <= 300 ? " narrow" : "") }, sv("rect", { x: .5, y: .5, width: w - 1, height: hgt - 1, rx: 6, class: "sch-win" }), kids);
 const box = (x, y, w, hgt, cls, rx) => sv("rect", { x, y, width: w, height: hgt, rx: rx == null ? 3 : rx, class: cls || "sch-box" });
 const txt = (x, y, s, cls, anchor) => sv("text", { x, y, class: cls || "sch-t", "text-anchor": anchor || null }, s);

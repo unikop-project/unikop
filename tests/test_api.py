@@ -116,6 +116,20 @@ class Api(unittest.TestCase):
         ctype = resp.getheader("Content-Type", "")
         return resp.status, (json.loads(raw) if "json" in ctype else raw.decode()), resp
 
+    def test_diag_download_and_no_build_on_head(self):
+        from unittest import mock
+        from unikop import diag
+        with mock.patch.object(diag, "build", return_value=("unikop-diag-x.tar.gz", b"tar-data")) as build:
+            code, _, resp = self.req("GET", "/api/diag?logs=0")
+            self.assertEqual((code, resp.getheader("Content-Type")), (200, "application/gzip"))
+            self.assertIn('filename="unikop-diag-x.tar.gz"', resp.getheader("Content-Disposition"))
+            build.assert_called_once_with(include_logs=False)
+            conn = UnixConn(self.sock)
+            conn.request("HEAD", "/api/diag", headers={"Host": "192.168.1.1", "X-UserId": "u1", "X-UserRole": "admin"})
+            r = conn.getresponse(); r.read(); conn.close()
+            self.assertEqual(r.status, 405)
+            self.assertEqual(build.call_count, 1)
+
     def test_panel_page_gzip_and_revalidation(self):
         """The 535 KB page goes gzipped to a browser that takes it, and a reload of the same version is a 304."""
         import gzip
