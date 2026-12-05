@@ -49,7 +49,10 @@ function serviceCard() {
   const head = h("div", { class: "svc-state" }, h("span", { class: "dot " + si.dot, "aria-hidden": "true" }), h("span", {}, si.label));
   const lines = [];
   if (live) {
-    lines.push(h("div", { class: "muted" }, T("применено ") + fmtAgo(st.applied_at)));
+    // Right after an apply the way back is one click away, not three levels deep in Settings.
+    const back = recentApply();
+    lines.push(h("div", { class: "muted" }, T("применено ") + fmtAgo(st.applied_at), back ? [" · ", h("button", { class: "link-btn", type: "button", "data-focus-key": "svc-undo",
+      title: T("Открыть конфигурацию, работавшую до этого «Применить», как черновик"), onclick: () => openSnapshot(back.snapshot, back.at) }, T("вернуть как было"))] : null));
     if (rt && rt.total) lines.push(h("div", {}, trafficLine(rt), " ", toTraffic()));
     else if (rt && rt.error) lines.push(h("div", { class: "muted" }, errorText(rt.error)));
     lines.push(failuresLine());

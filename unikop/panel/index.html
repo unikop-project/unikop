@@ -152,6 +152,8 @@ td .chip.mark+.chip,.row-link+.chip{margin-left:6px}
 .banner.warn{background:var(--warn-soft)}
 .banner.err{background:var(--red-soft)}
 .banner.ok{background:var(--ok-soft)}
+.banner .attn{margin:10px 0 0;padding:8px 10px;border-radius:var(--radius);background:var(--warn-soft)}.banner .attn ul.notes{margin:4px 0 0}.attn-h{font-weight:600}
+.banner.ok .probe-next{background:var(--warn-soft)}
 span.order{display:inline-flex;gap:2px}
 .order button{display:grid;place-items:center;width:24px;height:24px;border:0;border-radius:4px;background:none;color:var(--faint);cursor:pointer;padding:0}
 .order button:hover{color:var(--blue);background:var(--surface-2)}
@@ -933,7 +935,7 @@ ol.marks li:before{content:counter(m);display:inline-grid;place-items:center;fle
 @media (max-width:480px){.setup-head{flex-direction:column;gap:8px}.wz-step{padding:6px 10px;font-size:13px}.sch{overflow-x:auto;overscroll-behavior-x:contain}.sch-svg{min-width:440px}.sch figcaption{position:sticky;left:0}}
 .sch-svg{max-width:560px}.sch-svg.narrow{max-width:400px}
 @media (max-width:900px){body.embed .app{grid-template-columns:minmax(0,1fr)}body.embed .side{grid-column:1;grid-row:1}body.embed .top{grid-column:1;grid-row:2;padding:6px 0}body.embed .content{grid-row:3}body.embed .nav{gap:0}body.embed .nav button{padding:7px 6px;gap:5px}}
-@media (max-width:600px){.banner{gap:6px}.banner-acts .lbl{display:none}td.tunnel{white-space:normal}.cell-main{gap:8px}.row-ico{width:26px;height:26px}}
+@media (max-width:600px){.banner{gap:6px}td.tunnel{white-space:normal}.cell-main{gap:8px}.row-ico{width:26px;height:26px}}
 
 @media (min-width:601px) and (max-width:1100px){table.connlog col.c-when{width:112px}table.connlog col.c-who{width:124px}table.connlog col.c-route{width:20%}table.connlog col.c-bytes{width:100px}}
 html:has(body.embed){scrollbar-gutter:stable}
@@ -1545,6 +1547,7 @@ const EN = /*EN-BEGIN*/{
 "Обновлять": "Update",
 "Обновляю…": "Updating…",
 "Обновлён": "Updated",
+"Обратите внимание": "Please note",
 "Обрывать текущие соединения при переключении": "Close existing connections when switching",
 "Обрывать текущие соединения при смене сервера": "Close existing connections when the server changes",
 "Обслуживание": "Maintenance",
@@ -1577,6 +1580,7 @@ const EN = /*EN-BEGIN*/{
 "Открыть «Соединения»": "Open \"Connections\"",
 "Открыть как «Подписку»": "Open as \"Subscription\"",
 "Открыть как черновик": "Open as draft",
+"Открыть конфигурацию, работавшую до этого «Применить», как черновик": "Open the configuration that ran before this «Apply» as a draft",
 "Открыть секции": "Open sections",
 "Открыть секцию ": "Open section ",
 "Открыть секцию «": "Open section \"",
@@ -1985,6 +1989,7 @@ const EN = /*EN-BEGIN*/{
 "Установить unikop ": "Install unikop ",
 "Установить из файла…": "Install from a file…",
 "Установить ядро": "Install the core",
+"Установить ядро и применить": "Install the core and apply",
 "Установка ": "The install of ",
 "Установлена версия ": "Installed version ",
 "Установлена последняя версия": "The latest version is installed",
@@ -2009,6 +2014,7 @@ const EN = /*EN-BEGIN*/{
 "Уточнить: порты, устройства": "Narrow down: ports, devices",
 "Уточнить: порты, устройства, точки входа": "Narrow down: ports, devices, entry points",
 "Файл точки входа": "Entry point file",
+"Файл ядра не установлен: сначала он скачается, затем правки применятся": "The core file is not installed: it is downloaded first, then the edits are applied",
 "Фильтр серверов": "Server filter",
 "Фильтр соединений": "Filter connections",
 "Фильтр устройств": "Filter devices",
@@ -2062,6 +2068,7 @@ const EN = /*EN-BEGIN*/{
 "бит/с": "bit/s",
 "блокировать": "block",
 "в ": "in ",
+"вернуть как было": "undo",
 "вернёт: ": "brings back: ",
 "весь трафик": "all traffic",
 "весь трафик ": "all traffic of ",
@@ -2700,6 +2707,7 @@ async function saveAndApply(force) {
     // Success reads as success: the caveats get their own block under it, not the banner's colour.
     S.notice = { kind: live ? "ok" : "err", title: live ? at + T(" — служба работает") : T("Сохранено в ") + fmtClock(Date.now() / 1000),
       lines: applySummary(res), warnings, snapshot: live ? res.snapshot : null, snapshotAt: Date.now() / 1000 };
+    rememberApply(live ? res.snapshot : null);
     if (live) probeServers(S.notice);
   } catch (e) {
     S.saved = JSON.stringify(draft); S.revision = res.revision || S.revision;  // what the router now holds
@@ -2708,6 +2716,19 @@ async function saveAndApply(force) {
   S.busy = false; render();
   focusKey("notice");
 }
+// The way back stays at hand for a while after an apply: the overview offers it for 15 minutes, also
+// after a reload (kept in this tab).
+const UNDO_KEY = "unikop.lastApply", UNDO_MIN = 15;
+function rememberApply(snapshot) {
+  S.lastApply = snapshot ? { snapshot, at: Date.now() / 1000 } : null;
+  try { if (S.lastApply) sessionStorage.setItem(UNDO_KEY, JSON.stringify(S.lastApply)); else sessionStorage.removeItem(UNDO_KEY); } catch (_) { /* private mode */ }
+}
+function recentApply() {
+  if (S.lastApply === undefined) { try { S.lastApply = JSON.parse(sessionStorage.getItem(UNDO_KEY) || "null"); } catch (_) { S.lastApply = null; } }
+  const a = S.lastApply;
+  return a && Date.now() / 1000 - a.at < UNDO_MIN * 60 ? a : null;
+}
+const undoButton = (snapshot, at, cls) => h("button", { class: "btn small " + (cls || ""), type: "button", "data-focus-key": "undo-apply", onclick: () => openSnapshot(snapshot, at) }, icon("undo"), T("Вернуть как было"));
 async function applyFailed(e, draft, base, baseRev) {
   S.cfg = draft;
   if (e.status === 409) {  // changed elsewhere: load what is there now, keep this draft on top of it
@@ -3234,10 +3255,21 @@ const fmtBytes = (b) => { b = +b || 0; const u = [T("Б"), T("КБ"), T("МБ"),
 const fmtAgo = (ts) => { if (!ts) return T("никогда"); const s = Math.max(0, Date.now() / 1000 - ts); if (s < 90) return T("только что"); if (s < 5400) return Math.round(s / 60) + T(" мин назад"); if (s < 129600) return Math.round(s / 3600) + T(" ч назад"); return Math.round(s / 86400) + T(" д назад"); };
 const entryName = (inb) => { const id = String(inb || "").replace(/^.*\bin-/, ""); const e = S.cfg.entries.find((x) => x.id === id); return e ? (e.name || e.id) : inb; };
 // sing-box tags back into the panel's words: "fo:ut:Секция" → the section, "Секция/NL" → NL.
+// Tags come from the running service: they are read against the config that runs, not the draft, so a
+// section renamed in the draft (not applied yet) does not turn its history into «секции больше нет».
+let runningNames = { key: null, names: [] };
+function runningSectionNames() {
+  const key = S.applied || S.saved || "";
+  if (runningNames.key !== key) {
+    let names = [];
+    try { names = (JSON.parse(key).sections || []).map((x) => x.name); } catch (_) { names = S.cfg.sections.map((x) => x.name); }
+    runningNames = { key, names: names.sort((a, b) => b.length - a.length) };
+  }
+  return runningNames.names;
+}
 function tagSection(tag) {
   const t = String(tag || "").replace(/^fo:/, "").replace(/^(ut|fb|s):/, "");
-  const s = S.cfg.sections.slice().sort((a, b) => b.name.length - a.name.length).find((x) => t === x.name || t.startsWith(x.name + "/"));
-  return s ? s.name : null;
+  return runningSectionNames().find((n) => t === n || t.startsWith(n + "/")) || null;
 }
 function tagLabel(tag) {
   if (tag === "direct") return T("Напрямую");
@@ -3345,7 +3377,12 @@ window.addEventListener("resize", navEdge);
 // One verb for the one action. The draft's count opens its list; discarding lives in that list.
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform || "");
 const kbd = (keys) => h("kbd", { class: "hide-sm", "aria-hidden": "true" }, keys);
-const applyButton = (cls, label, quiet) => h("button", { class: "btn " + (quiet ? "" : "primary ") + cls, type: "button", onclick: () => saveAndApply(), disabled: S.busy, "data-focus-key": "apply",
+// Without the core file an apply cannot start: the button says what it will do first.
+const applyButton = (cls, label, quiet) => coreMissing() && !S.busy
+  ? h("button", { class: "btn " + (quiet ? "" : "primary ") + cls, type: "button", "data-focus-key": "apply",
+    title: T("Файл ядра не установлен: сначала он скачается, затем правки применятся"),
+    onclick: async (e) => { await installCore(e.currentTarget); if (!coreMissing()) saveAndApply(); } }, T("Установить ядро и применить"))
+  : h("button", { class: "btn " + (quiet ? "" : "primary ") + cls, type: "button", onclick: () => saveAndApply(), disabled: S.busy, "data-focus-key": "apply",
   title: T("Применить: служба unikop перезапустится"), "aria-keyshortcuts": "Control+S" },
   S.busy ? T("Применяю…") : label || T("Применить"), S.busy ? null : kbd(MAC ? "⌘S" : "Ctrl+S"));
 const changesButton = (cls, n) => h("span", { class: "changes " + cls }, h("button", { class: "btn draft-btn", type: "button", "data-focus-key": "changes", "aria-expanded": "false", "aria-controls": "changes-pop",
@@ -3410,19 +3447,21 @@ function noticeBanner() {
     body = [n.probe ? probeLead(n) : null,
       (n.lines || []).map((l) => h("div", { class: n.kind === "ok" ? "muted" : null }, l)),
       n.probe ? probeView(n) : null,
-      n.warnings && n.warnings.length ? h("ul", { class: "notes" }, n.warnings.map((w) => h("li", {}, n.kind === "err" ? errorText(w) : w))) : null,
+      n.warnings && n.warnings.length ? h("div", { class: n.kind === "ok" ? "attn" : null },
+        n.kind === "ok" ? h("div", { class: "attn-h" }, T("Обратите внимание")) : null,
+        h("ul", { class: "notes" }, n.warnings.map((w) => h("li", {}, n.kind === "err" ? errorText(w) : w)))) : null,
       n.applyErr ? h("div", { class: "hint" }, T("Почему не запустилось — в журнале:"), " ", cmd("journalctl -u unikop -n 50")) : null,
-      sec || n.applyErr || n.reload ? h("div", { class: "toolbar" },
+      sec || n.applyErr || n.reload || (n.snapshot && !S.busy) ? h("div", { class: "toolbar" },
+        n.snapshot && !S.busy ? undoButton(n.snapshot, n.snapshotAt) : null,
         sec ? btn(T("Открыть секцию ") + q(sec.name), open(sec)) : null,
         n.reload ? btn(T("Обновить состояние"), reloadState, "primary") : null,
         n.applyErr ? btn(T("Применить"), () => saveAndApply(true)) : null) : null];
   }
-  // One colour for the whole result, from its worst part: applied but with a silent server or a
-  // caveat reads amber, not green with red and amber inside.
-  const kind = n.kind === "ok" && ((n.warnings && n.warnings.length) || (n.probe || []).some(probeAlert)) ? "warn" : n.kind;
-  const undo = n.snapshot && !S.busy ? h("button", { class: "btn small ghost", type: "button", title: T("Вернуть как было"), "aria-label": T("Вернуть как было"), onclick: () => openSnapshot(n.snapshot, n.snapshotAt) }, icon("undo"), h("span", { class: "lbl", "aria-hidden": "true" }, T("Вернуть как было"))) : null;
+  // An apply that worked reads as success: a silent server or a caveat is one amber block inside it,
+  // not the colour of the whole result.
+  const kind = n.kind;
   return h("div", { class: "banner " + kind, role: kind === "err" ? "alert" : "status", tabindex: "-1", "data-focus-key": "notice" },
-    h("div", { class: "grow" }, h("div", { class: "title" }, n.title), body), h("div", { class: "banner-acts" }, undo, S.busy ? null : close));
+    h("div", { class: "grow" }, h("div", { class: "title" }, n.title), body), h("div", { class: "banner-acts" }, S.busy ? null : close));
 }
 
 // A re-render replaces the page under the keyboard: the focused control comes back, found by its
@@ -4004,7 +4043,10 @@ function serviceCard() {
   const head = h("div", { class: "svc-state" }, h("span", { class: "dot " + si.dot, "aria-hidden": "true" }), h("span", {}, si.label));
   const lines = [];
   if (live) {
-    lines.push(h("div", { class: "muted" }, T("применено ") + fmtAgo(st.applied_at)));
+    // Right after an apply the way back is one click away, not three levels deep in Settings.
+    const back = recentApply();
+    lines.push(h("div", { class: "muted" }, T("применено ") + fmtAgo(st.applied_at), back ? [" · ", h("button", { class: "link-btn", type: "button", "data-focus-key": "svc-undo",
+      title: T("Открыть конфигурацию, работавшую до этого «Применить», как черновик"), onclick: () => openSnapshot(back.snapshot, back.at) }, T("вернуть как было"))] : null));
     if (rt && rt.total) lines.push(h("div", {}, trafficLine(rt), " ", toTraffic()));
     else if (rt && rt.error) lines.push(h("div", { class: "muted" }, errorText(rt.error)));
     lines.push(failuresLine());

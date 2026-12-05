@@ -152,6 +152,8 @@ td .chip.mark+.chip,.row-link+.chip{margin-left:6px}
 .banner.warn{background:var(--warn-soft)}
 .banner.err{background:var(--red-soft)}
 .banner.ok{background:var(--ok-soft)}
+.banner .attn{margin:10px 0 0;padding:8px 10px;border-radius:var(--radius);background:var(--warn-soft)}.banner .attn ul.notes{margin:4px 0 0}.attn-h{font-weight:600}
+.banner.ok .probe-next{background:var(--warn-soft)}
 span.order{display:inline-flex;gap:2px}
 .order button{display:grid;place-items:center;width:24px;height:24px;border:0;border-radius:4px;background:none;color:var(--faint);cursor:pointer;padding:0}
 .order button:hover{color:var(--blue);background:var(--surface-2)}
@@ -933,7 +935,7 @@ ol.marks li:before{content:counter(m);display:inline-grid;place-items:center;fle
 @media (max-width:480px){.setup-head{flex-direction:column;gap:8px}.wz-step{padding:6px 10px;font-size:13px}.sch{overflow-x:auto;overscroll-behavior-x:contain}.sch-svg{min-width:440px}.sch figcaption{position:sticky;left:0}}
 .sch-svg{max-width:560px}.sch-svg.narrow{max-width:400px}
 @media (max-width:900px){body.embed .app{grid-template-columns:minmax(0,1fr)}body.embed .side{grid-column:1;grid-row:1}body.embed .top{grid-column:1;grid-row:2;padding:6px 0}body.embed .content{grid-row:3}body.embed .nav{gap:0}body.embed .nav button{padding:7px 6px;gap:5px}}
-@media (max-width:600px){.banner{gap:6px}.banner-acts .lbl{display:none}td.tunnel{white-space:normal}.cell-main{gap:8px}.row-ico{width:26px;height:26px}}
+@media (max-width:600px){.banner{gap:6px}td.tunnel{white-space:normal}.cell-main{gap:8px}.row-ico{width:26px;height:26px}}
 
 @media (min-width:601px) and (max-width:1100px){table.connlog col.c-when{width:112px}table.connlog col.c-who{width:124px}table.connlog col.c-route{width:20%}table.connlog col.c-bytes{width:100px}}
 html:has(body.embed){scrollbar-gutter:stable}

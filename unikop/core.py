@@ -183,6 +183,11 @@ def sub_path(key):
     return os.path.join(P.subs, "%s-%s.txt" % (safe, hashlib.sha256(key.encode()).hexdigest()[:8]))
 
 
+def sub_label(key):
+    """A subscription as the owner knows it: «Провайдер», not the cache key ":servers/Провайдер"."""
+    return "«%s»" % key.split("/", 1)[1] if key.startswith(":servers/") else key
+
+
 def section_subscriptions(cfg):
     """[(key, connection)] for every subscription of every section; a shared one once."""
     from .generator import subscription_key
@@ -403,6 +408,7 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False)
     result, warnings, changed, refused = {}, [], False, []
     for key, conn in section_subscriptions(cfg):
         _adopt_cache(key, conn)
+        label = sub_label(key)
         path = sub_path(key)
         fp = source_fingerprint(conn)
         # a cache from before fingerprints counts as this source: no refetch storm on an update
@@ -437,13 +443,13 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False)
                 _note_failure("sub:%s:%s" % (key, fp))
                 if moved:
                     refused.append(tr("подписка %s: новый адрес не скачался (%s); серверы прежнего адреса "
-                                      "не используются") % (key, exc))
+                                      "не используются") % (label, exc))
                 else:
                     warnings.append(tr("подписка %s не обновлена%s: %s") % (
-                        key, tr(" (используется прежний список)") if os.path.exists(path) else "", exc))
+                        label, tr(" (используется прежний список)") if os.path.exists(path) else "", exc))
         elif moved:
             refused.append(tr("подписка %s: адрес изменился, новый список ещё не скачан; серверы прежнего "
-                              "адреса не используются") % key)
+                              "адреса не используются") % label)
         result[key] = [] if moved else _cached_links(key)
     if refused and strict:
         raise UnikopError("; ".join(refused) + tr(". Ничего не применено: работает прежняя конфигурация."))
