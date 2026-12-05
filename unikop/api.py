@@ -486,7 +486,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.fail(404, tr("не найдено"))
         key = str(self.body().get("key", ""))
         cfg = core.load_config()
-        if key not in [k for k, _ in core.section_subscriptions(cfg)]:
+        if key not in [k for k, _ in core.section_subscriptions(cfg, unused=True)]:
             raise UnikopError(tr("нет подписки %r — сохраните конфигурацию") % key)
         with core.locked():
             _, warnings, changed = core.refresh_subscriptions(cfg, True, only=key)

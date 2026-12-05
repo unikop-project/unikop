@@ -188,8 +188,10 @@ def sub_label(key):
     return "«%s»" % key.split("/", 1)[1] if key.startswith(":servers/") else key
 
 
-def section_subscriptions(cfg):
-    """[(key, connection)] for every subscription of every section; a shared one once."""
+def section_subscriptions(cfg, unused=False):
+    """[(key, connection)] for every subscription of every section; a shared one once. unused: also
+    the subscriptions in «Серверы» no section picked yet — downloaded only when asked (the panel's
+    «Скачать»), so a new one shows its servers before a section takes it; the schedule skips them."""
     from .generator import subscription_key
     from .model import section_connections
     out, seen = [], set()
@@ -199,6 +201,12 @@ def section_subscriptions(cfg):
             if c.get("type") == "subscription" and key not in seen:
                 seen.add(key)
                 out.append((key, {k: v for k, v in c.items() if k != "shared"}))
+    if unused:
+        for c in cfg.get("servers") or []:
+            key = subscription_key(None, c.get("name", ""), True)
+            if c.get("type") == "subscription" and key not in seen:
+                seen.add(key)
+                out.append((key, dict(c)))
     return out
 
 
@@ -449,7 +457,7 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False)
     such a failure stops it, before the running config is touched."""
     fetch = fetch or fetch_subscription
     result, warnings, changed, refused = {}, [], False, []
-    for key, conn in section_subscriptions(cfg):
+    for key, conn in section_subscriptions(cfg, unused=only is not None):
         _adopt_cache(key, conn)
         label = sub_label(key)
         path = sub_path(key)
@@ -537,7 +545,7 @@ def preview_subscription(conn, cached_key=None, fetch=None):
 
 def subscription_info(cfg):
     info = {}
-    for key, conn in section_subscriptions(cfg):
+    for key, conn in section_subscriptions(cfg, unused=True):
         _adopt_cache(key, conn)
         path = sub_path(key)
         if os.path.exists(path):
@@ -1442,7 +1450,7 @@ def prune_caches(cfg, now=None):
     a file can come back with an undo, and an unused one stops being refreshed, so it only ages."""
     from .generator import wanted_rule_sets
     cutoff = (now if now is not None else time.time()) - CACHE_GRACE_DAYS * 86400
-    keep_subs = {os.path.basename(f(key)) for key, _ in section_subscriptions(cfg) for f in (sub_path, _source_path)}
+    keep_subs = {os.path.basename(f(key)) for key, _ in section_subscriptions(cfg, unused=True) for f in (sub_path, _source_path)}
     keep_rs = {key + ext for key, *_ in wanted_rule_sets(cfg) for ext in (".srs", ".json", DNS_TWIN_EXT)}
     removed = []
     # A list that changed format (JSON ↔ SRS) left its old file behind; once the applied config points

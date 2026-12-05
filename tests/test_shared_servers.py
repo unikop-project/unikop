@@ -111,6 +111,32 @@ class MoveToList(unittest.TestCase):
         self.assertEqual(info[":servers/Провайдер"]["nodes"], 1)
 
 
+class UnusedSubscription(unittest.TestCase):
+    """A subscription in «Серверы» that no section picked yet: downloaded only when asked."""
+    def setUp(self):
+        import shutil
+        import tempfile
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        old_subs = core.P.subs
+        core.P.subs = d
+        self.addCleanup(setattr, core.P, "subs", old_subs)
+        self.cfg = cfg([dict(SUB)], ("A", [dict(NL)]))
+        self.calls = []
+
+    def fetch(self, conn):
+        self.calls.append(conn["url"])
+        return "trojan://pw@de.example:443#DE\n"
+
+    def test_schedule_skips_it_the_button_fetches_it(self):
+        core.refresh_subscriptions(self.cfg, fetch=self.fetch)
+        self.assertEqual(self.calls, [])
+        _, warnings, changed = core.refresh_subscriptions(self.cfg, True, only=":servers/Провайдер", fetch=self.fetch)
+        self.assertEqual((self.calls, warnings, changed), (["https://sub.example/x"], [], True))
+        self.assertEqual(core.subscription_info(self.cfg)[":servers/Провайдер"]["nodes"], 1)
+        self.assertNotIn(":servers/Провайдер", dict(core.section_subscriptions(self.cfg)))
+
+
 class Generator(unittest.TestCase):
     def test_both_sections_use_the_shared_link(self):
         c = cfg([dict(NL)], ("A", [{"type": "server", "name": "NL"}]), ("B", [{"type": "server", "name": "NL"}]))

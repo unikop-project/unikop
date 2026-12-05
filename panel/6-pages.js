@@ -282,13 +282,14 @@ VIEWS.servers = () => {
       const info = (S.status.subscriptions || {})[subKey(null, Object.assign({}, c, { shared: true }))];
       if (info && info.updated) return h("span", { class: "muted" }, plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated));
       // The router downloads only what is saved: a new or changed subscription is fetched by «Применить».
-      if (!savedSubscription(c)) return h("span", { class: "muted" }, T("скачается при «Применить»"));
+      if (!savedSubscription(c)) return h("span", { class: "muted" }, T("сначала «Применить»"));
       return h("button", { class: "btn small", type: "button", "data-focus-key": "sub-load:" + i, onclick: async (e) => {
         e.stopPropagation(); const b = e.currentTarget; b.disabled = true; b.textContent = T("Скачиваю…");
         try {
           const r = await api("subscriptions/refresh", { method: "POST", body: { key: subKey(null, Object.assign({}, c, { shared: true })) } });
           r.warnings.forEach((x) => toast(x, "warn"));
-          if (!r.warnings.length) toast(T("Подписка скачана — нажмите «Применить», чтобы секции получили её серверы."), "ok");
+          if (!r.warnings.length) toast(users.length ? T("Подписка скачана — нажмите «Применить», чтобы секции получили её серверы.")
+            : T("Подписка скачана. Чтобы трафик пошёл через её серверы, выберите её в секции: шаг «Куда отправлять»."), "ok");
           S.status = (await api("state")).status;
         } catch (er) { toast(plainError(er.message).text, "err"); }
         render();
