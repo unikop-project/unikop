@@ -790,7 +790,7 @@ def build(cfg, force_subs=False, with_items=False, meta=None):
 
 def singbox_check(path):
     if not os.access(P.singbox, os.X_OK):
-        return tr("sing-box не найден, проверка пропущена")
+        return tr("файл ядра не установлен: проверка конфигурации пропущена. Установите ядро: «Настройки → Система → Ядро»")
     p = run(P.singbox, "check", "-c", path, "-D", P.run, check=False, timeout=60)
     if p.returncode != 0:
         raise UnikopError(tr("sing-box отклонил конфиг:\n") + p.stdout.strip())

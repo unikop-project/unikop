@@ -2,6 +2,7 @@
 // ------------------------------------------------------------------ icons for menus, rows and buttons
 // One family: 16×16, 1.75 stroke, no fills, drawn here rather than borrowed.
 Object.assign(ICONS, {
+  undo: "M3 6.5h7a3.5 3.5 0 0 1 0 7H7M3 6.5l3-3M3 6.5l3 3",
   dash: "M2.5 2.5h4.5v5H2.5zM9 2.5h4.5v3H9zM9 7.5h4.5v6H9zM2.5 9.5h4.5v4H2.5z",
   activity: "M1.5 8h3l2-5 3 10 2-5h3",
   layers: "M8 2l6 3-6 3-6-3 6-3zM2 8l6 3 6-3M2 11l6 3 6-3",

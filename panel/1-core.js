@@ -366,6 +366,13 @@ async function runningBack(draft = S.cfg, base = S.saved) {
 const pendingOnRouter = () => !!(S.applied && S.status && S.status.config_changed && S.applied !== S.saved);
 async function saveAndApply(force) {
   if (S.busy) return;
+  // Known to fail before it starts: say so and offer the fix, instead of a restart that cannot work.
+  if (coreMissing()) {
+    showChanges(false);
+    S.notice = { kind: "err", title: T("«Применить» не удастся: файл ядра не установлен"), core: true };
+    render(); focusKey("notice");
+    return;
+  }
   const pre = force === true ? [] : preflight();
   if (pre.length) {
     showChanges(false);
@@ -518,6 +525,29 @@ async function switchNow(n, r, g, best) {
   r.switching = false;
   if (S.notice === n) render();
 }
+// A probed section whose current server is silent while another answers: the one thing to act on.
+function probeAlert(r) {
+  if (!r.delays) return null;
+  const now = leafNow(r.section), best = r.tags.map((t) => ({ t, d: r.delays[t] || 0 })).filter((x) => x.d).sort((a, b) => a.d - b.d)[0];
+  if (!now || !r.tags.includes(now) || r.delays[now] || !best) return null;
+  const g = groupOf(r.section, now);
+  return g ? { g, now, best } : null;
+}
+// The banner's first line after «Применить» when a current server is silent: what is wrong, and the fix.
+function probeLead(n) {
+  return (n.probe || []).map((r) => {
+    const a = probeAlert(r);
+    if (!a) return null;
+    const label = (t) => memberLabel({ section: r.section }, t);
+    return h("div", { class: "probe-next" },
+      h("span", { class: "grow" }, h("b", {}, r.section + ": "), a.g.type === "selector"
+        ? label(a.now) + T(" выбран вручную и не отвечает. Отвечает ") + label(a.best.t) + " (" + a.best.d + T(" мс") + ")."
+        : T("сейчас работает ") + label(a.now) + T(", он не отвечает. Секция сама перейдёт на ") + label(a.best.t) + T(" при следующей проверке.")),
+      h("button", { class: "btn small primary", type: "button", disabled: r.switching || undefined, onclick: () => switchNow(n, r, a.g, a.best.t) },
+        r.switching ? T("Переключаю…") : T("Переключить на ") + label(a.best.t)),
+      h("button", { class: "btn small", type: "button", disabled: r.switching || undefined, onclick: () => probeServers(n) }, T("Проверить снова")));
+  });
+}
 function probeView(n) {
   const LIMIT = 15;
   return h("div", { class: "probe" }, n.probe.map((r) => {
@@ -525,16 +555,7 @@ function probeView(n) {
     const list = r.tags.map((t) => ({ t, d: checking ? 0 : r.delays[t] || 0 }));
     if (!checking) list.sort((a, b) => (!a.d - !b.d) || a.d - b.d);
     const ok = list.filter((x) => x.d).length, shown = list.slice(0, LIMIT);
-    const cur = !checking && now && list.find((x) => x.t === now), best = list.find((x) => x.d);
-    const g = cur && !cur.d && best ? groupOf(r.section, now) : null;
     const label = (t) => memberLabel({ section: r.section }, t);
-    const next = g ? h("div", { class: "probe-next" },
-      h("span", { class: "grow" }, g.type === "selector"
-        ? label(now) + T(" выбран вручную и не отвечает. Отвечает ") + label(best.t) + " (" + best.d + T(" мс") + ")."
-        : label(now) + T(" не отвечает — секция перейдёт на ") + label(best.t) + T(" при следующей проверке.")),
-      h("button", { class: "btn small primary", type: "button", disabled: r.switching || undefined, onclick: () => switchNow(n, r, g, best.t) },
-        r.switching ? T("Переключаю…") : g.type === "selector" ? T("Выбрать ") + label(best.t) : T("Переключить сейчас")),
-      h("button", { class: "btn small", type: "button", disabled: r.switching || undefined, onclick: () => probeServers(n) }, T("Проверить снова"))) : null;
     return h("div", { class: "probe-group" },
       h("div", { class: "probe-head" }, r.section,
         h("span", { class: "muted" }, r.after ? T(" · проверю после перезапуска") : checking ? T(" · проверяю серверы…") : " · " + (ok === 1 ? T("отвечает ") : T("отвечают ")) + ok + T(" из ") + list.length)),
@@ -544,7 +565,6 @@ function probeView(n) {
         x.t === now ? h("span", { class: "now" }, T("сейчас")) : null,
         h("span", { class: "ms" }, checking ? "…" : x.d ? x.d + T(" мс") : T("не отвечает"))))),
       list.length > LIMIT ? h("div", { class: "muted small" }, T("и ещё ") + (list.length - LIMIT)) : null,
-      next,
       r.error ? h("div", { class: "muted small" }, r.error) : null);
   }));
 }
@@ -916,10 +936,35 @@ function tagLabel(tag) {
 const memberLabel = (g, t) => (t === "direct" ? T("Напрямую") : t.startsWith("ut:") ? T(MODES.urltest) : t.slice(g.section.length + 1) || t);
 
 // What the core service is doing and what to do about it: one wording for the header and the overview.
+// The chosen core's file is missing: the service may still run on the old process, but the next
+// restart or «Применить» fails. Said wherever the service state is, not only on the core's card.
+const coreMissing = () => { const c = S.core && (S.core.available || []).find((x) => x.name === S.core.current); return c && !c.installed ? c : null; };
+const CORE_MB = { extended: 35 };
+async function installCore(btn) {
+  const c = coreMissing();
+  if (!c) return;
+  if (btn) { btn.disabled = true; btn.textContent = T("Устанавливаю…"); }
+  try {
+    const r = await api("core", { method: "POST", body: { name: c.name } });
+    (r.warnings || []).forEach((w) => toast(w, "warn"));
+    // The router applies what is saved; a draft stays a draft.
+    const draft = dirty() ? S.cfg : null, base = S.saved;
+    await load();
+    if (draft) { S.cfg = draft; retag(base); }
+    await loadRuntime();
+    if (S.notice && S.notice.core) S.notice = null;
+    toast(T("Ядро установлено"), "ok");
+  } catch (e) { toast(plainError(e.message).text, "err"); }
+  render();
+}
+const installCoreButton = (cls) => h("button", { class: "btn small " + (cls || ""), type: "button", "data-focus-key": "core-install", onclick: (e) => installCore(e.currentTarget) },
+  T("Установить ядро") + T(" (~%s МБ)").replace("%s", CORE_MB[(coreMissing() || {}).name] || 12));
 function serviceInfo() {
   const st = S.status || {}, u = st.unit || {};
   switch (st.service) {
-    case "active": return { dot: "ok", label: T("Работает") };
+    case "active": return coreMissing()
+      ? { dot: "warn", label: T("Работает, но ядро не установлено"), detail: T("Служба работает на уже запущенном процессе; следующий «Применить» или перезапуск не удастся."), install: true }
+      : { dot: "ok", label: T("Работает") };
     case "activating": case "reloading": return { dot: "warn", label: T("Запускается…") };
     case "deactivating": return { dot: "warn", label: T("Останавливается…") };
     case "failed": {
@@ -1035,26 +1080,32 @@ function noticeBanner() {
           try { await runningBack(); S.notice = null; } catch (e) { toast(plainError(e.message).text, "err"); }
           render(); focusKey("changes");
         }))];
+  } else if (n.core) {
+    body = [h("div", {}, T("Без файла ядра sing-box не перезапустится. Установите его — правки останутся в черновике, затем нажмите «Применить».")),
+      h("div", { class: "toolbar" }, installCoreButton("primary"), btn(T("Отмена"), () => { S.notice = null; render(); }))];
   } else if (n.preflight) {
     // These came with this draft: going back to fix them is the first choice.
     body = [h("ul", { class: "pre" }, n.preflight.map((p) => h("li", {}, h("b", {}, p.section.name), ": ", p.text, " ",
         p.fix ? btn(p.fix.label, () => { p.fix.run(); S.notice = null; render(); }) : btn(T("Открыть"), open(p.section, p.tab))))),
       h("div", { class: "toolbar" }, btn(T("Вернуться к правке"), () => { S.notice = null; render(); focusKey("changes"); }, "primary"), btn(T("Применить"), () => saveAndApply(true)))];
   } else {
-    body = [(n.lines || []).map((l) => h("div", {}, l)),
+    // The worst thing first: a silent current server, then the summary, the servers, the notes.
+    body = [n.probe ? probeLead(n) : null,
+      (n.lines || []).map((l) => h("div", { class: n.kind === "ok" ? "muted" : null }, l)),
       n.probe ? probeView(n) : null,
-      n.warnings && n.warnings.length ? (n.kind === "ok"
-        ? h("div", { class: "banner-sub" }, h("div", { class: "sub-title" }, icon("warn"), T("Обратите внимание")), h("ul", {}, n.warnings.map((w) => h("li", {}, w))))
-        : h("ul", {}, n.warnings.map((w) => h("li", {}, n.kind === "err" ? errorText(w) : w)))) : null,
+      n.warnings && n.warnings.length ? h("ul", { class: "notes" }, n.warnings.map((w) => h("li", {}, n.kind === "err" ? errorText(w) : w))) : null,
       n.applyErr ? h("div", { class: "hint" }, T("Почему не запустилось — в журнале:"), " ", cmd("journalctl -u unikop -n 50")) : null,
-      sec || n.applyErr || n.reload || n.snapshot ? h("div", { class: "toolbar" },
-        n.snapshot ? btn(T("Вернуть как было"), () => openSnapshot(n.snapshot, n.snapshotAt)) : null,
+      sec || n.applyErr || n.reload ? h("div", { class: "toolbar" },
         sec ? btn(T("Открыть секцию ") + q(sec.name), open(sec)) : null,
         n.reload ? btn(T("Обновить состояние"), reloadState, "primary") : null,
         n.applyErr ? btn(T("Применить"), () => saveAndApply(true)) : null) : null];
   }
-  return h("div", { class: "banner " + n.kind, role: n.kind === "err" ? "alert" : "status", tabindex: "-1", "data-focus-key": "notice" },
-    h("div", { class: "grow" }, h("div", { class: "title" }, n.title), body), S.busy ? null : close);
+  // One colour for the whole result, from its worst part: applied but with a silent server or a
+  // caveat reads amber, not green with red and amber inside.
+  const kind = n.kind === "ok" && ((n.warnings && n.warnings.length) || (n.probe || []).some(probeAlert)) ? "warn" : n.kind;
+  const undo = n.snapshot && !S.busy ? h("button", { class: "btn small ghost", type: "button", title: T("Вернуть как было"), "aria-label": T("Вернуть как было"), onclick: () => openSnapshot(n.snapshot, n.snapshotAt) }, icon("undo"), h("span", { class: "lbl", "aria-hidden": "true" }, T("Вернуть как было"))) : null;
+  return h("div", { class: "banner " + kind, role: kind === "err" ? "alert" : "status", tabindex: "-1", "data-focus-key": "notice" },
+    h("div", { class: "grow" }, h("div", { class: "title" }, n.title), body), h("div", { class: "banner-acts" }, undo, S.busy ? null : close));
 }
 
 // A re-render replaces the page under the keyboard: the focused control comes back, found by its
@@ -1083,9 +1134,12 @@ function render() {
 
 let monitorTimer = null;
 const safeDecode = (x) => { try { return decodeURIComponent(x); } catch (_) { return x; } };
-function go(page) {
-  const full = String(page || "");
+// Every page, settings tab and card is a step in the browser's history, so «Назад» (and the phone's back
+// gesture) steps back inside the panel. replace: the step came from the history itself, or from boot.
+function go(page, replace) {
+  let full = String(page || "");
   page = full.split(/[/?]/)[0];
+  if (!VIEWS[page]) { page = "overview"; full = "overview"; }  // #tunnels and other old or mistyped addresses
   if (page === "monitor") applyMonHash(full);
   S.page = page; closeDrawer(true);
   if (monitorTimer) { clearInterval(monitorTimer); monitorTimer = null; }
@@ -1113,7 +1167,8 @@ function go(page) {
   if (page === "settings") { S.setTab = full === "settings/system" ? "system" : "routing"; S.snaps.list = null; loadUpdate().then(() => S.page === "settings" && render()); loadLists(); }
   if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); loadLogs().then(() => S.page === "logs" && render()); }
   if (page === "setup") { S.setupStep = null; monitorTimer = setupPoll(); loadRuntime().then(() => S.page === "setup" && render()); }
-  history.replaceState(null, "", page === "monitor" ? monHash() : page === "settings" && S.setTab === "system" ? "#settings/system" : "#" + page);
+  const want = page === "monitor" ? monHash() : page === "settings" && S.setTab === "system" ? "#settings/system" : "#" + page;
+  history[replace || location.hash === want ? "replaceState" : "pushState"](null, "", want);
   render();
   // #sections/<name> opens that section's card.
   const sec = page === "sections" && /^sections\/(.+)$/.exec(full);

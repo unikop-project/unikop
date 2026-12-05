@@ -47,6 +47,7 @@ function serviceCard() {
     if (rt && rt.total) lines.push(h("div", {}, trafficLine(rt), " ", toTraffic()));
     else if (rt && rt.error) lines.push(h("div", { class: "muted" }, errorText(rt.error)));
     lines.push(failuresLine());
+    if (si.install) lines.push(h("div", { class: "svc-warn" }, si.detail, " ", installCoreButton("primary")));
   } else {
     if (si.detail) lines.push(h("div", {}, si.detail, si.cmd ? [" ", cmd(si.cmd)] : null));
     if (si.start) lines.push(h("div", {}, startServiceButton()));
@@ -328,7 +329,7 @@ VIEWS.sections = () => {
     h("tbody", {},
       list.map((s, i) => {
         const change = sectionChange(s);
-        return h("tr", { class: "clickable" + (s.enabled === false ? " off" : "") + (sel.has(s._uid) ? " picked" : ""), onclick: () => editSection(s), "data-q": (s.name + " " + condSummary(s) + " " + routeSummary(s)).toLowerCase(), "data-i": i },
+        return h("tr", { class: "clickable" + (s.enabled === false ? " off" : "") + (sel.has(s._uid) ? " is-selected" : ""), onclick: () => editSection(s), "data-q": (s.name + " " + condSummary(s) + " " + routeSummary(s)).toLowerCase(), "data-i": i },
           h("td", { class: "tick", onclick: (e) => e.stopPropagation() }, tick(s)),
           h("td", { class: "idx" }, i + 1),
           h("td", { style: "width:1%" }, orderButtons(list, i, null, s.name)),

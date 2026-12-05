@@ -245,6 +245,15 @@ def main(port):
         core.save_snapshot(old, now=_time.time() - 26 * 3600)
     except Exception as exc:
         print("snapshot:", exc, file=sys.stderr)
+    # The chosen core "installed" as a stub that accepts any config; UNIKOP_DEV_NO_CORE=1 shows the panel
+    # without it (the warnings and «Установить ядро»).
+    name = core.load_config().get("core") or "extended"
+    os.makedirs(core.P.bin, exist_ok=True)
+    if not os.environ.get("UNIKOP_DEV_NO_CORE"):
+        with open(core.core_path(name), "w") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+        os.chmod(core.core_path(name), 0o755)
+    core.select_core_link(name)  # without the file: a link to nothing, as after a failed download
     core.service_state = lambda: "active"
     core.guard = lambda: None
     core.restart = lambda: None

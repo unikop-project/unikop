@@ -23,10 +23,19 @@ function closeDrawer(all) {
   const open = [...document.querySelectorAll(".drawer")];
   const top = all ? open : open.slice(-1);
   for (const d of top) { d.remove(); if (d._shade) d._shade.remove(); }
-  // A card that put itself in the address takes itself out again.
-  if (top.some((d) => d._hash) && S.page) history.replaceState(null, "", S.page === "monitor" ? monHash() : "#" + S.page);
+  // The card's step in the history goes with it: closed from the panel, the panel steps back itself.
+  if (!all && top.length && top[0]._hist && history.state && history.state.drawer === top[0]._hist) { drawerPops++; history.back(); }
+  else if (top.some((d) => d._hash) && S.page) history.replaceState(null, "", S.page === "monitor" ? monHash() : "#" + S.page);
   syncInert();
   if (!all && top.length) focusBack(top[0]._opener);
+}
+let drawerPops = 0, drawerHist = 0;
+// «Назад» while a card is open: the browser has already left its step. A card with unsaved edits gets
+// its step back and asks, as Esc does; any other closes.
+function backOutOfDrawer(d) {
+  if (d._dirty && d._dirty()) { history.pushState({ drawer: d._hist }, "", d._hash ? "#" + d._hash : location.href); askClose(d); return; }
+  d._hist = 0;  // its step is gone: closing must not step back once more
+  cancelDrawer(d);
 }
 // Closed by the reader without «Готово»: the drawer may want to say what was left undone.
 function cancelDrawer(d) {
@@ -130,8 +139,9 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
     h("header", {}, h("div", { class: "drawer-title" }, crumb, heading), h("button", { class: "btn ghost", type: "button", onclick: () => askClose(el), "aria-label": T("Закрыть") }, icon("close"))),
     bodyEl, foot);
   el._opener = opener; el._shade = shade; el._dirty = isDirty; el._save = save; el._onCancel = onCancel; el._hash = hash;
-  // #sections/<name>: a reload or a shared link opens the same card.
-  if (hash) history.replaceState(null, "", "#" + hash);
+  // A step in the history, so «Назад» closes the card; #sections/<name>: a reload or a link opens the same card.
+  el._hist = ++drawerHist;
+  history.pushState({ drawer: el._hist }, "", hash ? "#" + hash : location.href);
   // Tab stays inside the dialog: from the last control back to the first, and the other way.
   el.addEventListener("keydown", (e) => {
     if (e.key !== "Tab") return;

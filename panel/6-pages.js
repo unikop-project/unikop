@@ -267,7 +267,7 @@ VIEWS.settings = () => {
   const system = S.setTab === "system";
   const draftHere = changes().some((c) => c.go === "settings");
   const tab = (k, label, note) => h("button", { role: "tab", type: "button", "aria-selected": String(S.setTab === k || (k === "routing" && !system)), "data-focus-key": "settab:" + k,
-    onclick: () => { S.setTab = k; history.replaceState(null, "", "#settings" + (k === "system" ? "/system" : "")); render(); focusKey("settab:" + k); } },
+    onclick: () => { if (S.setTab === k) return; S.setTab = k; history.pushState(null, "", "#settings" + (k === "system" ? "/system" : "")); render(); focusKey("settab:" + k); } },
     label, note ? h("span", { class: "count" }, note) : null);
   const head = [h("div", { class: "tabs settings-tabs", role: "tablist", "aria-label": T("Настройки") },
       tab("routing", T("Маршрутизация"), draftHere ? T("есть правки") : null), tab("system", T("Система"))),
@@ -458,7 +458,7 @@ function coreCard() {
     "sing-box": [T("Официальная сборка sing-box 1.13 — если с рекомендуемым ядром что-то не так."),
       T("Работает прямо на шлюзе. Для AmneziaWG и xhttp сама скачивает и запускает второй процесс, sing-box-forkop.")],
   };
-  const sizes = { extended: 35 };
+  const sizes = CORE_MB;
   const info = (n) => S.core.available.find((c) => c.name === n) || { name: n, title: n };
   const now = info(cur);
   const live = S.status.service === "active";
@@ -481,8 +481,7 @@ function coreCard() {
       h("p", { class: "muted core-why" }, live
         ? T("Служба ещё работает на уже запущенном процессе, но следующий перезапуск (или «Применить») не удастся, пока ядро не установлено.")
         : T("Без файла ядра служба не запустится.")),
-      h("div", { class: "toolbar" }, h("button", { class: "btn primary", type: "button", "data-focus-key": "core-install", onclick: (e) => run(cur, e.currentTarget) },
-        T("Установить") + T(" (~%s МБ)").replace("%s", sizes[cur] || 12)))];
+      h("div", { class: "toolbar" }, installCoreButton("primary"))];
   // forkop is a sidecar, not a choice; it stays listed only while an old install still runs on it.
   const options = S.core.available.filter((c) => c.name !== "forkop" || c.name === cur);
   const others = options.filter((c) => c.name !== cur);
@@ -1854,12 +1853,20 @@ if (framed) try { window.parent.addEventListener("resize", fitFrame); } catch (_
   const ok = syncTheme();
   setTimeout(() => themeLoop(tries + 1), ok || tries > 50 ? 2000 : 100);
 })(0);
-window.addEventListener("hashchange", () => onHash());
-window.addEventListener("popstate", () => onHash());
+// «Назад» first closes the card on top (asking, if it holds unsaved edits), then walks the pages.
+let popping = false;
+window.addEventListener("popstate", (e) => {
+  popping = true; setTimeout(() => { popping = false; });
+  if (drawerPops > 0) { drawerPops--; return; }  // the panel itself stepped back after closing a card
+  const d = topDrawer();
+  if (d && d._hist && !(e.state && e.state.drawer >= d._hist)) return backOutOfDrawer(d);
+  onHash();
+});
+window.addEventListener("hashchange", () => { if (!popping) onHash(); });  // an address typed by hand
 function onHash() {
   const full = location.hash.slice(1), page = full.split(/[/?]/)[0];
   if (!S.cfg || !page) return;
-  if (page !== S.page) return go(full);
+  if (page !== S.page) return go(full, true);
   const sec = page === "sections" && !topDrawer() && /^sections\/(.+)$/.exec(full);
   if (sec) { const s = S.cfg.sections.find((x) => x.name === safeDecode(sec[1])); if (s) editSection(s); }
   if (page === "settings" && (full === "settings/system" ? "system" : "routing") !== (S.setTab || "routing")) { S.setTab = full === "settings/system" ? "system" : "routing"; render(); }
@@ -1920,7 +1927,7 @@ function boot() {
     }
     // First open, UniFi not connected yet: the guide instead of an empty overview.
     const hash = (location.hash || "").slice(1);
-    go(!hash && !d && !setupDone() && needsSetup() ? "setup" : hash || "overview");
+    go(!hash && !d && !setupDone() && needsSetup() ? "setup" : hash || "overview", true);
     loadUpdate().then((ok) => { if (ok && (updNewer() || S.page === "settings")) render(); });  // «доступна …» under every page
   }).catch((e) => {
     $("title").textContent = T("Панель не загрузилась");

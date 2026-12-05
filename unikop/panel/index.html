@@ -127,6 +127,7 @@ td .chip.mark+.chip,.row-link+.chip{margin-left:6px}
 .dot.idle{background:var(--border-strong)}
 .svc-ask-list{margin:4px 0 8px;padding-left:20px}
 .svc-ask-list li{margin:2px 0}
+.svc-warn{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:8px;padding:8px 12px;border-radius:6px;background:var(--warn-soft);font-size:13px}
 .core-why{margin:4px 0 10px 14px;font-size:13px;max-width:70ch}
 .chip.fading{margin-left:8px;font-size:11px;font-weight:400;color:var(--muted);vertical-align:1px}
 .empty{padding:28px 18px;text-align:center;color:var(--faint)}
@@ -140,8 +141,11 @@ td .chip.mark+.chip,.row-link+.chip{margin-left:6px}
 .stat .value.state-value .dot{margin:.5em 0 0}
 .stat .sub{font-size:12px;color:var(--muted);margin-top:4px}
 .stat .sub .cmd{margin-top:6px}
-.banner{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:var(--radius);background:var(--blue-soft);color:var(--text);margin-bottom:18px}
+.banner{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:var(--radius);background:var(--blue-soft);color:var(--text);margin-bottom:18px;max-width:920px}
 .banner .grow{flex:1;min-width:0;max-width:75ch}
+.banner-acts{display:flex;align-items:center;gap:4px;flex:none;margin:-4px -6px 0 0}
+.banner ul.notes{margin:10px 0 0}
+.banner .probe-next:first-child{margin:8px 0 10px;max-width:none}
 .banner .title{font-weight:600}
 .banner ul{margin:6px 0 0;padding-left:18px}
 .banner .toolbar{flex-wrap:wrap;margin-top:8px}
@@ -468,7 +472,7 @@ button.chip.warn{display:inline-flex;align-items:center;min-height:24px;box-sizi
 .help-pop p{margin:0 0 8px}.help-pop a{color:var(--blue)}
 /* overview ladder */
 .flow{max-width:none}
-.flow li.off .flow-step{opacity:.55}
+.flow li.off .flow-n{border-style:dashed;color:var(--faint)}.flow li.off .flow-name{color:var(--muted);font-weight:400}.flow li.off .flow-what .muted{color:var(--muted)}
 /* sections filter */
 .sec-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .sec-tools input[type=search]{width:200px}
@@ -504,7 +508,7 @@ table.devices tr.idle-head .muted{color:var(--muted);font-weight:400}
 .conn-meta:empty{display:none}
 th.tick,td.tick{width:1%;padding-right:0}
 .sec-tick{width:16px;height:16px;accent-color:var(--blue-btn);margin:0;cursor:pointer;vertical-align:middle}
-tr.picked td{background:var(--blue-soft)}
+tr.is-selected td{background:var(--blue-soft)}
 .sel-bar{padding:10px 18px;border-bottom:1px solid var(--border);background:var(--surface-2);align-items:center}
 .conn-addr{font-size:12px;margin-top:3px}
 .conn-addr.hp{display:flex;min-width:0}
@@ -901,7 +905,7 @@ ol.marks li:before{content:counter(m);display:inline-grid;place-items:center;fle
 @media (max-width:480px){.setup-head{flex-direction:column;gap:8px}.wz-step{padding:6px 10px;font-size:13px}.sch{overflow-x:auto;overscroll-behavior-x:contain}.sch-svg{min-width:440px}.sch figcaption{position:sticky;left:0}}
 .sch-svg{max-width:560px}.sch-svg.narrow{max-width:400px}
 @media (max-width:900px){body.embed .app{grid-template-columns:minmax(0,1fr)}body.embed .side{grid-column:1;grid-row:1}body.embed .top{grid-column:1;grid-row:2;padding:6px 0}body.embed .content{grid-row:3}body.embed .nav{gap:0}body.embed .nav button{padding:7px 6px;gap:5px}}
-@media (max-width:600px){.banner{flex-wrap:wrap}.banner>.grow{flex-basis:100%}td.tunnel{white-space:normal}.cell-main{gap:8px}.row-ico{width:26px;height:26px}}
+@media (max-width:600px){.banner{gap:6px}.banner-acts .lbl{display:none}td.tunnel{white-space:normal}.cell-main{gap:8px}.row-ico{width:26px;height:26px}}
 
 @media (min-width:601px) and (max-width:1100px){table.connlog col.c-when{width:112px}table.connlog col.c-who{width:124px}table.connlog col.c-route{width:20%}table.connlog col.c-bytes{width:100px}}
 html:has(body.embed){scrollbar-gutter:stable}
@@ -1034,7 +1038,6 @@ const EN = /*EN-BEGIN*/{
 " мс за 6 ч": " ms over 6 h",
 " мс, макс ": " ms, max ",
 " не добавлена: ей нужен сервер.": " was not added: it needs a server.",
-" не отвечает — секция перейдёт на ": " does not answer — the section will move to ",
 " не скачано": " not downloaded",
 " от ": " from ",
 " перед применением": " before applying",
@@ -1077,6 +1080,7 @@ const EN = /*EN-BEGIN*/{
 ", загружено ": ", loaded ",
 ", или по SSH:": ", or over SSH:",
 ", но служба unikop не работает": ", but the unikop service is not running",
+", он не отвечает. Секция сама перейдёт на ": ", and it does not answer. The section moves to ",
 ", отдано ": ", sent ",
 ", открыта как черновик: проверьте изменения и нажмите «Применить».": ", now open as the draft: check the changes and press Apply.",
 ", пик ": ", peak ",
@@ -1150,6 +1154,7 @@ const EN = /*EN-BEGIN*/{
 "unikop сам ответит им на DNS: сайты из списков получат FakeIP и откроются через сервер по имени, даже если DNS провайдера подменяет адреса. Вступит в силу после «Применить».": "unikop will answer their DNS itself: the sites in the lists get FakeIP and open through the server by name, even if the ISP's DNS swaps addresses. Takes effect after «Apply».",
 "«": "\"",
 "«Применить» запустит её снова, или по SSH:": "\"Apply\" starts it again, or over SSH:",
+"«Применить» не удастся: файл ядра не установлен": "Apply will fail: the core file is not installed",
 "«Применить» перезапустит sing-box: соединения прервутся на пару секунд.": "\"Apply\" restarts sing-box: connections drop for a couple of seconds.",
 "«Сохранять IP устройств» включится после «Применить»": "\"Keep device IPs\" turns on after \"Apply\"",
 "«шаблон => замена» по строке, регулярные выражения.": "One \"pattern => replacement\" per line, regular expressions.",
@@ -1178,6 +1183,7 @@ const EN = /*EN-BEGIN*/{
 "Активные": "Active",
 "Б": "B",
 "Без «Сохранять IP устройств» UniFi подменяет адреса устройств адресом туннеля, и условия по устройствам не срабатывают. Перед включением проверьте роутер командой unikop srcip check.": "Without \"Keep device IPs\", UniFi replaces device addresses with the tunnel address, so device conditions don't match. Before turning it on, check the router with unikop srcip check.",
+"Без файла ядра sing-box не перезапустится. Установите его — правки останутся в черновике, затем нажмите «Применить».": "Without the core file sing-box cannot restart. Install it — your edits stay in the draft — then press Apply.",
 "Без файла ядра служба не запустится.": "Without the core file the service will not start.",
 "Бета (dev)": "Beta (dev)",
 "Блокировать": "Block",
@@ -1252,7 +1258,6 @@ const EN = /*EN-BEGIN*/{
 "Выбрано, но служба не работает: ": "Chosen, but the service is not running: ",
 "Выбрано: ": "Chosen: ",
 "Выбрать": "Select",
-"Выбрать ": "Choose ",
 "Выбрать все секции": "Select all sections",
 "Выбрать из клиентов UniFi": "Choose from UniFi clients",
 "Выбрать из серверов": "Choose from servers",
@@ -1491,7 +1496,6 @@ const EN = /*EN-BEGIN*/{
 "Обновлять": "Update",
 "Обновляю…": "Updating…",
 "Обновлён": "Updated",
-"Обратите внимание": "Worth a look",
 "Обрывать текущие соединения при переключении": "Close existing connections when switching",
 "Обрывать текущие соединения при смене сервера": "Close existing connections when the server changes",
 "Обслуживание": "Maintenance",
@@ -1569,7 +1573,6 @@ const EN = /*EN-BEGIN*/{
 "Переключения серверов": "Server switches",
 "Переключить": "Switch",
 "Переключить на ": "Switch to ",
-"Переключить сейчас": "Switch now",
 "Переключить ядро?": "Switch the core?",
 "Переключить…": "Switch…",
 "Переместить": "Move",
@@ -1671,6 +1674,7 @@ const EN = /*EN-BEGIN*/{
 "Работает первый сервер; другой выбирается вручную, пока служба работает.": "The first server works; another one is picked by hand while the service runs.",
 "Работает прежняя версия. Что написал установщик:": "The previous version is running. What the installer said:",
 "Работает прямо на шлюзе. Для AmneziaWG и xhttp сама скачивает и запускает второй процесс, sing-box-forkop.": "Runs right on the gateway. For AmneziaWG and xhttp it downloads and runs a second process, sing-box-forkop.",
+"Работает, но ядро не установлено": "Running, but the core is not installed",
 "Работает: ": "Running: ",
 "Разделы настроек": "Settings sections",
 "Размер": "Size",
@@ -1788,6 +1792,7 @@ const EN = /*EN-BEGIN*/{
 "Служба остановлена": "Service stopped",
 "Служба панели не отвечает (HTTP ": "The panel service isn't responding (HTTP ",
 "Служба перезапущена": "Service restarted",
+"Служба работает на уже запущенном процессе; следующий «Применить» или перезапуск не удастся.": "The service runs on the process already started; the next Apply or restart will fail.",
 "Служба упала": "Service crashed",
 "Смотреть: страница": "To read it: the page",
 "Сначала IPv4": "Prefer IPv4",
@@ -1911,6 +1916,7 @@ const EN = /*EN-BEGIN*/{
 "Установить": "Install",
 "Установить unikop ": "Install unikop ",
 "Установить из файла…": "Install from a file…",
+"Установить ядро": "Install the core",
 "Установка ": "The install of ",
 "Установлена версия ": "Installed version ",
 "Установлена последняя версия": "The latest version is installed",
@@ -2135,6 +2141,7 @@ const EN = /*EN-BEGIN*/{
 "своя запись": "own entry",
 "сейчас": "current",
 "сейчас ": "now ",
+"сейчас работает ": "now running ",
 "секции": "sections",
 "секции включены": "sections enabled",
 "секций": "sections",
@@ -2564,6 +2571,13 @@ async function runningBack(draft = S.cfg, base = S.saved) {
 const pendingOnRouter = () => !!(S.applied && S.status && S.status.config_changed && S.applied !== S.saved);
 async function saveAndApply(force) {
   if (S.busy) return;
+  // Known to fail before it starts: say so and offer the fix, instead of a restart that cannot work.
+  if (coreMissing()) {
+    showChanges(false);
+    S.notice = { kind: "err", title: T("«Применить» не удастся: файл ядра не установлен"), core: true };
+    render(); focusKey("notice");
+    return;
+  }
   const pre = force === true ? [] : preflight();
   if (pre.length) {
     showChanges(false);
@@ -2716,6 +2730,29 @@ async function switchNow(n, r, g, best) {
   r.switching = false;
   if (S.notice === n) render();
 }
+// A probed section whose current server is silent while another answers: the one thing to act on.
+function probeAlert(r) {
+  if (!r.delays) return null;
+  const now = leafNow(r.section), best = r.tags.map((t) => ({ t, d: r.delays[t] || 0 })).filter((x) => x.d).sort((a, b) => a.d - b.d)[0];
+  if (!now || !r.tags.includes(now) || r.delays[now] || !best) return null;
+  const g = groupOf(r.section, now);
+  return g ? { g, now, best } : null;
+}
+// The banner's first line after «Применить» when a current server is silent: what is wrong, and the fix.
+function probeLead(n) {
+  return (n.probe || []).map((r) => {
+    const a = probeAlert(r);
+    if (!a) return null;
+    const label = (t) => memberLabel({ section: r.section }, t);
+    return h("div", { class: "probe-next" },
+      h("span", { class: "grow" }, h("b", {}, r.section + ": "), a.g.type === "selector"
+        ? label(a.now) + T(" выбран вручную и не отвечает. Отвечает ") + label(a.best.t) + " (" + a.best.d + T(" мс") + ")."
+        : T("сейчас работает ") + label(a.now) + T(", он не отвечает. Секция сама перейдёт на ") + label(a.best.t) + T(" при следующей проверке.")),
+      h("button", { class: "btn small primary", type: "button", disabled: r.switching || undefined, onclick: () => switchNow(n, r, a.g, a.best.t) },
+        r.switching ? T("Переключаю…") : T("Переключить на ") + label(a.best.t)),
+      h("button", { class: "btn small", type: "button", disabled: r.switching || undefined, onclick: () => probeServers(n) }, T("Проверить снова")));
+  });
+}
 function probeView(n) {
   const LIMIT = 15;
   return h("div", { class: "probe" }, n.probe.map((r) => {
@@ -2723,16 +2760,7 @@ function probeView(n) {
     const list = r.tags.map((t) => ({ t, d: checking ? 0 : r.delays[t] || 0 }));
     if (!checking) list.sort((a, b) => (!a.d - !b.d) || a.d - b.d);
     const ok = list.filter((x) => x.d).length, shown = list.slice(0, LIMIT);
-    const cur = !checking && now && list.find((x) => x.t === now), best = list.find((x) => x.d);
-    const g = cur && !cur.d && best ? groupOf(r.section, now) : null;
     const label = (t) => memberLabel({ section: r.section }, t);
-    const next = g ? h("div", { class: "probe-next" },
-      h("span", { class: "grow" }, g.type === "selector"
-        ? label(now) + T(" выбран вручную и не отвечает. Отвечает ") + label(best.t) + " (" + best.d + T(" мс") + ")."
-        : label(now) + T(" не отвечает — секция перейдёт на ") + label(best.t) + T(" при следующей проверке.")),
-      h("button", { class: "btn small primary", type: "button", disabled: r.switching || undefined, onclick: () => switchNow(n, r, g, best.t) },
-        r.switching ? T("Переключаю…") : g.type === "selector" ? T("Выбрать ") + label(best.t) : T("Переключить сейчас")),
-      h("button", { class: "btn small", type: "button", disabled: r.switching || undefined, onclick: () => probeServers(n) }, T("Проверить снова"))) : null;
     return h("div", { class: "probe-group" },
       h("div", { class: "probe-head" }, r.section,
         h("span", { class: "muted" }, r.after ? T(" · проверю после перезапуска") : checking ? T(" · проверяю серверы…") : " · " + (ok === 1 ? T("отвечает ") : T("отвечают ")) + ok + T(" из ") + list.length)),
@@ -2742,7 +2770,6 @@ function probeView(n) {
         x.t === now ? h("span", { class: "now" }, T("сейчас")) : null,
         h("span", { class: "ms" }, checking ? "…" : x.d ? x.d + T(" мс") : T("не отвечает"))))),
       list.length > LIMIT ? h("div", { class: "muted small" }, T("и ещё ") + (list.length - LIMIT)) : null,
-      next,
       r.error ? h("div", { class: "muted small" }, r.error) : null);
   }));
 }
@@ -3114,10 +3141,35 @@ function tagLabel(tag) {
 const memberLabel = (g, t) => (t === "direct" ? T("Напрямую") : t.startsWith("ut:") ? T(MODES.urltest) : t.slice(g.section.length + 1) || t);
 
 // What the core service is doing and what to do about it: one wording for the header and the overview.
+// The chosen core's file is missing: the service may still run on the old process, but the next
+// restart or «Применить» fails. Said wherever the service state is, not only on the core's card.
+const coreMissing = () => { const c = S.core && (S.core.available || []).find((x) => x.name === S.core.current); return c && !c.installed ? c : null; };
+const CORE_MB = { extended: 35 };
+async function installCore(btn) {
+  const c = coreMissing();
+  if (!c) return;
+  if (btn) { btn.disabled = true; btn.textContent = T("Устанавливаю…"); }
+  try {
+    const r = await api("core", { method: "POST", body: { name: c.name } });
+    (r.warnings || []).forEach((w) => toast(w, "warn"));
+    // The router applies what is saved; a draft stays a draft.
+    const draft = dirty() ? S.cfg : null, base = S.saved;
+    await load();
+    if (draft) { S.cfg = draft; retag(base); }
+    await loadRuntime();
+    if (S.notice && S.notice.core) S.notice = null;
+    toast(T("Ядро установлено"), "ok");
+  } catch (e) { toast(plainError(e.message).text, "err"); }
+  render();
+}
+const installCoreButton = (cls) => h("button", { class: "btn small " + (cls || ""), type: "button", "data-focus-key": "core-install", onclick: (e) => installCore(e.currentTarget) },
+  T("Установить ядро") + T(" (~%s МБ)").replace("%s", CORE_MB[(coreMissing() || {}).name] || 12));
 function serviceInfo() {
   const st = S.status || {}, u = st.unit || {};
   switch (st.service) {
-    case "active": return { dot: "ok", label: T("Работает") };
+    case "active": return coreMissing()
+      ? { dot: "warn", label: T("Работает, но ядро не установлено"), detail: T("Служба работает на уже запущенном процессе; следующий «Применить» или перезапуск не удастся."), install: true }
+      : { dot: "ok", label: T("Работает") };
     case "activating": case "reloading": return { dot: "warn", label: T("Запускается…") };
     case "deactivating": return { dot: "warn", label: T("Останавливается…") };
     case "failed": {
@@ -3233,26 +3285,32 @@ function noticeBanner() {
           try { await runningBack(); S.notice = null; } catch (e) { toast(plainError(e.message).text, "err"); }
           render(); focusKey("changes");
         }))];
+  } else if (n.core) {
+    body = [h("div", {}, T("Без файла ядра sing-box не перезапустится. Установите его — правки останутся в черновике, затем нажмите «Применить».")),
+      h("div", { class: "toolbar" }, installCoreButton("primary"), btn(T("Отмена"), () => { S.notice = null; render(); }))];
   } else if (n.preflight) {
     // These came with this draft: going back to fix them is the first choice.
     body = [h("ul", { class: "pre" }, n.preflight.map((p) => h("li", {}, h("b", {}, p.section.name), ": ", p.text, " ",
         p.fix ? btn(p.fix.label, () => { p.fix.run(); S.notice = null; render(); }) : btn(T("Открыть"), open(p.section, p.tab))))),
       h("div", { class: "toolbar" }, btn(T("Вернуться к правке"), () => { S.notice = null; render(); focusKey("changes"); }, "primary"), btn(T("Применить"), () => saveAndApply(true)))];
   } else {
-    body = [(n.lines || []).map((l) => h("div", {}, l)),
+    // The worst thing first: a silent current server, then the summary, the servers, the notes.
+    body = [n.probe ? probeLead(n) : null,
+      (n.lines || []).map((l) => h("div", { class: n.kind === "ok" ? "muted" : null }, l)),
       n.probe ? probeView(n) : null,
-      n.warnings && n.warnings.length ? (n.kind === "ok"
-        ? h("div", { class: "banner-sub" }, h("div", { class: "sub-title" }, icon("warn"), T("Обратите внимание")), h("ul", {}, n.warnings.map((w) => h("li", {}, w))))
-        : h("ul", {}, n.warnings.map((w) => h("li", {}, n.kind === "err" ? errorText(w) : w)))) : null,
+      n.warnings && n.warnings.length ? h("ul", { class: "notes" }, n.warnings.map((w) => h("li", {}, n.kind === "err" ? errorText(w) : w))) : null,
       n.applyErr ? h("div", { class: "hint" }, T("Почему не запустилось — в журнале:"), " ", cmd("journalctl -u unikop -n 50")) : null,
-      sec || n.applyErr || n.reload || n.snapshot ? h("div", { class: "toolbar" },
-        n.snapshot ? btn(T("Вернуть как было"), () => openSnapshot(n.snapshot, n.snapshotAt)) : null,
+      sec || n.applyErr || n.reload ? h("div", { class: "toolbar" },
         sec ? btn(T("Открыть секцию ") + q(sec.name), open(sec)) : null,
         n.reload ? btn(T("Обновить состояние"), reloadState, "primary") : null,
         n.applyErr ? btn(T("Применить"), () => saveAndApply(true)) : null) : null];
   }
-  return h("div", { class: "banner " + n.kind, role: n.kind === "err" ? "alert" : "status", tabindex: "-1", "data-focus-key": "notice" },
-    h("div", { class: "grow" }, h("div", { class: "title" }, n.title), body), S.busy ? null : close);
+  // One colour for the whole result, from its worst part: applied but with a silent server or a
+  // caveat reads amber, not green with red and amber inside.
+  const kind = n.kind === "ok" && ((n.warnings && n.warnings.length) || (n.probe || []).some(probeAlert)) ? "warn" : n.kind;
+  const undo = n.snapshot && !S.busy ? h("button", { class: "btn small ghost", type: "button", title: T("Вернуть как было"), "aria-label": T("Вернуть как было"), onclick: () => openSnapshot(n.snapshot, n.snapshotAt) }, icon("undo"), h("span", { class: "lbl", "aria-hidden": "true" }, T("Вернуть как было"))) : null;
+  return h("div", { class: "banner " + kind, role: kind === "err" ? "alert" : "status", tabindex: "-1", "data-focus-key": "notice" },
+    h("div", { class: "grow" }, h("div", { class: "title" }, n.title), body), h("div", { class: "banner-acts" }, undo, S.busy ? null : close));
 }
 
 // A re-render replaces the page under the keyboard: the focused control comes back, found by its
@@ -3281,9 +3339,12 @@ function render() {
 
 let monitorTimer = null;
 const safeDecode = (x) => { try { return decodeURIComponent(x); } catch (_) { return x; } };
-function go(page) {
-  const full = String(page || "");
+// Every page, settings tab and card is a step in the browser's history, so «Назад» (and the phone's back
+// gesture) steps back inside the panel. replace: the step came from the history itself, or from boot.
+function go(page, replace) {
+  let full = String(page || "");
   page = full.split(/[/?]/)[0];
+  if (!VIEWS[page]) { page = "overview"; full = "overview"; }  // #tunnels and other old or mistyped addresses
   if (page === "monitor") applyMonHash(full);
   S.page = page; closeDrawer(true);
   if (monitorTimer) { clearInterval(monitorTimer); monitorTimer = null; }
@@ -3311,7 +3372,8 @@ function go(page) {
   if (page === "settings") { S.setTab = full === "settings/system" ? "system" : "routing"; S.snaps.list = null; loadUpdate().then(() => S.page === "settings" && render()); loadLists(); }
   if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); loadLogs().then(() => S.page === "logs" && render()); }
   if (page === "setup") { S.setupStep = null; monitorTimer = setupPoll(); loadRuntime().then(() => S.page === "setup" && render()); }
-  history.replaceState(null, "", page === "monitor" ? monHash() : page === "settings" && S.setTab === "system" ? "#settings/system" : "#" + page);
+  const want = page === "monitor" ? monHash() : page === "settings" && S.setTab === "system" ? "#settings/system" : "#" + page;
+  history[replace || location.hash === want ? "replaceState" : "pushState"](null, "", want);
   render();
   // #sections/<name> opens that section's card.
   const sec = page === "sections" && /^sections\/(.+)$/.exec(full);
@@ -3342,10 +3404,19 @@ function closeDrawer(all) {
   const open = [...document.querySelectorAll(".drawer")];
   const top = all ? open : open.slice(-1);
   for (const d of top) { d.remove(); if (d._shade) d._shade.remove(); }
-  // A card that put itself in the address takes itself out again.
-  if (top.some((d) => d._hash) && S.page) history.replaceState(null, "", S.page === "monitor" ? monHash() : "#" + S.page);
+  // The card's step in the history goes with it: closed from the panel, the panel steps back itself.
+  if (!all && top.length && top[0]._hist && history.state && history.state.drawer === top[0]._hist) { drawerPops++; history.back(); }
+  else if (top.some((d) => d._hash) && S.page) history.replaceState(null, "", S.page === "monitor" ? monHash() : "#" + S.page);
   syncInert();
   if (!all && top.length) focusBack(top[0]._opener);
+}
+let drawerPops = 0, drawerHist = 0;
+// «Назад» while a card is open: the browser has already left its step. A card with unsaved edits gets
+// its step back and asks, as Esc does; any other closes.
+function backOutOfDrawer(d) {
+  if (d._dirty && d._dirty()) { history.pushState({ drawer: d._hist }, "", d._hash ? "#" + d._hash : location.href); askClose(d); return; }
+  d._hist = 0;  // its step is gone: closing must not step back once more
+  cancelDrawer(d);
 }
 // Closed by the reader without «Готово»: the drawer may want to say what was left undone.
 function cancelDrawer(d) {
@@ -3449,8 +3520,9 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
     h("header", {}, h("div", { class: "drawer-title" }, crumb, heading), h("button", { class: "btn ghost", type: "button", onclick: () => askClose(el), "aria-label": T("Закрыть") }, icon("close"))),
     bodyEl, foot);
   el._opener = opener; el._shade = shade; el._dirty = isDirty; el._save = save; el._onCancel = onCancel; el._hash = hash;
-  // #sections/<name>: a reload or a shared link opens the same card.
-  if (hash) history.replaceState(null, "", "#" + hash);
+  // A step in the history, so «Назад» closes the card; #sections/<name>: a reload or a link opens the same card.
+  el._hist = ++drawerHist;
+  history.pushState({ drawer: el._hist }, "", hash ? "#" + hash : location.href);
   // Tab stays inside the dialog: from the last control back to the first, and the other way.
   el.addEventListener("keydown", (e) => {
     if (e.key !== "Tab") return;
@@ -3798,6 +3870,7 @@ function serviceCard() {
     if (rt && rt.total) lines.push(h("div", {}, trafficLine(rt), " ", toTraffic()));
     else if (rt && rt.error) lines.push(h("div", { class: "muted" }, errorText(rt.error)));
     lines.push(failuresLine());
+    if (si.install) lines.push(h("div", { class: "svc-warn" }, si.detail, " ", installCoreButton("primary")));
   } else {
     if (si.detail) lines.push(h("div", {}, si.detail, si.cmd ? [" ", cmd(si.cmd)] : null));
     if (si.start) lines.push(h("div", {}, startServiceButton()));
@@ -4079,7 +4152,7 @@ VIEWS.sections = () => {
     h("tbody", {},
       list.map((s, i) => {
         const change = sectionChange(s);
-        return h("tr", { class: "clickable" + (s.enabled === false ? " off" : "") + (sel.has(s._uid) ? " picked" : ""), onclick: () => editSection(s), "data-q": (s.name + " " + condSummary(s) + " " + routeSummary(s)).toLowerCase(), "data-i": i },
+        return h("tr", { class: "clickable" + (s.enabled === false ? " off" : "") + (sel.has(s._uid) ? " is-selected" : ""), onclick: () => editSection(s), "data-q": (s.name + " " + condSummary(s) + " " + routeSummary(s)).toLowerCase(), "data-i": i },
           h("td", { class: "tick", onclick: (e) => e.stopPropagation() }, tick(s)),
           h("td", { class: "idx" }, i + 1),
           h("td", { style: "width:1%" }, orderButtons(list, i, null, s.name)),
@@ -4586,6 +4659,7 @@ function condStep(w, st, paint) {
 // ------------------------------------------------------------------ icons for menus, rows and buttons
 // One family: 16×16, 1.75 stroke, no fills, drawn here rather than borrowed.
 Object.assign(ICONS, {
+  undo: "M3 6.5h7a3.5 3.5 0 0 1 0 7H7M3 6.5l3-3M3 6.5l3 3",
   dash: "M2.5 2.5h4.5v5H2.5zM9 2.5h4.5v3H9zM9 7.5h4.5v6H9zM2.5 9.5h4.5v4H2.5z",
   activity: "M1.5 8h3l2-5 3 10 2-5h3",
   layers: "M8 2l6 3-6 3-6-3 6-3zM2 8l6 3 6-3M2 11l6 3 6-3",
@@ -5529,7 +5603,7 @@ VIEWS.settings = () => {
   const system = S.setTab === "system";
   const draftHere = changes().some((c) => c.go === "settings");
   const tab = (k, label, note) => h("button", { role: "tab", type: "button", "aria-selected": String(S.setTab === k || (k === "routing" && !system)), "data-focus-key": "settab:" + k,
-    onclick: () => { S.setTab = k; history.replaceState(null, "", "#settings" + (k === "system" ? "/system" : "")); render(); focusKey("settab:" + k); } },
+    onclick: () => { if (S.setTab === k) return; S.setTab = k; history.pushState(null, "", "#settings" + (k === "system" ? "/system" : "")); render(); focusKey("settab:" + k); } },
     label, note ? h("span", { class: "count" }, note) : null);
   const head = [h("div", { class: "tabs settings-tabs", role: "tablist", "aria-label": T("Настройки") },
       tab("routing", T("Маршрутизация"), draftHere ? T("есть правки") : null), tab("system", T("Система"))),
@@ -5720,7 +5794,7 @@ function coreCard() {
     "sing-box": [T("Официальная сборка sing-box 1.13 — если с рекомендуемым ядром что-то не так."),
       T("Работает прямо на шлюзе. Для AmneziaWG и xhttp сама скачивает и запускает второй процесс, sing-box-forkop.")],
   };
-  const sizes = { extended: 35 };
+  const sizes = CORE_MB;
   const info = (n) => S.core.available.find((c) => c.name === n) || { name: n, title: n };
   const now = info(cur);
   const live = S.status.service === "active";
@@ -5743,8 +5817,7 @@ function coreCard() {
       h("p", { class: "muted core-why" }, live
         ? T("Служба ещё работает на уже запущенном процессе, но следующий перезапуск (или «Применить») не удастся, пока ядро не установлено.")
         : T("Без файла ядра служба не запустится.")),
-      h("div", { class: "toolbar" }, h("button", { class: "btn primary", type: "button", "data-focus-key": "core-install", onclick: (e) => run(cur, e.currentTarget) },
-        T("Установить") + T(" (~%s МБ)").replace("%s", sizes[cur] || 12)))];
+      h("div", { class: "toolbar" }, installCoreButton("primary"))];
   // forkop is a sidecar, not a choice; it stays listed only while an old install still runs on it.
   const options = S.core.available.filter((c) => c.name !== "forkop" || c.name === cur);
   const others = options.filter((c) => c.name !== cur);
@@ -7116,12 +7189,20 @@ if (framed) try { window.parent.addEventListener("resize", fitFrame); } catch (_
   const ok = syncTheme();
   setTimeout(() => themeLoop(tries + 1), ok || tries > 50 ? 2000 : 100);
 })(0);
-window.addEventListener("hashchange", () => onHash());
-window.addEventListener("popstate", () => onHash());
+// «Назад» first closes the card on top (asking, if it holds unsaved edits), then walks the pages.
+let popping = false;
+window.addEventListener("popstate", (e) => {
+  popping = true; setTimeout(() => { popping = false; });
+  if (drawerPops > 0) { drawerPops--; return; }  // the panel itself stepped back after closing a card
+  const d = topDrawer();
+  if (d && d._hist && !(e.state && e.state.drawer >= d._hist)) return backOutOfDrawer(d);
+  onHash();
+});
+window.addEventListener("hashchange", () => { if (!popping) onHash(); });  // an address typed by hand
 function onHash() {
   const full = location.hash.slice(1), page = full.split(/[/?]/)[0];
   if (!S.cfg || !page) return;
-  if (page !== S.page) return go(full);
+  if (page !== S.page) return go(full, true);
   const sec = page === "sections" && !topDrawer() && /^sections\/(.+)$/.exec(full);
   if (sec) { const s = S.cfg.sections.find((x) => x.name === safeDecode(sec[1])); if (s) editSection(s); }
   if (page === "settings" && (full === "settings/system" ? "system" : "routing") !== (S.setTab || "routing")) { S.setTab = full === "settings/system" ? "system" : "routing"; render(); }
@@ -7182,7 +7263,7 @@ function boot() {
     }
     // First open, UniFi not connected yet: the guide instead of an empty overview.
     const hash = (location.hash || "").slice(1);
-    go(!hash && !d && !setupDone() && needsSetup() ? "setup" : hash || "overview");
+    go(!hash && !d && !setupDone() && needsSetup() ? "setup" : hash || "overview", true);
     loadUpdate().then((ok) => { if (ok && (updNewer() || S.page === "settings")) render(); });  // «доступна …» under every page
   }).catch((e) => {
     $("title").textContent = T("Панель не загрузилась");

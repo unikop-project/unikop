@@ -79,7 +79,7 @@ EN = {
     "ошибка: ": "error: ",
     "предупреждение: пересборка не удалась (%s) — запускаю прежний конфиг": "warning: rebuild failed (%s) — starting the previous config",
     " (%d мс)": " (%d ms)",
-    "sing-box не найден, проверка пропущена": "sing-box not found, check skipped",
+    "файл ядра не установлен: проверка конфигурации пропущена. Установите ядро: «Настройки → Система → Ядро»": "the core file is not installed: the config check was skipped. Install the core in Settings → System → Core",
     "неизвестный формат архива": "unknown archive format",
     "нужен https-адрес": "an https address is required",
     "ответ больше 5 МБ": "response larger than 5 MB",
