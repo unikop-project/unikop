@@ -163,6 +163,10 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
   return bodyEl;
 }
 
+// The last way of input: the drawer heading's focus ring is for the keyboard only.
+document.addEventListener("pointerdown", () => { document.documentElement.dataset.input = "pointer"; }, true);
+document.addEventListener("keydown", (e) => { if (!e.ctrlKey && !e.metaKey) document.documentElement.dataset.input = "key"; }, true);
+
 // ------------------------------------------------------------------ form helpers, bound to an object
 let fieldSeq = 0;
 function field(label, control, hint) {

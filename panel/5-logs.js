@@ -26,13 +26,25 @@ function logTime(ts) {
   return today ? t : fmtDate(d, "dm", DM) + " " + t;
 }
 const logSourceName = (s) => T((LOG_SOURCES.find((x) => x[0] === s) || [, s])[1]);
+// A traceback or a wrapped message arrives as several journal lines: they read as one record.
+const CONT_RE = /^(\s|Traceback |File "|During handling|The above exception|[A-Za-z_.]+(Error|Exception)(:|$))/;
+function mergeContinuations(entries) {
+  const out = [];
+  for (const e of entries) {
+    const prev = out[out.length - 1];
+    if (prev && prev.source === e.source && Math.abs(e.ts - prev.ts) <= 1 && CONT_RE.test(e.text)) {
+      out[out.length - 1] = Object.assign({}, prev, { text: prev.text + "\n" + e.text, level: prev.level === "error" || e.level === "error" ? "error" : prev.level });
+    } else out.push(e);
+  }
+  return out;
+}
 function logLines() {
   const L = S.logs, d = L.data;
   if (!d) return [h("div", { class: "loading" }, T("Загрузка…"))];
   if (d.error) return [h("div", { class: "empty" }, h("div", {}, T("Логи не загрузились: ") + plainError(d.error).text),
     h("div", { class: "hint" }, T("По SSH:"), " ", cmd("journalctl -u unikop -u unikop-api -n 100")))];
   const needle = L.q.trim().toLowerCase();
-  const rows = (d.entries || []).filter((e) => !needle || e.text.toLowerCase().includes(needle)).reverse();
+  const rows = mergeContinuations(d.entries || []).filter((e) => !needle || e.text.toLowerCase().includes(needle)).reverse();
   if (!rows.length) {
     const why = needle ? T("Ничего не найдено.") : d.cleared_at ? T("Новых записей нет с ") + logTime(d.cleared_at) + T(" — тогда логи очищали.") : T("Записей нет.");
     return [h("div", { class: "empty" }, why)];
@@ -260,7 +272,7 @@ function updateCard() {
   const body = h("div", { class: "card-body", "data-focus-key": "update", tabindex: "-1" });
   if (!d) {
     body.append(h("p", { class: "muted" }, T("Загрузка…")));
-    return card(T("Обновления unikop"), null, null, body, { level: 3 });
+    return card(T("Обновления unikop"), null, null, body);
   }
   const j = d.job || {}, c = d.check, st = d.staged, busy = U.busy;
   const tail = (log) => h("pre", { class: "upd-log" }, String(log || "").trim().split("\n").slice(-14).join("\n") || "…");
@@ -268,7 +280,7 @@ function updateCard() {
     body.append(h("div", { class: "upd-run", role: "status" },
       h("p", {}, h("b", {}, (j.kind === "rollback" ? T("Возвращаю unikop ") : T("Устанавливаю unikop ")) + (j.version || "")),
         " ", T("Панель перезапустится — страница обновится сама.")), tail(j.log)));
-    return card(T("Обновления unikop"), null, null, body, { level: 3 });
+    return card(T("Обновления unikop"), null, null, body);
   }
   if (j.rc != null && j.rc !== 0 && U.seen !== j.started_at) {
     body.append(h("div", { class: "svc-ask upd-failed", role: "alert" },
@@ -323,5 +335,5 @@ function updateCard() {
         h("button", { class: "btn small", type: "button", "data-focus-key": "upd-rollback", disabled: !!busy, onclick: () => { U.ask = "rollback"; updRepaint(); focusKey("upd-rollback-yes"); } }, T("Вернуть"))));
   }
   body.append(updTokenBlock(d));
-  return card(T("Обновления unikop"), null, null, body, { level: 3 });
+  return card(T("Обновления unikop"), null, null, body);
 }

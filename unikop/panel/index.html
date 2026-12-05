@@ -160,7 +160,8 @@ td .chip.mark+.chip,.row-link+.chip{margin-left:6px}
 .row-link{border:0;background:none;padding:2px 0;min-width:24px;margin:0;color:inherit;text-align:left;cursor:pointer;border-radius:3px}
 .row-link:hover,tr.clickable:hover .row-link{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
 .table-wrap{overflow-x:auto;overscroll-behavior-x:contain}
-.show-sm{display:none}
+.show-sm{display:none}.show-sm-inline{display:none}
+@media (max-width:600px){.hide-sm-inline{display:none}.show-sm-inline{display:inline}.sec-table:not(.selecting) .tick,.sec-table .order{display:none}.sec-table td.idx{padding-left:14px}}
 @media (max-width:600px){.hide-sm{display:none}.show-sm{display:block;margin-top:4px}td .chip{white-space:normal}}
 .side.more{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
 .switch{position:relative;width:32px;height:24px;display:inline-block;flex:none}
@@ -179,6 +180,8 @@ main.content:focus{outline:none}
 .drawer header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border)}
 .drawer header h3{margin:0;font-size:16px;font-weight:600}
 .drawer header h3:focus{outline:none}.drawer header h3:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:4px}
+/* A drawer opened by a click or tap gets its heading focused for screen readers, without the ring. */
+html[data-input=pointer] .drawer header h3:focus-visible{outline:none}
 .drawer-title{min-width:0}.drawer-crumb{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .drawer .body{padding:18px 20px;overflow:auto;flex:1}
 .drawer footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 20px;border-top:1px solid var(--border)}
@@ -195,6 +198,9 @@ details.raw{margin-top:6px;font-size:12px;color:var(--muted)}
 details.raw summary{cursor:pointer;width:max-content}
 details.raw code{display:block;margin-top:4px;white-space:pre-wrap}
 .field{margin-bottom:16px}
+/* Settings pages are wide; a short value does not need a 1100px box. Fields in a row keep their cell. */
+.card-body>.field>:is(input,select,textarea,.unit,.secret),.card-body>details>.field>:is(input,select,textarea),.card-body>.field>.url-preset,.card-body>.field>.devices{max-width:560px}
+.card-body>.field>.hint,.card-body>details>.field>.hint{max-width:72ch}
 .field>label,.field>.label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
 .hint{font-size:12px;color:var(--faint)}
 .field .hint{margin-top:5px}
@@ -586,6 +592,9 @@ details.fold>.in{padding:4px 12px 2px}
 .viz-tip{position:fixed;z-index:100;display:flex;align-items:center;gap:6px}
 .viz-tip[hidden]{display:none}
 i.key{display:inline-block;width:10px;height:10px;border-radius:2px;flex:none}
+i.key.sec-key{width:8px;height:8px;margin-right:6px;vertical-align:1px}
+td.idx:has(>.sec-key){white-space:nowrap}
+.flow-n[style]{border:2px solid var(--sec)}
 i.key.ln-key{width:16px;height:0;border-radius:0;border-top:2px solid var(--dir-down);background:none}
 i.key.ln-key.up{border-top:2px dashed var(--dir-up)}
 .rc-legend,.cat-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);font-weight:400}
@@ -778,6 +787,10 @@ table.connlog col.c-bytes{width:112px}
 table.connlog col.c-route{width:22%}
 @media (pointer:coarse){
   .seg button,.seg.small button{min-height:44px}
+  /* A tick is hit by its whole cell; a chip that is a button gets a finger-sized height. */
+  .sec-tick{width:22px;height:22px}
+  td.tick{min-width:44px;cursor:pointer}
+  button.chip{min-height:36px;padding:6px 12px}
   .link-btn{min-height:44px;min-width:44px;display:inline-flex;align-items:center}
   .link-btn.dev{flex-direction:column;align-items:flex-start;justify-content:center}
   .chip-x{min-width:44px;min-height:36px}
@@ -785,7 +798,17 @@ table.connlog col.c-route{width:22%}
 }
 @media (max-width:600px){
   .conn-bar.collapsed>:not(.filters-toggle){display:none}
-  .seg.small.states{display:grid;grid-template-columns:1fr 1fr;width:100%}
+  /* Phone: tabs and «Пауза» share a row, the search and its menu another, the four states one more. */
+  .seg.small.states{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;order:-1}
+  .seg.small.states button{padding:6px 4px;font-size:13px;white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:0;line-height:1.2}
+  .seg.small.states .count{margin-left:0}
+  .conn-bar.collapsed>.states{display:grid}
+  .mon-switch{flex-wrap:nowrap}.mon-switch .seg{flex:1 1 auto;min-width:0}.mon-switch .seg button{flex:1;white-space:nowrap}.mon-switch>.btn{flex:none}
+  .mon-tools{flex-wrap:nowrap;width:100%}.mon-tools input[type=search]{flex:1;min-width:0}
+  /* Segments of three keep each label on one line; four go two by two. */
+  .seg>button{white-space:nowrap}
+  .drawer .seg:not(.states){display:grid;grid-auto-flow:column;grid-auto-columns:1fr;width:100%}.drawer .seg:not(.states)>button{padding:10px 6px}
+  .drawer .seg:has(>button:nth-child(4)):not(.states){grid-auto-flow:row;grid-template-columns:1fr 1fr}
   .chips-row{padding:10px 12px 0}
   .problem{flex-direction:column;gap:8px;padding:12px 14px}
   table.connlog:not(.grouped) tr.err-row,table.connlog:not(.grouped) tr.err-row.warnlvl{background:var(--warn-soft);border-bottom:0;padding-bottom:4px}
@@ -922,13 +945,14 @@ html:has(body.embed){scrollbar-gutter:stable}
 @media (max-width:600px){.log-tools .seg{max-width:100%;overflow-x:auto}.log-tools select{flex:1}}
 .logs-body{margin-top:12px;border:1px solid var(--border);border-radius:var(--radius);max-height:calc(100vh - 300px);min-height:200px;overflow:auto;background:var(--surface-2)}
 ol.logs{list-style:none;margin:0;padding:4px 0;font-family:var(--mono);font-size:12.5px;line-height:1.45}
-ol.logs li{display:grid;grid-template-columns:auto 104px minmax(0,1fr);gap:10px;padding:3px 12px}
+ol.logs li{display:grid;grid-template-columns:auto 104px minmax(0,1fr);gap:10px;padding:3px 12px 3px 9px;border-left:3px solid transparent}
 ol.logs li+li{border-top:1px solid var(--border)}
 ol.logs time{color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums}
 ol.logs .log-src{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 ol.logs .log-text{white-space:pre-wrap;overflow-wrap:anywhere}
 ol.logs .log-text .chip{font-family:var(--font);margin-right:6px}
-ol.logs li.log-error{background:var(--red-soft)}
+/* An error is marked by its edge and its chip, not a pink row: a page of errors stays readable. */
+ol.logs li.log-error{border-left-color:var(--red)}
 ol.logs li.log-warning{border-left-color:var(--orange)}
 ol.logs li.log-debug{color:var(--muted)}
 @media (max-width:600px){ol.logs li{grid-template-columns:auto minmax(0,1fr)}ol.logs .log-src{grid-column:2}ol.logs .log-text{grid-column:1/-1}.logs-body{max-height:none}}
@@ -1441,6 +1465,7 @@ const EN = /*EN-BEGIN*/{
 "Мбит/с": "Mbit/s",
 "Место в списке": "Position in the list",
 "Место в списке: ": "Place in the list: ",
+"Место меняется в секции, шаг «Место в списке».": "The place is changed in the section, step «Place in the list».",
 "На роутере сохранена конфигурация, которая не запущена: правка по SSH или неудачное применение. Работает прежняя.": "The router holds a saved configuration that isn't running: an edit over SSH or a failed apply. The previous one is running.",
 "На роутере: ": "On the router: ",
 "Наборы правил": "Rule sets",
@@ -1563,6 +1588,7 @@ const EN = /*EN-BEGIN*/{
 "Открыть снова": "Open again",
 "Отмена": "Cancel",
 "Отменить": "Undo",
+"Отметьте секции, чтобы включить, выключить или переместить их вместе.": "Tick sections to turn them on, off or move them together.",
 "Официальная сборка sing-box 1.13 — если с рекомендуемым ядром что-то не так.": "The official sing-box 1.13 build — if something is wrong with the recommended core.",
 "Очистить": "Clear",
 "Очистить историю соединений?": "Clear connection history?",
@@ -1606,6 +1632,7 @@ const EN = /*EN-BEGIN*/{
 "Переключить ядро?": "Switch the core?",
 "Переключить…": "Switch…",
 "Переместить": "Move",
+"Переместить: стрелки или Alt+↑/↓ на названии.": "To move: the arrows or Alt+↑/↓ on the name.",
 "Перенести в «Серверы»": "Move to «Servers»",
 "По SSH:": "Over SSH:",
 "По адресу": "By address",
@@ -1694,7 +1721,7 @@ const EN = /*EN-BEGIN*/{
 "Проверять каждые": "Check every",
 "Проверяю 20 секунд: откройте пару сайтов на устройстве из правила Policy Engine.": "Checking for 20 seconds: open a couple of sites on a device from the Policy Engine rule.",
 "Проверяю сбои за 15 минут…": "Checking for failures in the last 15 minutes…",
-"Проверяются сверху вниз, срабатывает первая подходящая. Переместить: стрелки или Alt+↑/↓ на названии.": "Checked from top to bottom; the first match wins. To move: the arrows, or Alt+↑/↓ on the name.",
+"Проверяются сверху вниз, срабатывает первая подходящая.": "Checked top to bottom; the first match wins.",
 "Проверяю…": "Checking…",
 "Продолжить": "Resume",
 "Продолжить правку": "Keep editing",
@@ -3639,6 +3666,10 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
   return bodyEl;
 }
 
+// The last way of input: the drawer heading's focus ring is for the keyboard only.
+document.addEventListener("pointerdown", () => { document.documentElement.dataset.input = "pointer"; }, true);
+document.addEventListener("keydown", (e) => { if (!e.ctrlKey && !e.metaKey) document.documentElement.dataset.input = "key"; }, true);
+
 // ------------------------------------------------------------------ form helpers, bound to an object
 let fieldSeq = 0;
 function field(label, control, hint) {
@@ -4068,7 +4099,7 @@ function flowCard() {
   S.cfg.sections.forEach((s, i) => {
     const isOff = s.enabled === false;
     steps.push(h("li", { class: isOff ? "off" : null }, h("button", { type: "button", class: "flow-step", "data-focus-key": "flow:" + i, onclick: () => { go("sections"); editSection(s); } },
-      h("span", { class: "flow-n" }, i + 1),
+      h("span", { class: "flow-n", style: isOff || i >= 8 ? null : "--sec:" + catInfo(s.name).color }, i + 1),
       h("span", { class: "flow-what" }, h("span", { class: "flow-name" }, s.name), h("span", { class: "muted" }, isOff ? T("выключена — пропускается") : condSummary(s))),
       h("span", { class: "flow-to" }, isOff ? null : ["→ ", where(s, !!fails[s.name])])), isOff ? null : issues(s, i)));
   });
@@ -4275,16 +4306,21 @@ VIEWS.sections = () => {
   const tickAll = h("input", { type: "checkbox", class: "sec-tick", checked: allOn || null, "aria-label": T("Выбрать все секции"), "data-focus-key": "tick:all",
     onchange: (e) => { list.forEach((x) => (e.target.checked ? sel.add(x._uid) : sel.delete(x._uid))); render(); focusKey("tick:all"); } });
   if (sel.size && !allOn) tickAll.indeterminate = true;
-  const body = h("table", { class: "fit" },
-    h("thead", {}, h("tr", {}, h("th", { class: "tick" }, tickAll), h("th", { class: "num" }, h("span", { class: "visually-hidden" }, T("Порядок"))), h("th", {}, h("span", { class: "visually-hidden" }, T("Переместить"))),
+  // On a phone the row is the section and its switch: the ticks wait for «Выбрать», the arrows for the
+  // editor's «Место в списке».
+  const selecting = sel.size > 0 || S.secSelMode;
+  const body = h("table", { class: "fit sec-table" + (selecting ? " selecting" : "") },
+    h("thead", {}, h("tr", {}, h("th", { class: "tick" }, tickAll), h("th", { class: "num" }, h("span", { class: "visually-hidden" }, T("Порядок"))), h("th", { class: "order" }, h("span", { class: "visually-hidden" }, T("Переместить"))),
       h("th", {}, T("Секция")), h("th", { class: "hide-sm" }, T("Условия")), h("th", { class: "hide-sm" }, T("Действие")), h("th", { class: "num" }, T("Вкл.")))),
     h("tbody", {},
       list.map((s, i) => {
         const change = sectionChange(s);
         return h("tr", { class: "clickable" + (s.enabled === false ? " off" : "") + (sel.has(s._uid) ? " is-selected" : ""), onclick: () => editSection(s), "data-q": (s.name + " " + condSummary(s) + " " + routeSummary(s)).toLowerCase(), "data-i": i },
-          h("td", { class: "tick", onclick: (e) => e.stopPropagation() }, tick(s)),
-          h("td", { class: "idx" }, i + 1),
-          h("td", { style: "width:1%" }, orderButtons(list, i, null, s.name)),
+          // The whole cell ticks: a finger rarely lands on a 22px box.
+          h("td", { class: "tick", onclick: (e) => { e.stopPropagation(); if (e.target === e.currentTarget) e.currentTarget.querySelector("input").click(); } }, tick(s)),
+          // The section's colour on «Трафик», so its bars there are found here.
+          h("td", { class: "idx" }, i < 8 ? h("i", { class: "key sec-key " + catInfo(s.name).cls, style: "background-color:" + catInfo(s.name).color, "aria-hidden": "true" }) : null, i + 1),
+          h("td", { class: "order", style: "width:1%" }, orderButtons(list, i, null, s.name)),
           h("td", {}, h("div", { class: "cell-main" }, sectionIco(s), h("div", { class: "cell-text" }, rowLink(s.name, () => editSection(s), "sec:" + i, keys(i)),
             change ? h("span", { class: "chip mark" }, change === "new" ? T("новая") : T("изменена")) : null,
             s.enabled === false ? h("span", { class: "chip" }, T("выключена")) : null,
@@ -4295,7 +4331,7 @@ VIEWS.sections = () => {
           h("td", { class: "actions" }, toggle(s.enabled !== false, (v) => { s.enabled = v; render(); }, { name: T("Секция включена") + ": " + s.name })));
       }),
       h("tr", { class: "rest" },
-        h("td", {}), h("td", { class: "idx" }), h("td", {}),
+        h("td", { class: "tick" }), h("td", { class: "idx" }), h("td", { class: "order" }),
         h("td", {}, h("div", { class: "cell-main" }, rowIco("direct"), h("div", { class: "cell-text" }, T("Всё остальное"), h("div", { class: "show-sm muted" }, T("не подошло ни в одну секцию")), h("div", { class: "show-sm" }, h("span", { class: "chip" }, T("Напрямую")))))),
         h("td", { class: "hide-sm" }, T("не подошло ни в одну секцию")),
         h("td", { class: "hide-sm" }, h("span", { class: "chip" }, T("Напрямую"))),
@@ -4323,10 +4359,15 @@ VIEWS.sections = () => {
     h("button", { class: "btn small", type: "button", onclick: () => { picked.forEach((x) => { x.enabled = false; }); render(); } }, T("Выключить")),
     h("button", { class: "btn small", type: "button", onclick: () => { S.cfg.sections = [...picked, ...list.filter((x) => !sel.has(x._uid))]; render(); } }, T("В начало списка")),
     h("button", { class: "btn small", type: "button", onclick: () => { S.cfg.sections = [...list.filter((x) => !sel.has(x._uid)), ...picked]; render(); } }, T("В конец списка")),
-    h("button", { class: "btn small ghost", type: "button", onclick: () => { sel.clear(); render(); focusKey("tick:all"); } }, T("Снять выбор"))) : null;
+    h("button", { class: "btn small ghost", type: "button", onclick: () => { sel.clear(); S.secSelMode = false; render(); focusKey("tick:all"); } }, T("Снять выбор")))
+    : S.secSelMode ? h("div", { class: "toolbar wrap sel-bar", role: "group" }, h("span", { class: "muted grow" }, T("Отметьте секции, чтобы включить, выключить или переместить их вместе.")),
+      h("button", { class: "btn small ghost", type: "button", onclick: () => { S.secSelMode = false; render(); focusKey("sec-select"); } }, T("Готово"))) : null;
+  const selectBtn = h("button", { class: "btn show-sm-flex", type: "button", "aria-pressed": String(selecting), "data-focus-key": "sec-select",
+    onclick: () => { S.secSelMode = !selecting; if (!S.secSelMode) sel.clear(); render(); } }, T("Выбрать"));
   const add = h("button", { class: "btn" + (changes().length ? "" : " primary"), onclick: () => editSection(null), "data-focus-key": "add-section", title: T("Клавиша N"), "aria-keyshortcuts": "N" }, icon("plus"), T("Добавить секцию"), kbd("N"));
-  return card(T("Секции"), T("Проверяются сверху вниз, срабатывает первая подходящая. Переместить: стрелки или Alt+↑/↓ на названии."),
-    h("div", { class: "sec-tools" }, search, add), [bulkSel, bulk, h("div", { class: "table-wrap" }, body)], { help: helpLink("how", T("Секции")) });
+  return card(T("Секции"), [T("Проверяются сверху вниз, срабатывает первая подходящая."), " ",
+      h("span", { class: "hide-sm-inline" }, T("Переместить: стрелки или Alt+↑/↓ на названии.")), h("span", { class: "show-sm-inline" }, T("Место меняется в секции, шаг «Место в списке»."))],
+    h("div", { class: "sec-tools" }, search, add, selectBtn), [bulkSel, bulk, h("div", { class: "table-wrap" }, body)], { help: helpLink("how", T("Секции")) });
 };
 
 // ------------------------------------------------------------------ section editor
@@ -5210,13 +5251,25 @@ function logTime(ts) {
   return today ? t : fmtDate(d, "dm", DM) + " " + t;
 }
 const logSourceName = (s) => T((LOG_SOURCES.find((x) => x[0] === s) || [, s])[1]);
+// A traceback or a wrapped message arrives as several journal lines: they read as one record.
+const CONT_RE = /^(\s|Traceback |File "|During handling|The above exception|[A-Za-z_.]+(Error|Exception)(:|$))/;
+function mergeContinuations(entries) {
+  const out = [];
+  for (const e of entries) {
+    const prev = out[out.length - 1];
+    if (prev && prev.source === e.source && Math.abs(e.ts - prev.ts) <= 1 && CONT_RE.test(e.text)) {
+      out[out.length - 1] = Object.assign({}, prev, { text: prev.text + "\n" + e.text, level: prev.level === "error" || e.level === "error" ? "error" : prev.level });
+    } else out.push(e);
+  }
+  return out;
+}
 function logLines() {
   const L = S.logs, d = L.data;
   if (!d) return [h("div", { class: "loading" }, T("Загрузка…"))];
   if (d.error) return [h("div", { class: "empty" }, h("div", {}, T("Логи не загрузились: ") + plainError(d.error).text),
     h("div", { class: "hint" }, T("По SSH:"), " ", cmd("journalctl -u unikop -u unikop-api -n 100")))];
   const needle = L.q.trim().toLowerCase();
-  const rows = (d.entries || []).filter((e) => !needle || e.text.toLowerCase().includes(needle)).reverse();
+  const rows = mergeContinuations(d.entries || []).filter((e) => !needle || e.text.toLowerCase().includes(needle)).reverse();
   if (!rows.length) {
     const why = needle ? T("Ничего не найдено.") : d.cleared_at ? T("Новых записей нет с ") + logTime(d.cleared_at) + T(" — тогда логи очищали.") : T("Записей нет.");
     return [h("div", { class: "empty" }, why)];
@@ -5444,7 +5497,7 @@ function updateCard() {
   const body = h("div", { class: "card-body", "data-focus-key": "update", tabindex: "-1" });
   if (!d) {
     body.append(h("p", { class: "muted" }, T("Загрузка…")));
-    return card(T("Обновления unikop"), null, null, body, { level: 3 });
+    return card(T("Обновления unikop"), null, null, body);
   }
   const j = d.job || {}, c = d.check, st = d.staged, busy = U.busy;
   const tail = (log) => h("pre", { class: "upd-log" }, String(log || "").trim().split("\n").slice(-14).join("\n") || "…");
@@ -5452,7 +5505,7 @@ function updateCard() {
     body.append(h("div", { class: "upd-run", role: "status" },
       h("p", {}, h("b", {}, (j.kind === "rollback" ? T("Возвращаю unikop ") : T("Устанавливаю unikop ")) + (j.version || "")),
         " ", T("Панель перезапустится — страница обновится сама.")), tail(j.log)));
-    return card(T("Обновления unikop"), null, null, body, { level: 3 });
+    return card(T("Обновления unikop"), null, null, body);
   }
   if (j.rc != null && j.rc !== 0 && U.seen !== j.started_at) {
     body.append(h("div", { class: "svc-ask upd-failed", role: "alert" },
@@ -5507,7 +5560,7 @@ function updateCard() {
         h("button", { class: "btn small", type: "button", "data-focus-key": "upd-rollback", disabled: !!busy, onclick: () => { U.ask = "rollback"; updRepaint(); focusKey("upd-rollback-yes"); } }, T("Вернуть"))));
   }
   body.append(updTokenBlock(d));
-  return card(T("Обновления unikop"), null, null, body, { level: 3 });
+  return card(T("Обновления unikop"), null, null, body);
 }
 
 // ------------------------------------------------------------------ connection editor (a section's own, or the shared list's)
@@ -7241,12 +7294,12 @@ function refill(id, node) {
   if (key) focusKey(key);
 }
 // The tab's count says its window; the menu's counts problems (errors grouped by cause) over the same 15 minutes.
-const errCountText = (n) => plural(n, "ошибка", "ошибки", "ошибок") + T(" за 15 мин");
+const errCountText = (n) => [plural(n, "ошибка", "ошибки", "ошибок"), h("span", { class: "hide-sm-inline" }, T(" за 15 мин"))];
 function paintCounts() {
   const n = recentErrors().length, np = problems().length;
   // Every copy of the tab (phone and desktop layouts), without asking which is visible: that would
   // force a layout in the middle of the repaint.
-  document.querySelectorAll('[data-focus-key="mview:conns"] .count').forEach((c) => { c.textContent = n ? errCountText(n) : ""; c.hidden = !n; });
+  document.querySelectorAll('[data-focus-key="mview:conns"] .count').forEach((c) => { fill(c, n ? errCountText(n) : ""); c.hidden = !n; });
   const nav = document.querySelector('#nav [data-page="monitor"] .count');
   if (nav) { nav.textContent = np || ""; nav.hidden = !np; }
 }

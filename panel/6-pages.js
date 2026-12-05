@@ -1730,12 +1730,12 @@ function refill(id, node) {
   if (key) focusKey(key);
 }
 // The tab's count says its window; the menu's counts problems (errors grouped by cause) over the same 15 minutes.
-const errCountText = (n) => plural(n, "ошибка", "ошибки", "ошибок") + T(" за 15 мин");
+const errCountText = (n) => [plural(n, "ошибка", "ошибки", "ошибок"), h("span", { class: "hide-sm-inline" }, T(" за 15 мин"))];
 function paintCounts() {
   const n = recentErrors().length, np = problems().length;
   // Every copy of the tab (phone and desktop layouts), without asking which is visible: that would
   // force a layout in the middle of the repaint.
-  document.querySelectorAll('[data-focus-key="mview:conns"] .count').forEach((c) => { c.textContent = n ? errCountText(n) : ""; c.hidden = !n; });
+  document.querySelectorAll('[data-focus-key="mview:conns"] .count').forEach((c) => { fill(c, n ? errCountText(n) : ""); c.hidden = !n; });
   const nav = document.querySelector('#nav [data-page="monitor"] .count');
   if (nav) { nav.textContent = np || ""; nav.hidden = !np; }
 }

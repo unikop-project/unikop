@@ -134,7 +134,7 @@ function flowCard() {
   S.cfg.sections.forEach((s, i) => {
     const isOff = s.enabled === false;
     steps.push(h("li", { class: isOff ? "off" : null }, h("button", { type: "button", class: "flow-step", "data-focus-key": "flow:" + i, onclick: () => { go("sections"); editSection(s); } },
-      h("span", { class: "flow-n" }, i + 1),
+      h("span", { class: "flow-n", style: isOff || i >= 8 ? null : "--sec:" + catInfo(s.name).color }, i + 1),
       h("span", { class: "flow-what" }, h("span", { class: "flow-name" }, s.name), h("span", { class: "muted" }, isOff ? T("выключена — пропускается") : condSummary(s))),
       h("span", { class: "flow-to" }, isOff ? null : ["→ ", where(s, !!fails[s.name])])), isOff ? null : issues(s, i)));
   });
@@ -341,16 +341,21 @@ VIEWS.sections = () => {
   const tickAll = h("input", { type: "checkbox", class: "sec-tick", checked: allOn || null, "aria-label": T("Выбрать все секции"), "data-focus-key": "tick:all",
     onchange: (e) => { list.forEach((x) => (e.target.checked ? sel.add(x._uid) : sel.delete(x._uid))); render(); focusKey("tick:all"); } });
   if (sel.size && !allOn) tickAll.indeterminate = true;
-  const body = h("table", { class: "fit" },
-    h("thead", {}, h("tr", {}, h("th", { class: "tick" }, tickAll), h("th", { class: "num" }, h("span", { class: "visually-hidden" }, T("Порядок"))), h("th", {}, h("span", { class: "visually-hidden" }, T("Переместить"))),
+  // On a phone the row is the section and its switch: the ticks wait for «Выбрать», the arrows for the
+  // editor's «Место в списке».
+  const selecting = sel.size > 0 || S.secSelMode;
+  const body = h("table", { class: "fit sec-table" + (selecting ? " selecting" : "") },
+    h("thead", {}, h("tr", {}, h("th", { class: "tick" }, tickAll), h("th", { class: "num" }, h("span", { class: "visually-hidden" }, T("Порядок"))), h("th", { class: "order" }, h("span", { class: "visually-hidden" }, T("Переместить"))),
       h("th", {}, T("Секция")), h("th", { class: "hide-sm" }, T("Условия")), h("th", { class: "hide-sm" }, T("Действие")), h("th", { class: "num" }, T("Вкл.")))),
     h("tbody", {},
       list.map((s, i) => {
         const change = sectionChange(s);
         return h("tr", { class: "clickable" + (s.enabled === false ? " off" : "") + (sel.has(s._uid) ? " is-selected" : ""), onclick: () => editSection(s), "data-q": (s.name + " " + condSummary(s) + " " + routeSummary(s)).toLowerCase(), "data-i": i },
-          h("td", { class: "tick", onclick: (e) => e.stopPropagation() }, tick(s)),
-          h("td", { class: "idx" }, i + 1),
-          h("td", { style: "width:1%" }, orderButtons(list, i, null, s.name)),
+          // The whole cell ticks: a finger rarely lands on a 22px box.
+          h("td", { class: "tick", onclick: (e) => { e.stopPropagation(); if (e.target === e.currentTarget) e.currentTarget.querySelector("input").click(); } }, tick(s)),
+          // The section's colour on «Трафик», so its bars there are found here.
+          h("td", { class: "idx" }, i < 8 ? h("i", { class: "key sec-key " + catInfo(s.name).cls, style: "background-color:" + catInfo(s.name).color, "aria-hidden": "true" }) : null, i + 1),
+          h("td", { class: "order", style: "width:1%" }, orderButtons(list, i, null, s.name)),
           h("td", {}, h("div", { class: "cell-main" }, sectionIco(s), h("div", { class: "cell-text" }, rowLink(s.name, () => editSection(s), "sec:" + i, keys(i)),
             change ? h("span", { class: "chip mark" }, change === "new" ? T("новая") : T("изменена")) : null,
             s.enabled === false ? h("span", { class: "chip" }, T("выключена")) : null,
@@ -361,7 +366,7 @@ VIEWS.sections = () => {
           h("td", { class: "actions" }, toggle(s.enabled !== false, (v) => { s.enabled = v; render(); }, { name: T("Секция включена") + ": " + s.name })));
       }),
       h("tr", { class: "rest" },
-        h("td", {}), h("td", { class: "idx" }), h("td", {}),
+        h("td", { class: "tick" }), h("td", { class: "idx" }), h("td", { class: "order" }),
         h("td", {}, h("div", { class: "cell-main" }, rowIco("direct"), h("div", { class: "cell-text" }, T("Всё остальное"), h("div", { class: "show-sm muted" }, T("не подошло ни в одну секцию")), h("div", { class: "show-sm" }, h("span", { class: "chip" }, T("Напрямую")))))),
         h("td", { class: "hide-sm" }, T("не подошло ни в одну секцию")),
         h("td", { class: "hide-sm" }, h("span", { class: "chip" }, T("Напрямую"))),
@@ -389,10 +394,15 @@ VIEWS.sections = () => {
     h("button", { class: "btn small", type: "button", onclick: () => { picked.forEach((x) => { x.enabled = false; }); render(); } }, T("Выключить")),
     h("button", { class: "btn small", type: "button", onclick: () => { S.cfg.sections = [...picked, ...list.filter((x) => !sel.has(x._uid))]; render(); } }, T("В начало списка")),
     h("button", { class: "btn small", type: "button", onclick: () => { S.cfg.sections = [...list.filter((x) => !sel.has(x._uid)), ...picked]; render(); } }, T("В конец списка")),
-    h("button", { class: "btn small ghost", type: "button", onclick: () => { sel.clear(); render(); focusKey("tick:all"); } }, T("Снять выбор"))) : null;
+    h("button", { class: "btn small ghost", type: "button", onclick: () => { sel.clear(); S.secSelMode = false; render(); focusKey("tick:all"); } }, T("Снять выбор")))
+    : S.secSelMode ? h("div", { class: "toolbar wrap sel-bar", role: "group" }, h("span", { class: "muted grow" }, T("Отметьте секции, чтобы включить, выключить или переместить их вместе.")),
+      h("button", { class: "btn small ghost", type: "button", onclick: () => { S.secSelMode = false; render(); focusKey("sec-select"); } }, T("Готово"))) : null;
+  const selectBtn = h("button", { class: "btn show-sm-flex", type: "button", "aria-pressed": String(selecting), "data-focus-key": "sec-select",
+    onclick: () => { S.secSelMode = !selecting; if (!S.secSelMode) sel.clear(); render(); } }, T("Выбрать"));
   const add = h("button", { class: "btn" + (changes().length ? "" : " primary"), onclick: () => editSection(null), "data-focus-key": "add-section", title: T("Клавиша N"), "aria-keyshortcuts": "N" }, icon("plus"), T("Добавить секцию"), kbd("N"));
-  return card(T("Секции"), T("Проверяются сверху вниз, срабатывает первая подходящая. Переместить: стрелки или Alt+↑/↓ на названии."),
-    h("div", { class: "sec-tools" }, search, add), [bulkSel, bulk, h("div", { class: "table-wrap" }, body)], { help: helpLink("how", T("Секции")) });
+  return card(T("Секции"), [T("Проверяются сверху вниз, срабатывает первая подходящая."), " ",
+      h("span", { class: "hide-sm-inline" }, T("Переместить: стрелки или Alt+↑/↓ на названии.")), h("span", { class: "show-sm-inline" }, T("Место меняется в секции, шаг «Место в списке»."))],
+    h("div", { class: "sec-tools" }, search, add, selectBtn), [bulkSel, bulk, h("div", { class: "table-wrap" }, body)], { help: helpLink("how", T("Секции")) });
 };
 
 // ------------------------------------------------------------------ section editor
