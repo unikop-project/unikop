@@ -154,6 +154,7 @@ EN = {
     "%s: gRPC с собственным путём (формат Xray) не поддерживается sing-box — сервер ждёт другой путь":
         "%s: gRPC with a custom path (Xray format) is not supported by sing-box — the server expects another path",
     "%s: подписка ещё не загружена или пуста": "%s: subscription not loaded yet or empty",
+    " — без серверов остались секции: %s": " — sections left without servers: %s",
     "%s: неизвестная точка входа %r": "%s: unknown entry point %r",
     "%s: пропущена — кроме не скачанных списков условий нет": "%s: skipped — no conditions besides lists that are not downloaded",
     "%s: в ссылке нет адреса или порта сервера": "%s: the link has no server address or port",
@@ -633,7 +634,7 @@ EN = {
     "список серверов": "the server list",
     "проверка уже идёт — дождитесь её итога": "a check is already running: wait for its result",
     "укажите домен или IP-адрес": "enter a domain or an IP address",
-    "%r — не домен и не IP-адрес": "%r is neither a domain nor an IP address",
+    "«%s» — не домен и не IP-адрес; нужно, например, youtube.com или 1.1.1.1": "\"%s\" is not a domain or an IP address; for example youtube.com or 1.1.1.1",
     "порт — число от 1 до 65535": "the port is a number from 1 to 65535",
     "устройство — IP-адрес, например 192.168.1.23": "the device is an IP address, for example 192.168.1.23",
     "уже выполняется другая команда — дождитесь её итога": "another command is running: wait for its result",
@@ -666,5 +667,5 @@ EN = {
     "имя сервера не найдено (DNS роутера)": "the server name was not found (the router's DNS)",
     "сервер отказал в соединении": "the server refused the connection",
     "не удалось проверить сертификат сервера (TLS)": "could not verify the server's certificate (TLS)",
-    "прокси на пути не пропустил запрос (%s)": "a proxy on the way refused the request (%s)",
+    "секция из «Скачивать через секцию» не пропустила запрос (ответ %s): проверьте её сервер или выберите «Напрямую» в Настройки → Маршрутизация": "the section in \"Download via section\" refused the request (answer %s): check its server or choose \"Direct\" in Settings → Routing",
 }

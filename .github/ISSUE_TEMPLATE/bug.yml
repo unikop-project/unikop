@@ -5,9 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Приложите диагностический архив** — в нём версии, состояние службы, конфиги и журнал, а ссылки, ключи, пароли, HWID, адреса серверов и публичные IP уже убраны. Панель → Настройки → Система → «О программе» → «Скачать диагностический архив», или по SSH `unikop diag`. Домены сайтов остаются в журнале: просмотрите `logs.txt` перед публикацией или снимите «С журналом служб».
+        **Приложите диагностический архив** — в нём версии, состояние службы, конфиги и журнал, а ссылки, ключи, пароли, HWID, адреса серверов и публичные IP уже убраны. Панель → Настройки → Система → «Сообщить об ошибке» → «Скачать диагностический архив», или по SSH `unikop diag`. Домены сайтов остаются в журнале: просмотрите `logs.txt` перед публикацией или не включайте «Добавить логи служб».
 
-        **Attach the diagnostic archive**: versions, service state, configs and the log, with links, keys, passwords, HWID, server addresses and public IPs already taken out. Panel → Settings → System → "About" → "Download the diagnostic archive", or `unikop diag` over SSH. Site domains stay in the log: look through `logs.txt` before posting, or untick "With the service log".
+        **Attach the diagnostic archive**: versions, service state, configs and the log, with links, keys, passwords, HWID, server addresses and public IPs already taken out. Panel → Settings → System → "Report a bug" → "Download the diagnostic archive", or `unikop diag` over SSH. Site domains stay in the log: look through `logs.txt` before posting, or leave "Add the service logs" off.
 
         Issues видят все — не вставляйте в текст ссылки на серверы и подписки. / Issues are public: do not paste server or subscription links.
   - type: input

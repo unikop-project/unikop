@@ -464,6 +464,8 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
     return p;
   };
   let bodyEl, initial;
+  // A new section nobody has touched yet: what is missing is a to-do, not an error (no red, no alert).
+  st.fresh = () => st.isNew && (initial === undefined || JSON.stringify(w) === initial);
   st.setStep = (k, focus) => { st.open = k; paint(); if (focus) focusKey("step:" + k); };
   const paint = () => fill(bodyEl, ...sectionBody(w, st, paint));
   // Typing changes the sentence only: a full repaint would take the caret away.
@@ -556,7 +558,7 @@ const serverMode = (w) => (w.fallback && w.fallback.enabled ? "fallback" : w.url
 const firstN = (names, n) => (names.length <= n ? names.join(", ") : names.slice(0, n).join(", ") + T(" и ещё ") + (names.length - n));
 // The rule in words, with what is missing in red.
 function sectionSentence(w, st) {
-  const b = (t) => h("b", {}, t), bad = (t) => h("span", { class: "bad" }, t);
+  const b = (t) => h("b", {}, t), bad = (t) => h("span", { class: st.fresh && st.fresh() ? "todo" : "bad" }, t);
   const join = (items, sep) => items.flatMap((x, i) => (i ? [sep, x] : [x]));
   const addr = [];
   // «адрес есть в RU Blocked или в 3 своих записях»: every source in the same case.
@@ -572,7 +574,7 @@ function sectionSentence(w, st) {
   if (String(w.ports || "").trim()) limits.push(T("порты ") + w.ports);
   if ((w.devices || []).length) limits.push(T("только с ") + plural(w.devices.length, "устройства", "устройств", "устройств"));
   if ((w.entries || []).length) limits.push(T("только из ") + w.entries.map(entryName).join(", "));
-  const cond = what.length ? [T("Если "), join(what, T(" или ")), limits.length ? " (" + limits.join(", ") + ")" : null] : [bad(T("Условий нет: секция ничего не поймает"))];
+  const cond = what.length ? [T("Если "), join(what, T(" или ")), limits.length ? " (" + limits.join(", ") + ")" : null] : [st.fresh && st.fresh() ? bad(T("Добавьте условия: что попадает в секцию")) : bad(T("Условий нет: секция ничего не поймает"))];
   let act;
   if (w.action === "bypass") act = b(T("напрямую"));
   else if (w.action === "block") act = b(T("блокировать"));

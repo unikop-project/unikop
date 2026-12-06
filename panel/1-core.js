@@ -154,7 +154,8 @@ function announce(text) {
 const TOAST_KINDS = { ok: "ok", warn: "warn", err: "err" };
 // action: {label, run}: the toast waits longer and offers to take the step back.
 function toast(msg, kind = "", action = null) {
-  const el = h("div", { class: "toast " + kind, role: kind === "err" ? "alert" : null },
+  // action.key: a toast about one thing (a server) goes once that thing is opened
+  const el = h("div", { class: "toast " + kind, role: kind === "err" ? "alert" : null, "data-toast": action && action.key || null },
     h("span", { class: "dot " + (TOAST_KINDS[kind] || ""), "aria-hidden": "true" }), h("span", {}, msg),
     action ? h("button", { class: "btn small", type: "button", onclick: () => { el.remove(); action.run(); } }, action.label) : null);
   // Two at most: a third pushes the oldest out instead of stacking over the page.
@@ -163,12 +164,17 @@ function toast(msg, kind = "", action = null) {
   box.append(el);
   setTimeout(() => el.remove(), action ? 12000 : kind === "err" ? 9000 : 4500);
 }
+function dropToasts(key) { document.querySelectorAll("#toasts [data-toast]").forEach((t) => { if (t.dataset.toast === key) t.remove(); }); }
 // A command to run on the router, with a copy button: the reader is in a browser, the fix is in SSH.
 function cmd(text) {
   const btn = h("button", { class: "btn small ghost icon-only", type: "button", title: T("Скопировать"), "aria-label": T("Скопировать команду") + ": " + text,
     onclick: async () => {
       try { await navigator.clipboard.writeText(text); }
-      catch (_) { const r = document.createRange(); r.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return; }
+      catch (_) {
+        const r = document.createRange(); r.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+        announce(T("Команда выделена — скопируйте её вручную")); return;
+      }
+      announce(T("Скопировано"));
       fill(btn, icon("check")); setTimeout(() => fill(btn, icon("copy")), 1500);
     } }, icon("copy"));
   const code = h("code", {}, text);
@@ -909,7 +915,7 @@ const MODES = { urltest: "Самый быстрый", fallback: "По приор
 function routeSummary(s) {
   if (s.action !== "connection") return T(ACTIONS[s.action]);
   const names = (s.connections || []).map((c) => c.name);
-  if (!names.length) return T("нет серверов");
+  if (!names.length) return T("сервер не выбран");
   const mode = s.fallback && s.fallback.enabled ? T(MODES.fallback) : s.urltest && s.urltest.enabled ? T(MODES.urltest) : names.length > 1 ? T(MODES.selector) : "";
   return (names.length <= 2 ? names.join(", ") : names.slice(0, 2).join(", ") + " +" + (names.length - 2)) + (mode ? " · " + mode.toLowerCase() : "");
 }
@@ -1090,12 +1096,24 @@ function serviceInfo() {
 const PAGES = [
   ["overview", "Обзор"], ["monitor", "Трафик", () => (S.connlog && !S.connlog.error ? problems().length : 0), "bad"],
   "-", ["sections", "Секции", () => S.cfg.sections.length], ["servers", "Серверы", () => (S.cfg.servers || []).length], ["entries", "Точки входа", () => S.cfg.entries.length], ["settings", "Настройки"],
-  "-", ["logs", "Логи"], ["debug", "Отладка"], ["setup", "Настройка UniFi"],
+  "-", ["logs", "Логи"], ["debug", "Отладка"], ["setup", "Подключение к UniFi"],
 ];
 const pageTitle = () => T((PAGES.find((p) => p[0] === S.page) || [, ""])[1]);
 
 // On a phone the menu is a tab bar at the bottom, under the thumb: the three pages of daily use and
 // «Ещё», which opens the rest above it. The bar stays put while the page scrolls.
+// Arrow keys inside a role=menu / role=tablist: the expected keyboard model for both.
+function menuArrows(e) {
+  const items = [...e.currentTarget.querySelectorAll('[role="menuitem"],[role="tab"]')].filter((el) => !el.disabled);
+  const i = items.indexOf(document.activeElement);
+  const fwd = e.key === "ArrowDown" || e.key === "ArrowRight", back = e.key === "ArrowUp" || e.key === "ArrowLeft";
+  let n = -1;
+  if (fwd) n = (i + 1) % items.length; else if (back) n = (i - 1 + items.length) % items.length;
+  else if (e.key === "Home") n = 0; else if (e.key === "End") n = items.length - 1;
+  if (n < 0 || !items.length) return;
+  e.preventDefault(); items[n].focus();
+  if (items[n].getAttribute("role") === "tab") items[n].click();
+}
 const TAB_MAIN = ["overview", "monitor", "sections"];
 let navMoreOpen = false;
 function renderNav() {
@@ -1109,7 +1127,7 @@ function renderNav() {
     h("button", { class: "nav-i nav-more-btn", type: "button", "aria-expanded": String(navMoreOpen), "aria-controls": "nav-more", "aria-current": inMore ? "page" : null,
       onclick: () => { navMoreOpen = !navMoreOpen; renderNav(); if (navMoreOpen) { const f = document.querySelector("#nav-more .nav-i"); if (f) f.focus(); } } },
       icon("more"), h("span", { class: "nav-l" }, T("Ещё"))),
-    navMoreOpen ? h("div", { class: "nav-more", id: "nav-more", role: "menu" }, more.map((p) =>
+    navMoreOpen ? h("div", { class: "nav-more", id: "nav-more", role: "menu", onkeydown: menuArrows }, more.map((p) =>
       h("a", { role: "menuitem", class: "nav-i", href: "#" + p[0], "aria-current": S.page === p[0] ? "page" : null, onclick: follow(p[0]) },
         icon(NAV_ICON[p[0]]), h("span", {}, T(p[1]))))) : null);
   const cur = $("nav").querySelector("[aria-current]");
@@ -1213,7 +1231,12 @@ function noticeBanner() {
       n.probe ? probeView(n) : null,
       n.warnings && n.warnings.length ? h("div", { class: n.kind === "ok" ? "attn" : null },
         n.kind === "ok" ? h("div", { class: "attn-h" }, T("Обратите внимание")) : null,
-        h("ul", { class: "notes" }, n.warnings.map((w) => h("li", {}, n.kind === "err" ? errorText(w) : w)))) : null,
+        h("ul", { class: "notes" }, n.warnings.map((w) => {
+          // a note that names one of the servers gets the way to it
+          const srv = (S.cfg.servers || []).find((c) => w.includes("«" + c.name + "»"));
+          return h("li", {}, n.kind === "err" ? errorText(w) : w,
+            srv ? [" ", h("button", { class: "btn link-btn", type: "button", onclick: () => { if (S.page !== "servers") go("servers"); editSharedServer(srv, render); } }, T("Открыть сервер"))] : null);
+        }))) : null,
       n.applyErr ? h("div", { class: "hint" }, T("Почему не запустилось — в журнале:"), " ", cmd("journalctl -u unikop -n 50")) : null,
       sec || n.applyErr || n.reload || (n.snapshot && !S.busy) ? h("div", { class: "toolbar" },
         n.snapshot && !S.busy ? undoButton(n.snapshot, n.snapshotAt) : null,

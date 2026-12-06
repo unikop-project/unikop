@@ -124,7 +124,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
   kindNote();
   const body = [];
   const users = isNew ? [] : serverUsers(orig.name);
-  if (users.length) body.push(h("div", { class: "note" }, h("span", {}, T("Используется в секциях: ") + users.map((x) => x.name).join(", ") + T(". Правка коснётся всех. Удалить сервер можно, когда ни одна секция его не использует."))));
+  if (users.length) body.push(h("p", { class: "hint muted" }, h("span", {}, T("Используется в секциях: ") + users.map((x) => x.name).join(", ") + T(". Правка коснётся всех. Удалить сервер можно, когда ни одна секция его не использует."))));
   // A new server starts as a link; the other kinds are one click away, the name carries over.
   if (isNew) body.push(h("div", { class: "seg type-seg", role: "group", "aria-label": T("Тип сервера") }, Object.entries(CONN_TYPES).map(([k, t]) =>
     h("button", { type: "button", "aria-pressed": String(k === c.type), "data-focus-key": "ctype:" + k, onclick: () => {
@@ -163,12 +163,16 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     const known = key && (S.status.subscriptions || {})[key];
     const advanced = c.user_agent !== HAPP_UA || c.update_interval !== "1h" || c.hwid || c.prefix || c.suffix || c.rename || c.patch_text || c.allow_insecure;
     // A loaded subscription opens on what the router has, not on «Вставьте и нажмите…».
+    const lastErr = key && (S.subErr[key] || (known && known.error));
     if (known && known.updated) {
-      fill(preview, T("На роутере: ") + plural(known.nodes, "сервер", "сервера", "серверов") + T(", загружено ") + fmtAgo(known.updated) + ".");
+      fill(preview, T("На роутере: ") + plural(known.nodes, "сервер", "сервера", "серверов") + T(", загружено ") + fmtAgo(known.updated) + "."
+        + (lastErr ? " " + T("Последняя попытка обновить не удалась: ") + subReason(lastErr) : ""));
+      if (lastErr) preview.className = "preview err";
       checkBtn.textContent = T("Проверить снова");
-    } else if (key && S.subErr[key]) {
+    } else if (lastErr) {
       preview.className = "preview err";
-      fill(preview, T("Роутер не скачал её: ") + subReason(S.subErr[key]));
+      fill(preview, T("Роутер не скачал её: ") + subReason(lastErr));
+      setTimeout(() => primaryLabel(true));  // the drawer and its footer exist once this body is mounted
     }
     const allNames = async () => (await api("subscriptions/preview", { method: "POST", body: { connection: subPayload(Object.assign({}, c, { filter: { mode: "all" } })), cached_key: key } })).names;
     body.push(
@@ -252,6 +256,7 @@ function newHwid() {
 }
 function hwidRow(c, after) {
   const input = bText(c, "hwid", { "data-focus-key": "sub-hwid", "aria-label": T("ID устройства (HWID)"), spellcheck: "false", autocomplete: "off",
+    placeholder: T("ID из приложения провайдера — или «Создать»"),
     oninput: (e) => { c.hwid = e.target.value; btn.textContent = c.hwid ? T("Создать новый") : T("Создать"); } });
   const set = (v) => { c.hwid = v; input.value = v; btn.textContent = v ? T("Создать новый") : T("Создать"); input.classList.remove("flash"); void input.offsetWidth; input.classList.add("flash"); };
   const btn = h("button", { class: "btn", type: "button", "data-focus-key": "sub-hwid-new", onclick: () => {
@@ -267,6 +272,7 @@ function hwidRow(c, after) {
 // A server kept once and chosen in any section: a provider's subscription is added and downloaded once.
 // onAdd: a section that asked for a new server gets it too.
 function editSharedServer(orig, paint, type, onAdd) {
+  if (orig) dropToasts("server:" + orig.name);
   S.cfg.servers = S.cfg.servers || [];
   // most owners start from a provider's subscription: a new server opens on it until there is one
   const first = S.cfg.servers.some((x) => x.type === "subscription") ? "link" : "subscription";
@@ -308,11 +314,13 @@ VIEWS.servers = () => {
       h("button", { class: "btn", type: "button", onclick: () => editSharedServer(null, render) }, T("Ссылка, WireGuard или JSON"))))];
   const state = (c, users, i) => {
     if (c.type === "subscription") {
-      const info = (S.status.subscriptions || {})[subKey(null, Object.assign({}, c, { shared: true }))];
-      if (info && info.updated) return h("span", { class: "muted" }, plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated));
+      const key = subKey(null, Object.assign({}, c, { shared: true })), info = (S.status.subscriptions || {})[key];
+      // The router keeps the last failed download (info.error): the reason survives a reload and shows
+      // on every device. S.subErr only bridges the moment between a click and the next state.
+      const failed = S.subErr[key] || (info && info.error);
+      if (info && info.updated && !failed && !info.stale) return h("span", { class: "muted" }, plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated));
       // The router downloads only what is saved: a new or changed subscription is fetched by «Применить».
-      if (!savedSubscription(c)) return h("span", { class: "muted" }, T("сначала «Применить»"));
-      const key = subKey(null, Object.assign({}, c, { shared: true })), failed = S.subErr[key];
+      if (!(info && info.updated) && !savedSubscription(c)) return h("span", { class: "muted" }, T("сначала «Применить»"));
       const btn = h("button", { class: "btn small sub-load", type: "button", "data-focus-key": "sub-load:" + i, onclick: async (e) => {
         e.stopPropagation(); const b = e.currentTarget; if (!hold(b, T("Скачиваю…"))) return;
         try {
@@ -320,7 +328,7 @@ VIEWS.servers = () => {
           if (r.warnings.length) {
             // The reason stays in the row until the next try: a toast alone is gone before it is read.
             S.subErr[key] = r.warnings.join("; ");
-            toast(r.warnings[0], "err", { label: T("Открыть сервер"), run: () => editSharedServer(c, render) });
+            toast(r.warnings[0], "err", { label: T("Открыть сервер"), key: "server:" + c.name, run: () => editSharedServer(c, render) });
           } else {
             delete S.subErr[key];
             toast(users.length ? T("Подписка скачана — нажмите «Применить», чтобы секции получили её серверы.")
@@ -329,7 +337,14 @@ VIEWS.servers = () => {
           S.status = (await api("state")).status;
         } catch (er) { S.subErr[key] = plainError(er.message).text; toast(S.subErr[key], "err"); }
         render(); focusKey("sub-load:" + i);
-      } }, failed ? T("Скачать снова") : T("Скачать"));
+      } }, failed || (info && info.updated) ? T("Скачать снова") : T("Скачать"));
+      if (info && info.updated) {
+        // Servers from the last good copy still work; say since when the list has not been renewed.
+        const head = failed ? T("не обновляется") : T("давно не обновлялась");
+        return h("div", { class: "sub-failed" }, h("span", { class: failed ? "fail-text" : "chip warn" }, head), " ", btn,
+          h("div", { class: "muted small" }, plural(info.nodes, "сервер", "сервера", "серверов") + " " + T("с прошлого раза") + " · " + fmtAgo(info.updated)
+            + (failed ? " · " + subReason(failed) : "")));
+      }
       return failed ? h("div", { class: "sub-failed" }, h("span", { class: "fail-text" }, T("не скачалась")), " ", btn,
         h("div", { class: "muted small" }, subReason(failed))) : btn;
     }
@@ -366,7 +381,7 @@ VIEWS.entries = () => {
         icon("download"), h("span", { class: "hide-sm" }, ".conf")) : h("span", { class: "muted" }, T("сохраните, чтобы скачать")))))));
   return [
     card(T("Все точки входа"), T("Точка входа — это VPN Client в UniFi: через него Policy Engine отправляет устройства в секции. Обычно хватает одной, до четырёх — если удобнее делить по сетям или VLAN."),
-      h("div", { class: "toolbar" }, h("button", { class: "btn", type: "button", onclick: () => go("setup") }, icon("plug"), T("Настройка UniFi")),
+      h("div", { class: "toolbar" }, h("button", { class: "btn", type: "button", onclick: () => go("setup") }, icon("plug"), T("Подключение к UniFi")),
         S.cfg.entries.length < 4 ? h("button", { class: "btn primary", onclick: () => editEntry(null), "data-focus-key": "add-entry" }, icon("plus"), T("Добавить")) : null),
       body, { help: helpLink("setup", T("Точки входа")) }),
   ];
@@ -419,14 +434,15 @@ VIEWS.settings = () => {
   setTimeout(settingsToc);
   const system = S.setTab === "system";
   const draftHere = changes().some((c) => c.go === "settings");
-  const tab = (k, label, note) => h("button", { role: "tab", type: "button", "aria-selected": String(S.setTab === k || (k === "routing" && !system)), "data-focus-key": "settab:" + k,
+  const tabOn = (k) => S.setTab === k || (k === "routing" && !system);
+  const tab = (k, label, note) => h("button", { role: "tab", type: "button", "aria-selected": String(tabOn(k)), tabindex: tabOn(k) ? null : "-1", "data-focus-key": "settab:" + k,
     onclick: () => { if (S.setTab === k) return; S.setTab = k; history.pushState(null, "", "#settings" + (k === "system" ? "/system" : "")); render(); focusKey("settab:" + k); } },
     label, note ? h("span", { class: "count" }, note) : null);
-  const head = [h("div", { class: "tabs settings-tabs", role: "tablist", "aria-label": T("Настройки") },
+  const head = [h("div", { class: "tabs settings-tabs", role: "tablist", "aria-label": T("Настройки"), onkeydown: menuArrows },
       tab("routing", T("Маршрутизация"), draftHere ? T("есть правки") : null), tab("system", T("Система"))),
     h("p", { class: "group-p" }, system ? T("Эти настройки не ждут «Применить»: меняются сразу.") : T("Вступает в силу после «Применить», вместе с секциями.")),
     h("nav", { class: "settings-toc", id: "settings-toc", "aria-label": T("Разделы настроек") })];
-  if (system) return [...head, serviceControlCard(), languageCard(), uiCard(), coreCard(), aboutCard(), updateCard()];
+  if (system) return [...head, serviceControlCard(), languageCard(), uiCard(), coreCard(), aboutCard(), updateCard(), diagCard()];
   return [
     ...head,
     card(T("Поведение трафика"), null, null, h("div", { class: "card-body" },
@@ -1988,7 +2004,7 @@ function connectionsView() {
   const clearBtn = h("span", { class: "menu-wrap" },
     h("button", { class: "btn icon-only", type: "button", "aria-label": T("Ещё действия"), title: T("Ещё действия"), "aria-haspopup": "menu", "aria-expanded": String(!!C.menu), "data-focus-key": "conn-menu",
       onclick: () => { C.menu = !C.menu; render(); if (C.menu) focusKey("conn-clear"); } }, icon("more")),
-    C.menu ? h("div", { class: "menu-pop", role: "menu" },
+    C.menu ? h("div", { class: "menu-pop", role: "menu", onkeydown: menuArrows },
       h("button", { role: "menuitem", type: "button", class: "danger", "data-focus-key": "conn-clear", disabled: C.busy,
         onclick: () => { C.menu = false; C.ask = true; render(); focusKey("conn-clear-yes"); } }, icon("trash"), T("Очистить историю…"))) : null);
   const ask = C.ask ? h("div", { class: "svc-ask conn-ask", role: "group", "aria-label": T("Очистить историю соединений?") },

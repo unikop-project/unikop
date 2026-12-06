@@ -39,6 +39,8 @@ def validate_host(value):
     elif "/" in s:
         s = s.split("/", 1)[0]
     s = s.strip().strip("[]").rstrip(".").lower()
+    # the error repeats what was typed, not its punycode or a Python repr
+    bad = tr("«%s» — не домен и не IP-адрес; нужно, например, youtube.com или 1.1.1.1") % str(value or "").strip()[:80]
     if not s or len(s) > 253:
         raise DebugError(tr("укажите домен или IP-адрес"))
     try:
@@ -48,9 +50,9 @@ def validate_host(value):
     try:
         s = s.encode("idna").decode("ascii")
     except UnicodeError:
-        raise DebugError(tr("%r — не домен и не IP-адрес") % s)
+        raise DebugError(bad)
     if not all(_LABEL.match(label) for label in s.split(".")) or s.replace(".", "").isdigit():
-        raise DebugError(tr("%r — не домен и не IP-адрес") % s)
+        raise DebugError(bad)
     return s
 
 

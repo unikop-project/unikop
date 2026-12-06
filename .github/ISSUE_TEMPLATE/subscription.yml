@@ -63,7 +63,7 @@ body:
     id: diag
     attributes:
       label: Диагностический архив / Diagnostic archive
-      description: Настройки → Система → «О программе» → «Скачать диагностический архив», или `unikop diag`. Адреса подписок и ссылки в нём уже скрыты. / Settings → System → "About" → "Download the diagnostic archive", or `unikop diag`. Subscription addresses and links are already hidden in it.
+      description: Настройки → Система → «Сообщить об ошибке» → «Скачать диагностический архив», или `unikop diag`. Адреса подписок и ссылки в нём уже скрыты. / Settings → System → "Report a bug" → "Download the diagnostic archive", or `unikop diag`. Subscription addresses and links are already hidden in it.
   - type: checkboxes
     id: checks
     attributes:

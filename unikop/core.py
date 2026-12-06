@@ -365,7 +365,9 @@ def fetch_reason(exc):
     text = str(reason)
     m = re.search(r"Tunnel connection failed: (\d+)", text)
     if m:
-        return tr("прокси на пути не пропустил запрос (%s)") % m.group(1)
+        # only with «Скачивать через секцию»: the request went through that section's server
+        return tr("секция из «Скачивать через секцию» не пропустила запрос (ответ %s): проверьте её сервер "
+                  "или выберите «Напрямую» в Настройки → Маршрутизация") % m.group(1)
     return text or exc.__class__.__name__
 
 
@@ -442,6 +444,29 @@ def _adopt_cache(key, conn):
         return
 
 
+def _error_path(key):
+    return sub_path(key)[:-4] + ".err"
+
+
+def _note_sub_error(key, reason):
+    """The last failed download of a subscription, kept on the router: the panel shows it after a
+    reload and on another device, and a list that stopped updating days ago does not look fine."""
+    if reason is None:
+        if os.path.exists(_error_path(key)):
+            os.unlink(_error_path(key))
+        return
+    write_atomic(_error_path(key), json.dumps({"error": reason, "at": int(time.time())}, ensure_ascii=False))
+
+
+def _sub_error(key):
+    try:
+        with open(_error_path(key), encoding="utf-8") as f:
+            e = json.load(f)
+        return e if isinstance(e, dict) and e.get("error") else None
+    except (OSError, ValueError):
+        return None
+
+
 def _cached_source(key):
     try:
         with open(_source_path(key)) as f:
@@ -490,8 +515,10 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False)
                     write_atomic(_source_path(key), fp + "\n")
                 moved = False
                 _retry_note("sub:%s:%s" % (key, fp), False)
+                _note_sub_error(key, None)
             except Exception as exc:  # provider/network errors must not take the tunnel down
                 _note_failure("sub:%s:%s" % (key, fp))
+                _note_sub_error(key, fetch_reason(exc))
                 if moved:
                     refused.append(tr("подписка %s: новый адрес не скачался (%s); серверы прежнего адреса "
                                       "не используются") % (label, fetch_reason(exc)))
@@ -552,9 +579,16 @@ def subscription_info(cfg):
         path = sub_path(key)
         if os.path.exists(path):
             links = _cached_links(key)
-            info[key] = {"nodes": len(links), "updated": int(os.path.getmtime(path)), "formats": format_counts(links)}
+            updated = int(os.path.getmtime(path))
+            info[key] = {"nodes": len(links), "updated": updated, "formats": format_counts(links)}
+            # stale: two update intervals went by without a successful download
+            hours = _parse_interval_hours(conn.get("update_interval", "1h"), 1.0)
+            info[key]["stale"] = time.time() - updated > 2 * hours * 3600
         else:
-            info[key] = {"nodes": 0, "updated": None}
+            info[key] = {"nodes": 0, "updated": None, "stale": False}
+        err = _sub_error(key)
+        if err:
+            info[key].update(error=err["error"], error_at=err.get("at"))
     return info
 
 
@@ -877,9 +911,36 @@ def build(cfg, force_subs=False, with_items=False, meta=None):
                                                None, rs_files, strict_lists=service_state() == "active", meta=meta)
     except ConfigError as exc:
         raise UnikopError(str(exc))
+    warnings, gen_warnings = merge_sub_warnings(cfg, subs, warnings, gen_warnings)
     if with_items:
         return sb, warnings + gen_warnings, changed, items
     return sb, warnings + gen_warnings, changed
+
+
+def merge_sub_warnings(cfg, subs, warnings, gen_warnings):
+    """One cause, one line: a subscription that did not download also leaves every section that uses
+    it without servers. Those per-section lines go; the download warning names the sections instead."""
+    from .generator import subscription_key
+    from .model import section_connections
+    for key, _ in section_subscriptions(cfg):
+        if subs.get(key) or not _sub_error(key):
+            continue
+        label = sub_label(key)
+        idx = next((i for i, w in enumerate(warnings) if label in w), None)
+        if idx is None:
+            continue
+        hit = []
+        for sec in cfg.get("sections") or []:
+            for c in section_connections(cfg, sec):
+                if c.get("type") == "subscription" and subscription_key(sec["name"], c["name"], c.get("shared")) == key:
+                    line = tr("%s: подписка ещё не загружена или пуста") % (tr("секция «%s», сервер «%s»") % (sec["name"], c["name"]))
+                    if line in gen_warnings:
+                        gen_warnings = [w for w in gen_warnings if w != line]
+                        hit.append("«%s»" % sec["name"])
+        if hit:
+            warnings = list(warnings)
+            warnings[idx] += tr(" — без серверов остались секции: %s") % ", ".join(hit)
+    return warnings, gen_warnings
 
 
 def singbox_check(path):

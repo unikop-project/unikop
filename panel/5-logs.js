@@ -71,10 +71,14 @@ function paintLogs() {
   const body = $("logs-body");
   if (!body) return render();
   const atTop = body.scrollTop < 8, before = body.scrollHeight, at = body.scrollTop;
+  // On a phone the list does not scroll by itself (max-height:none), the window does: keep the line
+  // being read in place there too, unless the reader is still above the list.
+  const winBelow = body.scrollHeight <= body.clientHeight + 1 && window.scrollY > body.getBoundingClientRect().top + window.scrollY;
   fill(body, ...logLines());
   const n = $("logs-count");
   if (n) n.textContent = logCount();
   body.scrollTop = atTop ? 0 : at + (body.scrollHeight - before);
+  if (winBelow && body.scrollHeight !== before) window.scrollBy(0, body.scrollHeight - before);
 }
 function logCount() {
   const d = S.logs.data;
@@ -110,8 +114,9 @@ VIEWS.logs = () => {
   const search = h("input", { type: "search", value: L.q, placeholder: T("Поиск по тексту"), "aria-label": T("Поиск по тексту"), "data-focus-key": "log-q",
     oninput: (e) => { L.q = e.target.value; paintLogs(); } });
   const tools = h("div", { class: "toolbar wrap" },
-    h("button", { class: "btn", type: "button", "aria-pressed": String(L.paused), "data-focus-key": "log-pause", onclick: () => { L.paused = !L.paused; if (!L.paused) loadLogs().then(paintLogs); render(); } }, L.paused ? T("Продолжить") : T("Пауза")),
-    h("button", { class: "btn", type: "button", onclick: reload }, icon("restart"), T("Обновить")),
+    h("button", { class: "btn", type: "button", "data-focus-key": "log-pause", onclick: () => { L.paused = !L.paused; if (!L.paused) loadLogs().then(paintLogs); render(); } }, L.paused ? T("Продолжить") : T("Пауза")),
+    // the list refreshes itself every few seconds; by hand only while paused
+    L.paused ? h("button", { class: "btn", type: "button", onclick: reload }, icon("restart"), T("Обновить")) : null,
     h("button", { class: "btn", type: "button", disabled: !(L.data && L.data.entries && L.data.entries.length), onclick: downloadLogs }, icon("download"), T("Скачать")),
     h("button", { class: "btn danger", type: "button", "data-focus-key": "logs-clear", disabled: L.busy, onclick: () => { L.ask = true; render(); focusKey("logs-clear-yes"); } }, T("Очистить")));
   const ask = L.ask ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Очистить логи?") },
@@ -122,13 +127,13 @@ VIEWS.logs = () => {
   const lvl = (S.cfg.settings || {}).log_level || "warn";
   const quiet = (L.level === "info" || L.level === "debug") && (lvl === "error" || lvl === "warn" || (L.level === "debug" && lvl !== "debug"))
     ? h("p", { class: "hint muted" }, T("Служба сейчас пишет только «") + T((LOG_LEVELS.find((x) => x[0] === (lvl === "warn" ? "warning" : lvl)) || [, lvl])[1]) + T("». Изменить — "),
-      h("button", { class: "btn link-btn", type: "button", onclick: () => go("settings") }, T("Настройки → Логи")), ".") : null;
+      h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings"); focusSoon("set:log_level"); } }, T("Уровень логов")), ".") : null;
   return [
     card(T("Логи служб"), h("span", { id: "logs-count" }, logCount()), null, h("div", { class: "card-body" },
       h("div", { class: "log-tools" }, src, level, search), tools, ask, quiet,
       h("div", { id: "logs-body", class: "logs-body", "aria-live": "off", tabindex: "0", role: "region", "aria-label": T("Записи логов") }, logLines()))),
     h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ". ",
-      T("Для отчёта об ошибке — диагностический архив в"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings/system"); focusSoon("diag"); } }, T("О программе")), ".")];
+      T("Для отчёта об ошибке — диагностический архив в карточке"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings/system"); focusSoon("diag"); } }, T("Сообщить об ошибке")), ".")];
 };
 
 // ------------------------------------------------------------------ version
@@ -148,11 +153,14 @@ function pageFoot() {
 }
 // The diagnostic archive (diag.py): built on the router, secrets taken out there. Collecting it runs a few
 // commands (up to several seconds), so the button says so and an error stays under it.
-S.diag = { busy: false, logs: true, err: "" };
+S.diag = { busy: false, logs: false, err: "" };
 async function downloadDiag() {
   const D = S.diag;
-  if (D.busy) return;
-  D.busy = true; D.err = ""; paintDiag();
+  // hold(), not a repaint: the button keeps focus while the router collects (a few seconds)
+  const b = document.querySelector('[data-focus-key="diag"]');
+  if (D.busy || (b && !hold(b, T("Собираю архив…")))) return;
+  D.busy = true; announce(T("Собираю архив…"));
+  if (D.err) { D.err = ""; const e = document.querySelector("#diag-box .fail-text"); if (e) e.remove(); }
   try {
     const res = await fetch("api/diag?logs=" + (D.logs ? "1" : "0"), { credentials: "same-origin", headers: { "X-Unikop-Lang": LANG } });
     if (!res.ok) {
@@ -166,20 +174,21 @@ async function downloadDiag() {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     toast(T("Архив скачан: ") + name, "ok");
   } catch (e) { D.err = e.message && e.message !== "Failed to fetch" ? e.message : httpMessage(0); }
-  D.busy = false; paintDiag(); focusKey("diag");
+  D.busy = false; release(b);
+  if (D.err) { paintDiag(); focusKey("diag"); }
 }
 function diagBox() {
   const D = S.diag;
   return h("div", { class: "diag", id: "diag-box" },
     h("ol", { class: "diag-steps" },
       h("li", {}, h("div", { class: "toolbar wrap" },
-        h("button", { class: "btn primary", type: "button", "data-focus-key": "diag", "aria-disabled": D.busy ? "true" : null, "aria-describedby": "diag-note", onclick: downloadDiag },
+        h("button", { class: "btn", type: "button", "data-focus-key": "diag", "aria-disabled": D.busy ? "true" : null, "aria-describedby": "diag-note", onclick: downloadDiag },
           icon("download"), D.busy ? T("Собираю архив…") : T("Скачать диагностический архив")),
-        h("label", { class: "checks" }, toggle(D.logs, (v) => { D.logs = v; }, { inLabel: true }), T("С журналом служб"))),
+        h("label", { class: "checks" }, toggle(D.logs, (v) => { D.logs = v; }, { inLabel: true }), T("Добавить логи служб — в них видны сайты, которые открывали устройства"))),
         D.err ? h("p", { class: "fail-text", role: "alert" }, T("Архив не собрался: ") + D.err) : null),
       h("li", {}, h("a", { class: "btn", href: REPO_URL + "/issues/new/choose", target: "_blank", rel: "noopener" }, T("Сообщить об ошибке на GitHub")),
-        " ", h("span", { class: "muted" }, T("нужен аккаунт GitHub; приложите архив к отчёту")))),
-    h("p", { class: "hint muted", id: "diag-note" }, T("В архиве версии, состояние службы, конфиги и журнал. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны. В журнале остаются домены сайтов: без журнала их нет, но и разобрать сбой труднее.")),
+        h("p", { class: "hint muted" }, T("Нужен аккаунт GitHub. Отчёт виден всем: приложите архив и не вставляйте ссылки подписок.")))),
+    h("p", { class: "hint muted", id: "diag-note" }, T("В архиве версии, состояние службы и конфиги. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны. Без логов разобрать сбой труднее, но домены сайтов в архив не попадут.")),
     h("p", { class: "hint muted" }, T("То же по SSH:"), " ", cmd("unikop diag")));
 }
 const paintDiag = () => { const el = $("diag-box"); if (el) el.replaceWith(diagBox()); };
@@ -189,14 +198,27 @@ function persistRow(row) {
   if (!p) return null;
   let v;
   if (p.state === "ok") {
-    const how = p.package ? T("пакет unikop-boot в кэше пакетов UniFi") : T("скрипт в /data/on_boot.d");
-    v = [T("вернётся сам"), h("span", { class: "muted" }, " · " + how)];
+    v = [T("вернётся сам"), p.package ? null : h("span", { class: "muted" }, " · " + T("через /data/on_boot.d"))];
   } else if (p.state === "partial" || p.state === "off") {
-    v = [h("span", { class: "chip warn" }, T("не настроено")), " ", T("выполните по SSH"), " ", cmd("unikop persist install")];
+    // the panel can set it up itself (update.py → persist.ensure); the command is for SSH users
+    v = h("div", { class: "persist-fix" }, h("span", { class: "chip warn" }, T("не настроено")), " ",
+      h("button", { class: "btn small", type: "button", "data-focus-key": "persist-fix", "aria-disabled": S.upd.busy === "persist" ? "true" : null,
+        onclick: () => updAction("persist", {}, "persist").then((ok) => { if (ok) toast(T("Готово: после обновления прошивки unikop вернётся сам"), "ok"); updRepaint(); focusKey("about"); }) },
+        S.upd.busy === "persist" ? T("Настраиваю…") : T("Настроить")),
+      h("details", { class: "fold-inline" }, h("summary", {}, T("по SSH")), cmd("unikop persist install")));
   } else {
-    v = [T("выполните по SSH"), " ", cmd("unikop boot")];
+    // unsupported: nothing survives the update here, and the panel goes with it
+    v = h("div", {}, T("Сам не вернётся. После обновления прошивки панель не откроется: зайдите на роутер по SSH и выполните"), " ", cmd("unikop boot"));
   }
   return row(T("После обновления прошивки"), v);
+}
+// Whether this is the newest version, in the version row itself: the update card is further down.
+function updStatus() {
+  const d = S.upd.data, c = d && d.check, nv = updNewer();
+  if (nv) return h("button", { class: "btn link-btn upd-link", type: "button", onclick: () => focusKey("update") }, T("доступна ") + nv);
+  if (c && !c.error) return h("span", { class: "muted" }, T("последняя · проверено ") + fmtClock(c.checked_at));
+  if (c && c.error) return h("span", { class: "muted" }, T("проверить не удалось"));
+  return d ? h("span", { class: "muted" }, T("обновления ещё не проверялись")) : null;
 }
 
 function aboutCard() {
@@ -205,15 +227,15 @@ function aboutCard() {
   return card(T("О программе"), null, null, h("div", { class: "card-body" },
     h("table", { class: "about", "data-focus-key": "about", tabindex: "-1" }, h("tbody", {},
       row(T("Версия"), [h("b", {}, "unikop " + verLabel()), isBeta() ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null,
-        " ", h("a", { href: REPO_URL + "/releases", target: "_blank", rel: "noopener" }, T("Что нового"))]),
+        " ", updStatus(), " · ", h("a", { href: REPO_URL + "/releases", target: "_blank", rel: "noopener" }, T("Что нового"))]),
       S.build ? row(T("Сборка"), [T("ветка dev, коммит "), h("a", { href: REPO_URL + "/commit/" + S.build.commit, target: "_blank", rel: "noopener" }, h("code", {}, S.build.commit.slice(0, 7))),
         S.build.date ? h("span", { class: "muted" }, " · " + new Date(S.build.date).toLocaleString(locale())) : null]) : null,
       core ? row(T("Ядро"), core.title) : null,
       persistRow(row),
-      row(T("Проверено на"), TESTED_ON))),
-    h("h3", { class: "diag-h" }, T("Сообщить об ошибке")),
-    diagBox()));
+      row(T("Тестировалось на"), TESTED_ON)))));
 }
+// Rare, so after the version and the updates: a bug report, archive first.
+const diagCard = () => card(T("Сообщить об ошибке"), null, null, h("div", { class: "card-body" }, diagBox()));
 
 // ------------------------------------------------------------------ updates
 // The router asks GitHub itself (update.py); the panel only shows it and starts the install. While
@@ -326,13 +348,16 @@ function updTokenBlock(d) {
     }
   };
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
-  return h("div", { class: "upd-token" },
+  const form = h("div", { class: "upd-token" },
     h("p", { class: "hint" }, T("Репозиторий "), h("code", {}, d.repo), T(" приватный: чтобы роутер видел релизы, нужен токен GitHub только на чтение. На GitHub: "),
       h("a", { href: "https://github.com/settings/personal-access-tokens/new", target: "_blank", rel: "noopener" }, T("Fine-grained token")),
       T(" → Repository access: Only select repositories → "), h("code", {}, d.repo), T(" → Permissions: Contents — Read-only. Токен хранится на роутере, в панель не возвращается.")),
     h("div", { class: "upd-row" }, input,
       h("button", { class: "btn primary", type: "button", disabled: !!U.busy, "data-focus-key": "upd-token-save", onclick: save }, U.busy === "token" ? T("Проверяю…") : T("Сохранить")),
       t.set ? h("button", { class: "btn", type: "button", onclick: () => { U.tokenEdit = false; updRepaint(); } }, T("Отмена")) : null));
+  // Most routers never need it: shown open only when replacing one or when the check failed.
+  if (t.set || U.tokenEdit || (d.check && d.check.error)) return form;
+  return h("details", { class: "upd-token-fold" }, h("summary", {}, T("Приватный репозиторий: токен GitHub")), form);
 }
 function updateCard() {
   const U = S.upd, d = U.data;

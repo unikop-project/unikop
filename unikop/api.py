@@ -398,6 +398,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             update.apply()
         elif action == "rollback":
             update.rollback()
+        elif action == "persist":
+            # «Настроить» in About: the unikop-boot package for coming back after a firmware update
+            from . import persist
+            if not persist.supported():
+                return self.fail(400, tr("на этом роутере нет кэша пакетов UniFi (%s, %s)") % (persist.CACHE_CONF, persist.PERSIST_DIR))
+            persist.ensure(log=lambda *_: None)
         else:
             return self.fail(404, tr("не найдено"))
         self.send(200, update.status())

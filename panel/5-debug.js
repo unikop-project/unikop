@@ -9,10 +9,10 @@ if (!S.dbg) S.dbg = { host: "", device: "", port: "", entry: "", route: null, ro
 Object.assign(HELP, { debug: ['панель', "panel"], netcmd: ['панель', "panel"] });
 Object.assign(HELP_TEXT, {
   debug: "Панель собирает конфигурацию заново из применённой и проходит её правило за правилом, как ядро: первая подходящая секция забирает соединение. Устройство нужно для секций «Только для устройств» и исключений — и только при включённом «Сохранять IP устройств». Точка входа — VPN Client в UniFi, через который приходит устройство.",
-  netcmd: "Команды выполняются на самом роутере и идут мимо секций: так видно, открывается ли адрес напрямую. Ping — отвечает ли адрес; traceroute — где теряется маршрут; DNS — что отвечают разные резолверы (расхождение подскажет подмену); порт — открывается ли TCP-соединение.",
+  netcmd: "Команды выполняются на самом роутере и идут мимо секций: так видно, открывается ли адрес напрямую. Пинг (ping) — отвечает ли адрес; маршрут (traceroute) — где он теряется; DNS — что отвечают разные резолверы (расхождение подскажет подмену); порт — открывается ли TCP-соединение.",
 });
 
-const DBG_TOOLS = [["ping", "Ping"], ["traceroute", "Traceroute"], ["dns", "DNS"], ["port", "Порт"]];
+const DBG_TOOLS = [["ping", "Пинг"], ["traceroute", "Маршрут"], ["dns", "DNS"], ["port", "Порт"]];
 const DNS_VIA = { system: "Резолвер роутера", singbox: "DNS sing-box (для устройств)", "1.1.1.1": "1.1.1.1 напрямую" };
 const ITEM_WORD = { domain: "домен", domain_suffix: "домен и поддомены", domain_keyword: "слово в адресе", domain_regex: "шаблон", ip_cidr: "адреса" };
 
@@ -27,7 +27,7 @@ function dbgCheckPort(v) {
   return Number.isInteger(n) && n >= 1 && n <= 65535 ? null : T("Порт — число от 1 до 65535");
 }
 // A server answer about the address itself belongs under the field, like the panel's own check.
-const hostRefused = (msg) => /домен или IP|domain or an IP/i.test(msg) ? msg.charAt(0).toUpperCase() + msg.slice(1) : null;
+const hostRefused = (msg) => /домен или IP|не домен и не IP|domain or an IP/i.test(msg) ? msg.charAt(0).toUpperCase() + msg.slice(1) : null;
 async function runRoute() {
   const D = S.dbg;
   D.err = {};
