@@ -1098,7 +1098,6 @@ table.about:focus{outline:none}
 <div class="savebar" id="savebar" hidden></div>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <div class="visually-hidden" id="sr-status" role="status" aria-live="polite"></div>
-<script>
-// English texts of the panel: Russian text (as written in the code below) -> English.
-const EN = /*EN-BEGIN*/{}/*EN-END*/;
-</script>
+<!-- English texts of the panel: Russian text (as written in the scripts) -> English. JSON, not script:
+     the browser does not parse ~140 KB it does not need in Russian; T() reads it on the first English text. -->
+<script type="application/json" id="en-strings">/*EN-BEGIN*/{}/*EN-END*/</script>

@@ -4,7 +4,8 @@
     python3 panel/build.py           write unikop/panel/index.html
     python3 panel/build.py --check   exit 1 if index.html is stale or an English string is missing
 
-The page is one file with no dependencies: head.html (styles, markup, the English dictionary slot),
+The page is one file with no dependencies: head.html (styles, markup, the English dictionary slot,
+a JSON block the browser leaves alone until the panel is in English),
 then the scripts N-*.js in name order. Russian is the source language. Every Russian string in the
 scripts needs an English one in en.json; --check (and tests/test_panel_build.py) fail without it,
 and strings no script uses any more are dropped from the page.
@@ -17,7 +18,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.path.dirname(HERE), "unikop", "panel", "index.html")
-SLOT = "/*EN-BEGIN*/{}/*EN-END*/"
+SLOT = "/*EN-BEGIN*/{}/*EN-END*/"  # replaced whole: the slot holds plain JSON
 CYR = re.compile("[А-Яа-яЁё]")
 
 
@@ -48,8 +49,9 @@ def build():
     missing = [k for k in need if k not in en]
     unused = sorted(set(en) - set(need))
     cat = json.dumps({k: en[k] for k in need if k in en}, ensure_ascii=False, indent=0)
-    cat = "{\n" + cat[2:]  # one entry per line
-    return head.replace(SLOT, "/*EN-BEGIN*/" + cat + "/*EN-END*/") + strip_comments(script), missing, unused
+    # one entry per line; "<\/" so no text can close the <script type="application/json"> it sits in
+    cat = ("{\n" + cat[2:]).replace("</", "<\\/")
+    return head.replace(SLOT, cat) + strip_comments(script), missing, unused
 
 
 def strip_comments(script):

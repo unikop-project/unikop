@@ -1098,9 +1098,9 @@ table.about:focus{outline:none}
 <div class="savebar" id="savebar" hidden></div>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <div class="visually-hidden" id="sr-status" role="status" aria-live="polite"></div>
-<script>
-// English texts of the panel: Russian text (as written in the code below) -> English.
-const EN = /*EN-BEGIN*/{
+<!-- English texts of the panel: Russian text (as written in the scripts) -> English. JSON, not script:
+     the browser does not parse ~140 KB it does not need in Russian; T() reads it on the first English text. -->
+<script type="application/json" id="en-strings">{
 " (~%s МБ)": " (~%s MB)",
 " (замер ": " (sampled ",
 " (замечено при замере)": " (seen at a read)",
@@ -2566,13 +2566,14 @@ const EN = /*EN-BEGIN*/{
 "шаблон": "pattern",
 "↑ Отдано": "↑ Sent",
 "↓ Получено": "↓ Received"
-}/*EN-END*/;
-</script>
+}</script>
 <script>
 "use strict";
 const LANGS = { ru: "Русский", en: "English" };
 let LANG = (() => { try { const l = localStorage.getItem("unikop.lang"); return LANGS[l] ? l : "ru"; } catch (_) { return "ru"; } })();
-const T = (s) => (LANG === "en" && Object.prototype.hasOwnProperty.call(EN, s) ? EN[s] : s);
+let EN = null;
+const enStrings = () => EN || (EN = JSON.parse(document.getElementById("en-strings").textContent));
+const T = (s) => { if (LANG !== "en") return s; const en = enStrings(); return Object.prototype.hasOwnProperty.call(en, s) ? en[s] : s; };
 function plural(n, one, few, many) {
   if (LANG === "en") return n + " " + (n === 1 ? T(one) : T(many));
   const m10 = n % 10, m100 = n % 100;

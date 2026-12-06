@@ -4,7 +4,9 @@
 // settings.language in the config decides; localStorage only keeps the first paint in the same language.
 const LANGS = { ru: "Русский", en: "English" };
 let LANG = (() => { try { const l = localStorage.getItem("unikop.lang"); return LANGS[l] ? l : "ru"; } catch (_) { return "ru"; } })();
-const T = (s) => (LANG === "en" && Object.prototype.hasOwnProperty.call(EN, s) ? EN[s] : s);
+let EN = null;
+const enStrings = () => EN || (EN = JSON.parse(document.getElementById("en-strings").textContent));
+const T = (s) => { if (LANG !== "en") return s; const en = enStrings(); return Object.prototype.hasOwnProperty.call(en, s) ? en[s] : s; };
 // Russian has three plural forms, English two: plural(5, "изменение", "изменения", "изменений").
 function plural(n, one, few, many) {
   if (LANG === "en") return n + " " + (n === 1 ? T(one) : T(many));

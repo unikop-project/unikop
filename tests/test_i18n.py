@@ -43,7 +43,7 @@ def backend_messages():
 def panel_parts():
     with open(PANEL, encoding="utf-8") as f:
         html = f.read()
-    m = re.search(r"/\*EN-BEGIN\*/(.*?)/\*EN-END\*/", html, re.S)
+    m = re.search(r'<script type="application/json" id="en-strings">(.*?)</script>', html, re.S)
     en = json.loads(m.group(1))
     script = html[m.end():]
     script = script[script.index("<script>"):]
