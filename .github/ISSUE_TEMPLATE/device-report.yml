@@ -1,0 +1,54 @@
+name: Отчёт о шлюзе / Gateway report
+description: "unikop работает (или нет) на вашем шлюзе — поможет расширить список проверенных / unikop works (or not) on your gateway: helps grow the tested list"
+labels: ["device-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Сейчас проверено только на UDM SE. Отчёты о UDM-Pro, UCG, UDR и других шлюзах очень помогают — даже если всё работает.
+
+        So far only the UDM SE is tested. Reports about UDM-Pro, UCG, UDR and other gateways help a lot, even when everything works.
+  - type: input
+    id: model
+    attributes:
+      label: Шлюз / Gateway
+      placeholder: UCG-Ultra
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: UniFi OS и Network / UniFi OS and Network
+      placeholder: UniFi OS 4.1.13, Network 9.0.114
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Версия unikop / unikop version
+      placeholder: 0.4.5
+    validations:
+      required: true
+  - type: checkboxes
+    id: works
+    attributes:
+      label: Что работает / What works
+      options:
+        - label: Проверка перед установкой (preflight.py) прошла / The preflight check passed
+        - label: Установка / Install
+        - label: Панель в Settings → VPN / The panel in Settings → VPN
+        - label: VPN Client и правило Policy Engine / VPN Client and the Policy Engine rule
+        - label: Секции и списки / Sections and lists
+        - label: Подписка провайдера / Provider subscription
+        - label: Сохранение IP устройств / Device IPs
+        - label: DNS через sing-box / DNS through sing-box
+        - label: Обновление из панели / Update from the panel
+  - type: textarea
+    id: notes
+    attributes:
+      label: Что не так или что заметили / What went wrong or what you noticed
+  - type: textarea
+    id: diag
+    attributes:
+      label: Диагностический архив / Diagnostic archive
+      description: Необязательно, но полезно / Optional but useful — `unikop diag`

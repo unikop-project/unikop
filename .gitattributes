@@ -1,0 +1,3 @@
+# Left out of release archives (git archive): repository plumbing, not needed on a gateway.
+.github         export-ignore
+.gitattributes  export-ignore

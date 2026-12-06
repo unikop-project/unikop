@@ -1,0 +1,68 @@
+name: Release
+
+# Publishes the version in unikop/__init__.py (it needs an entry in CHANGELOG.md). Either:
+#   - Actions → Release → Run workflow (on main): the tag v<version> is created on that commit;
+#   - or push the tag yourself: git tag -a v0.1.0-beta.1 -m "unikop 0.1.0-beta.1" && git push origin v0.1.0-beta.1
+# A version with -alpha/-beta/-rc is published as a pre-release. An existing release is never replaced.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04  # has a Python 3.9 build: the tests run on the gateways' oldest Python
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.9"
+      - name: Started by hand from main only
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::run the release from main (this run is on $GITHUB_REF_NAME)"
+          exit 1
+      - name: Tests
+        run: python -m unittest discover -s tests -t .
+      - name: Build release files
+        id: build
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="v$(python -c 'import unikop; print(unikop.__version__)')"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          python tools/release.py --tag "$tag" --out dist/release
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.build.outputs.tag }}
+          VERSION: ${{ steps.build.outputs.version }}
+          PRERELEASE: ${{ steps.build.outputs.prerelease }}
+        run: |
+          # A tag left by hand (or by a failed run) on another commit would ship this commit's files under it.
+          # an annotated tag lists twice: the tag object, and "^{}" with the commit it points at
+          at="$(git ls-remote --tags origin "$TAG" | awk -v t="refs/tags/$TAG" '$2 == t "^{}" {c=$1} $2 == t {o=$1} END {print c ? c : o}')"
+          if [ -n "$at" ] && [ "$at" != "$GITHUB_SHA" ]; then
+            echo "::error::tag $TAG already points at $at, not at $GITHUB_SHA; remove it or release from that commit"
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::release $TAG already exists; raise the version in unikop/__init__.py and CHANGELOG.md"
+            exit 1
+          fi
+          flag=""
+          [ "$PRERELEASE" = true ] && flag="--prerelease"
+          gh release create "$TAG" $flag --target "$GITHUB_SHA" \
+            --title "unikop $VERSION" --notes-file dist/release/NOTES.md \
+            "dist/release/unikop-$VERSION.tar.gz" dist/release/install.sh dist/release/SHA256SUMS

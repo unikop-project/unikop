@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- C: a wall across the whole mark, the U dug out below it as empty space, a shovel in the tunnel -->
+  <rect width="64" height="64" rx="14" fill="#0062E0"/>
+  <g fill="#FF8A3D">
+    <rect x="6" y="8" width="12" height="7" rx="1.5"/><rect x="20" y="8" width="12" height="7" rx="1.5"/><rect x="34" y="8" width="12" height="7" rx="1.5"/><rect x="48" y="8" width="10" height="7" rx="1.5"/>
+    <rect x="6" y="17" width="5" height="7" rx="1.5"/><rect x="13" y="17" width="12" height="7" rx="1.5"/><rect x="27" y="17" width="12" height="7" rx="1.5"/><rect x="41" y="17" width="12" height="7" rx="1.5"/><rect x="55" y="17" width="3" height="7" rx="1.5"/>
+  </g>
+  <!-- earth under the wall -->
+  <path d="M6 28h52v22a8 8 0 0 1-8 8H14a8 8 0 0 1-8-8z" fill="#003F94"/>
+  <!-- the tunnel: a U from one side of the wall to the other -->
+  <path d="M15 26V38a17 17 0 0 0 34 0V26" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+  <!-- shovel lying in the bowl of the U -->
+  <g transform="rotate(-35 32 44)">
+    <path d="M24 44h12" stroke="#FFD27A" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M23 41v6" stroke="#FFD27A" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M35 40.5h3.5a3.5 3.5 0 0 1 0 7H35z" fill="#FFD27A"/>
+  </g>
+</svg>

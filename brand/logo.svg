@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>unikop</title>
+  <!-- unikop: a wall stands on the ground; the U goes down on its left, under it through the earth and up
+       on its right; the shovel that dug it is stuck in the floor of the tunnel -->
+  <defs><clipPath id="unikop-logo-clip"><rect width="64" height="64" rx="14"/></clipPath></defs>
+  <g clip-path="url(#unikop-logo-clip)">
+    <rect width="64" height="64" fill="#0062E0"/>
+    <rect y="33" width="64" height="31" fill="#003F94"/>
+    <g fill="#FF8A3D">
+      <rect x="25" y="9" width="6" height="6" rx="1.2"/><rect x="33" y="9" width="6" height="6" rx="1.2"/>
+      <rect x="25" y="17" width="2" height="6" rx="1"/><rect x="29" y="17" width="6" height="6" rx="1.2"/><rect x="37" y="17" width="2" height="6" rx="1"/>
+      <rect x="25" y="25" width="6" height="6" rx="1.2"/><rect x="33" y="25" width="6" height="6" rx="1.2"/>
+    </g>
+    <path d="M15 14V39a17 17 0 0 0 34 0V14" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+    <g fill="none" stroke="#FFD27A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M29 36.5h6"/>
+      <path d="M32 36.5V45"/>
+      <path d="M28.5 45h7v3.5L32 53l-3.5-4.5z" fill="#FFD27A"/>
+    </g>
+  </g>
+</svg>

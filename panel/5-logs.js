@@ -1,0 +1,441 @@
+
+// ------------------------------------------------------------------ logs: journald of the unikop services
+// Newest first, refreshed every 5 s. «Очистить» hides what is there now (journald itself is UniFi's too
+// and is not touched); the router remembers the moment, so every browser sees the same.
+const LOG_SOURCES = [["", "Все"], ["core", "sing-box", "Маршрутизация трафика"], ["awg", "AmneziaWG", "Отдельный процесс для AmneziaWG и xhttp (с ядром sing-box 1.13)"],
+  ["maint", "Обслуживание", "Проверки раз в 30 секунд"], ["api", "Панель", "Эта страница и её API"]];
+const LOG_LEVELS = [["error", "Ошибки"], ["warning", "Предупреждения и ошибки"], ["info", "Всё"], ["debug", "Всё и отладка"]];
+const LOG_LEVEL_WORD = { error: "Ошибка", warning: "Предупреждение" };
+if (!S.logs) S.logs = { data: null, source: "", level: "info", q: "", paused: false, ask: false, busy: false };
+
+async function loadLogs() {
+  const L = S.logs;
+  const qs = "level=" + L.level + "&lines=500" + (L.source ? "&source=" + L.source : "");
+  try { L.data = await api("logs?" + qs); } catch (e) { L.data = { error: e.message, entries: [] }; }
+}
+// A slow router: the next tick waits for the last answer instead of piling requests up, and an answer
+// that brings nothing new repaints nothing (a selection or the scroll position stay).
+const logsKey = (d) => d ? JSON.stringify([d.error, d.cleared_at, (d.entries || []).length, ((d.entries || [])[0] || {}).ts, ((d.entries || []).slice(-1)[0] || {}).ts]) : "";
+function logsPoll() {
+  let inFlight = false;
+  return setInterval(() => {
+    if (document.hidden || S.logs.paused || S.logs.ask || inFlight || selecting()) return;
+    inFlight = true;
+    const was = logsKey(S.logs.data);
+    loadLogs().then(() => {
+      if (S.page !== "logs") return;
+      if (logsKey(S.logs.data) === was) { const n = $("logs-count"); if (n) n.textContent = logCount(); return; }
+      paintLogs();
+    }).finally(() => { inFlight = false; });
+  }, 5000);
+}
+// Day and time; the date only when it is not today.
+function logTime(ts) {
+  const d = new Date(ts * 1000), today = new Date().toDateString() === d.toDateString();
+  const t = clock(d);
+  return today ? t : fmtDate(d, "dm", DM) + " " + t;
+}
+const logSourceName = (s) => T((LOG_SOURCES.find((x) => x[0] === s) || [, s])[1]);
+// A traceback or a wrapped message arrives as several journal lines: they read as one record.
+const CONT_RE = /^(\s|Traceback |File "|During handling|The above exception|[A-Za-z_.]+(Error|Exception)(:|$))/;
+function mergeContinuations(entries) {
+  const out = [];
+  for (const e of entries) {
+    const prev = out[out.length - 1];
+    if (prev && prev.source === e.source && Math.abs(e.ts - prev.ts) <= 1 && CONT_RE.test(e.text)) {
+      out[out.length - 1] = Object.assign({}, prev, { text: prev.text + "\n" + e.text, level: prev.level === "error" || e.level === "error" ? "error" : prev.level });
+    } else out.push(e);
+  }
+  return out;
+}
+function logLines() {
+  const L = S.logs, d = L.data;
+  if (!d) return [h("div", { class: "loading" }, T("Загрузка…"))];
+  if (d.error) return [h("div", { class: "empty" }, h("div", {}, T("Логи не загрузились: ") + plainError(d.error).text),
+    h("div", { class: "hint" }, T("По SSH:"), " ", cmd("journalctl -u unikop -u unikop-api -n 100")))];
+  const needle = L.q.trim().toLowerCase();
+  const rows = mergeContinuations(d.entries || []).filter((e) => !needle || e.text.toLowerCase().includes(needle)).reverse();
+  if (!rows.length) {
+    const why = needle ? T("Ничего не найдено.") : d.cleared_at ? T("Новых записей нет с ") + logTime(d.cleared_at) + T(" — тогда логи очищали.") : T("Записей нет.");
+    return [h("div", { class: "empty" }, why)];
+  }
+  return [h("ol", { class: "logs", "aria-label": T("Записи логов, новые сверху") }, rows.map((e) => h("li", { class: "log-" + e.level },
+    h("time", { datetime: new Date(e.ts * 1000).toISOString() }, logTime(e.ts)),
+    h("span", { class: "log-src" }, logSourceName(e.source)),
+    h("span", { class: "log-text" }, LOG_LEVEL_WORD[e.level] ? h("span", { class: "chip " + (e.level === "error" ? "red" : "warn") }, T(LOG_LEVEL_WORD[e.level])) : null, e.text)))),
+    d.truncated ? h("p", { class: "muted fine" }, T("Показаны последние 500 записей. Остальные — по SSH: "), cmd("journalctl -u unikop")) : null];
+}
+// Newest first: new records come in above. A reader at the top keeps seeing the newest; one scrolled
+// down into the box keeps the record they read (the box grows above it by what came in).
+function paintLogs() {
+  const body = $("logs-body");
+  if (!body) return render();
+  const atTop = body.scrollTop < 8, before = body.scrollHeight, at = body.scrollTop;
+  // On a phone the list does not scroll by itself (max-height:none), the window does: keep the line
+  // being read in place there too, unless the reader is still above the list.
+  const winBelow = body.scrollHeight <= body.clientHeight + 1 && window.scrollY > body.getBoundingClientRect().top + window.scrollY;
+  fill(body, ...logLines());
+  const n = $("logs-count");
+  if (n) n.textContent = logCount();
+  body.scrollTop = atTop ? 0 : at + (body.scrollHeight - before);
+  if (winBelow && body.scrollHeight !== before) window.scrollBy(0, body.scrollHeight - before);
+}
+function logCount() {
+  const d = S.logs.data;
+  if (!d || d.error) return "";
+  return plural((d.entries || []).length, "запись", "записи", "записей") + (S.logs.paused ? T(" · пауза") : T(" · обновлено ") + clock(new Date()));
+}
+function downloadLogs() {
+  const d = S.logs.data;
+  if (!d || !d.entries) return;
+  const text = d.entries.map((e) => new Date(e.ts * 1000).toISOString() + " " + e.source + " " + e.level + " " + e.text).join("\n") + "\n";
+  const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: "unikop-" + (S.version || "") + "-logs.txt" });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+async function clearLogs() {
+  const L = S.logs;
+  L.busy = true; render();
+  try {
+    await api("logs/clear", { method: "POST", body: {} });
+    L.ask = false;
+    await loadLogs();
+    toast(T("Логи очищены"));
+  } catch (e) { toast(plainError(e.message).text, "err"); }
+  L.busy = false; render(); focusKey("logs-menu");
+}
+VIEWS.logs = () => {
+  const L = S.logs;
+  const reload = () => { L.data = null; render(); loadLogs().then(() => S.page === "logs" && render()); };
+  const src = h("div", { class: "seg small", role: "group", "aria-label": T("Служба") }, LOG_SOURCES.map(([k, label, about]) =>
+    h("button", { type: "button", "aria-pressed": String(L.source === k), title: about ? T(about) : null, "data-focus-key": "log-src:" + k, onclick: () => { L.source = k; reload(); focusKey("log-src:" + k); } }, T(label))));
+  const levelSel = select(L.level, LOG_LEVELS.map(([v, t]) => ({ v, t: T(t) })), { id: "log-level", "data-focus-key": "log-level", onchange: (e) => { L.level = e.target.value; reload(); focusKey("log-level"); } });
+  const level = h("span", { class: "log-level" }, h("label", { for: "log-level", class: "muted" }, T("Уровень:")), levelSel);
+  const search = h("input", { type: "search", value: L.q, placeholder: T("Поиск по тексту"), "aria-label": T("Поиск по тексту"), "data-focus-key": "log-q",
+    oninput: (e) => { L.q = e.target.value; paintLogs(); } });
+  const tools = h("div", { class: "toolbar wrap" },
+    h("button", { class: "btn", type: "button", "data-focus-key": "log-pause", onclick: () => { L.paused = !L.paused; if (!L.paused) loadLogs().then(paintLogs); render(); } }, L.paused ? T("Продолжить") : T("Пауза")),
+    // the list refreshes itself every few seconds; by hand only while paused
+    L.paused ? h("button", { class: "btn", type: "button", onclick: reload }, icon("restart"), T("Обновить")) : null,
+    h("button", { class: "btn", type: "button", disabled: !(L.data && L.data.entries && L.data.entries.length), onclick: downloadLogs }, icon("download"), T("Скачать")),
+    // The destructive one is a menu item, as on «Трафик»: not in a row with the everyday buttons.
+    h("span", { class: "menu-wrap" },
+      h("button", { class: "btn icon-only", type: "button", "aria-label": T("Ещё действия"), title: T("Ещё действия"), "aria-haspopup": "menu", "aria-expanded": String(!!L.menu), "data-focus-key": "logs-menu",
+        onclick: () => { L.menu = !L.menu; render(); if (L.menu) focusKey("logs-clear"); } }, icon("more")),
+      L.menu ? h("div", { class: "menu-pop", role: "menu", onkeydown: menuArrows },
+        h("button", { role: "menuitem", tabindex: "-1", type: "button", class: "danger", "data-focus-key": "logs-clear", disabled: L.busy,
+          onclick: () => { L.menu = false; L.ask = true; render(); focusKey("logs-clear-yes"); } }, icon("trash"), T("Очистить логи…"))) : null));
+  const ask = L.ask ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Очистить логи?") },
+    h("p", {}, h("b", {}, T("Очистить логи?")), " ", T("Записи, что есть сейчас, перестанут показываться здесь — для всех, кто открывает панель. Системный журнал роутера не меняется: по SSH они видны, как прежде.")),
+    h("div", { class: "toolbar" },
+      h("button", { class: "btn danger", type: "button", "data-focus-key": "logs-clear-yes", disabled: L.busy, onclick: clearLogs }, L.busy ? T("Очищаю…") : T("Очистить")),
+      h("button", { class: "btn", type: "button", onclick: () => { L.ask = false; render(); focusKey("logs-menu"); } }, T("Отмена")))) : null;
+  const lvl = (S.cfg.settings || {}).log_level || "warn";
+  const quiet = (L.level === "info" || L.level === "debug") && (lvl === "error" || lvl === "warn" || (L.level === "debug" && lvl !== "debug"))
+    ? h("p", { class: "hint muted" }, T("Служба сейчас пишет только «") + T((LOG_LEVELS.find((x) => x[0] === (lvl === "warn" ? "warning" : lvl)) || [, lvl])[1]) + T("». Изменить — "),
+      h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings"); focusSoon("set:log_level"); } }, T("Уровень логов")), ".") : null;
+  return [
+    card(T("Логи служб"), h("span", { id: "logs-count" }, logCount()), null, h("div", { class: "card-body" },
+      h("div", { class: "log-tools" }, src, level, search), tools, ask, quiet,
+      h("div", { id: "logs-body", class: "logs-body", "aria-live": "off", tabindex: "0", role: "region", "aria-label": T("Записи логов") }, logLines()))),
+    h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ". ",
+      T("Для отчёта об ошибке — диагностический архив в карточке"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings/system"); focusSoon("diag"); } }, T("Сообщить об ошибке")), ".")];
+};
+
+// ------------------------------------------------------------------ version
+const TESTED_ON = "UDM SE · UniFi OS 6.1.7 · Network 11.1.61";
+const REPO_URL = "https://github.com/unikop-project/unikop";
+const isBeta = () => /-/.test(S.version || "") || !!S.build;
+// "0.1.0-beta.2", or "0.1.0-beta.2 · dev 1a2b3c4" for a build of the dev branch
+const verLabel = () => (S.version || "?") + (S.build ? " · dev " + S.build.commit.slice(0, 7) : "");
+function pageFoot() {
+  if (!S.version) return null;
+  const nv = updNewer();
+  return h("footer", { class: "page-foot" }, "unikop " + verLabel() + (isBeta() && !S.build ? " · " + T("бета") : ""), " · ",
+    h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings/system"); focusSoon("about"); } }, T("О программе")),
+    h("span", { class: "hide-sm-inline" }, " · ", h("button", { class: "btn link-btn", type: "button", "aria-keyshortcuts": "?", onclick: () => shortcutsSheet() }, T("Сочетания клавиш"))),
+    nv ? [" · ", h("button", { class: "btn link-btn upd-link", type: "button", onclick: () => { go("settings/system"); focusSoon("update"); } },
+      T("доступна ") + nv)] : null);
+}
+// The diagnostic archive (diag.py): built on the router, secrets taken out there. Collecting it runs a few
+// commands (up to several seconds), so the button says so and an error stays under it.
+S.diag = { busy: false, logs: false, err: "" };
+async function downloadDiag() {
+  const D = S.diag;
+  // hold(), not a repaint: the button keeps focus while the router collects (a few seconds)
+  const b = document.querySelector('[data-focus-key="diag"]');
+  if (D.busy || (b && !hold(b, T("Собираю архив…")))) return;
+  D.busy = true; announce(T("Собираю архив…"));
+  if (D.err) { D.err = ""; const e = document.querySelector("#diag-box .fail-text"); if (e) e.remove(); }
+  try {
+    const res = await fetch("api/diag?logs=" + (D.logs ? "1" : "0"), { credentials: "same-origin", headers: { "X-Unikop-Lang": LANG } });
+    if (!res.ok) {
+      let msg = httpMessage(res.status);
+      try { msg = (await res.json()).error || msg; } catch (_) { /* not JSON: nginx or a dropped link */ }
+      throw new Error(msg);
+    }
+    const name = (/filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "") || [, "unikop-diag.tar.gz"])[1];
+    const a = h("a", { href: URL.createObjectURL(await res.blob()), download: name });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast(T("Архив скачан: ") + name, "ok");
+  } catch (e) { D.err = e.message && e.message !== "Failed to fetch" ? e.message : httpMessage(0); }
+  D.busy = false; release(b);
+  if (D.err) { paintDiag(); focusKey("diag"); }
+}
+function diagBox() {
+  const D = S.diag;
+  return h("div", { class: "diag", id: "diag-box" },
+    h("ol", { class: "diag-steps" },
+      h("li", {},
+        h("label", { class: "checks" }, toggle(D.logs, (v) => { D.logs = v; }, { inLabel: true }), T("Добавить логи служб — в них видны сайты, которые открывали устройства")),
+        h("div", { class: "toolbar wrap" },
+          h("button", { class: "btn", type: "button", "data-focus-key": "diag", "aria-disabled": D.busy ? "true" : null, "aria-describedby": "diag-note", onclick: downloadDiag },
+          icon("download"), D.busy ? T("Собираю архив…") : T("Скачать диагностический архив"))),
+        D.err ? h("p", { class: "fail-text", role: "alert" }, T("Архив не собрался: ") + D.err) : null),
+      h("li", {}, h("a", { class: "btn", href: REPO_URL + "/issues/new/choose", target: "_blank", rel: "noopener" }, T("Сообщить об ошибке на GitHub")),
+        h("p", { class: "hint muted" }, T("Нужен аккаунт GitHub. Отчёт виден всем: приложите архив и не вставляйте ссылки подписок.")))),
+    h("p", { class: "hint muted", id: "diag-note" }, T("В архиве версии, состояние службы и конфиги. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны. Без логов разобрать сбой труднее, но домены сайтов в архив не попадут.")),
+    h("p", { class: "hint muted" }, T("То же по SSH:"), " ", cmd("unikop diag")));
+}
+const paintDiag = () => { const el = $("diag-box"); if (el) el.replaceWith(diagBox()); };
+// A firmware update wipes /etc/systemd/system; persist.py keeps a boot package in UniFi's own cache.
+function persistRow(row) {
+  const p = S.upd.data && S.upd.data.persist;
+  if (!p) return null;
+  let v;
+  if (p.state === "ok") {
+    v = [T("вернётся сам"), p.package ? null : h("span", { class: "muted" }, " · " + T("через /data/on_boot.d"))];
+  } else if (p.state === "partial" || p.state === "off") {
+    // the panel can set it up itself (update.py → persist.ensure); the command is for SSH users
+    v = h("div", { class: "persist-fix" }, h("span", { class: "chip warn" }, T("не настроено")), " ",
+      h("button", { class: "btn small", type: "button", "data-focus-key": "persist-fix", "aria-disabled": S.upd.busy === "persist" ? "true" : null,
+        onclick: () => updAction("persist", {}, "persist").then((ok) => { if (ok) toast(T("Готово: после обновления прошивки unikop вернётся сам"), "ok"); updRepaint(); focusKey(ok ? "about" : "persist-fix"); }) },
+        S.upd.busy === "persist" ? T("Настраиваю…") : T("Настроить")),
+      h("details", { class: "fold-inline" }, h("summary", {}, T("по SSH")), cmd("unikop persist install")));
+  } else {
+    // unsupported: nothing survives the update here, and the panel goes with it
+    // the full path: /usr/local/bin is on the system partition the update wipes
+    v = h("div", { class: "persist-fix" }, h("span", { class: "chip warn" }, T("вручную")), " ",
+      T("unikop не запустится сам, и панели не будет: после обновления выполните по SSH"), " ", cmd("/data/unikop/app/bin/unikop boot"));
+  }
+  return row(T("После обновления прошивки"), v);
+}
+// Whether this is the newest version, in the version row itself: the update card is further down.
+function updStatus() {
+  const d = S.upd.data, c = d && d.check, nv = updNewer();
+  if (nv) return h("button", { class: "btn link-btn upd-link", type: "button", onclick: () => focusKey("update") }, T("доступна ") + nv);
+  if (c && !c.error) return h("span", { class: "muted" }, T("последняя · проверено ") + fmtClock(c.checked_at));
+  if (c && c.error) return h("span", { class: "muted" }, T("проверить не удалось"));
+  return d ? h("span", { class: "muted" }, T("обновления ещё не проверялись")) : null;
+}
+
+function aboutCard() {
+  const core = ((S.core && S.core.available) || []).find((c) => c.name === (S.core && S.core.current));
+  const row = (k, v) => h("tr", {}, h("th", { scope: "row" }, k), h("td", {}, v));
+  return card(T("О программе"), null, null, h("div", { class: "card-body" },
+    h("table", { class: "about", "data-focus-key": "about", tabindex: "-1" }, h("tbody", {},
+      row(T("Версия"), [h("b", {}, "unikop " + verLabel()), isBeta() ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null,
+        " ", updStatus(), " · ", h("a", { href: REPO_URL + "/releases", target: "_blank", rel: "noopener" }, T("Что нового"))]),
+      S.build ? row(T("Сборка"), [T("ветка dev, коммит "), h("a", { href: REPO_URL + "/commit/" + S.build.commit, target: "_blank", rel: "noopener" }, h("code", {}, S.build.commit.slice(0, 7))),
+        S.build.date ? h("span", { class: "muted" }, " · " + new Date(S.build.date).toLocaleString(locale())) : null]) : null,
+      core ? row(T("Ядро"), core.title) : null,
+      persistRow(row),
+      row(T("Тестировалось на"), TESTED_ON)))));
+}
+// Rare, so after the version and the updates: a bug report, archive first.
+const diagCard = () => card(T("Сообщить об ошибке"), null, null, h("div", { class: "card-body" }, diagBox()));
+
+// ------------------------------------------------------------------ updates
+// The router asks GitHub itself (update.py); the panel only shows it and starts the install. While
+// install.sh runs, the panel API restarts: the status calls fail for a few seconds, and the page
+// reloads once the new version answers.
+S.upd = { data: null, busy: null, ask: null, tokenEdit: false, waiting: false, seen: null };
+let updTimer = null;
+const updNewer = () => { const c = S.upd.data && S.upd.data.check; return c && c.newer && c.latest ? (c.latest.label || c.latest.version) : null; };
+async function loadUpdate() {
+  try { S.upd.data = await api("update"); } catch (_) { return false; }
+  const j = S.upd.data.job || {};
+  if (j.running && !updTimer) updWatch();
+  return true;
+}
+function updRepaint() { if (S.page === "settings") render(); }
+async function updAction(action, opts = {}, busy = action) {
+  const U = S.upd;
+  if (U.busy) return false;  // one request at a time: a second press while busy sends nothing
+  U.busy = busy; updRepaint();
+  try {
+    U.data = await api("update/" + action, Object.assign({ method: "POST", body: {} }, opts));
+    U.busy = null;
+    return true;
+  } catch (e) {
+    U.busy = null; updRepaint();
+    toast(plainError(e.message).text, "err");
+    return false;
+  }
+}
+// Polls while the installer runs; the API is gone for a moment when install.sh restarts it.
+function updWatch() {
+  const U = S.upd;
+  U.waiting = true;
+  clearInterval(updTimer);
+  updTimer = setInterval(async () => {
+    const ok = await loadUpdate();
+    const j = (U.data && U.data.job) || {};
+    if (ok && !j.running && j.rc != null) {
+      clearInterval(updTimer); updTimer = null; U.waiting = false;
+      if (j.rc === 0) {
+        toast(j.kind === "rollback" ? T("Возвращена версия ") + j.version : T("Установлена версия ") + j.version);
+        setTimeout(() => location.reload(), 1500);  // the panel itself is new
+      } else updRepaint();
+      return;
+    }
+    if (ok && j.lost) { clearInterval(updTimer); updTimer = null; U.waiting = false; }
+    updRepaint();
+  }, 2000);
+  updRepaint();
+}
+async function updInstall() {
+  S.upd.ask = null;
+  if (await updAction("apply", {}, "apply")) updWatch();
+}
+async function updUpdate() {  // the newest release: download, check, install
+  S.upd.ask = null;
+  if (await updAction("download", {}, "download")) await updInstall();
+}
+async function updUpload(file) {
+  if (!file) return;
+  if (await updAction("upload", { raw: file, body: undefined, headers: { "X-Unikop-Filename": encodeURIComponent(file.name) } }, "upload")) {
+    S.upd.ask = "apply"; updRepaint(); focusKey("upd-apply-yes");
+  }
+}
+function updAsk(kind, text, yes, run) {
+  return h("div", { class: "svc-ask", role: "group", "aria-label": text },
+    h("p", {}, h("b", {}, text), " ", kind === "rollback"
+      ? T("Вернётся код прошлой версии; настройки, ключи и секции останутся. Панель перезапустится, страница обновится сама.")
+      : T("Ядро продолжит работать, панель перезапустится на несколько секунд, страница обновится сама. Если установка не удастся, вернётся текущая версия.")),
+    h("div", { class: "toolbar" },
+      h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-" + kind + "-yes", onclick: run }, yes),
+      h("button", { class: "btn", type: "button", onclick: () => { S.upd.ask = null; updRepaint(); } }, T("Отмена"))));
+}
+// Where updates come from: releases (main) or every change of the dev branch before it is released.
+const UPD_CHANNELS = [["main", "Релизы (main)"], ["dev", "Бета (dev)"]];
+function updChannelBlock(d) {
+  const U = S.upd;
+  const pick = async (ch) => {
+    if (ch === d.channel || U.busy) return;
+    if (await updAction("channel", { body: { channel: ch } }, "channel")) { updRepaint(); focusKey("upd-ch:" + ch); }
+  };
+  return h("div", { class: "upd-channel" },
+    h("div", { class: "upd-row" }, h("span", { id: "upd-ch-label" }, T("Канал обновлений")),
+      h("div", { class: "seg small", role: "group", "aria-labelledby": "upd-ch-label" }, UPD_CHANNELS.map(([k, t]) =>
+        h("button", { type: "button", "aria-pressed": String(d.channel === k), "data-focus-key": "upd-ch:" + k, disabled: !!U.busy && U.busy !== "channel", onclick: () => pick(k) }, T(t)))),
+      U.busy === "channel" ? h("span", { class: "muted" }, T("Проверяю…")) : null),
+    h("p", { class: "hint" }, d.channel === "dev"
+      ? [T("Каждая правка из ветки "), h("code", {}, d.branch || "dev"), T(" — до выхода релиза. Может содержать ошибки; архив скачивается с GitHub по HTTPS, без файла SHA256SUMS. Вернуться на релизы можно в любой момент.")]
+      : T("Только опубликованные релизы, архив сверяется с контрольной суммой. Если сейчас стоит бета, предложат и следующую бету.")));
+}
+function updTokenBlock(d) {
+  const U = S.upd, t = d.token || {};
+  if (t.set && !U.tokenEdit) {
+    if (U.ask === "token") {
+      return h("div", { class: "svc-ask", role: "group", "aria-label": T("Удалить токен GitHub?") },
+        h("p", {}, h("b", {}, T("Удалить токен GitHub?")), " ", T("Без токена роутер спрашивает GitHub анонимно — для открытого репозитория этого достаточно. Токен нужен только для приватного форка.")),
+        h("div", { class: "toolbar" },
+          h("button", { class: "btn danger", type: "button", "data-focus-key": "upd-token-yes", disabled: !!U.busy, onclick: () => { U.ask = null; updAction("token", { body: { token: "" } }, "token").then(updRepaint); } }, T("Удалить")),
+          h("button", { class: "btn", type: "button", onclick: () => { U.ask = null; updRepaint(); focusKey("upd-token-del"); } }, T("Отмена"))));
+    }
+    return h("div", { class: "upd-row" }, h("span", {}, T("Токен GitHub: "), h("code", {}, t.hint)),
+      h("button", { class: "btn small", type: "button", onclick: () => { U.tokenEdit = true; updRepaint(); focusKey("upd-token"); } }, T("Заменить")),
+      h("button", { class: "btn small danger", type: "button", "data-focus-key": "upd-token-del", disabled: !!U.busy, onclick: () => { U.ask = "token"; updRepaint(); focusKey("upd-token-yes"); } }, T("Удалить…")));
+  }
+  const input = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "github_pat_…", "data-focus-key": "upd-token", "aria-label": T("Токен GitHub") });
+  const save = async () => {
+    if (await updAction("token", { body: { token: input.value } }, "token")) {
+      U.tokenEdit = false; updRepaint();
+      const c = U.data.check;
+      toast(c && c.error ? c.error : T("Токен сохранён"), c && c.error ? "warn" : "ok");
+    }
+  };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
+  const form = h("div", { class: "upd-token" },
+    h("p", { class: "hint" }, T("Репозиторий открыт, и токен не нужен. Он пригодится, только если "), h("code", {}, d.repo), T(" — приватный форк или GitHub ограничил число анонимных запросов. Токен только на чтение: на GitHub "),
+      h("a", { href: "https://github.com/settings/personal-access-tokens/new", target: "_blank", rel: "noopener" }, T("Fine-grained token")),
+      T(" → Repository access: Only select repositories → "), h("code", {}, d.repo), T(" → Permissions: Contents — Read-only. Токен хранится на роутере, в панель не возвращается.")),
+    h("div", { class: "upd-row" }, input,
+      h("button", { class: "btn primary", type: "button", disabled: !!U.busy, "data-focus-key": "upd-token-save", onclick: save }, U.busy === "token" ? T("Проверяю…") : T("Сохранить")),
+      t.set ? h("button", { class: "btn", type: "button", onclick: () => { U.tokenEdit = false; updRepaint(); } }, T("Отмена")) : null));
+  // Most routers never need it: shown open only when replacing one or when the check failed.
+  if (t.set || U.tokenEdit || (d.check && d.check.error)) return form;
+  return h("details", { class: "upd-token-fold" }, h("summary", {}, T("Токен GitHub (для приватного форка)")), form);
+}
+function updateCard() {
+  const U = S.upd, d = U.data;
+  const body = h("div", { class: "card-body", "data-focus-key": "update", tabindex: "-1" });
+  if (!d) {
+    body.append(h("p", { class: "muted" }, T("Загрузка…")));
+    return card(T("Обновления unikop"), null, null, body);
+  }
+  const j = d.job || {}, c = d.check, st = d.staged, busy = U.busy;
+  const tail = (log) => h("pre", { class: "upd-log" }, String(log || "").trim().split("\n").slice(-14).join("\n") || "…");
+  if (j.running || U.waiting) {
+    body.append(h("div", { class: "upd-run", role: "status" },
+      h("p", {}, h("b", {}, (j.kind === "rollback" ? T("Возвращаю unikop ") : T("Устанавливаю unikop ")) + (j.version || "")),
+        " ", T("Панель перезапустится — страница обновится сама.")), tail(j.log)));
+    return card(T("Обновления unikop"), null, null, body);
+  }
+  if (j.rc != null && j.rc !== 0 && U.seen !== j.started_at) {
+    body.append(h("div", { class: "svc-ask upd-failed", role: "alert" },
+      h("p", {}, h("b", {}, T("Не удалось установить ") + (j.version || "")), " ", T("Работает прежняя версия. Что написал установщик:")),
+      tail(j.log), h("div", { class: "toolbar" }, h("button", { class: "btn", type: "button", onclick: () => { U.seen = j.started_at; updRepaint(); } }, T("Скрыть")))));
+  } else if (j.lost && U.seen !== j.started_at) {
+    body.append(h("p", { class: "field-error" }, T("Установка ") + (j.version || "") + T(" прервалась. Посмотрите журнал ниже или повторите.")), tail(j.log));
+  }
+  body.append(updChannelBlock(d));
+  // what GitHub has
+  const nv = updNewer();
+  if (nv) {
+    const rel = c.latest, dev = rel.channel === "dev";
+    // a dev build on the release channel: the release is a step back to tested code, not an "update"
+    const toRelease = !dev && d.build;
+    const verb = toRelease ? T("Перейти на релиз ") : T("Обновить до ");
+    const when = rel.published_at ? new Date(rel.published_at) : null;
+    body.append(h("div", { class: "upd-new" },
+      h("p", {}, h("b", {}, (dev ? T("Новая сборка ") : T("Доступна unikop ")) + nv), (rel.prerelease && !dev) ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null,
+        when ? h("span", { class: "muted" }, " · " + (dev ? when.toLocaleString(locale()) : when.toLocaleDateString(locale()))) : null),
+      rel.notes ? (dev ? h("p", { class: "upd-commit" }, rel.notes.split("\n")[0])
+        : h("details", { class: "upd-notes" }, h("summary", {}, T("Что нового")), h("div", { class: "upd-notes-body" }, rel.notes))) : null,
+      U.ask === "update" ? updAsk("update", verb + nv + "?", toRelease ? T("Перейти") : T("Обновить"), updUpdate)
+        : h("div", { class: "toolbar wrap" },
+          h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-update", disabled: !!busy || !!st, onclick: () => { U.ask = "update"; updRepaint(); focusKey("upd-update-yes"); } },
+            busy === "download" ? T("Скачиваю…") : busy === "apply" ? T("Запускаю…") : verb + nv),
+          rel.url ? h("a", { class: "btn", href: rel.url, target: "_blank", rel: "noopener" }, dev ? T("Коммит на GitHub") : T("Релиз на GitHub")) : null)));
+  } else if (c && !c.error) {
+    body.append(h("p", {}, h("span", { class: "dot ok", "aria-hidden": "true" }), " ",
+      c.channel === "dev" ? T("Установлена последняя сборка dev") : T("Установлена последняя версия"),
+      h("span", { class: "muted" }, " · " + T("проверено ") + fmtClock(c.checked_at))));
+  } else if (c && c.error) {
+    body.append(h("p", { class: "field-error" }, T("Не удалось проверить: ") + c.error));
+  }
+  // an archive waiting to be installed (uploaded, or downloaded and not installed)
+  if (st) {
+    body.append(h("div", { class: "upd-staged" },
+      h("p", {}, T("Готово к установке: "), h("b", {}, "unikop " + (st.label || st.version)), " ", h("span", { class: "muted" }, T("из ") + st.name + T(" · сейчас ") + d.current)),
+      U.ask === "apply" ? updAsk("apply", T("Установить unikop ") + (st.label || st.version) + "?", T("Установить"), updInstall)
+        : h("div", { class: "toolbar" },
+          h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-apply", disabled: !!busy, onclick: () => { U.ask = "apply"; updRepaint(); focusKey("upd-apply-yes"); } }, busy === "apply" ? T("Запускаю…") : T("Установить")),
+          h("button", { class: "btn", type: "button", disabled: !!busy, "data-focus-key": "upd-discard", onclick: () => updAction("discard").then(updRepaint) }, T("Убрать")))));
+  }
+  const file = h("input", { type: "file", accept: ".tar.gz,.tgz,.zip,application/gzip,application/zip", hidden: true, onchange: (e) => updUpload(e.target.files[0]) });
+  body.append(h("div", { class: "toolbar wrap" },
+    h("button", { class: "btn", type: "button", disabled: !!busy, "data-focus-key": "upd-check", onclick: () => updAction("check").then(updRepaint) }, icon("restart"), busy === "check" ? T("Проверяю…") : T("Проверить обновления")),
+    h("button", { class: "btn", type: "button", disabled: !!busy, "data-focus-key": "upd-upload", onclick: () => file.click() }, icon("upload"), busy === "upload" ? T("Загружаю…") : T("Установить из файла…")), file),
+    h("p", { class: "hint" }, T("Из файла — архив релиза (.tar.gz) или тестовая сборка (.zip). Ключи, секции и настройки при обновлении сохраняются.")));
+  if (d.previous) {
+    body.append(U.ask === "rollback" ? updAsk("rollback", T("Вернуть unikop ") + d.previous + "?", T("Вернуть"), async () => { U.ask = null; if (await updAction("rollback")) updWatch(); })
+      : h("p", { class: "upd-row" }, h("span", { class: "muted" }, T("Предыдущая версия: ") + d.previous),
+        h("button", { class: "btn small", type: "button", "data-focus-key": "upd-rollback", disabled: !!busy, onclick: () => { U.ask = "rollback"; updRepaint(); focusKey("upd-rollback-yes"); } }, T("Вернуть"))));
+  }
+  body.append(updTokenBlock(d));
+  return card(T("Обновления unikop"), null, null, body);
+}

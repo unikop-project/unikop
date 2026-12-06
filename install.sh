@@ -1,0 +1,187 @@
+#!/bin/sh
+# unikop installer for UniFi OS gateways (UDM-SE, UDM-Pro, UCG, UDR...).
+#
+#   From a checkout copied to the gateway:   sh ./install.sh
+#   From a GitHub release:                   UNIKOP_REPO=owner/repo UNIKOP_VERSION=0.1.0-beta.1 sh install.sh
+#     (the install.sh attached to a release already names its repository, version and archive hash:
+#      curl -fsSL https://github.com/<owner>/<repo>/releases/download/v<version>/install.sh | sh)
+#   From a commit:                           UNIKOP_REPO=owner/repo UNIKOP_REF=<commit> UNIKOP_SHA256=<sha256 of the tar.gz>
+#   Messages in English:                     UNIKOP_LANG=en sh install.sh
+#
+# Installs into /data/unikop (survives reboots), downloads the pinned core (sing-box-extended),
+# verifies its SHA-256, writes systemd units and runs `unikop init`.
+set -eu
+# Everything runs from main(), called on the last line: piped from curl, the shell has then read the
+# whole script before the first command, so a dropped download cannot run half of it.
+main() {
+
+ROOT="/data/unikop"
+APP="$ROOT/app"
+BIN="$ROOT/bin"
+
+# Filled in by tools/release.py in the install.sh attached to a release; empty in the source.
+REL_REPO=""
+REL_VERSION=""
+REL_SHA256=""
+
+UNIKOP_REPO="${UNIKOP_REPO:-$REL_REPO}"
+# A commit asked for by UNIKOP_REF wins over the release this script came with.
+if [ -z "${UNIKOP_VERSION:-}" ] && [ -z "${UNIKOP_REF:-}" ]; then UNIKOP_VERSION="$REL_VERSION"; fi
+UNIKOP_VERSION="${UNIKOP_VERSION:-}"
+UNIKOP_VERSION="${UNIKOP_VERSION#v}"
+UNIKOP_REF="${UNIKOP_REF:-main}"
+UNIKOP_SHA256="${UNIKOP_SHA256:-}"
+# the hash baked into a release's install.sh is for that release's archive only
+if [ -z "$UNIKOP_SHA256" ] && [ -n "$REL_VERSION" ] && [ "$UNIKOP_VERSION" = "$REL_VERSION" ]; then
+    UNIKOP_SHA256="$REL_SHA256"
+fi
+
+# Language: UNIKOP_LANG, else settings.language of an existing install, else Russian.
+if [ -z "${UNIKOP_LANG:-}" ]; then
+    if [ -f "$ROOT/config.json" ]; then
+        UNIKOP_LANG="$(sed -n 's/.*"language"[[:space:]]*:[[:space:]]*"\([a-z]*\)".*/\1/p' "$ROOT/config.json" | head -n 1)"
+    fi
+    LANG_GIVEN=0
+else
+    LANG_GIVEN=1
+fi
+case "${UNIKOP_LANG:-}" in en) ;; *) UNIKOP_LANG=ru ;; esac
+export UNIKOP_LANG  # the unikop commands below speak the same language
+
+say() { printf '%s\n' "$*"; }
+# t "русский" "English": the text in the chosen language
+t() { if [ "$UNIKOP_LANG" = en ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+die() { printf '%s: %s\n' "$(t ошибка error)" "$*" >&2; exit 1; }
+
+[ "$(id -u)" = 0 ] || die "$(t "запускайте от root" "run as root")"
+[ -d /data ] || die "$(t "нет /data — это не похоже на UniFi OS" "no /data — this does not look like UniFi OS")"
+case "$(uname -m)" in
+    aarch64|arm64) ARCH=arm64 ;;
+    *) die "$(t "поддерживается только arm64, а здесь" "only arm64 is supported, this is") $(uname -m)" ;;
+esac
+command -v python3 >/dev/null 2>&1 || die "$(t "нужен" "required:") python3"
+python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 7) else 1)' || die "$(t "нужен" "required:") python3 >= 3.7"
+command -v iptables >/dev/null 2>&1 || die "$(t "нужен" "required:") iptables"
+command -v curl >/dev/null 2>&1 || die "$(t "нужен" "required:") curl"
+command -v systemctl >/dev/null 2>&1 || die "$(t "нужен" "required:") systemd"
+
+# Printed on every install and update (the panel's updates run this script too, without a terminal: no prompt).
+say "$(t "unikop — проект в ранней стадии разработки. Используйте на свой страх и риск: автор не несёт ответственности" "unikop is an early-stage project. Use at your own risk: the author is not responsible")"
+say "$(t "за сбои сети, потерю доступа к шлюзу, данных или настроек и другие возможные проблемы. ПО предоставляется «как есть»." "for network outages, losing access to the gateway, data or settings, or any other problems. The software is provided as is.")"
+say ""
+
+TMP="$(mktemp -d /tmp/unikop-install.XXXXXX)"
+trap 'rm -rf "$TMP"' EXIT INT TERM
+
+sha256() { sha256sum "$1" | awk '{print $1}'; }
+
+# --- application code -------------------------------------------------------
+# A local copy only when this script is a file in one: piped from curl, $0 is the shell, and whatever
+# folder the shell stands in must not be installed unchecked in place of the release.
+SRC_DIR=""
+case "$(basename -- "$0")" in
+    sh|-sh|bash|-bash|dash|-dash|ash|-ash|zsh|-zsh) ;;
+    *) [ -f "$0" ] && SRC_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)" ;;
+esac
+if [ -n "$SRC_DIR" ] && [ -f "$SRC_DIR/unikop/cli.py" ]; then
+    say "$(t "код: из локальной копии" "code: from the local copy") $SRC_DIR"
+else
+    [ -n "$UNIKOP_REPO" ] || die "$(t "запустите install.sh из папки проекта или задайте UNIKOP_REPO=owner/repo" "run install.sh from the project folder or set UNIKOP_REPO=owner/repo")"
+    if [ -n "$UNIKOP_VERSION" ]; then
+        rel="https://github.com/$UNIKOP_REPO/releases/download/v$UNIKOP_VERSION"
+        say "$(t "код: скачиваю релиз" "code: downloading release") $UNIKOP_REPO v$UNIKOP_VERSION"
+        curl -fsSL "$rel/unikop-$UNIKOP_VERSION.tar.gz" -o "$TMP/src.tgz" || \
+            die "$(t "нет такого релиза" "no such release"): $rel/unikop-$UNIKOP_VERSION.tar.gz"
+        if [ -z "$UNIKOP_SHA256" ]; then
+            curl -fsSL "$rel/SHA256SUMS" -o "$TMP/SHA256SUMS" || die "$(t "в релизе нет" "not in the release:") SHA256SUMS"
+            UNIKOP_SHA256="$(awk -v f="unikop-$UNIKOP_VERSION.tar.gz" '$2 == f || $2 == "*" f {print $1}' "$TMP/SHA256SUMS")"
+            [ -n "$UNIKOP_SHA256" ] || die "$(t "в SHA256SUMS нет" "not in SHA256SUMS:") unikop-$UNIKOP_VERSION.tar.gz"
+        fi
+    else
+        say "$(t "код: скачиваю" "code: downloading") $UNIKOP_REPO@$UNIKOP_REF"
+        curl -fsSL "https://codeload.github.com/$UNIKOP_REPO/tar.gz/$UNIKOP_REF" -o "$TMP/src.tgz"
+    fi
+    if [ -n "$UNIKOP_SHA256" ]; then
+        [ "$(sha256 "$TMP/src.tgz")" = "$UNIKOP_SHA256" ] || \
+            die "$(t "SHA-256 архива кода не совпадает с UNIKOP_SHA256" "the code archive SHA-256 does not match UNIKOP_SHA256")"
+    else
+        say "$(t "внимание: код не закреплён — задайте UNIKOP_VERSION=<релиз> или UNIKOP_REF=<коммит> и UNIKOP_SHA256, чтобы ставить проверенную версию" "warning: the code is not pinned; set UNIKOP_VERSION=<release> or UNIKOP_REF=<commit> with UNIKOP_SHA256 to install a verified version")"
+    fi
+    mkdir "$TMP/src"
+    tar -xzf "$TMP/src.tgz" -C "$TMP/src" --strip-components=1
+    SRC_DIR="$TMP/src"
+    [ -f "$SRC_DIR/unikop/cli.py" ] || die "$(t "в архиве нет" "not in the archive:") unikop/cli.py"
+fi
+
+# --- application files ------------------------------------------------------
+mkdir -p "$ROOT" "$BIN"
+chmod 700 "$ROOT"
+rm -rf "$APP.new"
+mkdir -p "$APP.new"
+cp -R "$SRC_DIR/unikop" "$SRC_DIR/bin" "$APP.new/"
+[ -d "$SRC_DIR/examples" ] && cp -R "$SRC_DIR/examples" "$APP.new/"
+find "$APP.new" -name '__pycache__' -type d -prune -exec rm -rf {} +
+chmod 755 "$APP.new/bin/unikop"
+# The version from before stays as app.prev: the panel's «Вернуть предыдущую версию» goes back to it.
+rm -rf "$APP.prev"
+[ -d "$APP" ] && mv "$APP" "$APP.prev"
+mv "$APP.new" "$APP"
+
+# --- core ---------------------------------------------------------------------
+# sing-box-extended (1.14 with AmneziaWG and xhttp, in its own network namespace) is the core of a new
+# install; an existing choice is kept. The pinned build and its SHA-256 are in unikop/core.py (CORES),
+# the download is checked against them. Upstream sing-box 1.13 and sing-box-forkop are alternatives,
+# downloaded only when chosen (Settings → «Ядро» or `unikop core use NAME`).
+say "$(t "ядро: проверяю" "core: checking")"
+"$APP/bin/unikop" core ensure || die "$(t "не удалось установить ядро (см. выше)" "could not install the core (see above)")"
+
+# --- units, config, keys ----------------------------------------------------
+"$APP/bin/unikop" install-units
+"$APP/bin/unikop" init
+[ "$LANG_GIVEN" = 1 ] && "$APP/bin/unikop" language "$UNIKOP_LANG"
+# An update: the running panel API still has the old code loaded; give it the new one.
+systemctl try-restart unikop-api.service >/dev/null 2>&1 || true
+
+PANEL_NOTE=""
+if [ "${UNIKOP_WEB:-1}" = 1 ]; then
+    if "$APP/bin/unikop" web enable; then
+        PANEL_NOTE="$(t "Панель: https://<IP шлюза>/proxy/network/unikop/ (вход под администратором UniFi)" "Panel: https://<gateway IP>/proxy/network/unikop/ (sign in as a UniFi administrator)")"
+        if [ "${UNIKOP_UI:-1}" = 1 ]; then
+            if UI_OUT="$("$APP/bin/unikop" ui enable 2>&1)"; then
+                PANEL_NOTE="$PANEL_NOTE
+$(t "Встроено в UniFi: Settings → VPN → «Unikop». Один раз откройте https://<IP шлюза>/proxy/network/unikop/refresh
+(если раздел не появился — сбросьте кеш браузера для этого адреса)" "Embedded in UniFi: Settings → VPN → \"Unikop\". Open https://<gateway IP>/proxy/network/unikop/refresh once
+(if the card does not show up, clear the browser cache for this address)")"
+            else
+                PANEL_NOTE="$PANEL_NOTE
+$(t "Встроить в меню UniFi не удалось" "Could not embed into the UniFi menu"): $UI_OUT
+$(t "Панель работает по прямой ссылке. Повторить: unikop ui enable" "The panel works by its direct link. To retry: unikop ui enable")"
+            fi
+        fi
+    else
+        PANEL_NOTE="$(t "Панель не включилась (см. ошибку выше); ядро работает. Повторить: unikop web enable" "The panel was not enabled (see the error above); the core is running. To retry: unikop web enable")"
+    fi
+fi
+
+say ""
+say "$(t "Установлено" "Installed"): $("$APP/bin/unikop" --version 2>/dev/null || echo unikop)"
+[ -n "$PANEL_NOTE" ] && say "$PANEL_NOTE"
+say ""
+say "$(t "Дальше (в панели или по SSH):" "Next (in the panel or over SSH):")"
+say "  1. $(t "Добавьте подключения и секции, нажмите «Применить» (или правьте $ROOT/config.json и unikop apply)" "Add connections and sections, press \"Apply\" (or edit $ROOT/config.json and run unikop apply)")"
+say "  2. $(t "Скачайте .conf точки входа (Обзор → «Скачать .conf» или unikop wg-conf main -o /tmp/main.conf)" "Download the entry point .conf (Overview → \"Download .conf\" or unikop wg-conf main -o /tmp/main.conf)")"
+say "     $(t "и загрузите его в UniFi" "and upload it to UniFi"): Settings → VPN → VPN Client → Create New → WireGuard"
+say "  3. Policy Engine → Policy Table: $(t "направьте устройства/VLAN в этот VPN Client" "send devices/VLANs to this VPN Client")"
+# A firmware update wipes /etc/systemd/system; install-units above put the unikop-boot package into
+# UniFi's package cache, which brings it (and with it the units) back. Say so either way.
+PERSIST="$("$APP/bin/unikop" persist status 2>/dev/null | sed -n 's/.*"state": "\([a-z]*\)".*/\1/p' | head -n 1)"
+say ""
+if [ "$PERSIST" = ok ]; then
+    say "$(t "После обновления прошивки UniFi OS unikop вернётся сам." "After a UniFi OS firmware update unikop comes back by itself.")"
+else
+    say "$(t "Примечание: обновление прошивки UniFi OS стирает юниты systemd, а вернуть их автоматически здесь не получилось." "Note: a UniFi OS firmware update wipes the systemd units, and bringing them back automatically could not be set up here.")"
+    say "$(t "После обновления выполните" "After an update run"): $APP/bin/unikop boot"
+fi
+}
+
+main "$@"
