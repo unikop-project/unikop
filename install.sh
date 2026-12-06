@@ -172,10 +172,15 @@ say "  1. $(t "Добавьте подключения и секции, нажм
 say "  2. $(t "Скачайте .conf точки входа (Обзор → «Скачать .conf» или unikop wg-conf main -o /tmp/main.conf)" "Download the entry point .conf (Overview → \"Download .conf\" or unikop wg-conf main -o /tmp/main.conf)")"
 say "     $(t "и загрузите его в UniFi" "and upload it to UniFi"): Settings → VPN → VPN Client → Create New → WireGuard"
 say "  3. Policy Engine → Policy Table: $(t "направьте устройства/VLAN в этот VPN Client" "send devices/VLANs to this VPN Client")"
-if [ ! -d /data/on_boot.d ]; then
-    say ""
-    say "$(t "Примечание: после обновления прошивки UniFi OS юниты systemd стираются." "Note: a UniFi OS firmware update wipes the systemd units.")"
-    say "$(t "Тогда выполните" "Then run"): $APP/bin/unikop boot  ($(t "или поставьте unifi-common для автоматического восстановления" "or install unifi-common to restore them automatically"))."
+# A firmware update wipes /etc/systemd/system; install-units above put the unikop-boot package into
+# UniFi's package cache, which brings it (and with it the units) back. Say so either way.
+PERSIST="$("$APP/bin/unikop" persist status 2>/dev/null | sed -n 's/.*"state": "\([a-z]*\)".*/\1/p' | head -n 1)"
+say ""
+if [ "$PERSIST" = ok ]; then
+    say "$(t "После обновления прошивки UniFi OS unikop вернётся сам." "After a UniFi OS firmware update unikop comes back by itself.")"
+else
+    say "$(t "Примечание: обновление прошивки UniFi OS стирает юниты systemd, а вернуть их автоматически здесь не получилось." "Note: a UniFi OS firmware update wipes the systemd units, and bringing them back automatically could not be set up here.")"
+    say "$(t "После обновления выполните" "After an update run"): $APP/bin/unikop boot"
 fi
 }
 

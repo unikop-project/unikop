@@ -251,6 +251,33 @@ def cmd_boot(args):
     core.run("systemctl", "start", core.SERVICE + "-maint.timer", check=False)
 
 
+def cmd_restore(args):
+    """At every boot (unit unikop-boot.service, hook /data/on_boot.d/20-unikop.sh): nothing when the
+    units are in place, `unikop boot` when a firmware update took them away. Both ways can run at
+    once after an update; the lock lets the second one find the work done."""
+    import fcntl
+    os.makedirs(core.P.root, exist_ok=True)
+    with open(os.path.join(core.P.root, ".restore.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if system.units_in_place():
+            print(tr("юниты на месте"))
+            system.ensure_persist()
+            return
+        print(tr("юнитов нет (обновление прошивки?) — восстанавливаю"))
+        cmd_boot(args)
+
+
+def cmd_persist(args):
+    from . import persist
+    if args.action == "install":
+        if not persist.supported():
+            raise core.UnikopError(tr("на этом роутере нет кэша пакетов UniFi (%s, %s)") % (persist.CACHE_CONF, persist.PERSIST_DIR))
+        persist.ensure()
+    elif args.action == "remove":
+        persist.remove()
+    print(json.dumps(persist.status(), ensure_ascii=False, indent=2))
+
+
 def cmd_install_units(args):
     system.install_units()
 
@@ -377,7 +404,11 @@ def main(argv=None):
     p.add_argument("--socket", default=system.SOCKET)
     p.set_defaults(fn=cmd_serve)
     sp.add_parser("maint", help=tr("(таймер) guard, маршрут панели, подписки")).set_defaults(fn=cmd_maint)
-    sp.add_parser("boot", help=tr("(on_boot) восстановить юниты после обновления прошивки")).set_defaults(fn=cmd_boot)
+    sp.add_parser("boot", help=tr("записать юниты заново и запустить службы (после обновления прошивки)")).set_defaults(fn=cmd_boot)
+    sp.add_parser("restore", help=tr("(служба) после загрузки: вернуть юниты, если их стёрло обновление прошивки")).set_defaults(fn=cmd_restore)
+    p = sp.add_parser("persist", help=tr("автозапуск после обновления прошивки: status | install | remove"))
+    p.add_argument("action", nargs="?", default="status", choices=["status", "install", "remove"])
+    p.set_defaults(fn=cmd_persist)
     sp.add_parser("install-units", help=tr("(установщик) записать systemd-юниты")).set_defaults(fn=cmd_install_units)
     p = sp.add_parser("diag", help=tr("диагностический архив для issue: версии, состояние, конфиги и журнал без секретов"))
     p.add_argument("-o", "--output", help=tr("куда записать (по умолчанию /tmp)"))

@@ -183,6 +183,22 @@ function diagBox() {
     h("p", { class: "hint muted" }, T("То же по SSH:"), " ", cmd("unikop diag")));
 }
 const paintDiag = () => { const el = $("diag-box"); if (el) el.replaceWith(diagBox()); };
+// A firmware update wipes /etc/systemd/system; persist.py keeps a boot package in UniFi's own cache.
+function persistRow(row) {
+  const p = S.upd.data && S.upd.data.persist;
+  if (!p) return null;
+  let v;
+  if (p.state === "ok") {
+    const how = p.package ? T("пакет unikop-boot в кэше пакетов UniFi") : T("скрипт в /data/on_boot.d");
+    v = [T("вернётся сам"), h("span", { class: "muted" }, " · " + how)];
+  } else if (p.state === "partial" || p.state === "off") {
+    v = [h("span", { class: "chip warn" }, T("не настроено")), " ", T("выполните по SSH"), " ", cmd("unikop persist install")];
+  } else {
+    v = [T("выполните по SSH"), " ", cmd("unikop boot")];
+  }
+  return row(T("После обновления прошивки"), v);
+}
+
 function aboutCard() {
   const core = ((S.core && S.core.available) || []).find((c) => c.name === (S.core && S.core.current));
   const row = (k, v) => h("tr", {}, h("th", { scope: "row" }, k), h("td", {}, v));
@@ -193,6 +209,7 @@ function aboutCard() {
       S.build ? row(T("Сборка"), [T("ветка dev, коммит "), h("a", { href: REPO_URL + "/commit/" + S.build.commit, target: "_blank", rel: "noopener" }, h("code", {}, S.build.commit.slice(0, 7))),
         S.build.date ? h("span", { class: "muted" }, " · " + new Date(S.build.date).toLocaleString(locale())) : null]) : null,
       core ? row(T("Ядро"), core.title) : null,
+      persistRow(row),
       row(T("Проверено на"), TESTED_ON))),
     h("h3", { class: "diag-h" }, T("Сообщить об ошибке")),
     diagBox()));

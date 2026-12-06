@@ -1857,6 +1857,7 @@ const EN = /*EN-BEGIN*/{
 "Порты": "Ports",
 "Порты от 1 до 65535 через запятую, диапазон через дефис: 443, 50000-65535": "Ports from 1 to 65535 separated by commas, ranges with a hyphen: 443, 50000-65535",
 "Порядок": "Order",
+"После обновления прошивки": "After a firmware update",
 "После того как вы начали правки, конфигурацию на роутере сохранили из другой вкладки или по SSH. Ваши правки остались в черновике — откройте «Черновик», проверьте список изменений относительно новой конфигурации и примените снова.": "After you started editing, the config on the router was saved from another tab or over SSH. Your edits are kept as the draft: open \"Draft\", check the changes against the new config and apply again.",
 "Последнее": "Last",
 "Последние соединения": "Recent connections",
@@ -2291,6 +2292,7 @@ const EN = /*EN-BEGIN*/{
 "в ": "in ",
 "в секциях: ": "in sections: ",
 "вернёт: ": "brings back: ",
+"вернётся сам": "comes back by itself",
 "весь трафик": "all traffic",
 "весь трафик ": "all traffic of ",
 "весь трафик точек входа": "all entry point traffic",
@@ -2313,6 +2315,7 @@ const EN = /*EN-BEGIN*/{
 "выключена — пропускается": "disabled — skipped",
 "выключится": "turns off",
 "выключится, другие условия": "turns off, other conditions",
+"выполните по SSH": "run over SSH",
 "готово": "done",
 "д": "d",
 "действие: ": "action: ",
@@ -2373,6 +2376,7 @@ const EN = /*EN-BEGIN*/{
 "не видно в истории соединений": "not seen in the connection history",
 "не дошло": "not reached",
 "не заданы — для всех": "not set — for all",
+"не настроено": "not set up",
 "не ответил": "did not answer",
 "не ответил за 5 с": "no answer in 5 s",
 "не ответил ни на один из ": "answered none of ",
@@ -2418,6 +2422,7 @@ const EN = /*EN-BEGIN*/{
 "ошибки соединений": "connection errors",
 "ошибок": "errors",
 "ошибок соединений": "connection errors",
+"пакет unikop-boot в кэше пакетов UniFi": "unikop-boot package in UniFi's package cache",
 "пауза": "paused",
 "передали ": "carried ",
 "перекрыта ": "shadowed by ",
@@ -2508,6 +2513,7 @@ const EN = /*EN-BEGIN*/{
 "серверов из подписок": "servers from subscriptions",
 "серверы": "servers",
 "сеть": "network",
+"скрипт в /data/on_boot.d": "script in /data/on_boot.d",
 "слишком много перезапусков подряд": "too many restarts in a row",
 "слово в адресе": "word in the address",
 "служба не работает": "service not running",
@@ -5802,6 +5808,21 @@ function diagBox() {
     h("p", { class: "hint muted" }, T("То же по SSH:"), " ", cmd("unikop diag")));
 }
 const paintDiag = () => { const el = $("diag-box"); if (el) el.replaceWith(diagBox()); };
+function persistRow(row) {
+  const p = S.upd.data && S.upd.data.persist;
+  if (!p) return null;
+  let v;
+  if (p.state === "ok") {
+    const how = p.package ? T("пакет unikop-boot в кэше пакетов UniFi") : T("скрипт в /data/on_boot.d");
+    v = [T("вернётся сам"), h("span", { class: "muted" }, " · " + how)];
+  } else if (p.state === "partial" || p.state === "off") {
+    v = [h("span", { class: "chip warn" }, T("не настроено")), " ", T("выполните по SSH"), " ", cmd("unikop persist install")];
+  } else {
+    v = [T("выполните по SSH"), " ", cmd("unikop boot")];
+  }
+  return row(T("После обновления прошивки"), v);
+}
+
 function aboutCard() {
   const core = ((S.core && S.core.available) || []).find((c) => c.name === (S.core && S.core.current));
   const row = (k, v) => h("tr", {}, h("th", { scope: "row" }, k), h("td", {}, v));
@@ -5812,6 +5833,7 @@ function aboutCard() {
       S.build ? row(T("Сборка"), [T("ветка dev, коммит "), h("a", { href: REPO_URL + "/commit/" + S.build.commit, target: "_blank", rel: "noopener" }, h("code", {}, S.build.commit.slice(0, 7))),
         S.build.date ? h("span", { class: "muted" }, " · " + new Date(S.build.date).toLocaleString(locale())) : null]) : null,
       core ? row(T("Ядро"), core.title) : null,
+      persistRow(row),
       row(T("Проверено на"), TESTED_ON))),
     h("h3", { class: "diag-h" }, T("Сообщить об ошибке")),
     diagBox()));

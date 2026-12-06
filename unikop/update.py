@@ -568,4 +568,12 @@ def status():
     b = build_info()
     return {"current": label(__version__, b), "version": __version__, "build": b, "channel": channel(),
             "repo": REPO, "branch": DEV_BRANCH, "token": token_info(), "check": cached(), "staged": staged(),
-            "job": job(), "previous": previous()}
+            "job": job(), "previous": previous(), "persist": _persist()}
+
+
+def _persist():
+    try:
+        from . import persist
+        return persist.status()
+    except Exception as exc:  # the About card goes on without this row
+        return {"state": "error", "error": str(exc)}

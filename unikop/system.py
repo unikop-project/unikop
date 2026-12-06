@@ -146,31 +146,50 @@ def install_core_unit():
 
 
 ON_BOOT = """#!/bin/sh
-# unifi-common udm-boot hook: restore unikop units after a firmware update wiped /etc.
-[ -x {app} ] && {app} boot
+# unifi-on-boot / udm-boot hook: bring unikop's units back after a firmware update wiped /etc.
+# `restore` does nothing when they are in place.
+[ -x {app} ] && {app} restore
 """
+BIN_LINK = "/usr/local/bin/unikop"
 
 
 def web_marker():
     return os.path.join(core.P.root, "web.enabled")
 
 
-def install_units():
+def unit_files():
     P = core.P
     fmt = {"app": P.app_bin, "singbox": P.singbox, "run_config": P.run_config, "run": P.run}
-    files = {
+    return {
         core.SERVICE + ".service": core_unit_text(),
         core.SERVICE + "-api.service": API_UNIT.format(**fmt),
         core.SERVICE + "-maint.service": MAINT_UNIT.format(**fmt),
         core.SERVICE + "-maint.timer": MAINT_TIMER,
     }
-    for name, text in files.items():
+
+
+def units_in_place():
+    """The units as this version writes them, the command link and the service enabled: nothing a
+    firmware update took away."""
+    for name, text in unit_files().items():
+        try:
+            if _read(os.path.join(SYSTEMD_DIR, name)) != text:
+                return False
+        except OSError:
+            return False
+    if os.path.realpath(BIN_LINK) != os.path.realpath(core.P.app_bin):
+        return False
+    return run("systemctl", "is-enabled", "--quiet", core.SERVICE + ".service", check=False).returncode == 0
+
+
+def install_units(log=print):
+    P = core.P
+    for name, text in unit_files().items():
         write_atomic(os.path.join(SYSTEMD_DIR, name), text, 0o644)
-    link = "/usr/local/bin/unikop"
-    os.makedirs(os.path.dirname(link), exist_ok=True)
-    if os.path.islink(link) or os.path.exists(link):
-        os.unlink(link)
-    os.symlink(P.app_bin, link)
+    os.makedirs(os.path.dirname(BIN_LINK), exist_ok=True)
+    if os.path.islink(BIN_LINK) or os.path.exists(BIN_LINK):
+        os.unlink(BIN_LINK)
+    os.symlink(P.app_bin, BIN_LINK)
     if os.path.isdir(ON_BOOT_DIR):
         write_atomic(os.path.join(ON_BOOT_DIR, "20-unikop.sh"), ON_BOOT.format(app=P.app_bin), 0o755)
     run("systemctl", "daemon-reload")
@@ -178,6 +197,17 @@ def install_units():
     # --now: until the next reboot nothing else starts the timer — no fail-open, no firewall repair
     # after UniFi re-provisions, no subscription updates
     run("systemctl", "enable", "--now", core.SERVICE + "-maint.timer")
+    ensure_persist(log)
+
+
+def ensure_persist(log=print):
+    """The unikop-boot package (persist.py). Never stops an install: without it `unikop boot` by hand
+    after a firmware update still brings everything back."""
+    from . import persist
+    try:
+        persist.ensure(log)
+    except Exception as exc:
+        log(tr("предупреждение: автозапуск после обновления прошивки не настроен (%s); после обновления выполните unikop boot") % exc)
 
 
 # ---------------------------------------------------------------- nginx

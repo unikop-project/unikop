@@ -126,6 +126,18 @@ A release's `install.sh` knows its version and the archive's SHA-256: it downloa
 
 Install log: `/data/unikop/update/log`. To turn off the daily check: `UNIKOP_UPDATE_CHECK=0` in the timer's environment.
 
+### After a UniFi OS firmware update
+
+A firmware update replaces the system partition: the units in `/etc/systemd/system` are gone, `/data/unikop` stays. After the update UniFi reinstalls its own packages listed in `/etc/default/ubnt-dpkg-cache` from the copies in `/persistent/dpkg/`. unikop uses the same mechanism:
+
+1. The installer (and `unikop boot`) builds a tiny `unikop-boot` package, installs it and adds it to that cache. It puts the package into `/persistent/dpkg/<distribution>/packages/` itself and keeps a copy in `/data/unikop/boot/`. The package holds one unit, `unikop-boot.service`.
+2. After an update UniFi installs the package again; its unit runs `unikop restore`.
+3. `unikop restore` finds the units missing and does what `unikop boot` does: writes the units, builds the config, starts the core, the panel and the timer. When the units are in place (an ordinary reboot) it touches nothing.
+
+If the gateway has [unifi-on-boot](https://github.com/unredacted/unifi-on-boot) or udm-boot (there is `/data/on_boot.d`), unikop also puts its `20-unikop.sh` there, which calls the same `unikop restore`. That is a second, independent way back; two runs at once do not get in each other's way.
+
+The state is shown in Settings → System → About (the "After a firmware update" row) and by `unikop persist status`. Install the package again: `unikop persist install`; remove it: `unikop persist remove`. If unikop still does not come up after an update, run `/data/unikop/app/bin/unikop boot` and attach `unikop diag` to an issue.
+
 Other ways:
 
 - from a copied folder: `scp -r unikop root@192.168.1.1:/tmp/`, then `sh /tmp/unikop/install.sh`;
@@ -299,7 +311,9 @@ python3 unikop/tools/diag-awg-netns.py /tmp/my-awg.conf # a real server: externa
 | `unikop core [list\|install NAME\|use NAME\|ensure]` | cores: list, download, switch; `ensure` installs the pinned version of the chosen core |
 | `unikop ui enable\|disable\|status` | the "Unikop" card in Settings → VPN |
 | `unikop web enable\|disable` | turn the panel on or off in UniFi's nginx |
-| `unikop boot` | restores units after a firmware update |
+| `unikop boot` | write the units again and start the services (by hand after a firmware update) |
+| `unikop restore` | the same, only when the units are missing; this is how unikop comes back after a firmware update by itself |
+| `unikop persist [status\|install\|remove]` | the `unikop-boot` package in UniFi's package cache, see [After a firmware update](#after-a-unifi-os-firmware-update) |
 | `unikop language [ru\|en]` | language of the panel and messages |
 | `unikop diag [-o file] [--no-logs]` | diagnostic archive for an issue, see [Reporting a problem](#reporting-a-problem) |
 
@@ -377,7 +391,7 @@ Turn IPv6 off for the networks routed to unikop: **Settings → Networks → net
 - For grpc, `authority` is dropped: sing-box 1.13 cannot set it.
 - Rule sets downloaded through a section with WireGuard look up their server's address through the gateway's DNS.
 - "Local addresses direct" (`private_direct`) lets a device in the tunnel open an address in another VLAN on behalf of the gateway, past UniFi's inter-network rules. If that matters, turn `private_direct` off.
-- After a UniFi OS firmware update run `/data/unikop/app/bin/unikop boot`, or install unifi-common so the units are restored by themselves.
+- Coming back after a firmware update relies on UniFi's package cache (`ubnt-dpkg-cache`), which Ubiquiti does not document. If a new firmware changes it, run `unikop boot` by hand, see [After a firmware update](#after-a-unifi-os-firmware-update).
 - The Clash API listens on `127.0.0.1:9090`; its secret is in `/data/unikop/clash.secret`.
 
 ## Embedding into the UniFi interface

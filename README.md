@@ -126,6 +126,18 @@ curl -fsSL https://github.com/adkhomukha/unikop/releases/download/v0.3.2/install
 
 Журнал установки: `/data/unikop/update/log`. Отключить ежедневную проверку: `UNIKOP_UPDATE_CHECK=0` в окружении таймера.
 
+### После обновления прошивки UniFi OS
+
+Обновление прошивки заменяет системный раздел: юниты в `/etc/systemd/system` пропадают, а `/data/unikop` остаётся. UniFi сама переустанавливает после обновления свои пакеты, перечисленные в `/etc/default/ubnt-dpkg-cache`, из копий в `/persistent/dpkg/`. unikop пользуется этим же механизмом:
+
+1. Установщик (и `unikop boot`) собирает маленький пакет `unikop-boot`, ставит его и добавляет в этот кэш. Сам пакет кладёт в `/persistent/dpkg/<дистрибутив>/packages/`, копия лежит в `/data/unikop/boot/`. В пакете один юнит, `unikop-boot.service`.
+2. После обновления UniFi ставит пакет заново, его юнит запускает `unikop restore`.
+3. `unikop restore` видит, что юнитов нет, и делает то же, что `unikop boot`: пишет юниты, собирает конфиг, запускает ядро, панель и таймер. Если юниты на месте (обычная перезагрузка), команда ничего не трогает.
+
+Если на шлюзе стоит [unifi-on-boot](https://github.com/unredacted/unifi-on-boot) или udm-boot (есть `/data/on_boot.d`), unikop кладёт туда и свой `20-unikop.sh`, который вызывает тот же `unikop restore`. Это второй, независимый путь назад; два запуска сразу не мешают друг другу.
+
+Состояние видно в «Настройки → Система → О программе» (строка «После обновления прошивки») и по `unikop persist status`. Поставить пакет заново: `unikop persist install`; убрать: `unikop persist remove`. Если после обновления unikop всё-таки не поднялся, выполните `/data/unikop/app/bin/unikop boot` и приложите `unikop diag` к issue.
+
 Другие способы:
 
 - из скопированной папки: `scp -r unikop root@192.168.1.1:/tmp/`, затем `sh /tmp/unikop/install.sh`;
@@ -299,7 +311,9 @@ python3 unikop/tools/diag-awg-netns.py /tmp/my-awg.conf # реальный се�
 | `unikop core [list\|install NAME\|use NAME\|ensure]` | ядра: список, скачать, переключить; `ensure` ставит закреплённую версию выбранного ядра |
 | `unikop ui enable\|disable\|status` | карточка «Unikop» в Settings → VPN |
 | `unikop web enable\|disable` | включить или убрать панель из nginx UniFi |
-| `unikop boot` | восстановление юнитов после обновления прошивки |
+| `unikop boot` | записать юниты заново и запустить службы (вручную после обновления прошивки) |
+| `unikop restore` | то же, только если юнитов нет; так unikop возвращается после обновления прошивки сам |
+| `unikop persist [status\|install\|remove]` | пакет `unikop-boot` в кэше пакетов UniFi, см. [После обновления прошивки](#после-обновления-прошивки-unifi-os) |
 | `unikop language [ru\|en]` | язык панели и сообщений |
 | `unikop diag [-o файл] [--no-logs]` | диагностический архив для issue, см. [Сообщить об ошибке](#сообщить-об-ошибке) |
 
@@ -377,7 +391,7 @@ python3 unikop/tools/diag-awg-netns.py /tmp/my-awg.conf # реальный се�
 - Для grpc параметр `authority` отбрасывается: в sing-box 1.13 его нельзя задать.
 - Наборы правил, скачиваемые через секцию с WireGuard, ищут адрес своего сервера через DNS шлюза.
 - «Локальные адреса напрямую» (`private_direct`) позволяют устройству из туннеля открыть адрес в другой VLAN от имени шлюза, в обход правил UniFi между сетями. Если это важно, выключите `private_direct`.
-- После обновления прошивки UniFi OS выполните `/data/unikop/app/bin/unikop boot` или поставьте unifi-common: тогда юниты восстановятся сами.
+- Возвращение после обновления прошивки опирается на кэш пакетов UniFi (`ubnt-dpkg-cache`), который Ubiquiti не документирует. Если в новой прошивке он устроен иначе, выполните `unikop boot` вручную, см. [После обновления прошивки](#после-обновления-прошивки-unifi-os).
 - Clash API слушает `127.0.0.1:9090`, секрет лежит в `/data/unikop/clash.secret`.
 
 ## Встраивание в интерфейс UniFi

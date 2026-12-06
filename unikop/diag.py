@@ -213,6 +213,13 @@ def summary(dev, st, cfg):
         lines.append("core: ? (%s)" % exc)
     lines += ["%s: %s" % (k, v) for k, v in dev.items()]
     lines.append("service: %s" % st.get("service"))
+    try:
+        from . import persist
+        ps = persist.status()
+        lines.append("after firmware update: %s (package %s, cache %s, stored %s, on_boot.d %s)" % (
+            ps["state"], ps.get("package") or "-", ps.get("registered"), ps.get("stored"), ps.get("hook")))
+    except Exception as exc:
+        lines.append("after firmware update: ? (%s)" % exc)
     lines.append("dns: %s, redirect %s" % ((cfg.get("settings") or {}).get("dns_mode", "?"), st.get("dns_redirect")))
     lines.append("preserve_source_ip: %s" % bool((cfg.get("settings") or {}).get("preserve_source_ip")))
     for e in st.get("entries") or []:
@@ -231,6 +238,8 @@ def network():
     out = []
     for title, args in (
             ("systemctl status", ["systemctl", "--no-pager", "--lines=0", "status", core.SERVICE + "*"]),
+            ("unikop-boot", ["sh", "-c", "dpkg-query -W unikop-boot 2>&1; grep -H . /etc/default/ubnt-dpkg-* 2>&1 | head -n 30; "
+                             "ls /persistent/dpkg/*/packages/unikop-boot_* /persistent/dpkg/*/status/unikop-boot 2>&1; ls /data/on_boot.d 2>&1"]),
             ("iptables -t nat (unikop)", ["sh", "-c", "iptables -t nat -S | grep -i -E 'unikop|51[89][0-9]{2}' || true"]),
             ("iptables (unikop)", ["sh", "-c", "iptables -S | grep -i -E 'unikop|51[89][0-9]{2}' || true"]),
             ("ip rule", ["ip", "rule"]),
