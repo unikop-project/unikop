@@ -157,7 +157,12 @@ td .chip.mark+.chip,.row-link+.chip{margin-left:6px}
 .banner .toolbar{flex-wrap:wrap;margin-top:8px}
 .banner.warn{background:var(--warn-soft)}
 .banner.err{background:var(--red-soft)}
-.banner.ok{background:var(--ok-soft)}
+/* 0.4.6: success on the page's own surface with a green mark; the caveats are amber blocks inside, not a mix over green */
+.banner.ok{background:var(--surface);border:1px solid var(--border)}
+.srv-tools{border-bottom:1px solid var(--border)}.srv-tools input[type=search]{flex:1 1 220px;max-width:360px}
+.snap-file{border-top:1px solid var(--border)}.snap-file .hint{margin:8px 0 0}.secret-link{align-items:center}.secret-link .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+tr.ev-now td{font-weight:600}tr.ev-now td.muted{font-weight:400}
+.banner.ok>.grow>.title::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:8px;vertical-align:1px}
 .banner .attn{margin:10px 0 0;padding:8px 10px;border-radius:var(--radius);background:var(--warn-soft)}.banner .attn ul.notes{margin:4px 0 0}.attn-h{font-weight:600}
 .banner.ok .probe-next{background:var(--warn-soft)}
 span.order{display:inline-flex;gap:2px}
@@ -190,18 +195,22 @@ main.content:focus{outline:none}
 .drawer header h3{margin:0;font-size:18px;font-weight:600}
 .drawer header h3:focus{outline:none}.drawer header h3:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:4px}
 /* A drawer opened by a click or tap gets its heading focused for screen readers, without the ring. */
-html[data-input=pointer] .drawer header h3:focus-visible,html[data-input=pointer] [tabindex="-1"]:focus-visible{outline:none}
+/* 0.4.6: also before any input (a deep link opened on a phone): the ring on a focused heading is for keyboard users */
+html:not([data-input=key]) .drawer header h3:focus-visible,html:not([data-input=key]) [tabindex="-1"]:focus-visible{outline:none}
 .drawer header h3:focus-visible,p[tabindex="-1"]:focus-visible{outline-offset:4px;border-radius:4px}
 .drawer-title{min-width:0}.drawer-crumb{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .drawer .body{padding:18px 20px;overflow:auto;flex:1}
 .drawer footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 20px;border-top:1px solid var(--border)}
 .drawer footer .confirm-text{font-weight:500}
+.drawer footer.has-hint{flex-wrap:wrap!important}.drawer-hint{flex:1 1 100%;margin:0}.drawer footer.asking .drawer-hint{display:none}
 .drawer footer .toolbar.end{margin-left:auto}
 .drawer footer.asking{flex-wrap:wrap}
 .drawer footer.asking .confirm-text{flex:1 1 100%}
 .drawer footer.asking .toolbar{flex-wrap:wrap;margin-left:auto;justify-content:flex-end}
 .side-act .icon{display:none}
-@media (max-width:480px){.drawer footer:not(.asking){flex-wrap:nowrap;gap:8px}.drawer footer.asking .toolbar{width:100%}.drawer footer.asking .toolbar .btn{flex:1 1 auto}.drawer footer .toolbar{gap:8px}.side-act{padding:0;width:40px;justify-content:center}.side-act .icon{display:block}.side-act .lbl{display:none}}
+@media (max-width:480px){.drawer footer:not(.asking){flex-wrap:nowrap;gap:8px}.drawer footer.asking .toolbar{width:100%}.drawer footer.asking .toolbar .btn{flex:1 1 auto}.drawer footer .toolbar{gap:8px}.side-act{padding:0;width:40px;justify-content:center}.side-act .icon{display:block}.side-act .lbl{display:none}
+  /* 0.4.6: the destructive one keeps its word on a phone, not a bin icon beside the copy icon */
+  .side-act.danger{width:auto;padding:0 12px}.side-act.danger .icon{display:none}.side-act.danger .lbl{display:inline}}
 .form-error{margin:0;padding:10px 20px;border-top:1px solid var(--border);background:var(--red-soft);color:var(--text);font-size:13px}
 .form-warn{margin:0;padding:10px 20px;border-top:1px solid var(--border);background:var(--warn-soft);color:var(--text);font-size:13px;display:grid;gap:8px}
 details.raw{margin-top:6px;font-size:12px;color:var(--muted)}
@@ -749,6 +758,7 @@ kbd{opacity:1}.btn.primary kbd{border-color:rgba(255,255,255,.55)}
 .keys-sheet td.keys{white-space:nowrap;width:1%;padding-right:18px}.keys-sheet kbd{margin:0;font-size:12px;padding:3px 6px}
 .fine{max-width:62ch}
 .nav .count.bad{color:var(--red-text);font-weight:600}
+.nav .count.warn{color:var(--text);font-weight:600}.nav .count.warn::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--orange);margin-right:5px;vertical-align:1px}
 .mon-switch .seg .count{margin-left:6px;font-size:12px;font-variant-numeric:tabular-nums}
 .mon-switch .seg .count.bad{color:var(--red-text);font-weight:600}
 .seg button[aria-pressed=true] .count:not(.bad){color:var(--muted)}
@@ -1058,7 +1068,12 @@ html:has(body.embed){scrollbar-gutter:stable}
 .log-tools input[type=search]{flex:1;min-width:180px}
 .log-tools .seg button{padding:5px 10px;white-space:nowrap}
 .log-tools select{width:auto;flex:none}
-@media (max-width:600px){.log-tools .seg{width:100%;flex-wrap:wrap}.log-tools .seg button{flex:1 1 auto}.log-tools select{flex:1;min-width:0}.log-level{flex:1 1 100%}}
+.log-src-sel,.menu-pop .show-sm-flex{display:none}
+@media (max-width:600px){.log-tools .seg{width:100%;flex-wrap:wrap}.log-tools .seg button{flex:1 1 auto}.log-tools select{flex:1;min-width:0}
+  /* 0.4.6: source and level side by side, the search under them; «Скачать» moves into «⋯» */
+  .log-tools .log-src-seg{display:none}.log-tools .log-src-sel{display:block;flex:1 1 40%}.log-level{flex:1 1 55%;display:flex;align-items:center;gap:6px}
+  .hide-sm-flex{display:none}.menu-pop .show-sm-flex{display:flex}.log-tools input[type=search]{flex:1 1 100%}
+  .log-acts .menu-pop{right:auto;left:0}}
 .logs-body{margin-top:12px;border:1px solid var(--border);border-radius:var(--radius);max-height:calc(100vh - 300px);min-height:200px;overflow:auto;background:var(--surface-2)}
 ol.logs{list-style:none;margin:0;padding:4px 0;font-family:var(--mono);font-size:12.5px;line-height:1.45}
 ol.logs li{display:grid;grid-template-columns:auto 104px minmax(0,1fr);gap:10px;padding:3px 12px 3px 9px;border-left:3px solid transparent}
@@ -1167,7 +1182,6 @@ table.about:focus{outline:none}
 " включён IPv6, а туннель unikop несёт только IPv4: IPv6-трафик пойдёт мимо секций. Выключите IPv6 в сетях из правила.": " have IPv6 on, but the unikop tunnel carries IPv4 only: IPv6 traffic will bypass the sections. Turn IPv6 off in the networks of the policy.",
 " включён IPv6. Туннель unikop только IPv4, поэтому IPv6-трафик устройств идёт мимо секций и блокировок: YouTube, Google и сайты за Cloudflare часто открываются по IPv6 напрямую. Выключите IPv6 для сетей, которые направлены в unikop (Settings → Networks → сеть → IPv6 → Off).": " have IPv6 on. The unikop tunnel is IPv4 only, so devices' IPv6 traffic goes past sections and blocks: YouTube, Google and Cloudflare-fronted sites often open over IPv6 directly. Turn IPv6 off for the networks routed to unikop (Settings → Networks → network → IPv6 → Off).",
 " вместе с историей трафика?": " together with its traffic history?",
-" встала перед ": " was placed above ",
 " выбран вручную и не отвечает. Отвечает ": " is chosen by hand and does not answer. Answering: ",
 " выше.": " above.",
 " д назад": " d ago",
@@ -1195,16 +1209,19 @@ table.about:focus{outline:none}
 " не скачано": " not downloaded",
 " от ": " from ",
 " открыт: ": " is open: ",
+" открыта как черновик: проверьте изменения и нажмите «Применить».": " opened as a draft: check the changes and press \"Apply\".",
 " ош. · 15 мин": " err. · 15 min",
 " перед применением": " before applying",
 " по ": " to ",
 " пока не виден. Проверяю каждые 3 секунды…": " is not visible yet. Checking every 3 seconds…",
 " прервалась. Посмотрите журнал ниже или повторите.": " stopped halfway. See the log below or try again.",
+" при проверке · загрузятся при «Применить»": " when checked · they load on \"Apply\"",
 " при следующей проверке.": " at the next check.",
 " с ": " from ",
 " с ошибкой": " with errors",
 " с. Откройте пару сайтов на устройстве из правила Policy Engine.": " s left. Open a couple of sites on a device from the Policy Engine rule.",
 " секции ": " of the section ",
+" секция не сработает: весь её трафик заберёт ": " the section will not work: all its traffic is taken by ",
 " теперь «Напрямую».": " now \"Direct\".",
 " убран из секции; в «Серверах» он остался.": " removed from the section; it stays in «Servers».",
 " удалена.": " deleted.",
@@ -1236,6 +1253,7 @@ table.about:focus{outline:none}
 " → Permissions: Contents — Read-only. Токен хранится на роутере, в панель не возвращается.": " → Permissions: Contents — Read-only. The token stays on the router and is never sent back to the panel.",
 "), поэтому адреса добавятся в черновик. Проверьте его и примените всё вместе.": "), so the addresses are added to the draft. Review it and apply everything together.",
 "). Перезапустите её по SSH: systemctl restart unikop-api": "). Restart it over SSH: systemctl restart unikop-api",
+"). Попробуйте ещё раз; если повторяется — журнал панели по SSH: journalctl -u unikop-api -n 50": "). Try again; if it repeats, see the panel log over SSH: journalctl -u unikop-api -n 50",
 "): «Сохранять IP устройств» включится после «Применить».": "): \"Keep device IPs\" turns on after Apply.",
 "+ Группа": "+ Group",
 "+ Набор": "+ Rule set",
@@ -1286,11 +1304,11 @@ table.about:focus{outline:none}
 ": трафик сейчас идёт мимо unikop. Ниже — то, что было до остановки.": ": traffic is bypassing unikop right now. Below is what happened before it stopped.",
 "; возможно: ": "; possibly: ",
 "BitTorrent всегда напрямую": "BitTorrent always direct",
-"Bootstrap DNS (для имён DNS-серверов)": "Bootstrap DNS (for DNS server names)",
 "Content Wizard оставьте Off: какие сайты куда идут, решают секции unikop.": "Leave Content Wizard Off: unikop's sections decide which sites go where.",
 "DNS UniFi — как без unikop": "UniFi DNS — as without unikop",
 "DNS sing-box (для устройств)": "sing-box DNS (for devices)",
 "DNS sing-box не проверялся: устройства спрашивают DNS UniFi (Настройки → Маршрутизация → DNS).": "sing-box DNS wasn't checked: devices ask UniFi DNS (Settings → Routing → DNS).",
+"DNS для адресов DNS-серверов (bootstrap)": "DNS for the DNS servers' addresses (bootstrap)",
 "DNS не ответил": "DNS did not answer",
 "DNS не отвечает": "DNS is not answering",
 "DNS только для устройств": "DNS only for devices",
@@ -1334,6 +1352,7 @@ table.about:focus{outline:none}
 "unikop сам ответит им на DNS: сайты из списков получат FakeIP и откроются через сервер по имени, даже если DNS провайдера подменяет адреса. Вступит в силу после «Применить».": "unikop will answer their DNS itself: the sites in the lists get FakeIP and open through the server by name, even if the ISP's DNS swaps addresses. Takes effect after «Apply».",
 "«": "\"",
 "«Готово» в открытой панели": "«Done» in the open panel",
+"«Готово» сохранит правку в черновик, заработает она после «Применить».": "\"Done\" keeps the edit in the draft; it takes effect after \"Apply\".",
 "«Применить» запустит её снова, или по SSH:": "\"Apply\" starts it again, or over SSH:",
 "«Применить» не удастся: файл ядра не установлен": "Apply will fail: the core file is not installed",
 "«Применить» перезапустит службу unikop: соединения прервутся на пару секунд.": "\"Apply\" restarts the unikop service: connections drop for a couple of seconds.",
@@ -1371,6 +1390,7 @@ table.about:focus{outline:none}
 "Адрес уйдёт на ": "The address will be sent to ",
 "Адреса": "Addresses",
 "Адреса разные. У крупных сайтов (CDN) так бывает; если сайт при этом не открывается напрямую, вероятна подмена DNS провайдером.": "The addresses differ. That's normal for big sites (CDN); if the site also doesn't open directly, the ISP is probably spoofing DNS.",
+"Адреса сайтов: IPv4 или IPv6": "Site addresses: IPv4 or IPv6",
 "Адреса совпадают: подмены DNS нет.": "The addresses match: no DNS spoofing.",
 "Адреса устройств доходят (": "Device addresses come through (",
 "Активные": "Active",
@@ -1400,6 +1420,7 @@ table.about:focus{outline:none}
 "В сетях ": "The networks ",
 "В списках блокировок не найден": "Not on the block lists",
 "В старых версиях UniFi Network это Settings → Routing → Policy-Based Routes (или Traffic Routes).": "In older UniFi Network versions this is Settings → Routing → Policy-Based Routes (or Traffic Routes).",
+"В файле ссылки серверов, адреса подписок и ключи: храните его как пароль. Загруженный файл откроется черновиком.": "The file holds server links, subscription addresses and keys: keep it like a password. A loaded file opens as a draft.",
 "В файле — закрытый ключ туннеля. Он работает только внутри роутера, но пересылать файл всё равно не нужно. Ключ не меняется при «Применить», так что VPN Client настраивается один раз.": "The file holds the tunnel's private key. It only works inside the router, but there is still no need to pass the file around. Apply does not change the key, so the VPN Client is set up once.",
 "В черновике уже есть другие изменения (": "The draft already has other changes (",
 "Ваш VPN": "Your VPN",
@@ -1490,7 +1511,7 @@ table.about:focus{outline:none}
 "Готово": "Done",
 "Готово к установке: ": "Ready to install: ",
 "Готово: после обновления прошивки unikop вернётся сам": "Done: unikop will come back by itself after a firmware update",
-"Готовые списки трёх проектов; роутер скачивает их сам и обновляет по расписанию из «Настройки → Обновления». Чтобы YouTube или Telegram шли иначе, чем остальной большой список, вынесите их в отдельную секцию выше.": "Ready-made lists from three projects; the router downloads them itself and updates them on the schedule in Settings → Updates. To route YouTube or Telegram differently from the rest of a big list, put them in a separate section above.",
+"Готовые списки трёх проектов; роутер скачивает их сам и обновляет по расписанию из «Настройки → Списки и наборы правил». Чтобы YouTube или Telegram шли иначе, чем остальной большой список, вынесите их в отдельную секцию выше.": "Ready-made lists from three projects; the router downloads them itself and updates them on the schedule in Settings → Lists and rule sets. To route YouTube or Telegram differently from the rest of a big list, put them in a separate section above.",
 "Группа": "Group",
 "Группа с таким именем уже есть": "A group with this name already exists",
 "Группировать": "Group",
@@ -1557,6 +1578,9 @@ table.about:focus{outline:none}
 "Забыть устройство…": "Forget device…",
 "Загружаю…": "Loading…",
 "Загрузите .conf в Settings → VPN → VPN Client → WireGuard, затем направьте устройства в него через Policy Engine.": "Upload the .conf in Settings → VPN → VPN Client → WireGuard, then route devices to it with Policy Engine.",
+"Загрузить из файла…": "Load from a file…",
+"Загрузить серверы": "Load servers",
+"Загрузить серверы подписки снова, не дожидаясь расписания:": "Load the subscription's servers again without waiting for the schedule:",
 "Загрузка списков…": "Loading lists…",
 "Загрузка…": "Loading…",
 "Задержка": "Latency",
@@ -1568,6 +1592,7 @@ table.about:focus{outline:none}
 "Закрыть без сохранения": "Close without saving",
 "Закрыть панель или меню": "Close the panel or menu",
 "Заменить": "Replace",
+"Запас скорости": "Speed margin",
 "Записей нет.": "No entries.",
 "Записи логов": "Log records",
 "Записи логов, новые сверху": "Log entries, newest first",
@@ -1640,6 +1665,7 @@ table.about:focus{outline:none}
 "Конфиг WireGuard или AmneziaWG (.conf)": "WireGuard or AmneziaWG config (.conf)",
 "Конфиг проверится сам, как только вы его вставите.": "The config is checked as soon as you paste it.",
 "Конфигурация ещё не применялась: показано по сохранённой.": "The configuration has not been applied yet: this is from the saved one.",
+"Конфигурация из файла ": "The configuration from the file ",
 "Конфигурация применена, но состояние роутера не загрузилось: ": "The config is applied, but the router's state did not load: ",
 "Конфигурация сохранена, но служба не работает: ": "The configuration is saved, but the service isn't running: ",
 "Конфигурация, работавшая до ": "The configuration that ran until ",
@@ -1665,6 +1691,7 @@ table.about:focus{outline:none}
 "На роутере нет этой команды": "The router does not have this command",
 "На роутере сохранена конфигурация, которая не запущена: правка по SSH или неудачное применение. Работает прежняя.": "The router holds a saved configuration that isn't running: an edit over SSH or a failed apply. The previous one is running.",
 "На роутере: ": "On the router: ",
+"На этой прошивке unikop не возвращается сам после её обновления. После обновления выполните по SSH:": "On this firmware unikop does not come back by itself after a firmware update. After an update, run over SSH:",
 "Наборы правил": "Rule sets",
 "Нажмите Apply Changes. Через несколько секунд клиент станет Connected.": "Click Apply Changes. In a few seconds the client becomes Connected.",
 "Нажмите «Проверить», чтобы разобрать JSON.": "Press Check to parse the JSON.",
@@ -1677,8 +1704,10 @@ table.about:focus{outline:none}
 "Найдено: ": "Found: ",
 "Найдено; проверим после шага ": "Found; checked after step ",
 "Найти секцию": "Find a section",
+"Найти сервер": "Find a server",
 "Найти список": "Find a list",
 "Найти список: YouTube, AI, Telegram…": "Find a list: YouTube, AI, Telegram…",
+"Найти: имя, адрес, формат": "Find: name, address, format",
 "Направление": "Direction",
 "Напрямую": "Direct",
 "Напрямую (правило)": "Direct (rule)",
@@ -1729,6 +1758,7 @@ table.about:focus{outline:none}
 "Ни один VPN Client в UniFi не смотрит на unikop, поэтому трафик устройств сюда не попадает.": "No UniFi VPN Client points at unikop, so no device traffic reaches it.",
 "Ни один сервер не прошёл фильтр — проверьте «Фильтр серверов».": "No server passed the filter. Check \"Server filter\".",
 "Ниже": "Down",
+"Ниже ": "Below ",
 "Ничего не найдено": "Nothing found",
 "Ничего не найдено.": "Nothing found.",
 "Ничего не нашлось.": "Nothing found.",
@@ -1753,6 +1783,7 @@ table.about:focus{outline:none}
 "Обновить": "Refresh",
 "Обновить до ": "Update to ",
 "Обновить сейчас": "Update now",
+"Обновить серверы": "Update servers",
 "Обновить состояние": "Reload state",
 "Обновление списков": "List updates",
 "Обновления unikop": "unikop updates",
@@ -1767,6 +1798,7 @@ table.about:focus{outline:none}
 "Объём": "Volume",
 "Обычно его обрывает провайдер или фильтрация по пути к серверу.": "Usually cut by the ISP or by filtering on the way to the server.",
 "Обычно это неверные настройки сервера (SNI, ключ, Reality) или подмена трафика по пути.": "Usually wrong server settings (SNI, key, Reality) or interception on the way.",
+"Оставить как есть": "Keep it as it is",
 "Оставить ссылкой": "Keep as a link",
 "Остальные": "Remaining",
 "Останавливается только служба, панель продолжает работать. После перезагрузки роутера служба запустится снова.": "Only the service stops; the panel keeps running. The service starts again after a router reboot.",
@@ -1823,6 +1855,7 @@ table.about:focus{outline:none}
 "Ошибка ядра": "Core error",
 "Ошибки": "Errors",
 "Ошибки за 15 мин": "Errors in 15 min",
+"Ошибки за 15 минут": "Errors in 15 minutes",
 "Ошибки за 15 минут, собранные по причине: ошибки одного сервера — одна проблема, сбои DNS — одна, остальные — по адресу. Красное — повторяется или задевает несколько сайтов и устройств, жёлтое — разовый сбой.": "Errors from the last 15 minutes, grouped by cause: one server's errors are one problem, DNS failures are one, the rest are grouped by address. Red means it repeats or hits several sites and devices, yellow is a one-off failure.",
 "Ошибки соединений по устройствам — на странице": "Connection errors by device are on the page",
 "Ошибок": "Errors",
@@ -1844,7 +1877,6 @@ table.about:focus{outline:none}
 "Перейти к содержимому": "Skip to content",
 "Перейти на релиз ": "Switch to release ",
 "Переключается сразу, без «Применить».": "Switches immediately, without \"Apply\".",
-"Переключать, если быстрее на": "Switch if faster by",
 "Переключаю…": "Switching…",
 "Переключение": "Switch",
 "Переключений пока нет. История пишется раз в минуту, пока работает панель.": "No switches yet. History is recorded once a minute while the panel is running.",
@@ -1896,6 +1928,7 @@ table.about:focus{outline:none}
 "Показать ещё ": "Show ",
 "Показать ошибки": "Show errors",
 "Показать ошибки устройства": "Show this device's errors",
+"Показать ссылку": "Show link",
 "Показать устройства": "Show devices",
 "Получено": "Received",
 "Получено + отдано, по секциям": "Received + sent, by section",
@@ -1909,11 +1942,13 @@ table.about:focus{outline:none}
 "Порты от 1 до 65535 через запятую, диапазон через дефис: 443, 50000-65535": "Ports from 1 to 65535 separated by commas, ranges with a hyphen: 443, 50000-65535",
 "Порядок": "Order",
 "После обновления прошивки": "After a firmware update",
+"После обновления прошивки UniFi unikop не запустится сам, и сеть через него пропадёт.": "After a UniFi firmware update unikop will not start by itself, and the network through it will go down.",
 "После того как вы начали правки, конфигурацию на роутере сохранили из другой вкладки или по SSH. Ваши правки остались в черновике — откройте «Черновик», проверьте список изменений относительно новой конфигурации и примените снова.": "After you started editing, the config on the router was saved from another tab or over SSH. Your edits are kept as the draft: open \"Draft\", check the changes against the new config and apply again.",
 "Последнее": "Last",
 "Последние соединения": "Recent connections",
 "Последний трафик": "Last traffic",
 "Последняя попытка обновить не удалась: ": "The last update attempt failed: ",
+"Поставить выше ": "Put it above ",
 "Поставить перед ": "Move above ",
 "Похоже на содержимое подписки, а не на ссылку сервера: вставьте её https-адрес в тип «Подписка».": "This looks like the contents of a subscription, not a server link: paste its https address into the \"Subscription\" type.",
 "Почему не запустилось — в журнале:": "Why it didn't start is in the log:",
@@ -1939,7 +1974,6 @@ table.about:focus{outline:none}
 "Причина": "Reason",
 "Причина — в журнале:": "The log has the reason:",
 "Проблема": "Problem",
-"Проблемы за 15 минут": "Problems in 15 minutes",
 "Проверить": "Test",
 "Проверить все": "Check all",
 "Проверить задержку": "Test latency",
@@ -2025,7 +2059,6 @@ table.about:focus{outline:none}
 "Свой адрес…": "Custom address…",
 "Связь прервалась, но конфигурация применена": "The connection dropped, but the config is applied",
 "Сейчас": "Current",
-"Сейчас выбран другой сервер, чем в последней записи: история пишется раз в минуту, и быстрое переключение туда и обратно между записями в неё не попадает.": "A different server is selected now than in the latest entry: history is written once a minute, and a quick switch there and back between entries doesn't make it in.",
 "Сейчас работает": "Working now",
 "Сейчас:": "Now:",
 "Секции": "Sections",
@@ -2069,8 +2102,7 @@ table.about:focus{outline:none}
 "Скачать ": "Download ",
 "Скачать .conf": "Download .conf",
 "Скачать диагностический архив": "Download the diagnostic archive",
-"Скачать подписку снова, не дожидаясь расписания:": "Download the subscription again without waiting for the schedule:",
-"Скачать снова": "Download again",
+"Скачать текущую": "Download current",
 "Скачивать через секцию": "Download through section",
 "Скачиваю подписку…": "Downloading the subscription…",
 "Скачиваю…": "Downloading…",
@@ -2084,6 +2116,7 @@ table.about:focus{outline:none}
 "Скопировать сообщение": "Copy message",
 "Скорость": "Throughput",
 "Скрыт, чтобы не попасть на скриншот.": "Hidden so it doesn't show up in screenshots.",
+"Скрыта, чтобы не попасть на скриншот: в ней ключ доступа.": "Hidden so it does not end up in a screenshot: it holds the access key.",
 "Скрыть": "Hide",
 "Скрыть «Подключение к UniFi»": "Hide \"Connect to UniFi\"",
 "Скрыть сообщение": "Dismiss message",
@@ -2094,6 +2127,7 @@ table.about:focus{outline:none}
 "Служба unikop перезапускается: открытые соединения прервутся на пару секунд.": "The unikop service is restarting: open connections drop for a couple of seconds.",
 "Служба unikop перезапустится, соединения устройств оборвутся на несколько секунд.": "The unikop service will restart; device connections drop for a few seconds.",
 "Служба аварийно завершилась": "The service crashed",
+"Служба видит устройства под их адресами, а не под адресом туннеля: UniFi перестаёт подменять адреса (NAT) для своего VPN Client.": "The service sees devices by their own addresses, not the tunnel's: UniFi stops rewriting addresses (NAT) for its VPN Client.",
 "Служба ещё не запускалась": "Service hasn't run yet",
 "Служба ещё работает на уже запущенном процессе, но следующий перезапуск (или «Применить») не удастся, пока ядро не установлено.": "The service still runs on the process already started, but the next restart (or Apply) will fail until the core is installed.",
 "Служба завершилась с ошибкой": "The service exited with an error",
@@ -2166,7 +2200,6 @@ table.about:focus{outline:none}
 "Ссылка проверится сама, как только вы её вставите.": "The link is checked as soon as you paste it.",
 "Ссылка, WireGuard или JSON": "Link, WireGuard or JSON",
 "Статические записи": "Static records",
-"Стратегия": "Strategy",
 "Стратегия DNS": "DNS strategy",
 "Строю маршрут… до минуты": "Tracing the route… up to a minute",
 "Суффикс имён": "Name suffix",
@@ -2217,14 +2250,15 @@ table.about:focus{outline:none}
 "Туннель между UniFi и unikop несёт только IPv4. Если в сети включён IPv6, устройства открывают по нему YouTube, Google и сайты за Cloudflare напрямую — секции, блокировки и DNS через sing-box этот трафик не видят. Выключите IPv6 для сетей, которые направлены в unikop.": "The tunnel between UniFi and unikop carries IPv4 only. If a network has IPv6 on, devices open YouTube, Google and Cloudflare-fronted sites over it directly — sections, blocks and DNS through sing-box never see that traffic. Turn IPv6 off for the networks routed to unikop.",
 "У секции нет условий: она не поймает трафик. Без условий её оставляют, только если она нужна для «DNS через секцию» или «Скачивать через секцию».": "The section has no conditions, so it won't match any traffic. Keep it without conditions only if it serves \"DNS through section\" or \"Download through section\".",
 "У секции один сервер. Добавьте запасной: unikop будет переключаться на него сам, пока этот не отвечает. Или временно отправьте секцию напрямую.": "The section has one server. Add a backup: unikop will switch to it on its own while this one is not answering. Or send the section direct for now.",
-"Убирает NAT UniFi только для своего VPN Client.": "Removes UniFi's NAT for its own VPN Client only.",
 "Убирать неактивные через": "Remove inactive after",
 "Убрана из секций: ": "Removed from sections: ",
 "Убрано из списка: ": "Removed from the list: ",
+"Убрано серверов, которые не используются: ": "Servers no section uses, removed: ",
 "Убрать": "Remove",
 "Убрать из интерфейса UniFi": "Remove from UniFi UI",
 "Убрать из секции": "Remove from the section",
 "Убрать из списка: ": "Remove from the list: ",
+"Убрать неиспользуемые": "Remove unused",
 "Убрать список": "Remove list",
 "Убрать устройство из списка вместе с историей трафика. Если оно снова выйдет в сеть через unikop, то появится опять.": "Remove the device from the list together with its traffic history. If it goes online through unikop again, it will reappear.",
 "Убрать фильтр: ": "Remove filter: ",
@@ -2272,7 +2306,7 @@ table.about:focus{outline:none}
 "Устройства получают для сайтов из списков адрес 198.18.x.x, а sing-box подключается к серверу по имени сайта — не по адресу, который выдал чужой DNS. Только для устройств выше: устройство, чей трафик идёт мимо unikop, по такому адресу никуда не попадёт.": "Devices get a 198.18.x.x address for the sites in the lists, and sing-box connects through the server by the site's name, not by the address some other DNS gave out. Only for the devices above: a device whose traffic bypasses unikop gets nowhere with such an address.",
 "Устройства попадают в секции unikop через WireGuard VPN Client в UniFi Network. Пять шагов, около пяти минут; панель проверяет роутер сама и отмечает, что уже сделано.": "Devices reach unikop's sections through a WireGuard VPN Client in UniFi Network. Five steps, about five minutes; the panel checks the router itself and marks what is done.",
 "Устройства спрашивают DNS у UniFi, а он — у провайдера: провайдер видит имена всех сайтов, и прокси получает адрес, который выдал провайдер. Ниже — DNS для запросов, которые устройства сами шлют на внешние серверы (8.8.8.8 и т. п.).": "Devices ask UniFi for DNS, and UniFi asks the ISP: the ISP sees the names of all sites, and the proxy gets the address the ISP gave. Below is the DNS for queries devices send to outside servers themselves (8.8.8.8 and so on).",
-"Устройства → Policy Engine UniFi → ": "Devices → UniFi Policy Engine → ",
+"Устройства → правило UniFi (Policy Engine) → ": "Devices → UniFi rule (Policy Engine) → ",
 "Устройство": "Device",
 "Устройство без имени: задайте ему имя в UniFi (Client Devices) — здесь оно появится само.": "A device has no name: name it in UniFi (Client Devices) and it shows here.",
 "Устройство не дождалось ответа": "The device stopped waiting",
@@ -2286,6 +2320,7 @@ table.about:focus{outline:none}
 "Уточнить: порты, устройства, точки входа": "Narrow down: ports, devices, entry points",
 "Уточнить: устройство, порт": "Refine: device, port",
 "Учитывается только с «Сохранять IP устройств».": "Only counts with \"Keep device IPs\" on.",
+"Файл не JSON: ": "The file is not JSON: ",
 "Файл точки входа": "Entry point file",
 "Файл ядра не установлен: сначала он скачается, затем правки применятся": "The core file is not installed: it is downloaded first, then the edits are applied",
 "Фильтр серверов": "Server filter",
@@ -2312,7 +2347,7 @@ table.about:focus{outline:none}
 "Что не работает": "What's not working",
 "Что нового": "What's new",
 "Что показывать на графике": "What the chart shows",
-"Что попадает": "What it catches",
+"Что попадает": "What it matches",
 "Что случилось": "What happened",
 "Что создаст шаблон": "What the template creates",
 "Что станет с устройствами секций, зависит от правила в Policy Engine:": "What happens to the sections' devices depends on the Policy Engine rule:",
@@ -2324,6 +2359,7 @@ table.about:focus{outline:none}
 "Эти настройки не ждут «Применить»: меняются сразу.": "These settings do not wait for Apply: they change at once.",
 "Это адрес подписки — открыт тип «Подписка».": "This is a subscription address — switched to the \"Subscription\" type.",
 "Это адрес подписки, а не ссылка сервера.": "This is a subscription address, not a server link.",
+"Это не конфигурация unikop: в файле нет списка секций.": "This is not a unikop configuration: the file has no list of sections.",
 "Этого сервера больше нет в «Серверах»: уберите его из секции.": "This server is no longer in «Servers»: remove it from the section.",
 "Этот список": "This list",
 "Ядро": "Core",
@@ -2371,6 +2407,7 @@ table.about:focus{outline:none}
 "вся подсеть ": "the whole subnet ",
 "вход «": "entry \"",
 "выбор серверов": "server choice",
+"выбран сейчас; переключение между записями истории": "selected now; switched between history samples",
 "выбрано": "selected",
 "выбрано · не установлено": "chosen · not installed",
 "выкл.": "off",
@@ -2389,7 +2426,6 @@ table.about:focus{outline:none}
 "есть правки": "edited",
 "ещё ": "more: ",
 "ещё не было": "none yet",
-"ещё не загружена": "not loaded yet",
 "за ": "in ",
 "за 15 мин: ": "in 15 min: ",
 "за 15 минут: ": "in 15 minutes: ",
@@ -2487,6 +2523,7 @@ table.about:focus{outline:none}
 "ошибки": "errors",
 "ошибки соединений": "connection errors",
 "ошибок": "errors",
+"ошибок за 15 минут: ": "errors in 15 minutes: ",
 "ошибок соединений": "connection errors",
 "пауза": "paused",
 "передали ": "carried ",
@@ -2525,10 +2562,6 @@ table.about:focus{outline:none}
 "предупреждений": "warnings",
 "предупреждения": "warnings",
 "применено ": "applied ",
-"проблем": "problems",
-"проблем за 15 минут: ": "problems in 15 minutes: ",
-"проблема": "problem",
-"проблемы": "problems",
 "проверено ": "checked ",
 "проверено в ": "checked at ",
 "проверить не удалось": "check failed",
@@ -2554,13 +2587,13 @@ table.about:focus{outline:none}
 "сайтов": "sites",
 "сбои": "failures",
 "сбой сервера": "server failure",
-"своей записи": "own entry",
+"своей записи": "custom entry",
 "свои адреса": "own addresses",
-"своих записей": "own entries",
-"своих записи": "own entries",
-"своих записях": "own entries",
+"своих записей": "custom entries",
+"своих записи": "custom entries",
+"своих записях": "custom entries",
 "свой адрес секции ": "an own address of the section ",
-"своя запись": "own entry",
+"своя запись": "custom entry",
 "сейчас": "current",
 "сейчас ": "now ",
 "сейчас выбран ": "currently selected ",
@@ -2582,11 +2615,12 @@ table.about:focus{outline:none}
 "серверов": "servers",
 "серверов из подписок": "servers from subscriptions",
 "серверы": "servers",
+"серверы ещё не загружены": "servers not loaded yet",
+"серверы загрузятся при «Применить»": "servers load on \"Apply\"",
 "сеть": "network",
 "слишком много перезапусков подряд": "too many restarts in a row",
 "слово в адресе": "word in the address",
 "служба не работает": "service not running",
-"сначала «Применить»": "\"Apply\" first",
 "совпадает с текущей": "same as the current one",
 "соединение": "connection",
 "соединений": "connections",
@@ -2644,10 +2678,8 @@ let LANG = (() => { try { const l = localStorage.getItem("unikop.lang"); return 
 let EN = null;
 const enStrings = () => EN || (EN = JSON.parse(document.getElementById("en-strings").textContent));
 const T = (s) => { if (LANG !== "en") return s; const en = enStrings(); return Object.prototype.hasOwnProperty.call(en, s) ? en[s] : s; };
-function problemCount(list) {
-  const errs = list.reduce((a, p) => a + (p.rows ? p.rows.length : 0), 0);
-  return plural(list.length, "проблема", "проблемы", "проблем") + (errs > list.length ? " (" + plural(errs, "ошибка", "ошибки", "ошибок") + ")" : "");
-}
+const errorTotal = (list) => Math.max(list.length, list.reduce((a, p) => a + (p.rows ? p.rows.length : 0), 0));
+const problemCount = (list) => plural(errorTotal(list), "ошибка", "ошибки", "ошибок");
 function plural(n, one, few, many) {
   if (LANG === "en") return n + " " + (n === 1 ? T(one) : T(many));
   const m10 = n % 10, m100 = n % 100;
@@ -2727,7 +2759,7 @@ function httpMessage(status) {
   if (status === 404) return T("Роутер не знает адрес панели (HTTP 404). Включите её снова по SSH: unikop web enable");
   if (status === 413) return T("Запрос слишком большой (HTTP 413)");
   if (status >= 502 && status <= 504) return T("Служба панели не отвечает (HTTP ") + status + T("). Перезапустите её по SSH: systemctl restart unikop-api");
-  return T("Ошибка сервера (HTTP ") + status + ")";
+  return T("Ошибка сервера (HTTP ") + status + T("). Попробуйте ещё раз; если повторяется — журнал панели по SSH: journalctl -u unikop-api -n 50");
 }
 function apiError(status, message, stage) {
   const e = new Error(message || httpMessage(status));
@@ -2780,11 +2812,17 @@ const TOAST_KINDS = { ok: "ok", warn: "warn", err: "err" };
 function toast(msg, kind = "", action = null) {
   const el = h("div", { class: "toast " + kind, role: kind === "err" ? "alert" : null, "data-toast": action && action.key || null },
     h("span", { class: "dot " + (TOAST_KINDS[kind] || ""), "aria-hidden": "true" }), h("span", {}, msg),
-    action ? h("button", { class: "btn small", type: "button", onclick: () => { el.remove(); action.run(); } }, action.label) : null);
+    action ? h("button", { class: "btn small", type: "button", onclick: () => { el.remove(); action.run(); } }, action.label) : null,
+    kind === "err" ? h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: () => el.remove() }, icon("close")) : null);
   const box = $("toasts");
   while (box.children.length >= 2) box.firstElementChild.remove();
   box.append(el);
-  setTimeout(() => el.remove(), action ? 12000 : kind === "err" ? 9000 : 4500);
+  if (kind === "err") return;
+  let left = action ? 12000 : 4500, since = Date.now(), timer = setTimeout(() => el.remove(), left);
+  const pause = () => { if (!timer) return; clearTimeout(timer); timer = null; left -= Date.now() - since; };
+  const resume = () => { if (timer || el.matches(":hover") || el.contains(document.activeElement)) return; since = Date.now(); timer = setTimeout(() => el.remove(), Math.max(left, 1500)); };
+  el.addEventListener("pointerenter", pause); el.addEventListener("focusin", pause);
+  el.addEventListener("pointerleave", resume); el.addEventListener("focusout", () => setTimeout(resume, 0));
 }
 function dropToasts(key) { document.querySelectorAll("#toasts [data-toast]").forEach((t) => { if (t.dataset.toast === key) t.remove(); }); }
 function cmd(text) {
@@ -3027,6 +3065,7 @@ async function saveAndApply(force) {
   const ahead = probeTargets();
   if (ahead.length) { ahead.forEach((r) => { r.delays = null; r.after = true; }); S.notice.probe = ahead; }
   render();
+  ensureColors(S.cfg);  // 0.4.6: the colours sections had on screen are written down with the config
   const draft = S.cfg, base = S.saved, baseRev = S.revision;
   let res;
   try {
@@ -3220,6 +3259,9 @@ function probeView(n) {
 async function openSnapshot(id, at, apply) {
   let cfg;
   try { cfg = (await api("snapshots/" + encodeURIComponent(id))).config; } catch (e) { toast(plainError(e.message).text, "err"); return; }
+  openConfig(cfg, T("Конфигурация, работавшая до ") + fmtTime(at) + T(", открыта как черновик: проверьте изменения и нажмите «Применить»."), apply);
+}
+function openConfig(cfg, opened, apply) {
   const was = S.cfg, uids = S.cfg.sections.map((s) => s._uid), saved = JSON.parse(S.saved), used = new Set();
   cfg.settings = Object.assign({}, cfg.settings);
   if ((S.cfg.settings || {}).language !== undefined) cfg.settings.language = S.cfg.settings.language; else delete cfg.settings.language;
@@ -3233,7 +3275,7 @@ async function openSnapshot(id, at, apply) {
   if (!dirty()) { toast(T("Эта конфигурация уже работает: менять нечего.")); return; }
   if (apply) { saveAndApply(true); return; }  // it ran before: no preflight between the owner and the way back
   showChanges(true);
-  toast(T("Конфигурация, работавшая до ") + fmtTime(at) + T(", открыта как черновик: проверьте изменения и нажмите «Применить»."), "",
+  toast(opened, "",
     { label: T("Отменить"), run: () => { S.cfg = was; S.cfg.sections.forEach((s, i) => tagUid(s, uids[i])); render(); } });
 }
 
@@ -3259,7 +3301,8 @@ function sectionChange(s) {
   const saved = JSON.parse(S.saved).sections;
   const i = String(s._uid || "").startsWith("saved:") ? +s._uid.slice(6) : -1;
   if (i < 0) return "new";
-  return JSON.stringify(saved[i]) === JSON.stringify(s) ? null : "changed";
+  const bare = (x) => JSON.stringify(Object.assign({}, x, { color: undefined }));
+  return bare(saved[i]) === bare(s) ? null : "changed";
 }
 const SECTION_FIELDS = { destinations: "свои адреса", ports: "порты", devices: "устройства", all_traffic_devices: "весь трафик устройств",
   urltest: "выбор серверов", entries: "точки входа", match_all: "весь трафик", rule_sets: "наборы правил", failover: "резерв" };
@@ -3466,7 +3509,7 @@ function connSummary(s, c) {
   if (c.type === "wireguard") return wgSummary(c.conf || "");
   if (c.type === "json") return T("JSON sing-box") + ((c.outbound || {}).server ? " · " + c.outbound.server + (c.outbound.server_port ? ":" + c.outbound.server_port : "") : "");
   const info = (S.status.subscriptions || {})[subKey(s, c)];
-  return T("подписка · ") + (info && info.updated ? (plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated)) : T("ещё не загружена"));
+  return T("подписка · ") + (info && info.updated ? (plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated)) : savedSubscription(c) ? T("серверы ещё не загружены") : subPendingText(c));
 }
 const MODES = { urltest: "Самый быстрый", fallback: "По приоритету", selector: "Вручную" };
 function routeSummary(s) {
@@ -3627,15 +3670,16 @@ function serviceInfo() {
       if (st.stopped_by_user) return { dot: "warn", label: T("Остановлена из панели"), start: true };
       return st.applied_at
         ? { dot: "err", label: T("Служба остановлена"), detail: T("«Применить» запустит её снова, или по SSH:"), cmd: "systemctl start unikop", apply: true }
-        : { dot: "err", label: T("Служба ещё не запускалась"), detail: T("Создайте секции и нажмите «Применить».") };
+        : { dot: "idle", label: T("Служба ещё не запускалась"), detail: T("Создайте секции и нажмите «Применить».") };  // 0.4.6: the usual first state, not an error
     default: return { dot: "err", label: T("Состояние службы неизвестно"), detail: T("systemctl не ответил. Проверьте по SSH:"), cmd: "systemctl status unikop" };
   }
 }
 
 const PAGES = [
-  ["overview", "Обзор"], ["monitor", "Трафик", () => (S.connlog && !S.connlog.error ? problems().length : 0), "bad"],
-  "-", ["sections", "Секции", () => S.cfg.sections.length], ["servers", "Серверы", () => (S.cfg.servers || []).length], ["entries", "Точки входа", () => S.cfg.entries.length], ["settings", "Настройки"],
-  "-", ["logs", "Логи"], ["debug", "Отладка"], ["setup", "Подключение к UniFi"],
+  ["overview", "Обзор"], ["monitor", "Трафик", () => (S.connlog && !S.connlog.error ? errorTotal(problems()) : 0), () => (problems().some((x) => x.sev === "high") ? "bad" : "warn")],
+  "-", ["sections", "Секции", () => S.cfg.sections.length], ["servers", "Серверы", () => (S.cfg.servers || []).length], ["entries", "Точки входа", () => S.cfg.entries.length],
+  ["setup", "Подключение к UniFi"], ["settings", "Настройки"],
+  "-", ["logs", "Логи"], ["debug", "Отладка"],
 ];
 const pageTitle = () => T((PAGES.find((p) => p[0] === S.page) || [, ""])[1]);
 
@@ -3671,7 +3715,8 @@ function renderNav() {
 }
 function navCount(p) {
   const n = p[2]();
-  return h("span", { class: "count" + (p[3] ? " " + p[3] : ""), hidden: p[3] && !n, title: p[3] ? T("Проблемы за 15 минут") : null, "aria-label": p[3] && n ? T("проблем за 15 минут: ") + n : null }, n || (p[3] ? "" : n));
+  const cls = typeof p[3] === "function" ? (n ? p[3]() : "") : p[3];
+  return h("span", { class: "count" + (cls ? " " + cls : ""), hidden: p[3] && !n, title: p[3] ? T("Ошибки за 15 минут") : null, "aria-label": p[3] && n ? T("ошибок за 15 минут: ") + n : null }, n || (p[3] ? "" : n));
 }
 const STRIPS = ".settings-toc, .log-tools .seg";
 function stripEdges() {
@@ -3941,7 +3986,7 @@ function showError(drawerEl, e) {
 }
 
 let drawerSeq = 0;
-function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty, saveLabel = T("Готово"), level = 1, wide = false, readOnly = false, hash = null } = {}) {
+function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty, saveLabel = T("Готово"), level = 1, wide = false, readOnly = false, hash = null, draft = false } = {}) {
   if (readOnly) onSave = () => true;  // nothing to keep: Ctrl+Enter and «Закрыть» just close
   const opener = document.activeElement;
   if (level === 1) closeDrawer(true);
@@ -3955,7 +4000,8 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
     return false;
   };
   const side = (cls, ico, label, onclick) => h("button", { class: "btn side-act " + cls, type: "button", title: label, "aria-label": label, onclick }, icon(ico), h("span", { class: "lbl", "aria-hidden": "true" }, label));
-  const foot = h("footer", {},
+  const foot = h("footer", { class: draft ? "has-hint" : null },
+    draft ? h("p", { class: "drawer-hint muted small" }, T("«Готово» сохранит правку в черновик, заработает она после «Применить».")) : null,
     h("div", { class: "toolbar" },
       onDelete ? side("danger", "trash", T("Удалить"), () => { onDelete(); closeDrawer(); if (level === 1) render(); }) : null,
       onDuplicate ? side("", "copy", T("Дублировать"), onDuplicate) : null),
@@ -4349,14 +4395,16 @@ function serviceCard() {
         excl ? T("исключённые устройства") : null].filter(Boolean).join(T(" и ")) + ".", " ",
       h("button", { class: "btn small", type: "button", "data-focus-key": "srcip-run", onclick: () => srcipRun() }, T("Проверить и включить"))));
     if (si.install) lines.push(h("div", { class: "svc-warn" }, si.detail, " ", installCoreButton("primary")));
+    lines.push(persistWarn());
   } else {
     if (si.detail) lines.push(h("div", {}, si.detail, si.cmd ? [" ", cmd(si.cmd)] : null));
     if (si.start) lines.push(h("div", {}, startServiceButton()));
     if (si.apply && st.applied_at) lines.push(h("div", {}, applyNowButton(T("Применить снова"))));
     if (!st.applied_at && S.cfg.sections.length && !si.start) lines.push(h("div", {}, applyNowButton(T("Применить"))));
     if (!S.cfg.sections.length) lines.push(h("div", {}, h("button", { class: "btn small primary", type: "button", onclick: () => go("sections") }, T("Создать секции"))));
+    if (st.applied_at) lines.push(persistWarn());
   }
-  return h("div", { class: "card svc" }, h("div", { class: "card-body" }, head, lines));
+  return h("div", { class: "card svc" }, h("div", { class: "card-body", "data-focus-key": "svc", tabindex: "-1" }, head, lines));
 }
 
 const toTraffic = (label, hash) => h("button", { class: "link-btn go", type: "button", onclick: () => go(hash || "monitor") }, label || T("Трафик"), h("span", { "aria-hidden": "true" }, " →"));
@@ -4414,11 +4462,11 @@ function flowCard() {
   };
   const off = S.cfg.sections.filter((s) => s.enabled === false).length;
   const entries = S.cfg.entries.map((e) => e.name || e.id).join(", ");
-  const steps = [h("li", { class: "flow-src" }, h("span", { class: "muted" }, T("Устройства → Policy Engine UniFi → ")), entries || h("span", {}, T("точек входа нет · "), h("button", { class: "btn link-btn", type: "button", onclick: () => go("setup") }, T("Как подключить"))))];
+  const steps = [h("li", { class: "flow-src" }, h("span", { class: "muted" }, T("Устройства → правило UniFi (Policy Engine) → ")), entries || h("span", {}, T("точек входа нет · "), h("button", { class: "btn link-btn", type: "button", onclick: () => go("setup") }, T("Как подключить"))))];
   S.cfg.sections.forEach((s, i) => {
     const isOff = s.enabled === false;
     steps.push(h("li", { class: isOff ? "off" : null }, h("button", { type: "button", class: "flow-step", "data-focus-key": "flow:" + i, onclick: () => { go("sections"); editSection(s); } },
-      h("span", { class: "flow-n", style: isOff || i >= 8 ? null : "--sec:" + catInfo(s.name).color }, i + 1),
+      h("span", { class: "flow-n", style: isOff || i >= CAT_SLOTS ? null : "--sec:" + catInfo(s.name).color }, i + 1),
       h("span", { class: "flow-what" }, h("span", { class: "flow-name" }, s.name), h("span", { class: "muted" }, isOff ? T("выключена — пропускается") : condSummary(s))),
       h("span", { class: "flow-to" }, isOff ? null : ["→ ", where(s, !!fails[s.name])])), isOff ? null : issues(s, i)));
   });
@@ -4519,20 +4567,21 @@ function groupsRuntimeCard() {
 
 function eventsCard() {
   const ev = (S.history && S.history.events) || [];
-  const body = ev.length ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Когда")), h("th", {}, T("Секция")), h("th", {}, T("Переключение")), h("th", { class: "hide-sm" }, T("Причина")))),
-    h("tbody", {}, ev.slice(0, 20).map((e) => h("tr", {},
-      h("td", { class: "muted" }, fmtTime(e.ts)), h("td", {}, tagSection(e.group) || tagLabel(e.group)),
-      h("td", {}, tagLabel(e.from), h("span", { class: "muted" }, " → "), tagLabel(e.to)), h("td", { class: "muted hide-sm" }, e.reason)))))
-    : h("div", { class: "empty" }, T("Переключений пока нет. История пишется раз в минуту, пока работает панель."));
-  const groups = (S.runtime && S.runtime.groups) || [], seen = new Set();
-  const stale = ev.some((e) => {
-    if (seen.has(e.group)) return false;
+  const groups = (S.runtime && S.runtime.groups) || [], seen = new Set(), now = [];
+  for (const e of ev) {
+    if (seen.has(e.group)) continue;
     seen.add(e.group);
     const g = groups.find((x) => x.tag === e.group);
-    return g && g.now && g.now !== e.to;
-  });
-  return card(T("Переключения серверов"), null, null, h("div", {}, body,
-    stale ? h("p", { class: "hint card-body" }, T("Сейчас выбран другой сервер, чем в последней записи: история пишется раз в минуту, и быстрое переключение туда и обратно между записями в неё не попадает.")) : null));
+    if (g && g.now && g.now !== e.to) now.push({ group: e.group, to: g.now });
+  }
+  const row = (e, cur) => h("tr", { class: cur ? "ev-now" : null },
+    h("td", { class: "muted" }, cur ? T("сейчас") : fmtTime(e.ts)), h("td", {}, tagSection(e.group) || tagLabel(e.group)),
+    h("td", {}, cur ? null : [tagLabel(e.from), h("span", { class: "muted" }, " → ")], tagLabel(e.to)),
+    h("td", { class: "muted hide-sm" }, cur ? T("выбран сейчас; переключение между записями истории") : e.reason));
+  const body = ev.length ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Когда")), h("th", {}, T("Секция")), h("th", {}, T("Переключение")), h("th", { class: "hide-sm" }, T("Причина")))),
+    h("tbody", {}, now.map((e) => row(e, true)), ev.slice(0, 20).map((e) => row(e, false))))
+    : h("div", { class: "empty" }, T("Переключений пока нет. История пишется раз в минуту, пока работает панель."));
+  return card(T("Переключения серверов"), null, null, h("div", {}, body));
 }
 
 const referenced = (s) => ST().dns_detour_section === s.name || ST().lists_via_section === s.name;
@@ -4634,7 +4683,7 @@ VIEWS.sections = () => {
         const change = sectionChange(s);
         return h("tr", { class: "clickable" + (s.enabled === false ? " off" : "") + (sel.has(s._uid) ? " is-selected" : ""), onclick: () => editSection(s), "data-q": (s.name + " " + condSummary(s) + " " + routeSummary(s)).toLowerCase(), "data-i": i },
           h("td", { class: "tick", onclick: (e) => { e.stopPropagation(); if (e.target === e.currentTarget) e.currentTarget.querySelector("input").click(); } }, tick(s)),
-          h("td", { class: "idx" }, i < 8 ? h("i", { class: "key sec-key " + catInfo(s.name).cls, style: "background-color:" + catInfo(s.name).color, "aria-hidden": "true" }) : null, i + 1),
+          h("td", { class: "idx" }, i < CAT_SLOTS ? h("i", { class: "key sec-key " + catInfo(s.name).cls, style: "background-color:" + catInfo(s.name).color, "aria-hidden": "true" }) : null, i + 1),
           h("td", { class: "order", style: "width:1%" }, orderButtons(list, i, null, s.name)),
           h("td", {}, h("div", { class: "cell-main" }, sectionIco(s), h("div", { class: "cell-text" }, rowLink(s.name, () => editSection(s), "sec:" + i, keys(i)),
             change ? h("span", { class: "chip mark" }, change === "new" ? T("новая") : T("изменена")) : null,
@@ -4738,6 +4787,7 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
     return out;
   };
   bodyEl = drawer(isNew ? T("Новая секция") : T("Секция ") + q(orig.name), [], {
+    draft: true,
     wide: true, onCancel, hash: isNew ? null : "sections/" + encodeURIComponent(orig.name),
     isDirty: () => (isNew && preset) || JSON.stringify(w) !== initial || st.place() !== idx,
     onDelete: isNew ? null : () => {
@@ -4751,7 +4801,7 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
     onDuplicate: isNew ? null : () => {
       if (JSON.stringify(w) !== initial) return showError(topDrawer(), new Error(T("Сначала нажмите «Готово»: дублируется сохранённая секция.")));
       closeDrawer();
-      editSection(null, Object.assign(clone(orig), { name: uniqueName(orig.name + T(" (копия)")) }), S.cfg.sections.indexOf(orig) + 1);
+      editSection(null, Object.assign(clone(orig), { name: uniqueName(orig.name + T(" (копия)")), color: undefined }), S.cfg.sections.indexOf(orig) + 1);
     },
     onSave: () => {
       const errs = problems();
@@ -4771,11 +4821,17 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
           [T("Добавить условия"), () => { clearErrors(topDrawer()); st.setStep("cond"); focusKey("dest"); }, true],
           [T("Сохранить без условий"), () => { st.emptyOk = true; topDrawer()._save(); }]]);
       }
+      if (st.place() !== st.pos && !st.placeOk) {
+        const above = st.others[st.place()].name;
+        throw new Question(T("Ниже ") + q(above) + T(" секция не сработает: весь её трафик заберёт ") + q(above) + ".", [
+          [T("Поставить выше ") + q(above), () => { st.placeOk = true; topDrawer()._save(); }, true],
+          [T("Оставить как есть"), () => { st.posTouched = true; st.placeOk = true; topDrawer()._save(); }]]);
+      }
       if (!isNew && orig.name !== w.name) for (const k of ["dns_detour_section", "lists_via_section"]) if (ST()[k] === orig.name) ST()[k] = w.name;
       tagUid(w, isNew ? undefined : orig._uid);
       const pos = st.place();
-      if (pos !== st.pos) toast(T("Секция ") + q(w.name) + T(" встала перед ") + q(st.others[pos].name) + T(": ниже её трафик забирала бы эта секция."));
       const list = S.cfg.sections.filter((x) => x !== orig);
+      if (isNew && !w.color) w.color = sectionColors(list.concat([w])).get(w);
       list.splice(Math.min(pos, list.length), 0, w);
       S.cfg.sections = list;
     },
@@ -4975,7 +5031,7 @@ function routeStep(w, st, paint) {
       h("div", { class: "in" },
         h("div", { class: "row ut-row" },
           field(T("Проверять каждые"), durationInput(ut, "interval", "3m", "ut-interval"), ut.interval ? null : T("по умолчанию: 3 мин")),
-          field(T("Переключать, если быстрее на"), h("div", { class: "unit", "data-single": "1" }, bNumber(ut, "tolerance", { min: 0, max: 10000, field: "ut-tol" }), h("span", {}, T("мс"))), ut.tolerance !== undefined ? null : T("по умолчанию: 50 мс")),
+          field(T("Запас скорости"), h("div", { class: "unit", "data-single": "1" }, bNumber(ut, "tolerance", { min: 0, max: 10000, field: "ut-tol" }), h("span", {}, T("мс"))), ut.tolerance !== undefined ? null : T("по умолчанию: 50 мс")),
           field(T("Не проверять, если нет трафика"), durationInput(ut, "idle_timeout", "30m", "ut-idle"), ut.idle_timeout ? null : T("по умолчанию: 30 мин"))),
         h("div", { class: "hint", style: "margin:-8px 0 14px" }, T("Без запаса в скорости секция прыгала бы между почти равными серверами. Без трафика проверки не идут, чтобы не будить сервер зря."),
           custom ? [" ", h("button", { class: "btn link-btn", type: "button", "data-focus-key": "ut-reset", onclick: () => {
@@ -5066,7 +5122,7 @@ function listsPicker(w, st, paint) {
   search.addEventListener("input", () => { q = search.value.trim().toLowerCase(); draw(); });
   draw();
   const initial = [...sel].sort().join(",");
-  drawer(T("Встроенные списки"), [h("p", { class: "muted", style: "margin-top:0" }, T("Готовые списки трёх проектов; роутер скачивает их сам и обновляет по расписанию из «Настройки → Обновления». Чтобы YouTube или Telegram шли иначе, чем остальной большой список, вынесите их в отдельную секцию выше.")),
+  drawer(T("Встроенные списки"), [h("p", { class: "muted", style: "margin-top:0" }, T("Готовые списки трёх проектов; роутер скачивает их сам и обновляет по расписанию из «Настройки → Списки и наборы правил». Чтобы YouTube или Telegram шли иначе, чем остальной большой список, вынесите их в отдельную секцию выше.")),
     tabs, about, search, grid], {
     level: 2, wide: true, saveLabel: T("Выбрать"),
     isDirty: () => [...sel].sort().join(",") !== initial,
@@ -5396,7 +5452,8 @@ const SETUP_BODY = {
         h("div", { class: "toolbar wrap" },
           n ? null : h("button", { class: "btn primary", type: "button", onclick: () => { go("sections"); startTemplate(); } }, T("Начать с шаблона")),
           h("button", { class: "btn", type: "button", onclick: () => go("sections") }, icon("layers"), n ? T("Открыть секции") : T("Пустая секция")),
-          n && !ok.sections ? applyNowButton(T("Применить")) : null)),
+          n && !ok.sections ? applyNowButton(T("Применить")) : null),
+        ok.sections ? persistWarn() : null),
       schematic(n ? T("Ваши секции") : T("Что создаст шаблон"), templateDrawing()));
   },
 };
@@ -5648,7 +5705,7 @@ const TRAIL_WORD = { hit: "забирает", miss: "не подошла", devic
 function routeTrail(r) {
   const v = r.verdict, special = !v.section && v.kind !== "final";
   const rows = (r.trail || []).map((t, i) => {
-    const color = t.state === "off" || i >= 8 ? null : "--sec:" + catInfo(t.section).color;
+    const color = t.state === "off" || i >= CAT_SLOTS ? null : "--sec:" + catInfo(t.section).color;
     const word = t.state === "device" && r.device_ignored ? T("по устройствам — не срабатывает") : T(TRAIL_WORD[t.state] || t.state);
     return h("li", { class: "trail-" + t.state },
       h("span", { class: "flow-n", style: color }, i + 1),
@@ -5798,7 +5855,7 @@ function cmdCard() {
 VIEWS.debug = () => {
   if (!S.dbg.tools) { S.dbg.tools = {}; api("debug").then((d) => { S.dbg.tools = d.tools || {}; if (S.page === "debug") render(); }).catch(() => {}); }
   return [routeCard(), cmdCard(),
-    h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ",",
+    h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("span", { class: "nowrap" }, h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ","),
       " ", h("span", { class: "nowrap" }, T("записи служб — в "), h("button", { class: "btn link-btn", type: "button", onclick: () => go("logs") }, T("Логах")), "."))];
 };
 function debugHost(host, device, rkn) {
@@ -5910,20 +5967,23 @@ async function clearLogs() {
 VIEWS.logs = () => {
   const L = S.logs;
   const reload = () => { L.data = null; render(); loadLogs().then(() => S.page === "logs" && render()); };
-  const src = h("div", { class: "seg small", role: "group", "aria-label": T("Служба") }, LOG_SOURCES.map(([k, label, about]) =>
+  const src = h("div", { class: "seg small log-src-seg", role: "group", "aria-label": T("Служба") }, LOG_SOURCES.map(([k, label, about]) =>
     h("button", { type: "button", "aria-pressed": String(L.source === k), title: about ? T(about) : null, "data-focus-key": "log-src:" + k, onclick: () => { L.source = k; reload(); focusKey("log-src:" + k); } }, T(label))));
+  const srcSel = select(L.source, LOG_SOURCES.map(([k, label]) => ({ v: k, t: T(label) })), { class: "log-src-sel", "aria-label": T("Служба"), "data-focus-key": "log-src-sel",
+    onchange: (e) => { L.source = e.target.value; reload(); focusKey("log-src-sel"); } });
   const levelSel = select(L.level, LOG_LEVELS.map(([v, t]) => ({ v, t: T(t) })), { id: "log-level", "data-focus-key": "log-level", onchange: (e) => { L.level = e.target.value; reload(); focusKey("log-level"); } });
   const level = h("span", { class: "log-level" }, h("label", { for: "log-level", class: "muted" }, T("Уровень:")), levelSel);
   const search = h("input", { type: "search", value: L.q, placeholder: T("Поиск по тексту"), "aria-label": T("Поиск по тексту"), "data-focus-key": "log-q",
     oninput: (e) => { L.q = e.target.value; paintLogs(); } });
-  const tools = h("div", { class: "toolbar wrap" },
+  const tools = h("div", { class: "toolbar wrap log-acts" },
     h("button", { class: "btn", type: "button", "data-focus-key": "log-pause", onclick: () => { L.paused = !L.paused; if (!L.paused) loadLogs().then(paintLogs); render(); } }, L.paused ? T("Продолжить") : T("Пауза")),
     L.paused ? h("button", { class: "btn", type: "button", onclick: reload }, icon("restart"), T("Обновить")) : null,
-    h("button", { class: "btn", type: "button", disabled: !(L.data && L.data.entries && L.data.entries.length), onclick: downloadLogs }, icon("download"), T("Скачать")),
+    h("button", { class: "btn hide-sm-flex", type: "button", disabled: !(L.data && L.data.entries && L.data.entries.length), onclick: downloadLogs }, icon("download"), T("Скачать")),
     h("span", { class: "menu-wrap" },
       h("button", { class: "btn icon-only", type: "button", "aria-label": T("Ещё действия"), title: T("Ещё действия"), "aria-haspopup": "menu", "aria-expanded": String(!!L.menu), "data-focus-key": "logs-menu",
         onclick: () => { L.menu = !L.menu; render(); if (L.menu) focusKey("logs-clear"); } }, icon("more")),
       L.menu ? h("div", { class: "menu-pop", role: "menu", onkeydown: menuArrows },
+        h("button", { role: "menuitem", tabindex: "-1", type: "button", class: "show-sm-flex", disabled: !(L.data && L.data.entries && L.data.entries.length), onclick: () => { L.menu = false; render(); downloadLogs(); } }, icon("download"), T("Скачать")),
         h("button", { role: "menuitem", tabindex: "-1", type: "button", class: "danger", "data-focus-key": "logs-clear", disabled: L.busy,
           onclick: () => { L.menu = false; L.ask = true; render(); focusKey("logs-clear-yes"); } }, icon("trash"), T("Очистить логи…"))) : null));
   const ask = L.ask ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Очистить логи?") },
@@ -5937,7 +5997,7 @@ VIEWS.logs = () => {
       h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings"); focusSoon("set:log_level"); } }, T("Уровень логов")), ".") : null;
   return [
     card(T("Логи служб"), h("span", { id: "logs-count" }, logCount()), null, h("div", { class: "card-body" },
-      h("div", { class: "log-tools" }, src, level, search), tools, ask, quiet,
+      h("div", { class: "log-tools" }, src, srcSel, level, search), tools, ask, quiet,
       h("div", { id: "logs-body", class: "logs-body", "aria-live": "off", tabindex: "0", role: "region", "aria-label": T("Записи логов") }, logLines()))),
     h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ". ",
       T("Для отчёта об ошибке — диагностический архив в карточке"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings/system"); focusSoon("diag"); } }, T("Сообщить об ошибке")), ".")];
@@ -5995,6 +6055,21 @@ function diagBox() {
     h("p", { class: "hint muted" }, T("То же по SSH:"), " ", cmd("unikop diag")));
 }
 const paintDiag = () => { const el = $("diag-box"); if (el) el.replaceWith(diagBox()); };
+function persistFixButton(key, done) {
+  return h("button", { class: "btn small", type: "button", "data-focus-key": key, "aria-disabled": S.upd.busy === "persist" ? "true" : null,
+    onclick: () => updAction("persist", {}, "persist").then((ok) => { if (ok) toast(T("Готово: после обновления прошивки unikop вернётся сам"), "ok"); updRepaint(); focusKey(ok ? done : key); }) },
+    S.upd.busy === "persist" ? T("Настраиваю…") : T("Настроить"));
+}
+function persistWarn() {
+  const p = S.upd.data && S.upd.data.persist;
+  if (!p || p.state === "ok") return null;
+  if (p.state === "partial" || p.state === "off") {
+    return h("div", { class: "svc-warn", "data-focus-key": "persist-warn", tabindex: "-1" },
+      h("span", { class: "grow" }, T("После обновления прошивки UniFi unikop не запустится сам, и сеть через него пропадёт.")), persistFixButton("persist-fix-ov", "svc"));
+  }
+  return h("div", { class: "svc-warn", "data-focus-key": "persist-warn", tabindex: "-1" },
+    h("span", {}, T("На этой прошивке unikop не возвращается сам после её обновления. После обновления выполните по SSH:")), " ", cmd("/data/unikop/app/bin/unikop boot"));
+}
 function persistRow(row) {
   const p = S.upd.data && S.upd.data.persist;
   if (!p) return null;
@@ -6002,10 +6077,7 @@ function persistRow(row) {
   if (p.state === "ok") {
     v = [T("вернётся сам"), p.package ? null : h("span", { class: "muted" }, " · " + T("через /data/on_boot.d"))];
   } else if (p.state === "partial" || p.state === "off") {
-    v = h("div", { class: "persist-fix" }, h("span", { class: "chip warn" }, T("не настроено")), " ",
-      h("button", { class: "btn small", type: "button", "data-focus-key": "persist-fix", "aria-disabled": S.upd.busy === "persist" ? "true" : null,
-        onclick: () => updAction("persist", {}, "persist").then((ok) => { if (ok) toast(T("Готово: после обновления прошивки unikop вернётся сам"), "ok"); updRepaint(); focusKey(ok ? "about" : "persist-fix"); }) },
-        S.upd.busy === "persist" ? T("Настраиваю…") : T("Настроить")),
+    v = h("div", { class: "persist-fix" }, h("span", { class: "chip warn" }, T("не настроено")), " ", persistFixButton("persist-fix", "about"),
       h("details", { class: "fold-inline" }, h("summary", {}, T("по SSH")), cmd("unikop persist install")));
   } else {
     v = h("div", { class: "persist-fix" }, h("span", { class: "chip warn" }, T("вручную")), " ",
@@ -6045,7 +6117,7 @@ async function loadUpdate() {
   if (j.running && !updTimer) updWatch();
   return true;
 }
-function updRepaint() { if (S.page === "settings") render(); }
+function updRepaint() { if (S.page === "settings" || S.page === "overview") render(); }
 async function updAction(action, opts = {}, busy = action) {
   const U = S.upd;
   if (U.busy) return false;  // one request at a time: a second press while busy sends nothing
@@ -6270,6 +6342,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         say(true, T("Скачиваю подписку…"));
         const r = await api("subscriptions/preview", { method: "POST", body: { connection: subPayload(Object.assign({}, c, { url })) } });
         if (!String(c.name || "").trim()) { c.name = nameFromUrl(url); nameInput.value = c.name; }
+        if (r.nodes) S.subPreview[subPreviewKey(Object.assign({}, c, { url }))] = { nodes: r.nodes, at: new Date().toISOString() };
         const more = r.names.length < r.nodes ? r.nodes - r.names.length : 0;
         const fm = Object.entries(r.formats || {});
         say(!!r.nodes, h("div", {}, T("Серверов после фильтров: ") + r.nodes + T(" из ") + r.links),
@@ -6340,7 +6413,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       closeDrawer(); editConnection(w, null, k, paint, st, c.name, carry); focusKey("ctype:" + k);
     } }, T(t)))));
   if (c.type === "link") {
-    body.push(field(T("Ссылка"), bArea(c, "link", { "data-field": "link", placeholder: "vless://…  trojan://…  ss://…  hysteria2://…  tuic://…  vmess://…",
+    const linkArea = bArea(c, "link", { "data-field": "link", placeholder: "vless://…  trojan://…  ss://…  hysteria2://…  tuic://…  vmess://…",
       oninput: (e) => {
         c.link = e.target.value;
         if (isNew && e.inputType === "insertFromPaste" && linkKind(c.link) === "url") {
@@ -6350,9 +6423,16 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
           return;
         }
         kindNote(); if (!linkKind(c.link)) autoCheck(c.link);
-      } })), kindBox, nameField,
-      bCheck(c, "allow_insecure", T("Разрешить небезопасное: без проверки сертификата или без шифрования")),
-      h("div", { class: "hint", style: "margin:-6px 0 12px" }, T("Только для своего сервера с самоподписанным сертификатом: без проверки трафик можно перехватить.")));
+      } });
+    let linkBox = linkArea;
+    if (!isNew && String(c.link || "").trim()) {
+      linkBox = h("div", { class: "secret secret-link" }, h("span", { class: "mono small grow" }, linkSummary(c.link)),
+        h("button", { class: "btn small", type: "button", "data-focus-key": "link-show", onclick: () => { linkBox.replaceWith(linkArea); linkArea.focus(); } }, T("Показать ссылку")));
+    }
+    body.push(field(T("Ссылка"), linkBox, !isNew && linkBox !== linkArea ? T("Скрыта, чтобы не попасть на скриншот: в ней ключ доступа.") : null), kindBox, nameField,
+      h("details", { class: "more", open: c.allow_insecure || /[?&](allowInsecure|insecure)=(1|true)/i.test(c.link || "") ? true : null }, h("summary", {}, T("Дополнительно")),
+        bCheck(c, "allow_insecure", T("Разрешить небезопасное: без проверки сертификата или без шифрования")),
+        h("div", { class: "hint", style: "margin:-6px 0 12px" }, T("Только для своего сервера с самоподписанным сертификатом: без проверки трафик можно перехватить."))));
   } else if (c.type === "wireguard") {
     body.push(nameField, field(T("Конфиг WireGuard или AmneziaWG (.conf)"), bArea(c, "conf", { "data-field": "conf", style: "min-height:220px", oninput: (e) => { c.conf = e.target.value; autoCheck(c.conf); }, placeholder: "[Interface]\nPrivateKey = …\nAddress = 10.8.0.2/32\nJc = 4\n…\n\n[Peer]\nPublicKey = …\nEndpoint = vpn.example.com:51820\nAllowedIPs = 0.0.0.0/0" }), T("Как в AmneziaVPN или WireGuard. DNS из файла не используется.")));
   } else if (c.type === "json") {
@@ -6390,9 +6470,9 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         field(T("Переименование"), bArea(c, "rename", { style: "min-height:56px", placeholder: T("^HK-(.*)$ => Гонконг $1\n🇩🇪 => DE") }), T("«шаблон => замена» по строке, регулярные выражения.")),
         field(T("JSON-правка серверов"), bArea(c, "patch_text", { "data-field": "patch", style: "min-height:70px", placeholder: '{"tls": {"utls": {"enabled": true, "fingerprint": "chrome"}}}' }), T("Сливается с каждым сервером; null удаляет поле.")),
         bCheck(c, "allow_insecure", T("Разрешить небезопасные серверы: без проверки сертификата или без шифрования"))),
-      known && known.updated ? h("div", { class: "toolbar wrap", style: "margin-top:12px" }, h("span", { class: "muted" }, T("Скачать подписку снова, не дожидаясь расписания:")),
+      known && known.updated ? h("div", { class: "toolbar wrap", style: "margin-top:12px" }, h("span", { class: "muted" }, T("Загрузить серверы подписки снова, не дожидаясь расписания:")),
         h("button", { class: "btn small", type: "button", onclick: async (e) => {
-          const b = e.currentTarget; if (!hold(b, T("Скачиваю…"))) return;
+          const b = e.currentTarget; if (!hold(b, T("Загружаю…"))) return;
           try {
             const r = await api("subscriptions/refresh", { method: "POST", body: { key } });
             if (r.warnings.length) { S.subErr[key] = r.warnings.join("; "); r.warnings.forEach((x) => toast(x, "err")); }
@@ -6400,12 +6480,13 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
             S.status = (await api("state")).status;
           } catch (er) { toast(plainError(er.message).text, "err"); }
           release(b);
-        } }, T("Скачать снова"))) : null);
+        } }, T("Обновить серверы"))) : null);
   }
   if (c.type !== "subscription") body.push(h("div", { style: "margin-top:12px" }, checkBtn, preview));
   const initial = JSON.stringify(c);
+  const nested = !!topDrawer();  // inside a section editor its own «Готово» carries the hint
   drawer((isNew ? T("Новый сервер") : q(orig.name)) + " · " + T(CONN_TYPES[c.type]), body, {
-    level: 2,
+    level: 2, draft: !nested,
     isDirty: () => JSON.stringify(c) !== initial,
     onDelete: isNew || users.length ? null : () => {
       const i = w.connections.indexOf(orig);
@@ -6472,6 +6553,12 @@ function editSharedServer(orig, paint, type, onAdd) {
   editConnection({ name: "", connections: S.cfg.servers }, orig || null, orig ? orig.type : type || first, paint || render, { shared: true, savedName: null, onAdd });
 }
 const subReason = (msg) => String(msg).replace(/^[^:]*?(не скачалась|не обновлена|not updated|did not download)[^:]*:\s*/, "");
+S.subPreview = {};
+const subPreviewKey = (c) => [c.url, c.user_agent, c.hwid].map((x) => x || "").join("\n");
+function subPendingText(c) {
+  const p = S.subPreview[subPreviewKey(c)];
+  return p ? plural(p.nodes, "сервер", "сервера", "серверов") + T(" при проверке · загрузятся при «Применить»") : T("серверы загрузятся при «Применить»");
+}
 function savedSubscription(c) {
   let saved = [];
   try { saved = JSON.parse(S.saved || "{}").servers || []; } catch (_) { /* nothing saved yet */ }
@@ -6499,17 +6586,17 @@ VIEWS.servers = () => {
   const list = S.cfg.servers || [];
   const add = h("button", { class: "btn primary", type: "button", "data-focus-key": "add-server", onclick: () => editSharedServer(null, render) }, icon("plus"), T("Добавить"));
   if (!list.length) return [card(T("Серверов пока нет"), T("Добавьте подписку VPN-провайдера или отдельный сервер. Секции выбирают их в шаге «Куда отправлять», подписка скачивается один раз для всех."), null,
-    h("div", { class: "toolbar wrap" },
+    h("div", { class: "card-body" }, h("div", { class: "toolbar wrap" },
       h("button", { class: "btn primary", type: "button", "data-focus-key": "add-server", onclick: () => editSharedServer(null, render, "subscription") }, icon("plus"), T("Подписка провайдера")),
-      h("button", { class: "btn", type: "button", onclick: () => editSharedServer(null, render) }, T("Ссылка, WireGuard или JSON"))))];
+      h("button", { class: "btn", type: "button", onclick: () => editSharedServer(null, render) }, T("Ссылка, WireGuard или JSON")))))];
   const state = (c, users, i) => {
     if (c.type === "subscription") {
       const key = subKey(null, Object.assign({}, c, { shared: true })), info = (S.status.subscriptions || {})[key];
       const failed = S.subErr[key] || (info && info.error);
       if (info && info.updated && !failed && !info.stale) return h("span", { class: "muted" }, plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated));
-      if (!(info && info.updated) && !savedSubscription(c)) return h("span", { class: "muted" }, T("сначала «Применить»"));
+      if (!(info && info.updated) && !savedSubscription(c)) return h("span", { class: "muted" }, subPendingText(c));
       const btn = h("button", { class: "btn small sub-load", type: "button", "data-focus-key": "sub-load:" + i, onclick: async (e) => {
-        e.stopPropagation(); const b = e.currentTarget; if (!hold(b, T("Скачиваю…"))) return;
+        e.stopPropagation(); const b = e.currentTarget; if (!hold(b, T("Загружаю…"))) return;
         try {
           const r = await api("subscriptions/refresh", { method: "POST", body: { key } });
           if (r.warnings.length) {
@@ -6523,7 +6610,7 @@ VIEWS.servers = () => {
           S.status = (await api("state")).status;
         } catch (er) { S.subErr[key] = plainError(er.message).text; toast(S.subErr[key], "err"); }
         render(); focusKey("sub-load:" + i);
-      } }, failed || (info && info.updated) ? T("Скачать снова") : T("Скачать"));
+      } }, failed || (info && info.updated) ? T("Обновить серверы") : T("Загрузить серверы"));
       if (info && info.updated) {
         const head = failed ? T("не обновляется") : T("давно не обновлялась");
         return h("div", { class: "sub-failed" }, h("span", { class: failed ? "fail-text" : "chip warn" }, head), " ", btn,
@@ -6541,7 +6628,7 @@ VIEWS.servers = () => {
     h("tbody", {}, list.map((c, i) => {
       const users = serverUsers(c.name), r = Object.assign({}, c, { shared: true });
       const sum = c.type === "subscription" ? connSummary(null, r).replace(T("подписка · "), "") : connSummary(null, r);
-      return h("tr", { class: "clickable", onclick: () => editSharedServer(c, render) },
+      return h("tr", { class: "clickable", "data-q": [c.name, T(CONN_TYPES[c.type]), sum, users.map((x) => x.name).join(" ")].join(" ").toLowerCase(), onclick: () => editSharedServer(c, render) },
         h("td", {}, h("div", { class: "cell-main" }, rowIco("server", users.length ? "blue" : ""), h("div", { class: "cell-text" },
           rowLink(c.name, () => editSharedServer(c, render), "server:" + i),
           h("div", { class: "muted small conn-addr" }, T(CONN_TYPES[c.type]) + " · " + sum),
@@ -6550,7 +6637,19 @@ VIEWS.servers = () => {
         h("td", { class: "hide-sm" }, h("div", { class: "conn-meta" }, connFormats(null, r).map((f) => h("span", { class: "chip fmt" }, f)))),
         h("td", { class: "hide-sm" }, users.length ? users.map((x) => x.name).join(", ") : h("span", { class: "muted" }, T("ни в одной секции"))));
     })));
-  return [card(T("Все серверы"), [plural(list.length, "сервер", "сервера", "серверов"), T(" · секции выбирают их в шаге «Куда отправлять»")], add, body)];
+  const unused = list.filter((c) => !serverUsers(c.name).length);
+  const filter = (q) => { q = q.trim().toLowerCase(); body.querySelectorAll("tbody tr").forEach((tr) => { tr.hidden = !!q && !tr.dataset.q.includes(q); }); };
+  const tools = list.length > 5 || unused.length > 1 ? h("div", { class: "card-body toolbar wrap srv-tools" },
+    list.length > 5 ? h("input", { type: "search", value: S.srvQ || "", placeholder: T("Найти: имя, адрес, формат"), "aria-label": T("Найти сервер"), "data-focus-key": "srv-q",
+      oninput: (e) => { S.srvQ = e.target.value; filter(S.srvQ); } }) : null,
+    unused.length > 1 ? h("button", { class: "btn small", type: "button", onclick: () => {
+      const was = S.cfg.servers.slice();
+      S.cfg.servers = S.cfg.servers.filter((c) => serverUsers(c.name).length);
+      render();
+      toast(T("Убрано серверов, которые не используются: ") + unused.length + ".", "", { label: T("Вернуть"), run: () => { S.cfg.servers = was; render(); } });
+    } }, T("Убрать неиспользуемые") + " (" + unused.length + ")") : null) : null;
+  if (S.srvQ) filter(S.srvQ);
+  return [card(T("Все серверы"), [plural(list.length, "сервер", "сервера", "серверов"), T(" · секции выбирают их в шаге «Куда отправлять»")], add, [tools, h("div", { class: "table-wrap" }, body)])];
 };
 
 VIEWS.entries = () => {
@@ -6634,8 +6733,8 @@ VIEWS.settings = () => {
       bCheck(st, "bittorrent_direct", T("BitTorrent всегда напрямую"), rerender),
       bCheck(st, "private_direct", T("Локальные адреса (10.x, 192.168.x и т. п.) всегда напрямую"), rerender),
       bCheck(st, "preserve_source_ip", T("Сохранять IP устройств — нужно для условий «Только для устройств» и «Весь трафик устройств»"), rerender),
-      h("div", { class: "hint muted srcip-hint" }, T("Убирает NAT UniFi только для своего VPN Client."),
-        st.preserve_source_ip ? null : [" ", h("button", { class: "btn link-btn", type: "button", onclick: () => srcipRun() }, T("Проверить и включить")), srcipSsh()]),
+      h("div", { class: "hint muted srcip-hint" }, T("Служба видит устройства под их адресами, а не под адресом туннеля: UniFi перестаёт подменять адреса (NAT) для своего VPN Client."),
+        st.preserve_source_ip || (st.excluded_devices || []).length ? null : [" ", h("button", { class: "btn link-btn", type: "button", onclick: () => srcipRun() }, T("Проверить и включить")), srcipSsh()]),
       devicesField(st, "excluded_devices", T("Исключённые устройства"), T("Их трафик всегда идёт напрямую, мимо всех секций.")),
       !st.preserve_source_ip && (st.excluded_devices || []).length ? note(T("Исключения сейчас не действуют: выключено «Сохранять IP устройств», и служба не отличает устройства."),
         h("button", { class: "btn small", type: "button", onclick: () => srcipRun() }, T("Проверить и включить"))) : null), { help: helpLink("srcip", T("Поведение трафика")) }),
@@ -6662,8 +6761,8 @@ VIEWS.settings = () => {
       field(T("DNS через секцию"), bSelect(st, "dns_detour_section", sectionOpts(T("Напрямую"), "dns_detour_section"), rerender)),
       h("details", { class: "more", open: (st.bootstrap_dns || []).some((x) => String(x).trim()) || (st.dns_strategy && st.dns_strategy !== "prefer_ipv4") || String(st.static_hosts || "").trim() ? true : null },
         h("summary", {}, T("Дополнительно")),
-        field(T("Bootstrap DNS (для имён DNS-серверов)"), onBlur(bList(st, "bootstrap_dns", { style: "min-height:40px", placeholder: T("напр. 77.88.8.8") })), T("Только IP. Через него роутер узнаёт адрес DNS-сервера, заданного именем, например dns.google.")),
-        field(T("Стратегия"), bSelect(st, "dns_strategy", [{ v: "prefer_ipv4", t: T("Сначала IPv4") }, { v: "prefer_ipv6", t: T("Сначала IPv6") }, { v: "ipv4_only", t: T("Только IPv4") }, { v: "ipv6_only", t: T("Только IPv6") }], rerender)),
+        field(T("DNS для адресов DNS-серверов (bootstrap)"), onBlur(bList(st, "bootstrap_dns", { style: "min-height:40px", placeholder: T("напр. 77.88.8.8") })), T("Только IP. Через него роутер узнаёт адрес DNS-сервера, заданного именем, например dns.google.")),
+        field(T("Адреса сайтов: IPv4 или IPv6"), bSelect(st, "dns_strategy", [{ v: "prefer_ipv4", t: T("Сначала IPv4") }, { v: "prefer_ipv6", t: T("Сначала IPv6") }, { v: "ipv4_only", t: T("Только IPv4") }, { v: "ipv6_only", t: T("Только IPv6") }], rerender)),
         field(T("Статические записи"), onBlur(bArea(st, "static_hosts", { style: "min-height:56px", placeholder: T("напр. 192.168.0.20 nas.home media.home") })), T("Как в hosts: IP и имена через пробел.")))), {}),
     card(T("Списки и наборы правил"), null, null, h("div", { class: "card-body" },
       h("div", { class: "row" },
@@ -6699,6 +6798,24 @@ function snapDiffText(d) {
   if (d.other.length) out.push(T("иначе: ") + d.other.map((k) => T(SNAP_OTHER[k])).join(", "));
   return out.length ? out.join(" · ") : T("совпадает с текущей");
 }
+function exportConfig() {
+  const cfg = JSON.parse(S.saved || "{}");
+  const a = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(cfg, null, 2) + "\n"], { type: "application/json" })),
+    download: "unikop-config-" + new Date().toISOString().slice(0, 10) + ".json" });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function importConfig() {
+  const inp = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: async () => {
+    const f = inp.files && inp.files[0]; inp.remove();
+    if (!f) return;
+    let cfg;
+    try { cfg = JSON.parse(await f.text()); } catch (e) { toast(T("Файл не JSON: ") + e.message, "err"); return; }
+    if (!cfg || typeof cfg !== "object" || !Array.isArray(cfg.sections)) { toast(T("Это не конфигурация unikop: в файле нет списка секций."), "err"); return; }
+    openConfig(cfg, T("Конфигурация из файла ") + q(f.name) + T(" открыта как черновик: проверьте изменения и нажмите «Применить»."));
+  } });
+  document.body.append(inp); inp.click();
+}
 function snapshotsCard() {
   const sn = S.snaps;
   if (!sn.list && !sn.error && !sn.loading) loadSnapshots();
@@ -6710,7 +6827,12 @@ function snapshotsCard() {
         h("td", { class: "muted" }, plural(x.sections, "секция", "секции", "секций") + (x.enabled !== x.sections ? T(", включено ") + x.enabled : ""),
           x.diff ? h("div", { class: "small snap-diff" }, snapDiffText(x.diff)) : null),
         h("td", { class: "act" }, h("button", { class: "btn small", type: "button", onclick: () => openSnapshot(x.id, x.at) }, T("Открыть как черновик")))))));
-  return card(T("Прежние конфигурации"), T("Перед каждым «Применить», которое что-то меняет, роутер сохраняет конфигурацию, работавшую до него. Последние 10."), null, body);
+  const file = h("div", { class: "card-body snap-file" },
+    h("div", { class: "toolbar wrap" },
+      h("button", { class: "btn small", type: "button", onclick: exportConfig }, icon("download"), T("Скачать текущую")),
+      h("button", { class: "btn small", type: "button", onclick: importConfig }, T("Загрузить из файла…"))),
+    h("p", { class: "hint muted" }, T("В файле ссылки серверов, адреса подписок и ключи: храните его как пароль. Загруженный файл откроется черновиком.")));
+  return card(T("Прежние конфигурации"), T("Перед каждым «Применить», которое что-то меняет, роутер сохраняет конфигурацию, работавшую до него. Последние 10."), null, [body.tagName === "TABLE" ? h("div", { class: "table-wrap" }, body) : body, file]);
 }
 
 function settingsToc() {
@@ -7148,8 +7270,35 @@ function catInfo(cat) {
   if (cat === CAT.other) return { label: T("Другое"), color: "var(--cat-other)", cls: "", order: 101 };
   if (cat === CAT.block) return { label: T("Блокировать"), color: "var(--cat-block)", cls: "hatch", order: 102 };
   const i = S.cfg.sections.findIndex((s) => s.name === cat);
-  return { label: cat, color: "var(--cat-" + (i + 1) + ")", cls: S.cfg.sections[i] && S.cfg.sections[i].action === "block" ? "hatch" : "", order: i };
+  return { label: cat, color: "var(--cat-" + (sectionColors().get(S.cfg.sections[i]) || i + 1) + ")", cls: S.cfg.sections[i] && S.cfg.sections[i].action === "block" ? "hatch" : "", order: i };
 }
+let colorMemo = { key: null, map: null }, savedMemo = { raw: null, at: null };
+function savedPlaces() {
+  if (savedMemo.raw !== S.saved) {
+    let list = [];
+    try { list = JSON.parse(S.saved || "{}").sections || []; } catch (_) { /* nothing saved yet */ }
+    savedMemo = { raw: S.saved, at: new Map(list.map((s, i) => [s.name, i + 1])) };
+  }
+  return savedMemo.at;
+}
+function sectionColors(list = S.cfg.sections) {
+  const key = list.map((s) => s.name + ":" + (s.color || "")).join("\n");
+  if (list === S.cfg.sections && colorMemo.key === key && colorMemo.saved === S.saved) return colorMemo.map;
+  const used = new Set(), out = new Map(), ok = (c) => Number.isInteger(c) && c >= 1 && c <= CAT_SLOTS && !used.has(c);
+  for (const s of list) if (ok(s.color)) { used.add(s.color); out.set(s, s.color); }
+  const at = savedPlaces();
+  for (const s of list) if (!out.has(s) && ok(at.get(s.name))) { used.add(at.get(s.name)); out.set(s, at.get(s.name)); }
+  let next = 1;
+  list.forEach((s, i) => {
+    if (out.has(s)) return;
+    while (next <= CAT_SLOTS && used.has(next)) next++;
+    const c = next <= CAT_SLOTS ? next : (i % CAT_SLOTS) + 1;
+    used.add(c); out.set(s, c);
+  });
+  if (list === S.cfg.sections) colorMemo = { key, saved: S.saved, map: out };
+  return out;
+}
+function ensureColors(cfg) { const m = sectionColors(cfg.sections); cfg.sections.forEach((s) => { s.color = m.get(s); }); }
 const catOrder = (cats) => Object.keys(cats).filter((k) => cats[k] > 0).sort((a, b) => catInfo(a).order - catInfo(b).order);
 const swatch = (k) => h("i", { class: "key " + catInfo(k).cls, style: "background-color:" + catInfo(k).color });
 
@@ -8236,7 +8385,7 @@ function boot() {
     }
     const hash = (location.hash || "").slice(1);
     go(!hash && !d && !setupDone() && needsSetup() ? "setup" : hash || "overview", true);
-    loadUpdate().then((ok) => { if (ok && (updNewer() || S.page === "settings")) render(); });  // «доступна …» under every page
+    loadUpdate().then((ok) => { if (ok && (updNewer() || S.page === "settings" || (S.page === "overview" && persistWarn()))) render(); });
   }).catch((e) => {
     $("title").textContent = T("Панель не загрузилась");
     fill($("content"), card(T("Панель не загрузилась"), null, null, h("div", { class: "empty", role: "alert" },

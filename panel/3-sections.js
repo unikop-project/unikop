@@ -69,14 +69,16 @@ function serviceCard() {
         excl ? T("исключённые устройства") : null].filter(Boolean).join(T(" и ")) + ".", " ",
       h("button", { class: "btn small", type: "button", "data-focus-key": "srcip-run", onclick: () => srcipRun() }, T("Проверить и включить"))));
     if (si.install) lines.push(h("div", { class: "svc-warn" }, si.detail, " ", installCoreButton("primary")));
+    lines.push(persistWarn());
   } else {
     if (si.detail) lines.push(h("div", {}, si.detail, si.cmd ? [" ", cmd(si.cmd)] : null));
     if (si.start) lines.push(h("div", {}, startServiceButton()));
     if (si.apply && st.applied_at) lines.push(h("div", {}, applyNowButton(T("Применить снова"))));
     if (!st.applied_at && S.cfg.sections.length && !si.start) lines.push(h("div", {}, applyNowButton(T("Применить"))));
     if (!S.cfg.sections.length) lines.push(h("div", {}, h("button", { class: "btn small primary", type: "button", onclick: () => go("sections") }, T("Создать секции"))));
+    if (st.applied_at) lines.push(persistWarn());
   }
-  return h("div", { class: "card svc" }, h("div", { class: "card-body" }, head, lines));
+  return h("div", { class: "card svc" }, h("div", { class: "card-body", "data-focus-key": "svc", tabindex: "-1" }, head, lines));
 }
 
 // «Служба работает» says nothing about whether traffic goes through: the last 15 minutes' failures
@@ -143,12 +145,12 @@ function flowCard() {
   const off = S.cfg.sections.filter((s) => s.enabled === false).length;
   // Entry names only: the ports are the router's business and live on «Точки входа».
   const entries = S.cfg.entries.map((e) => e.name || e.id).join(", ");
-  const steps = [h("li", { class: "flow-src" }, h("span", { class: "muted" }, T("Устройства → Policy Engine UniFi → ")), entries || h("span", {}, T("точек входа нет · "), h("button", { class: "btn link-btn", type: "button", onclick: () => go("setup") }, T("Как подключить"))))];
+  const steps = [h("li", { class: "flow-src" }, h("span", { class: "muted" }, T("Устройства → правило UniFi (Policy Engine) → ")), entries || h("span", {}, T("точек входа нет · "), h("button", { class: "btn link-btn", type: "button", onclick: () => go("setup") }, T("Как подключить"))))];
   // Disabled sections keep their number, greyed: the order reads the same as on «Секции».
   S.cfg.sections.forEach((s, i) => {
     const isOff = s.enabled === false;
     steps.push(h("li", { class: isOff ? "off" : null }, h("button", { type: "button", class: "flow-step", "data-focus-key": "flow:" + i, onclick: () => { go("sections"); editSection(s); } },
-      h("span", { class: "flow-n", style: isOff || i >= 8 ? null : "--sec:" + catInfo(s.name).color }, i + 1),
+      h("span", { class: "flow-n", style: isOff || i >= CAT_SLOTS ? null : "--sec:" + catInfo(s.name).color }, i + 1),
       h("span", { class: "flow-what" }, h("span", { class: "flow-name" }, s.name), h("span", { class: "muted" }, isOff ? T("выключена — пропускается") : condSummary(s))),
       h("span", { class: "flow-to" }, isOff ? null : ["→ ", where(s, !!fails[s.name])])), isOff ? null : issues(s, i)));
   });
@@ -258,22 +260,24 @@ function groupsRuntimeCard() {
 
 function eventsCard() {
   const ev = (S.history && S.history.events) || [];
-  const body = ev.length ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Когда")), h("th", {}, T("Секция")), h("th", {}, T("Переключение")), h("th", { class: "hide-sm" }, T("Причина")))),
-    h("tbody", {}, ev.slice(0, 20).map((e) => h("tr", {},
-      h("td", { class: "muted" }, fmtTime(e.ts)), h("td", {}, tagSection(e.group) || tagLabel(e.group)),
-      h("td", {}, tagLabel(e.from), h("span", { class: "muted" }, " → "), tagLabel(e.to)), h("td", { class: "muted hide-sm" }, e.reason)))))
-    : h("div", { class: "empty" }, T("Переключений пока нет. История пишется раз в минуту, пока работает панель."));
   // History is sampled once a minute: a switch and a switch back between two samples leave no trace,
-  // so the newest entry can disagree with what is selected now. Say so instead of looking wrong.
-  const groups = (S.runtime && S.runtime.groups) || [], seen = new Set();
-  const stale = ev.some((e) => {
-    if (seen.has(e.group)) return false;
+  // so the newest entry can disagree with what is selected now. 0.4.6: the server selected now is the
+  // top row («сейчас»), not a footnote explaining why the table looks wrong.
+  const groups = (S.runtime && S.runtime.groups) || [], seen = new Set(), now = [];
+  for (const e of ev) {
+    if (seen.has(e.group)) continue;
     seen.add(e.group);
     const g = groups.find((x) => x.tag === e.group);
-    return g && g.now && g.now !== e.to;
-  });
-  return card(T("Переключения серверов"), null, null, h("div", {}, body,
-    stale ? h("p", { class: "hint card-body" }, T("Сейчас выбран другой сервер, чем в последней записи: история пишется раз в минуту, и быстрое переключение туда и обратно между записями в неё не попадает.")) : null));
+    if (g && g.now && g.now !== e.to) now.push({ group: e.group, to: g.now });
+  }
+  const row = (e, cur) => h("tr", { class: cur ? "ev-now" : null },
+    h("td", { class: "muted" }, cur ? T("сейчас") : fmtTime(e.ts)), h("td", {}, tagSection(e.group) || tagLabel(e.group)),
+    h("td", {}, cur ? null : [tagLabel(e.from), h("span", { class: "muted" }, " → ")], tagLabel(e.to)),
+    h("td", { class: "muted hide-sm" }, cur ? T("выбран сейчас; переключение между записями истории") : e.reason));
+  const body = ev.length ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Когда")), h("th", {}, T("Секция")), h("th", {}, T("Переключение")), h("th", { class: "hide-sm" }, T("Причина")))),
+    h("tbody", {}, now.map((e) => row(e, true)), ev.slice(0, 20).map((e) => row(e, false))))
+    : h("div", { class: "empty" }, T("Переключений пока нет. История пишется раз в минуту, пока работает панель."));
+  return card(T("Переключения серверов"), null, null, h("div", {}, body));
 }
 
 // ------------------------------------------------------------------ sections
@@ -388,7 +392,7 @@ VIEWS.sections = () => {
           // The whole cell ticks: a finger rarely lands on a 22px box.
           h("td", { class: "tick", onclick: (e) => { e.stopPropagation(); if (e.target === e.currentTarget) e.currentTarget.querySelector("input").click(); } }, tick(s)),
           // The section's colour on «Трафик», so its bars there are found here.
-          h("td", { class: "idx" }, i < 8 ? h("i", { class: "key sec-key " + catInfo(s.name).cls, style: "background-color:" + catInfo(s.name).color, "aria-hidden": "true" }) : null, i + 1),
+          h("td", { class: "idx" }, i < CAT_SLOTS ? h("i", { class: "key sec-key " + catInfo(s.name).cls, style: "background-color:" + catInfo(s.name).color, "aria-hidden": "true" }) : null, i + 1),
           h("td", { class: "order", style: "width:1%" }, orderButtons(list, i, null, s.name)),
           h("td", {}, h("div", { class: "cell-main" }, sectionIco(s), h("div", { class: "cell-text" }, rowLink(s.name, () => editSection(s), "sec:" + i, keys(i)),
             change ? h("span", { class: "chip mark" }, change === "new" ? T("новая") : T("изменена")) : null,
@@ -503,6 +507,7 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
     return out;
   };
   bodyEl = drawer(isNew ? T("Новая секция") : T("Секция ") + q(orig.name), [], {
+    draft: true,
     wide: true, onCancel, hash: isNew ? null : "sections/" + encodeURIComponent(orig.name),
     // A preset (template, copy) is work the reader has not kept yet: closing it asks too.
     isDirty: () => (isNew && preset) || JSON.stringify(w) !== initial || st.place() !== idx,
@@ -517,7 +522,7 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
     onDuplicate: isNew ? null : () => {
       if (JSON.stringify(w) !== initial) return showError(topDrawer(), new Error(T("Сначала нажмите «Готово»: дублируется сохранённая секция.")));
       closeDrawer();
-      editSection(null, Object.assign(clone(orig), { name: uniqueName(orig.name + T(" (копия)")) }), S.cfg.sections.indexOf(orig) + 1);
+      editSection(null, Object.assign(clone(orig), { name: uniqueName(orig.name + T(" (копия)")), color: undefined }), S.cfg.sections.indexOf(orig) + 1);
     },
     onSave: () => {
       const errs = problems();
@@ -538,11 +543,20 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
           [T("Добавить условия"), () => { clearErrors(topDrawer()); st.setStep("cond"); focusKey("dest"); }, true],
           [T("Сохранить без условий"), () => { st.emptyOk = true; topDrawer()._save(); }]]);
       }
+      // 0.4.6: a new section that would sit below one catching all of its traffic is not moved up silently:
+      // the owner chooses, both ways as buttons.
+      if (st.place() !== st.pos && !st.placeOk) {
+        const above = st.others[st.place()].name;
+        throw new Question(T("Ниже ") + q(above) + T(" секция не сработает: весь её трафик заберёт ") + q(above) + ".", [
+          [T("Поставить выше ") + q(above), () => { st.placeOk = true; topDrawer()._save(); }, true],
+          [T("Оставить как есть"), () => { st.posTouched = true; st.placeOk = true; topDrawer()._save(); }]]);
+      }
       if (!isNew && orig.name !== w.name) for (const k of ["dns_detour_section", "lists_via_section"]) if (ST()[k] === orig.name) ST()[k] = w.name;
       tagUid(w, isNew ? undefined : orig._uid);
       const pos = st.place();
-      if (pos !== st.pos) toast(T("Секция ") + q(w.name) + T(" встала перед ") + q(st.others[pos].name) + T(": ниже её трафик забирала бы эта секция."));
       const list = S.cfg.sections.filter((x) => x !== orig);
+      // a new section takes a free colour now, so the list and the chart show the one it will keep
+      if (isNew && !w.color) w.color = sectionColors(list.concat([w])).get(w);
       list.splice(Math.min(pos, list.length), 0, w);
       S.cfg.sections = list;
     },
@@ -755,7 +769,7 @@ function routeStep(w, st, paint) {
         // (a grey number in the box would read as a disabled value).
         h("div", { class: "row ut-row" },
           field(T("Проверять каждые"), durationInput(ut, "interval", "3m", "ut-interval"), ut.interval ? null : T("по умолчанию: 3 мин")),
-          field(T("Переключать, если быстрее на"), h("div", { class: "unit", "data-single": "1" }, bNumber(ut, "tolerance", { min: 0, max: 10000, field: "ut-tol" }), h("span", {}, T("мс"))), ut.tolerance !== undefined ? null : T("по умолчанию: 50 мс")),
+          field(T("Запас скорости"), h("div", { class: "unit", "data-single": "1" }, bNumber(ut, "tolerance", { min: 0, max: 10000, field: "ut-tol" }), h("span", {}, T("мс"))), ut.tolerance !== undefined ? null : T("по умолчанию: 50 мс")),
           field(T("Не проверять, если нет трафика"), durationInput(ut, "idle_timeout", "30m", "ut-idle"), ut.idle_timeout ? null : T("по умолчанию: 30 мин"))),
         h("div", { class: "hint", style: "margin:-8px 0 14px" }, T("Без запаса в скорости секция прыгала бы между почти равными серверами. Без трафика проверки не идут, чтобы не будить сервер зря."),
           custom ? [" ", h("button", { class: "btn link-btn", type: "button", "data-focus-key": "ut-reset", onclick: () => {
@@ -852,7 +866,7 @@ function listsPicker(w, st, paint) {
   search.addEventListener("input", () => { q = search.value.trim().toLowerCase(); draw(); });
   draw();
   const initial = [...sel].sort().join(",");
-  drawer(T("Встроенные списки"), [h("p", { class: "muted", style: "margin-top:0" }, T("Готовые списки трёх проектов; роутер скачивает их сам и обновляет по расписанию из «Настройки → Обновления». Чтобы YouTube или Telegram шли иначе, чем остальной большой список, вынесите их в отдельную секцию выше.")),
+  drawer(T("Встроенные списки"), [h("p", { class: "muted", style: "margin-top:0" }, T("Готовые списки трёх проектов; роутер скачивает их сам и обновляет по расписанию из «Настройки → Списки и наборы правил». Чтобы YouTube или Telegram шли иначе, чем остальной большой список, вынесите их в отдельную секцию выше.")),
     tabs, about, search, grid], {
     level: 2, wide: true, saveLabel: T("Выбрать"),
     isDirty: () => [...sel].sort().join(",") !== initial,

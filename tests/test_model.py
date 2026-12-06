@@ -85,10 +85,20 @@ class Normalize(unittest.TestCase):
             {"sections": [{"name": "A", "connections": [{"type": "subscription", "name": "s", "url": "ftp://x"}]}]},
             {"settings": {"dns_detour_section": "nope"}, "sections": []},
             {"settings": {"bootstrap_dns": ["dns.google"]}, "sections": []},
+            {"sections": [{"name": "A", "color": 0}]},
+            {"sections": [{"name": "A", "color": 9}]},
+            {"sections": [{"name": "A", "color": "3"}]},
+            {"sections": [{"name": "A", "color": True}]},
         ]
         for cfg in bad:
             with self.subTest(cfg), self.assertRaises(ModelError):
                 normalize(dict(cfg, version=2))
+
+    def test_section_color_is_kept(self):
+        # 0.4.6: the panel writes a colour per section; it passes through as it is
+        cfg = normalize({"version": 2, "sections": [{"name": "A", "color": 5}, {"name": "B"}]})
+        self.assertEqual(cfg["sections"][0]["color"], 5)
+        self.assertNotIn("color", cfg["sections"][1])
 
     def test_ru_blocked_parts_message(self):
         with self.assertRaises(ModelError) as ctx:

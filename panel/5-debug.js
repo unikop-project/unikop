@@ -167,7 +167,7 @@ const TRAIL_WORD = { hit: "забирает", miss: "не подошла", devic
 function routeTrail(r) {
   const v = r.verdict, special = !v.section && v.kind !== "final";
   const rows = (r.trail || []).map((t, i) => {
-    const color = t.state === "off" || i >= 8 ? null : "--sec:" + catInfo(t.section).color;
+    const color = t.state === "off" || i >= CAT_SLOTS ? null : "--sec:" + catInfo(t.section).color;
     const word = t.state === "device" && r.device_ignored ? T("по устройствам — не срабатывает") : T(TRAIL_WORD[t.state] || t.state);
     return h("li", { class: "trail-" + t.state },
       h("span", { class: "flow-n", style: color }, i + 1),
@@ -321,7 +321,7 @@ function cmdCard() {
 VIEWS.debug = () => {
   if (!S.dbg.tools) { S.dbg.tools = {}; api("debug").then((d) => { S.dbg.tools = d.tools || {}; if (S.page === "debug") render(); }).catch(() => {}); }
   return [routeCard(), cmdCard(),
-    h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ",",
+    h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("span", { class: "nowrap" }, h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ","),
       " ", h("span", { class: "nowrap" }, T("записи служб — в "), h("button", { class: "btn link-btn", type: "button", onclick: () => go("logs") }, T("Логах")), "."))];
 };
 // From a connection, a problem or a server elsewhere in the panel: open «Отладка» with it filled in.

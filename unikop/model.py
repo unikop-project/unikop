@@ -458,6 +458,9 @@ def normalize(cfg):
         s["name"] = name
         s.setdefault("enabled", True)
         s.setdefault("action", "connection")
+        # 0.4.6: the panel's colour for the section (1–8), kept whatever its place; nothing else reads it
+        if "color" in s and (isinstance(s["color"], bool) or not isinstance(s["color"], int) or not 1 <= s["color"] <= 8):
+            raise ModelError(tr("секция %r: цвет — число от 1 до 8") % name)
         if s["action"] not in ACTIONS:
             raise ModelError(tr("секция %r: действие %r — допустимо connection, bypass, block") % (name, s["action"]))
         s.setdefault("connections", [])

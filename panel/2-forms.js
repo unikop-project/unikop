@@ -108,7 +108,7 @@ function showError(drawerEl, e) {
 }
 
 let drawerSeq = 0;
-function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty, saveLabel = T("Готово"), level = 1, wide = false, readOnly = false, hash = null } = {}) {
+function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty, saveLabel = T("Готово"), level = 1, wide = false, readOnly = false, hash = null, draft = false } = {}) {
   if (readOnly) onSave = () => true;  // nothing to keep: Ctrl+Enter and «Закрыть» just close
   const opener = document.activeElement;
   if (level === 1) closeDrawer(true);
@@ -123,7 +123,9 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
   };
   // On a phone the side actions shrink to icons, so the footer stays one row with «Готово» on the right.
   const side = (cls, ico, label, onclick) => h("button", { class: "btn side-act " + cls, type: "button", title: label, "aria-label": label, onclick }, icon(ico), h("span", { class: "lbl", "aria-hidden": "true" }, label));
-  const foot = h("footer", {},
+  // 0.4.6: «Готово» keeps the edit in the draft; said where it is pressed, not only in the page header
+  const foot = h("footer", { class: draft ? "has-hint" : null },
+    draft ? h("p", { class: "drawer-hint muted small" }, T("«Готово» сохранит правку в черновик, заработает она после «Применить».")) : null,
     h("div", { class: "toolbar" },
       onDelete ? side("danger", "trash", T("Удалить"), () => { onDelete(); closeDrawer(); if (level === 1) render(); }) : null,
       onDuplicate ? side("", "copy", T("Дублировать"), onDuplicate) : null),

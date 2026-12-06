@@ -283,7 +283,9 @@ const SETUP_BODY = {
         h("div", { class: "toolbar wrap" },
           n ? null : h("button", { class: "btn primary", type: "button", onclick: () => { go("sections"); startTemplate(); } }, T("Начать с шаблона")),
           h("button", { class: "btn", type: "button", onclick: () => go("sections") }, icon("layers"), n ? T("Открыть секции") : T("Пустая секция")),
-          n && !ok.sections ? applyNowButton(T("Применить")) : null)),
+          n && !ok.sections ? applyNowButton(T("Применить")) : null),
+        // 0.4.6: the last step also says whether unikop comes back after a firmware update, with the fix
+        ok.sections ? persistWarn() : null),
       schematic(n ? T("Ваши секции") : T("Что создаст шаблон"), templateDrawing()));
   },
 };

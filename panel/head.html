@@ -157,7 +157,12 @@ td .chip.mark+.chip,.row-link+.chip{margin-left:6px}
 .banner .toolbar{flex-wrap:wrap;margin-top:8px}
 .banner.warn{background:var(--warn-soft)}
 .banner.err{background:var(--red-soft)}
-.banner.ok{background:var(--ok-soft)}
+/* 0.4.6: success on the page's own surface with a green mark; the caveats are amber blocks inside, not a mix over green */
+.banner.ok{background:var(--surface);border:1px solid var(--border)}
+.srv-tools{border-bottom:1px solid var(--border)}.srv-tools input[type=search]{flex:1 1 220px;max-width:360px}
+.snap-file{border-top:1px solid var(--border)}.snap-file .hint{margin:8px 0 0}.secret-link{align-items:center}.secret-link .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+tr.ev-now td{font-weight:600}tr.ev-now td.muted{font-weight:400}
+.banner.ok>.grow>.title::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:8px;vertical-align:1px}
 .banner .attn{margin:10px 0 0;padding:8px 10px;border-radius:var(--radius);background:var(--warn-soft)}.banner .attn ul.notes{margin:4px 0 0}.attn-h{font-weight:600}
 .banner.ok .probe-next{background:var(--warn-soft)}
 span.order{display:inline-flex;gap:2px}
@@ -190,18 +195,22 @@ main.content:focus{outline:none}
 .drawer header h3{margin:0;font-size:18px;font-weight:600}
 .drawer header h3:focus{outline:none}.drawer header h3:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:4px}
 /* A drawer opened by a click or tap gets its heading focused for screen readers, without the ring. */
-html[data-input=pointer] .drawer header h3:focus-visible,html[data-input=pointer] [tabindex="-1"]:focus-visible{outline:none}
+/* 0.4.6: also before any input (a deep link opened on a phone): the ring on a focused heading is for keyboard users */
+html:not([data-input=key]) .drawer header h3:focus-visible,html:not([data-input=key]) [tabindex="-1"]:focus-visible{outline:none}
 .drawer header h3:focus-visible,p[tabindex="-1"]:focus-visible{outline-offset:4px;border-radius:4px}
 .drawer-title{min-width:0}.drawer-crumb{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .drawer .body{padding:18px 20px;overflow:auto;flex:1}
 .drawer footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 20px;border-top:1px solid var(--border)}
 .drawer footer .confirm-text{font-weight:500}
+.drawer footer.has-hint{flex-wrap:wrap!important}.drawer-hint{flex:1 1 100%;margin:0}.drawer footer.asking .drawer-hint{display:none}
 .drawer footer .toolbar.end{margin-left:auto}
 .drawer footer.asking{flex-wrap:wrap}
 .drawer footer.asking .confirm-text{flex:1 1 100%}
 .drawer footer.asking .toolbar{flex-wrap:wrap;margin-left:auto;justify-content:flex-end}
 .side-act .icon{display:none}
-@media (max-width:480px){.drawer footer:not(.asking){flex-wrap:nowrap;gap:8px}.drawer footer.asking .toolbar{width:100%}.drawer footer.asking .toolbar .btn{flex:1 1 auto}.drawer footer .toolbar{gap:8px}.side-act{padding:0;width:40px;justify-content:center}.side-act .icon{display:block}.side-act .lbl{display:none}}
+@media (max-width:480px){.drawer footer:not(.asking){flex-wrap:nowrap;gap:8px}.drawer footer.asking .toolbar{width:100%}.drawer footer.asking .toolbar .btn{flex:1 1 auto}.drawer footer .toolbar{gap:8px}.side-act{padding:0;width:40px;justify-content:center}.side-act .icon{display:block}.side-act .lbl{display:none}
+  /* 0.4.6: the destructive one keeps its word on a phone, not a bin icon beside the copy icon */
+  .side-act.danger{width:auto;padding:0 12px}.side-act.danger .icon{display:none}.side-act.danger .lbl{display:inline}}
 .form-error{margin:0;padding:10px 20px;border-top:1px solid var(--border);background:var(--red-soft);color:var(--text);font-size:13px}
 .form-warn{margin:0;padding:10px 20px;border-top:1px solid var(--border);background:var(--warn-soft);color:var(--text);font-size:13px;display:grid;gap:8px}
 details.raw{margin-top:6px;font-size:12px;color:var(--muted)}
@@ -749,6 +758,7 @@ kbd{opacity:1}.btn.primary kbd{border-color:rgba(255,255,255,.55)}
 .keys-sheet td.keys{white-space:nowrap;width:1%;padding-right:18px}.keys-sheet kbd{margin:0;font-size:12px;padding:3px 6px}
 .fine{max-width:62ch}
 .nav .count.bad{color:var(--red-text);font-weight:600}
+.nav .count.warn{color:var(--text);font-weight:600}.nav .count.warn::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--orange);margin-right:5px;vertical-align:1px}
 .mon-switch .seg .count{margin-left:6px;font-size:12px;font-variant-numeric:tabular-nums}
 .mon-switch .seg .count.bad{color:var(--red-text);font-weight:600}
 .seg button[aria-pressed=true] .count:not(.bad){color:var(--muted)}
@@ -1058,7 +1068,12 @@ html:has(body.embed){scrollbar-gutter:stable}
 .log-tools input[type=search]{flex:1;min-width:180px}
 .log-tools .seg button{padding:5px 10px;white-space:nowrap}
 .log-tools select{width:auto;flex:none}
-@media (max-width:600px){.log-tools .seg{width:100%;flex-wrap:wrap}.log-tools .seg button{flex:1 1 auto}.log-tools select{flex:1;min-width:0}.log-level{flex:1 1 100%}}
+.log-src-sel,.menu-pop .show-sm-flex{display:none}
+@media (max-width:600px){.log-tools .seg{width:100%;flex-wrap:wrap}.log-tools .seg button{flex:1 1 auto}.log-tools select{flex:1;min-width:0}
+  /* 0.4.6: source and level side by side, the search under them; «Скачать» moves into «⋯» */
+  .log-tools .log-src-seg{display:none}.log-tools .log-src-sel{display:block;flex:1 1 40%}.log-level{flex:1 1 55%;display:flex;align-items:center;gap:6px}
+  .hide-sm-flex{display:none}.menu-pop .show-sm-flex{display:flex}.log-tools input[type=search]{flex:1 1 100%}
+  .log-acts .menu-pop{right:auto;left:0}}
 .logs-body{margin-top:12px;border:1px solid var(--border);border-radius:var(--radius);max-height:calc(100vh - 300px);min-height:200px;overflow:auto;background:var(--surface-2)}
 ol.logs{list-style:none;margin:0;padding:4px 0;font-family:var(--mono);font-size:12.5px;line-height:1.45}
 ol.logs li{display:grid;grid-template-columns:auto 104px minmax(0,1fr);gap:10px;padding:3px 12px 3px 9px;border-left:3px solid transparent}

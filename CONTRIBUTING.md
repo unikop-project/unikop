@@ -9,6 +9,7 @@ python3 -m unittest discover -s tests -t .      # тесты, шлюз не ну
 python3 -m pyflakes unikop tests tools           # pip install pyflakes
 python3 tests/dev_server.py 8800                 # панель с демо-данными: http://127.0.0.1:8800/
 node tests/e2e/smoke.js http://127.0.0.1:8800/   # npm i playwright && npx playwright install chromium
+node tests/e2e/ux.js http://127.0.0.1:8800/      # проверки поведения панели (ничего не применяет)
 ```
 
 Тесты не трогают систему: всё, что обращается к шлюзу (`systemctl`, `iptables`, `wg`), подменяется.

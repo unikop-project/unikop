@@ -107,22 +107,26 @@ async function clearLogs() {
 VIEWS.logs = () => {
   const L = S.logs;
   const reload = () => { L.data = null; render(); loadLogs().then(() => S.page === "logs" && render()); };
-  const src = h("div", { class: "seg small", role: "group", "aria-label": T("Служба") }, LOG_SOURCES.map(([k, label, about]) =>
+  const src = h("div", { class: "seg small log-src-seg", role: "group", "aria-label": T("Служба") }, LOG_SOURCES.map(([k, label, about]) =>
     h("button", { type: "button", "aria-pressed": String(L.source === k), title: about ? T(about) : null, "data-focus-key": "log-src:" + k, onclick: () => { L.source = k; reload(); focusKey("log-src:" + k); } }, T(label))));
+  // 0.4.6: on a phone the five sources are a list, not two uneven rows of buttons
+  const srcSel = select(L.source, LOG_SOURCES.map(([k, label]) => ({ v: k, t: T(label) })), { class: "log-src-sel", "aria-label": T("Служба"), "data-focus-key": "log-src-sel",
+    onchange: (e) => { L.source = e.target.value; reload(); focusKey("log-src-sel"); } });
   const levelSel = select(L.level, LOG_LEVELS.map(([v, t]) => ({ v, t: T(t) })), { id: "log-level", "data-focus-key": "log-level", onchange: (e) => { L.level = e.target.value; reload(); focusKey("log-level"); } });
   const level = h("span", { class: "log-level" }, h("label", { for: "log-level", class: "muted" }, T("Уровень:")), levelSel);
   const search = h("input", { type: "search", value: L.q, placeholder: T("Поиск по тексту"), "aria-label": T("Поиск по тексту"), "data-focus-key": "log-q",
     oninput: (e) => { L.q = e.target.value; paintLogs(); } });
-  const tools = h("div", { class: "toolbar wrap" },
+  const tools = h("div", { class: "toolbar wrap log-acts" },
     h("button", { class: "btn", type: "button", "data-focus-key": "log-pause", onclick: () => { L.paused = !L.paused; if (!L.paused) loadLogs().then(paintLogs); render(); } }, L.paused ? T("Продолжить") : T("Пауза")),
     // the list refreshes itself every few seconds; by hand only while paused
     L.paused ? h("button", { class: "btn", type: "button", onclick: reload }, icon("restart"), T("Обновить")) : null,
-    h("button", { class: "btn", type: "button", disabled: !(L.data && L.data.entries && L.data.entries.length), onclick: downloadLogs }, icon("download"), T("Скачать")),
+    h("button", { class: "btn hide-sm-flex", type: "button", disabled: !(L.data && L.data.entries && L.data.entries.length), onclick: downloadLogs }, icon("download"), T("Скачать")),
     // The destructive one is a menu item, as on «Трафик»: not in a row with the everyday buttons.
     h("span", { class: "menu-wrap" },
       h("button", { class: "btn icon-only", type: "button", "aria-label": T("Ещё действия"), title: T("Ещё действия"), "aria-haspopup": "menu", "aria-expanded": String(!!L.menu), "data-focus-key": "logs-menu",
         onclick: () => { L.menu = !L.menu; render(); if (L.menu) focusKey("logs-clear"); } }, icon("more")),
       L.menu ? h("div", { class: "menu-pop", role: "menu", onkeydown: menuArrows },
+        h("button", { role: "menuitem", tabindex: "-1", type: "button", class: "show-sm-flex", disabled: !(L.data && L.data.entries && L.data.entries.length), onclick: () => { L.menu = false; render(); downloadLogs(); } }, icon("download"), T("Скачать")),
         h("button", { role: "menuitem", tabindex: "-1", type: "button", class: "danger", "data-focus-key": "logs-clear", disabled: L.busy,
           onclick: () => { L.menu = false; L.ask = true; render(); focusKey("logs-clear-yes"); } }, icon("trash"), T("Очистить логи…"))) : null));
   const ask = L.ask ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Очистить логи?") },
@@ -136,7 +140,7 @@ VIEWS.logs = () => {
       h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings"); focusSoon("set:log_level"); } }, T("Уровень логов")), ".") : null;
   return [
     card(T("Логи служб"), h("span", { id: "logs-count" }, logCount()), null, h("div", { class: "card-body" },
-      h("div", { class: "log-tools" }, src, level, search), tools, ask, quiet,
+      h("div", { class: "log-tools" }, src, srcSel, level, search), tools, ask, quiet,
       h("div", { id: "logs-body", class: "logs-body", "aria-live": "off", tabindex: "0", role: "region", "aria-label": T("Записи логов") }, logLines()))),
     h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ". ",
       T("Для отчёта об ошибке — диагностический архив в карточке"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings/system"); focusSoon("diag"); } }, T("Сообщить об ошибке")), ".")];
@@ -200,6 +204,24 @@ function diagBox() {
 }
 const paintDiag = () => { const el = $("diag-box"); if (el) el.replaceWith(diagBox()); };
 // A firmware update wipes /etc/systemd/system; persist.py keeps a boot package in UniFi's own cache.
+// The panel can set it up itself (update.py → persist.ensure); the same button in «О программе» and on «Обзоре».
+function persistFixButton(key, done) {
+  return h("button", { class: "btn small", type: "button", "data-focus-key": key, "aria-disabled": S.upd.busy === "persist" ? "true" : null,
+    onclick: () => updAction("persist", {}, "persist").then((ok) => { if (ok) toast(T("Готово: после обновления прошивки unikop вернётся сам"), "ok"); updRepaint(); focusKey(ok ? done : key); }) },
+    S.upd.busy === "persist" ? T("Настраиваю…") : T("Настроить"));
+}
+// 0.4.6: losing the network after a UniFi firmware update was told only in a row of «О программе»;
+// the overview says it too, with the same one-click fix.
+function persistWarn() {
+  const p = S.upd.data && S.upd.data.persist;
+  if (!p || p.state === "ok") return null;
+  if (p.state === "partial" || p.state === "off") {
+    return h("div", { class: "svc-warn", "data-focus-key": "persist-warn", tabindex: "-1" },
+      h("span", { class: "grow" }, T("После обновления прошивки UniFi unikop не запустится сам, и сеть через него пропадёт.")), persistFixButton("persist-fix-ov", "svc"));
+  }
+  return h("div", { class: "svc-warn", "data-focus-key": "persist-warn", tabindex: "-1" },
+    h("span", {}, T("На этой прошивке unikop не возвращается сам после её обновления. После обновления выполните по SSH:")), " ", cmd("/data/unikop/app/bin/unikop boot"));
+}
 function persistRow(row) {
   const p = S.upd.data && S.upd.data.persist;
   if (!p) return null;
@@ -207,11 +229,8 @@ function persistRow(row) {
   if (p.state === "ok") {
     v = [T("вернётся сам"), p.package ? null : h("span", { class: "muted" }, " · " + T("через /data/on_boot.d"))];
   } else if (p.state === "partial" || p.state === "off") {
-    // the panel can set it up itself (update.py → persist.ensure); the command is for SSH users
-    v = h("div", { class: "persist-fix" }, h("span", { class: "chip warn" }, T("не настроено")), " ",
-      h("button", { class: "btn small", type: "button", "data-focus-key": "persist-fix", "aria-disabled": S.upd.busy === "persist" ? "true" : null,
-        onclick: () => updAction("persist", {}, "persist").then((ok) => { if (ok) toast(T("Готово: после обновления прошивки unikop вернётся сам"), "ok"); updRepaint(); focusKey(ok ? "about" : "persist-fix"); }) },
-        S.upd.busy === "persist" ? T("Настраиваю…") : T("Настроить")),
+    // the command is for SSH users
+    v = h("div", { class: "persist-fix" }, h("span", { class: "chip warn" }, T("не настроено")), " ", persistFixButton("persist-fix", "about"),
       h("details", { class: "fold-inline" }, h("summary", {}, T("по SSH")), cmd("unikop persist install")));
   } else {
     // unsupported: nothing survives the update here, and the panel goes with it
@@ -259,7 +278,7 @@ async function loadUpdate() {
   if (j.running && !updTimer) updWatch();
   return true;
 }
-function updRepaint() { if (S.page === "settings") render(); }
+function updRepaint() { if (S.page === "settings" || S.page === "overview") render(); }
 async function updAction(action, opts = {}, busy = action) {
   const U = S.upd;
   if (U.busy) return false;  // one request at a time: a second press while busy sends nothing

@@ -8,12 +8,10 @@ let EN = null;
 const enStrings = () => EN || (EN = JSON.parse(document.getElementById("en-strings").textContent));
 const T = (s) => { if (LANG !== "en") return s; const en = enStrings(); return Object.prototype.hasOwnProperty.call(en, s) ? en[s] : s; };
 // Russian has three plural forms, English two: plural(5, "изменение", "изменения", "изменений").
-// «2 проблемы (3 ошибки)»: the summary groups errors by cause; the error count beside it is the same
-// unit the «Соединения» tab counts, so the two numbers never look like they disagree.
-function problemCount(list) {
-  const errs = list.reduce((a, p) => a + (p.rows ? p.rows.length : 0), 0);
-  return plural(list.length, "проблема", "проблемы", "проблем") + (errs > list.length ? " (" + plural(errs, "ошибка", "ошибки", "ошибок") + ")" : "");
-}
+// 0.4.6: one number, not «2 проблемы (3 ошибки)»: the errors, the unit the «Соединения» tab and the
+// menu count too; the summary still groups them by cause below.
+const errorTotal = (list) => Math.max(list.length, list.reduce((a, p) => a + (p.rows ? p.rows.length : 0), 0));
+const problemCount = (list) => plural(errorTotal(list), "ошибка", "ошибки", "ошибок");
 function plural(n, one, few, many) {
   if (LANG === "en") return n + " " + (n === 1 ? T(one) : T(many));
   const m10 = n % 10, m100 = n % 100;
@@ -103,7 +101,8 @@ function httpMessage(status) {
   if (status === 404) return T("Роутер не знает адрес панели (HTTP 404). Включите её снова по SSH: unikop web enable");
   if (status === 413) return T("Запрос слишком большой (HTTP 413)");
   if (status >= 502 && status <= 504) return T("Служба панели не отвечает (HTTP ") + status + T("). Перезапустите её по SSH: systemctl restart unikop-api");
-  return T("Ошибка сервера (HTTP ") + status + ")";
+  // 0.4.6: with the next step, as for the other codes
+  return T("Ошибка сервера (HTTP ") + status + T("). Попробуйте ещё раз; если повторяется — журнал панели по SSH: journalctl -u unikop-api -n 50");
 }
 function apiError(status, message, stage) {
   const e = new Error(message || httpMessage(status));
@@ -163,12 +162,20 @@ function toast(msg, kind = "", action = null) {
   // action.key: a toast about one thing (a server) goes once that thing is opened
   const el = h("div", { class: "toast " + kind, role: kind === "err" ? "alert" : null, "data-toast": action && action.key || null },
     h("span", { class: "dot " + (TOAST_KINDS[kind] || ""), "aria-hidden": "true" }), h("span", {}, msg),
-    action ? h("button", { class: "btn small", type: "button", onclick: () => { el.remove(); action.run(); } }, action.label) : null);
+    action ? h("button", { class: "btn small", type: "button", onclick: () => { el.remove(); action.run(); } }, action.label) : null,
+    kind === "err" ? h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: () => el.remove() }, icon("close")) : null);
   // Two at most: a third pushes the oldest out instead of stacking over the page.
   const box = $("toasts");
   while (box.children.length >= 2) box.firstElementChild.remove();
   box.append(el);
-  setTimeout(() => el.remove(), action ? 12000 : kind === "err" ? 9000 : 4500);
+  // 0.4.6: an error stays until it is closed (it was gone in 9 s, while the reader looked elsewhere);
+  // the others wait while the pointer or the focus is on them (WCAG 2.2.1).
+  if (kind === "err") return;
+  let left = action ? 12000 : 4500, since = Date.now(), timer = setTimeout(() => el.remove(), left);
+  const pause = () => { if (!timer) return; clearTimeout(timer); timer = null; left -= Date.now() - since; };
+  const resume = () => { if (timer || el.matches(":hover") || el.contains(document.activeElement)) return; since = Date.now(); timer = setTimeout(() => el.remove(), Math.max(left, 1500)); };
+  el.addEventListener("pointerenter", pause); el.addEventListener("focusin", pause);
+  el.addEventListener("pointerleave", resume); el.addEventListener("focusout", () => setTimeout(resume, 0));
 }
 function dropToasts(key) { document.querySelectorAll("#toasts [data-toast]").forEach((t) => { if (t.dataset.toast === key) t.remove(); }); }
 // A command to run on the router, with a copy button: the reader is in a browser, the fix is in SSH.
@@ -439,6 +446,7 @@ async function saveAndApply(force) {
   const ahead = probeTargets();
   if (ahead.length) { ahead.forEach((r) => { r.delays = null; r.after = true; }); S.notice.probe = ahead; }
   render();
+  ensureColors(S.cfg);  // 0.4.6: the colours sections had on screen are written down with the config
   const draft = S.cfg, base = S.saved, baseRev = S.revision;
   let res;
   try {
@@ -653,6 +661,10 @@ function probeView(n) {
 async function openSnapshot(id, at, apply) {
   let cfg;
   try { cfg = (await api("snapshots/" + encodeURIComponent(id))).config; } catch (e) { toast(plainError(e.message).text, "err"); return; }
+  openConfig(cfg, T("Конфигурация, работавшая до ") + fmtTime(at) + T(", открыта как черновик: проверьте изменения и нажмите «Применить»."), apply);
+}
+// A whole configuration as the draft: a snapshot from the router or a file saved earlier (0.4.6).
+function openConfig(cfg, opened, apply) {
   const was = S.cfg, uids = S.cfg.sections.map((s) => s._uid), saved = JSON.parse(S.saved), used = new Set();
   cfg.settings = Object.assign({}, cfg.settings);
   if ((S.cfg.settings || {}).language !== undefined) cfg.settings.language = S.cfg.settings.language; else delete cfg.settings.language;
@@ -666,7 +678,7 @@ async function openSnapshot(id, at, apply) {
   if (!dirty()) { toast(T("Эта конфигурация уже работает: менять нечего.")); return; }
   if (apply) { saveAndApply(true); return; }  // it ran before: no preflight between the owner and the way back
   showChanges(true);
-  toast(T("Конфигурация, работавшая до ") + fmtTime(at) + T(", открыта как черновик: проверьте изменения и нажмите «Применить»."), "",
+  toast(opened, "",
     { label: T("Отменить"), run: () => { S.cfg = was; S.cfg.sections.forEach((s, i) => tagUid(s, uids[i])); render(); } });
 }
 
@@ -694,7 +706,9 @@ function sectionChange(s) {
   const saved = JSON.parse(S.saved).sections;
   const i = String(s._uid || "").startsWith("saved:") ? +s._uid.slice(6) : -1;
   if (i < 0) return "new";
-  return JSON.stringify(saved[i]) === JSON.stringify(s) ? null : "changed";
+  // the colour is bookkeeping (written by «Применить»), not a change the owner made
+  const bare = (x) => JSON.stringify(Object.assign({}, x, { color: undefined }));
+  return bare(saved[i]) === bare(s) ? null : "changed";
 }
 // What exactly changed in a section, in a few words: «выключена», «+ сервер Test», «− список Реклама».
 const SECTION_FIELDS = { destinations: "свои адреса", ports: "порты", devices: "устройства", all_traffic_devices: "весь трафик устройств",
@@ -915,7 +929,7 @@ function connSummary(s, c) {
   if (c.type === "wireguard") return wgSummary(c.conf || "");
   if (c.type === "json") return T("JSON sing-box") + ((c.outbound || {}).server ? " · " + c.outbound.server + (c.outbound.server_port ? ":" + c.outbound.server_port : "") : "");
   const info = (S.status.subscriptions || {})[subKey(s, c)];
-  return T("подписка · ") + (info && info.updated ? (plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated)) : T("ещё не загружена"));
+  return T("подписка · ") + (info && info.updated ? (plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated)) : savedSubscription(c) ? T("серверы ещё не загружены") : subPendingText(c));
 }
 const MODES = { urltest: "Самый быстрый", fallback: "По приоритету", selector: "Вручную" };
 function routeSummary(s) {
@@ -1093,16 +1107,18 @@ function serviceInfo() {
       if (st.stopped_by_user) return { dot: "warn", label: T("Остановлена из панели"), start: true };
       return st.applied_at
         ? { dot: "err", label: T("Служба остановлена"), detail: T("«Применить» запустит её снова, или по SSH:"), cmd: "systemctl start unikop", apply: true }
-        : { dot: "err", label: T("Служба ещё не запускалась"), detail: T("Создайте секции и нажмите «Применить».") };
+        : { dot: "idle", label: T("Служба ещё не запускалась"), detail: T("Создайте секции и нажмите «Применить».") };  // 0.4.6: the usual first state, not an error
     default: return { dot: "err", label: T("Состояние службы неизвестно"), detail: T("systemctl не ответил. Проверьте по SSH:"), cmd: "systemctl status unikop" };
   }
 }
 
 // ------------------------------------------------------------------ chrome
 const PAGES = [
-  ["overview", "Обзор"], ["monitor", "Трафик", () => (S.connlog && !S.connlog.error ? problems().length : 0), "bad"],
-  "-", ["sections", "Секции", () => S.cfg.sections.length], ["servers", "Серверы", () => (S.cfg.servers || []).length], ["entries", "Точки входа", () => S.cfg.entries.length], ["settings", "Настройки"],
-  "-", ["logs", "Логи"], ["debug", "Отладка"], ["setup", "Подключение к UniFi"],
+  ["overview", "Обзор"], ["monitor", "Трафик", () => (S.connlog && !S.connlog.error ? errorTotal(problems()) : 0), () => (problems().some((x) => x.sev === "high") ? "bad" : "warn")],
+  "-", ["sections", "Секции", () => S.cfg.sections.length], ["servers", "Серверы", () => (S.cfg.servers || []).length], ["entries", "Точки входа", () => S.cfg.entries.length],
+  // 0.4.6: the guide beside the entry points it connects, not among the tools
+  ["setup", "Подключение к UniFi"], ["settings", "Настройки"],
+  "-", ["logs", "Логи"], ["debug", "Отладка"],
 ];
 const pageTitle = () => T((PAGES.find((p) => p[0] === S.page) || [, ""])[1]);
 
@@ -1143,7 +1159,9 @@ function renderNav() {
 // A count beside a menu item; «Трафик» counts the problems of the last 15 minutes (the summary's unit) and hides at zero.
 function navCount(p) {
   const n = p[2]();
-  return h("span", { class: "count" + (p[3] ? " " + p[3] : ""), hidden: p[3] && !n, title: p[3] ? T("Проблемы за 15 минут") : null, "aria-label": p[3] && n ? T("проблем за 15 минут: ") + n : null }, n || (p[3] ? "" : n));
+  // the colour of the worst one: red only for what repeats or hits several sites, as on «Обзоре»
+  const cls = typeof p[3] === "function" ? (n ? p[3]() : "") : p[3];
+  return h("span", { class: "count" + (cls ? " " + cls : ""), hidden: p[3] && !n, title: p[3] ? T("Ошибки за 15 минут") : null, "aria-label": p[3] && n ? T("ошибок за 15 минут: ") + n : null }, n || (p[3] ? "" : n));
 }
 // On a phone the menu is a scrolling strip: fade its right edge while more items wait there.
 // Strips of tabs that scroll sideways on a phone fade at the edge while more waits there.

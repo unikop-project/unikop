@@ -58,6 +58,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         say(true, T("Скачиваю подписку…"));
         const r = await api("subscriptions/preview", { method: "POST", body: { connection: subPayload(Object.assign({}, c, { url })) } });
         if (!String(c.name || "").trim()) { c.name = nameFromUrl(url); nameInput.value = c.name; }
+        if (r.nodes) S.subPreview[subPreviewKey(Object.assign({}, c, { url }))] = { nodes: r.nodes, at: new Date().toISOString() };
         const more = r.names.length < r.nodes ? r.nodes - r.names.length : 0;
         const fm = Object.entries(r.formats || {});
         say(!!r.nodes, h("div", {}, T("Серверов после фильтров: ") + r.nodes + T(" из ") + r.links),
@@ -134,7 +135,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     } }, T(t)))));
   if (c.type === "link") {
     // The link first: it is what a provider hands out, and the name comes from it.
-    body.push(field(T("Ссылка"), bArea(c, "link", { "data-field": "link", placeholder: "vless://…  trojan://…  ss://…  hysteria2://…  tuic://…  vmess://…",
+    const linkArea = bArea(c, "link", { "data-field": "link", placeholder: "vless://…  trojan://…  ss://…  hysteria2://…  tuic://…  vmess://…",
       oninput: (e) => {
         c.link = e.target.value;
         // a subscription address pasted into «Ссылка» of a new server: open it where it belongs, with a way back
@@ -145,9 +146,19 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
           return;
         }
         kindNote(); if (!linkKind(c.link)) autoCheck(c.link);
-      } })), kindBox, nameField,
-      bCheck(c, "allow_insecure", T("Разрешить небезопасное: без проверки сертификата или без шифрования")),
-      h("div", { class: "hint", style: "margin:-6px 0 12px" }, T("Только для своего сервера с самоподписанным сертификатом: без проверки трафик можно перехватить.")));
+      } });
+    // 0.4.6: a saved link carries its key (the UUID) like a subscription address does: hidden the same way,
+    // what it is stays in sight.
+    let linkBox = linkArea;
+    if (!isNew && String(c.link || "").trim()) {
+      linkBox = h("div", { class: "secret secret-link" }, h("span", { class: "mono small grow" }, linkSummary(c.link)),
+        h("button", { class: "btn small", type: "button", "data-focus-key": "link-show", onclick: () => { linkBox.replaceWith(linkArea); linkArea.focus(); } }, T("Показать ссылку")));
+    }
+    body.push(field(T("Ссылка"), linkBox, !isNew && linkBox !== linkArea ? T("Скрыта, чтобы не попасть на скриншот: в ней ключ доступа.") : null), kindBox, nameField,
+      // 0.4.6: under «Дополнительно», not level with the name: it is not the fix for a link that «does not work».
+      h("details", { class: "more", open: c.allow_insecure || /[?&](allowInsecure|insecure)=(1|true)/i.test(c.link || "") ? true : null }, h("summary", {}, T("Дополнительно")),
+        bCheck(c, "allow_insecure", T("Разрешить небезопасное: без проверки сертификата или без шифрования")),
+        h("div", { class: "hint", style: "margin:-6px 0 12px" }, T("Только для своего сервера с самоподписанным сертификатом: без проверки трафик можно перехватить."))));
   } else if (c.type === "wireguard") {
     body.push(nameField, field(T("Конфиг WireGuard или AmneziaWG (.conf)"), bArea(c, "conf", { "data-field": "conf", style: "min-height:220px", oninput: (e) => { c.conf = e.target.value; autoCheck(c.conf); }, placeholder: "[Interface]\nPrivateKey = …\nAddress = 10.8.0.2/32\nJc = 4\n…\n\n[Peer]\nPublicKey = …\nEndpoint = vpn.example.com:51820\nAllowedIPs = 0.0.0.0/0" }), T("Как в AmneziaVPN или WireGuard. DNS из файла не используется.")));
   } else if (c.type === "json") {
@@ -188,9 +199,9 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         field(T("Переименование"), bArea(c, "rename", { style: "min-height:56px", placeholder: T("^HK-(.*)$ => Гонконг $1\n🇩🇪 => DE") }), T("«шаблон => замена» по строке, регулярные выражения.")),
         field(T("JSON-правка серверов"), bArea(c, "patch_text", { "data-field": "patch", style: "min-height:70px", placeholder: '{"tls": {"utls": {"enabled": true, "fingerprint": "chrome"}}}' }), T("Сливается с каждым сервером; null удаляет поле.")),
         bCheck(c, "allow_insecure", T("Разрешить небезопасные серверы: без проверки сертификата или без шифрования"))),
-      known && known.updated ? h("div", { class: "toolbar wrap", style: "margin-top:12px" }, h("span", { class: "muted" }, T("Скачать подписку снова, не дожидаясь расписания:")),
+      known && known.updated ? h("div", { class: "toolbar wrap", style: "margin-top:12px" }, h("span", { class: "muted" }, T("Загрузить серверы подписки снова, не дожидаясь расписания:")),
         h("button", { class: "btn small", type: "button", onclick: async (e) => {
-          const b = e.currentTarget; if (!hold(b, T("Скачиваю…"))) return;
+          const b = e.currentTarget; if (!hold(b, T("Загружаю…"))) return;
           try {
             const r = await api("subscriptions/refresh", { method: "POST", body: { key } });
             if (r.warnings.length) { S.subErr[key] = r.warnings.join("; "); r.warnings.forEach((x) => toast(x, "err")); }
@@ -198,12 +209,13 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
             S.status = (await api("state")).status;
           } catch (er) { toast(plainError(er.message).text, "err"); }
           release(b);
-        } }, T("Скачать снова"))) : null);
+        } }, T("Обновить серверы"))) : null);
   }
   if (c.type !== "subscription") body.push(h("div", { style: "margin-top:12px" }, checkBtn, preview));
   const initial = JSON.stringify(c);
+  const nested = !!topDrawer();  // inside a section editor its own «Готово» carries the hint
   drawer((isNew ? T("Новый сервер") : q(orig.name)) + " · " + T(CONN_TYPES[c.type]), body, {
-    level: 2,
+    level: 2, draft: !nested,
     isDirty: () => JSON.stringify(c) !== initial,
     // A shared server in use is taken out of its sections first: deleting it would break them.
     onDelete: isNew || users.length ? null : () => {
@@ -281,6 +293,13 @@ function editSharedServer(orig, paint, type, onAdd) {
 // A shared server's state from its copies in the sections that use it (the core probes each as «Section/name»).
 // «подписка «X» не скачалась: сервер ответил 404 — …» under a label that already says it: the reason alone.
 const subReason = (msg) => String(msg).replace(/^[^:]*?(не скачалась|не обновлена|not updated|did not download)[^:]*:\s*/, "");
+// What «Проверить» found for a subscription not downloaded yet: by its address, so a rename keeps it.
+S.subPreview = {};
+const subPreviewKey = (c) => [c.url, c.user_agent, c.hwid].map((x) => x || "").join("\n");
+function subPendingText(c) {
+  const p = S.subPreview[subPreviewKey(c)];
+  return p ? plural(p.nodes, "сервер", "сервера", "серверов") + T(" при проверке · загрузятся при «Применить»") : T("серверы загрузятся при «Применить»");
+}
 function savedSubscription(c) {
   let saved = [];
   try { saved = JSON.parse(S.saved || "{}").servers || []; } catch (_) { /* nothing saved yet */ }
@@ -309,9 +328,9 @@ VIEWS.servers = () => {
   const add = h("button", { class: "btn primary", type: "button", "data-focus-key": "add-server", onclick: () => editSharedServer(null, render) }, icon("plus"), T("Добавить"));
   // Every server of the router lives here; a section only points at the ones it uses.
   if (!list.length) return [card(T("Серверов пока нет"), T("Добавьте подписку VPN-провайдера или отдельный сервер. Секции выбирают их в шаге «Куда отправлять», подписка скачивается один раз для всех."), null,
-    h("div", { class: "toolbar wrap" },
+    h("div", { class: "card-body" }, h("div", { class: "toolbar wrap" },
       h("button", { class: "btn primary", type: "button", "data-focus-key": "add-server", onclick: () => editSharedServer(null, render, "subscription") }, icon("plus"), T("Подписка провайдера")),
-      h("button", { class: "btn", type: "button", onclick: () => editSharedServer(null, render) }, T("Ссылка, WireGuard или JSON"))))];
+      h("button", { class: "btn", type: "button", onclick: () => editSharedServer(null, render) }, T("Ссылка, WireGuard или JSON")))))];
   const state = (c, users, i) => {
     if (c.type === "subscription") {
       const key = subKey(null, Object.assign({}, c, { shared: true })), info = (S.status.subscriptions || {})[key];
@@ -320,9 +339,10 @@ VIEWS.servers = () => {
       const failed = S.subErr[key] || (info && info.error);
       if (info && info.updated && !failed && !info.stale) return h("span", { class: "muted" }, plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated));
       // The router downloads only what is saved: a new or changed subscription is fetched by «Применить».
-      if (!(info && info.updated) && !savedSubscription(c)) return h("span", { class: "muted" }, T("сначала «Применить»"));
+      // 0.4.6: what «Проверить» found is said here, not «сначала «Применить»» over an empty row.
+      if (!(info && info.updated) && !savedSubscription(c)) return h("span", { class: "muted" }, subPendingText(c));
       const btn = h("button", { class: "btn small sub-load", type: "button", "data-focus-key": "sub-load:" + i, onclick: async (e) => {
-        e.stopPropagation(); const b = e.currentTarget; if (!hold(b, T("Скачиваю…"))) return;
+        e.stopPropagation(); const b = e.currentTarget; if (!hold(b, T("Загружаю…"))) return;
         try {
           const r = await api("subscriptions/refresh", { method: "POST", body: { key } });
           if (r.warnings.length) {
@@ -337,7 +357,7 @@ VIEWS.servers = () => {
           S.status = (await api("state")).status;
         } catch (er) { S.subErr[key] = plainError(er.message).text; toast(S.subErr[key], "err"); }
         render(); focusKey("sub-load:" + i);
-      } }, failed || (info && info.updated) ? T("Скачать снова") : T("Скачать"));
+      } }, failed || (info && info.updated) ? T("Обновить серверы") : T("Загрузить серверы"));
       if (info && info.updated) {
         // Servers from the last good copy still work; say since when the list has not been renewed.
         const head = failed ? T("не обновляется") : T("давно не обновлялась");
@@ -356,7 +376,7 @@ VIEWS.servers = () => {
     h("tbody", {}, list.map((c, i) => {
       const users = serverUsers(c.name), r = Object.assign({}, c, { shared: true });
       const sum = c.type === "subscription" ? connSummary(null, r).replace(T("подписка · "), "") : connSummary(null, r);
-      return h("tr", { class: "clickable", onclick: () => editSharedServer(c, render) },
+      return h("tr", { class: "clickable", "data-q": [c.name, T(CONN_TYPES[c.type]), sum, users.map((x) => x.name).join(" ")].join(" ").toLowerCase(), onclick: () => editSharedServer(c, render) },
         h("td", {}, h("div", { class: "cell-main" }, rowIco("server", users.length ? "blue" : ""), h("div", { class: "cell-text" },
           rowLink(c.name, () => editSharedServer(c, render), "server:" + i),
           h("div", { class: "muted small conn-addr" }, T(CONN_TYPES[c.type]) + " · " + sum),
@@ -365,7 +385,21 @@ VIEWS.servers = () => {
         h("td", { class: "hide-sm" }, h("div", { class: "conn-meta" }, connFormats(null, r).map((f) => h("span", { class: "chip fmt" }, f)))),
         h("td", { class: "hide-sm" }, users.length ? users.map((x) => x.name).join(", ") : h("span", { class: "muted" }, T("ни в одной секции"))));
     })));
-  return [card(T("Все серверы"), [plural(list.length, "сервер", "сервера", "серверов"), T(" · секции выбирают их в шаге «Куда отправлять»")], add, body)];
+  // 0.4.6: with many single links, a search (in place, the list is not redrawn while typing) and one
+  // step to take out the servers no section uses, with the way back.
+  const unused = list.filter((c) => !serverUsers(c.name).length);
+  const filter = (q) => { q = q.trim().toLowerCase(); body.querySelectorAll("tbody tr").forEach((tr) => { tr.hidden = !!q && !tr.dataset.q.includes(q); }); };
+  const tools = list.length > 5 || unused.length > 1 ? h("div", { class: "card-body toolbar wrap srv-tools" },
+    list.length > 5 ? h("input", { type: "search", value: S.srvQ || "", placeholder: T("Найти: имя, адрес, формат"), "aria-label": T("Найти сервер"), "data-focus-key": "srv-q",
+      oninput: (e) => { S.srvQ = e.target.value; filter(S.srvQ); } }) : null,
+    unused.length > 1 ? h("button", { class: "btn small", type: "button", onclick: () => {
+      const was = S.cfg.servers.slice();
+      S.cfg.servers = S.cfg.servers.filter((c) => serverUsers(c.name).length);
+      render();
+      toast(T("Убрано серверов, которые не используются: ") + unused.length + ".", "", { label: T("Вернуть"), run: () => { S.cfg.servers = was; render(); } });
+    } }, T("Убрать неиспользуемые") + " (" + unused.length + ")") : null) : null;
+  if (S.srvQ) filter(S.srvQ);
+  return [card(T("Все серверы"), [plural(list.length, "сервер", "сервера", "серверов"), T(" · секции выбирают их в шаге «Куда отправлять»")], add, [tools, h("div", { class: "table-wrap" }, body)])];
 };
 
 // ------------------------------------------------------------------ entries
@@ -455,8 +489,9 @@ VIEWS.settings = () => {
       bCheck(st, "bittorrent_direct", T("BitTorrent всегда напрямую"), rerender),
       bCheck(st, "private_direct", T("Локальные адреса (10.x, 192.168.x и т. п.) всегда напрямую"), rerender),
       bCheck(st, "preserve_source_ip", T("Сохранять IP устройств — нужно для условий «Только для устройств» и «Весь трафик устройств»"), rerender),
-      h("div", { class: "hint muted srcip-hint" }, T("Убирает NAT UniFi только для своего VPN Client."),
-        st.preserve_source_ip ? null : [" ", h("button", { class: "btn link-btn", type: "button", onclick: () => srcipRun() }, T("Проверить и включить")), srcipSsh()]),
+      // 0.4.6: one «Проверить и включить» here: when the exclusions note below shows, the button is there.
+      h("div", { class: "hint muted srcip-hint" }, T("Служба видит устройства под их адресами, а не под адресом туннеля: UniFi перестаёт подменять адреса (NAT) для своего VPN Client."),
+        st.preserve_source_ip || (st.excluded_devices || []).length ? null : [" ", h("button", { class: "btn link-btn", type: "button", onclick: () => srcipRun() }, T("Проверить и включить")), srcipSsh()]),
       devicesField(st, "excluded_devices", T("Исключённые устройства"), T("Их трафик всегда идёт напрямую, мимо всех секций.")),
       // filled in but silently idle: said where it is typed, with the fix
       !st.preserve_source_ip && (st.excluded_devices || []).length ? note(T("Исключения сейчас не действуют: выключено «Сохранять IP устройств», и служба не отличает устройства."),
@@ -485,8 +520,8 @@ VIEWS.settings = () => {
       // Rarely touched: open by itself when something here is set.
       h("details", { class: "more", open: (st.bootstrap_dns || []).some((x) => String(x).trim()) || (st.dns_strategy && st.dns_strategy !== "prefer_ipv4") || String(st.static_hosts || "").trim() ? true : null },
         h("summary", {}, T("Дополнительно")),
-        field(T("Bootstrap DNS (для имён DNS-серверов)"), onBlur(bList(st, "bootstrap_dns", { style: "min-height:40px", placeholder: T("напр. 77.88.8.8") })), T("Только IP. Через него роутер узнаёт адрес DNS-сервера, заданного именем, например dns.google.")),
-        field(T("Стратегия"), bSelect(st, "dns_strategy", [{ v: "prefer_ipv4", t: T("Сначала IPv4") }, { v: "prefer_ipv6", t: T("Сначала IPv6") }, { v: "ipv4_only", t: T("Только IPv4") }, { v: "ipv6_only", t: T("Только IPv6") }], rerender)),
+        field(T("DNS для адресов DNS-серверов (bootstrap)"), onBlur(bList(st, "bootstrap_dns", { style: "min-height:40px", placeholder: T("напр. 77.88.8.8") })), T("Только IP. Через него роутер узнаёт адрес DNS-сервера, заданного именем, например dns.google.")),
+        field(T("Адреса сайтов: IPv4 или IPv6"), bSelect(st, "dns_strategy", [{ v: "prefer_ipv4", t: T("Сначала IPv4") }, { v: "prefer_ipv6", t: T("Сначала IPv6") }, { v: "ipv4_only", t: T("Только IPv4") }, { v: "ipv6_only", t: T("Только IPv6") }], rerender)),
         field(T("Статические записи"), onBlur(bArea(st, "static_hosts", { style: "min-height:56px", placeholder: T("напр. 192.168.0.20 nas.home media.home") })), T("Как в hosts: IP и имена через пробел.")))), {}),
     card(T("Списки и наборы правил"), null, null, h("div", { class: "card-body" },
       h("div", { class: "row" },
@@ -525,6 +560,25 @@ function snapDiffText(d) {
   if (d.other.length) out.push(T("иначе: ") + d.other.map((k) => T(SNAP_OTHER[k])).join(", "));
   return out.length ? out.join(" · ") : T("совпадает с текущей");
 }
+// 0.4.6: the saved configuration as a file, and back: snapshots live on the router and go with it.
+function exportConfig() {
+  const cfg = JSON.parse(S.saved || "{}");
+  const a = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(cfg, null, 2) + "\n"], { type: "application/json" })),
+    download: "unikop-config-" + new Date().toISOString().slice(0, 10) + ".json" });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function importConfig() {
+  const inp = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: async () => {
+    const f = inp.files && inp.files[0]; inp.remove();
+    if (!f) return;
+    let cfg;
+    try { cfg = JSON.parse(await f.text()); } catch (e) { toast(T("Файл не JSON: ") + e.message, "err"); return; }
+    if (!cfg || typeof cfg !== "object" || !Array.isArray(cfg.sections)) { toast(T("Это не конфигурация unikop: в файле нет списка секций."), "err"); return; }
+    openConfig(cfg, T("Конфигурация из файла ") + q(f.name) + T(" открыта как черновик: проверьте изменения и нажмите «Применить»."));
+  } });
+  document.body.append(inp); inp.click();
+}
 function snapshotsCard() {
   const sn = S.snaps;
   if (!sn.list && !sn.error && !sn.loading) loadSnapshots();
@@ -536,7 +590,12 @@ function snapshotsCard() {
         h("td", { class: "muted" }, plural(x.sections, "секция", "секции", "секций") + (x.enabled !== x.sections ? T(", включено ") + x.enabled : ""),
           x.diff ? h("div", { class: "small snap-diff" }, snapDiffText(x.diff)) : null),
         h("td", { class: "act" }, h("button", { class: "btn small", type: "button", onclick: () => openSnapshot(x.id, x.at) }, T("Открыть как черновик")))))));
-  return card(T("Прежние конфигурации"), T("Перед каждым «Применить», которое что-то меняет, роутер сохраняет конфигурацию, работавшую до него. Последние 10."), null, body);
+  const file = h("div", { class: "card-body snap-file" },
+    h("div", { class: "toolbar wrap" },
+      h("button", { class: "btn small", type: "button", onclick: exportConfig }, icon("download"), T("Скачать текущую")),
+      h("button", { class: "btn small", type: "button", onclick: importConfig }, T("Загрузить из файла…"))),
+    h("p", { class: "hint muted" }, T("В файле ссылки серверов, адреса подписок и ключи: храните его как пароль. Загруженный файл откроется черновиком.")));
+  return card(T("Прежние конфигурации"), T("Перед каждым «Применить», которое что-то меняет, роутер сохраняет конфигурацию, работавшую до него. Последние 10."), null, [body.tagName === "TABLE" ? h("div", { class: "table-wrap" }, body) : body, file]);
 }
 
 // A long page: its cards as a strip that stays under the header, built from the cards' own titles.
@@ -1021,8 +1080,39 @@ function catInfo(cat) {
   if (cat === CAT.block) return { label: T("Блокировать"), color: "var(--cat-block)", cls: "hatch", order: 102 };
   const i = S.cfg.sections.findIndex((s) => s.name === cat);
   // A blocking section keeps its color and is hatched, like «Блокировать»: blocked bytes never left.
-  return { label: cat, color: "var(--cat-" + (i + 1) + ")", cls: S.cfg.sections[i] && S.cfg.sections[i].action === "block" ? "hatch" : "", order: i };
+  return { label: cat, color: "var(--cat-" + (sectionColors().get(S.cfg.sections[i]) || i + 1) + ")", cls: S.cfg.sections[i] && S.cfg.sections[i].action === "block" ? "hatch" : "", order: i };
 }
+// 0.4.6: a section keeps its colour (s.color, 1–8) whatever its place: deleting or moving another one
+// no longer repaints it, nor the last six hours of the chart. A section without one (made before 0.4.6)
+// takes the colour of its place in the saved configuration (so editing the draft does not repaint it),
+// else the first free one; «Применить» writes them down (ensureColors).
+let colorMemo = { key: null, map: null }, savedMemo = { raw: null, at: null };
+function savedPlaces() {
+  if (savedMemo.raw !== S.saved) {
+    let list = [];
+    try { list = JSON.parse(S.saved || "{}").sections || []; } catch (_) { /* nothing saved yet */ }
+    savedMemo = { raw: S.saved, at: new Map(list.map((s, i) => [s.name, i + 1])) };
+  }
+  return savedMemo.at;
+}
+function sectionColors(list = S.cfg.sections) {
+  const key = list.map((s) => s.name + ":" + (s.color || "")).join("\n");
+  if (list === S.cfg.sections && colorMemo.key === key && colorMemo.saved === S.saved) return colorMemo.map;
+  const used = new Set(), out = new Map(), ok = (c) => Number.isInteger(c) && c >= 1 && c <= CAT_SLOTS && !used.has(c);
+  for (const s of list) if (ok(s.color)) { used.add(s.color); out.set(s, s.color); }
+  const at = savedPlaces();
+  for (const s of list) if (!out.has(s) && ok(at.get(s.name))) { used.add(at.get(s.name)); out.set(s, at.get(s.name)); }
+  let next = 1;
+  list.forEach((s, i) => {
+    if (out.has(s)) return;
+    while (next <= CAT_SLOTS && used.has(next)) next++;
+    const c = next <= CAT_SLOTS ? next : (i % CAT_SLOTS) + 1;
+    used.add(c); out.set(s, c);
+  });
+  if (list === S.cfg.sections) colorMemo = { key, saved: S.saved, map: out };
+  return out;
+}
+function ensureColors(cfg) { const m = sectionColors(cfg.sections); cfg.sections.forEach((s) => { s.color = m.get(s); }); }
 const catOrder = (cats) => Object.keys(cats).filter((k) => cats[k] > 0).sort((a, b) => catInfo(a).order - catInfo(b).order);
 const swatch = (k) => h("i", { class: "key " + catInfo(k).cls, style: "background-color:" + catInfo(k).color });
 
@@ -2209,7 +2299,8 @@ function boot() {
     // First open, UniFi not connected yet: the guide instead of an empty overview.
     const hash = (location.hash || "").slice(1);
     go(!hash && !d && !setupDone() && needsSetup() ? "setup" : hash || "overview", true);
-    loadUpdate().then((ok) => { if (ok && (updNewer() || S.page === "settings")) render(); });  // «доступна …» under every page
+    // «доступна …» under every page; on «Обзоре» also whether unikop survives a firmware update
+    loadUpdate().then((ok) => { if (ok && (updNewer() || S.page === "settings" || (S.page === "overview" && persistWarn()))) render(); });
   }).catch((e) => {
     $("title").textContent = T("Панель не загрузилась");
     fill($("content"), card(T("Панель не загрузилась"), null, null, h("div", { class: "empty", role: "alert" },

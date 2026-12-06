@@ -258,6 +258,7 @@ EN = {
     "подписка %r": "subscription %r",
     "Fallback секции %r: режим группы %r": "Fallback of section %r: group mode %r",
     "секция %r: неизвестный встроенный список %r": "section %r: unknown built-in list %r",
+    "секция %r: цвет — число от 1 до 8": "section %r: the colour is a number from 1 to 8",
     "секция %r: набор правил должен быть объектом": "section %r: rule set must be an object",
     "секция %r: набор правил %r — нужен https-адрес или путь в %s": "section %r: rule set %r — an https address or a path in %s is required",
     "Bootstrap DNS: %r — только IP-адреса": "Bootstrap DNS: %r — IP addresses only",
