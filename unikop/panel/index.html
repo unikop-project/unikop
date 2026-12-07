@@ -427,6 +427,8 @@ code{font-family:var(--mono);font-size:var(--fs-mono);background:var(--surface-2
 .cmd .btn{flex:none}.cmd code{overflow-wrap:normal;word-break:normal}
 /* narrow phones (and 400% zoom): a long button label wraps instead of pushing the page sideways */
 @media (max-width:480px){.btn:not(.icon-only):not(.link-btn){white-space:normal;height:auto;min-height:32px;padding-top:6px;padding-bottom:6px;text-align:left}}
+/* 0.4.6: …and a finger still gets a full-height button (the rule above came after the touch one's height) */
+@media (max-width:480px) and (pointer:coarse){.btn:not(.icon-only):not(.link-btn){min-height:40px}.btn.small:not(.icon-only):not(.link-btn){min-height:36px}}
 .changes{position:relative}
 .groups-rt .grp-row{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(150px,1.4fr) 110px 170px 230px;align-items:center;gap:8px 16px;padding:12px 16px}
 .groups-rt .grp-head{font-size:var(--fs-mono);color:var(--muted);padding-top:8px;padding-bottom:8px;border-bottom:1px solid var(--border)}
@@ -2740,11 +2742,11 @@ function setLang(lang) {
   LANG = LANGS[lang] ? lang : "ru";
   try { localStorage.setItem("unikop.lang", LANG); } catch (_) { /* private mode */ }
   document.documentElement.lang = LANG;
+  document.querySelector(".skip-link").textContent = T("Перейти к содержимому");
+  document.getElementById("nav").setAttribute("aria-label", T("Разделы"));
 }
 setLang(LANG);
 document.querySelector("#content .loading").textContent = T("Загрузка…");
-document.querySelector(".skip-link").textContent = T("Перейти к содержимому");
-document.getElementById("nav").setAttribute("aria-label", T("Разделы"));
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -3789,6 +3791,7 @@ document.addEventListener("focusin", (e) => {
   const strip = e.target.closest && e.target.closest(STRIPS);
   if (strip && strip.scrollWidth > strip.clientWidth) e.target.scrollIntoView({ inline: "nearest", block: "nearest" });
 });
+const NAV_COUNT_ROOM = 32;
 function navFit() {
   if (!S.cfg) return;  // nothing drawn yet: the first render() measures
   const b = document.body, side = document.querySelector(".side"), nav = $("nav");
@@ -3797,27 +3800,38 @@ function navFit() {
   if (phoneBar()) {
     out = PAGES.filter((p) => p !== "-" && !TAB_MAIN.includes(p[0])).map((p) => p[0]);
     navFitKey = "";
+  } else if (getComputedStyle(side).display !== "flex") {
+    out = [];  // the menu down the side on a wide screen: everything is there
+    navFitKey = "";
   } else {
-    const key = side.clientWidth + "|" + items.map((a) => a.textContent).join("|");
-    if (key === navFitKey) return;
+    const key = () => side.clientWidth + "|" + LANG + "|" + items.map((a) => a.dataset.page).join();
+    if (key() === navFitKey) return;
     const set = (n) => {
       const o = NAV_OUT_ORDER.slice(0, n);
       b.classList.toggle("nav-tight", n > 0);
       items.forEach((a) => a.classList.toggle("tab-more", o.includes(a.dataset.page)));
       return o;
     };
-    const fits = () => side.scrollWidth <= side.clientWidth + 1;
+    const fits = () => {
+      if (side.scrollWidth > side.clientWidth + 1) return false;
+      const end = side.getBoundingClientRect().right - parseFloat(getComputedStyle(side).paddingRight);
+      const last = Math.max(0, ...[...nav.children].filter((e) => e.id !== "nav-more" && e.getClientRects().length).map((e) => e.getBoundingClientRect().right));
+      return last + NAV_COUNT_ROOM <= end + 1;
+    };
     out = set(0);
     for (let n = 2; !fits() && n <= NAV_OUT_ORDER.length; n++) out = set(n);
-    navFitKey = side.clientWidth + "|" + items.map((a) => a.textContent).join("|");
+    navFitKey = key();
   }
   b.classList.toggle("nav-tight", !phoneBar() && out.length > 0);
   if (out.join() !== navOut.join()) {
     navOut = out;
+    const at = navMoreOpen && document.activeElement && document.activeElement.closest("#nav-more") ? document.activeElement.getAttribute("href") : null;
     if (!navOut.length) navMoreOpen = false;
     renderNav();
+    if (at) { const el = document.querySelector('#nav-more [href="' + at + '"]') || document.querySelector(".nav-more-btn"); if (el) el.focus(); }
   }
 }
+if (window.ResizeObserver) new ResizeObserver(() => navFit()).observe(document.querySelector(".side"));
 function navEdge() {
   const side = document.querySelector(".side");
   side.classList.toggle("more", side.scrollWidth - side.scrollLeft - side.clientWidth > 4);
@@ -3842,7 +3856,15 @@ const changesButton = (cls, n) => h("span", { class: "changes " + cls }, h("butt
 let topFrame = 0, topShown = 0;
 document.addEventListener("input", (e) => {
   if (!S.cfg || topFrame || !e.target.closest || !e.target.closest("#content")) return;
-  topFrame = requestAnimationFrame(() => { topFrame = 0; if (changes().length !== topShown) renderTop(); });
+  topFrame = requestAnimationFrame(() => {
+    topFrame = 0;
+    if (changes().length === topShown) return;
+    renderTop();
+    const bar = $("savebar"), a = document.activeElement;
+    if (bar.hidden || !a || !a.closest("#content")) return;
+    const over = a.getBoundingClientRect().bottom + 8 - bar.getBoundingClientRect().top;
+    if (over > 0) scrollBy(0, over);  // the bar that just appeared is over the field being typed into
+  });
 });
 function renderTop() {
   const si = serviceInfo();
@@ -3963,7 +3985,7 @@ function go(page, replace) {
       }, 3000);
     } else {
       Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "overview" && render());
-      const calm = () => !topDrawer() && !changesOpen && !helpOpen && !S.undoAsk && !String(window.getSelection() || "");
+      const calm = () => !topDrawer() && !changesOpen && !navMoreOpen && !helpOpen && !S.undoAsk && !String(window.getSelection() || "");
       monitorTimer = setInterval(() => {
         if (document.hidden || !calm()) return;
         Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "overview" && calm() && render());

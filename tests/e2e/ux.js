@@ -32,7 +32,8 @@ async function open(browser, viewport, { persist, extraServers } = {}) {
   // F3: the menu counts errors, the same number the overview says
   const nav = await page.locator('.nav [data-page="monitor"] .count').innerText().catch(() => "");
   const line = await page.locator(".svc-line b").first().innerText().catch(() => "");
-  check(nav && line.startsWith(nav + " "), "menu count «" + nav + "» differs from the overview «" + line + "»");
+  // (the demo's errors age out of the 15 minutes: then neither says a number)
+  check(nav ? line.startsWith(nav + " ") : !/^\d/.test(line), "menu count «" + nav + "» differs from the overview «" + line + "»");
   // F4: a section keeps its colour when another one is taken out
   const same = await page.evaluate(() => {
     const name = S.cfg.sections[2].name, before = catInfo(name).color, was = S.cfg.sections.slice();
@@ -132,7 +133,7 @@ async function open(browser, viewport, { persist, extraServers } = {}) {
   }
 
   // 0.4.6: the menu strip keeps as many pages as fit; «Логи» and «Отладка» are the first to go to «Ещё»
-  for (const [width, q, least] of [[900, "?embed=1", 7], [700, "?embed=1", 5], [360, "?embed=1", 3], [390, "", 4]]) {
+  for (const [width, q, least] of [[900, "?embed=1", 6], [700, "?embed=1", 4], [360, "?embed=1", 3], [390, "", 4]]) {
     ({ ctx, page } = await open(browser, { width, height: 700 }));
     await page.goto(URL + q + "#logs"); await page.waitForTimeout(1000);
     const shown = await page.$$eval(".nav > a.nav-i", (els) => els.filter((e) => e.offsetParent).map((e) => e.dataset.page));

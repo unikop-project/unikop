@@ -221,6 +221,14 @@ def ns_up(main=None):
 NS_RESOLV = "/etc/netns/%s/resolv.conf" % NS
 
 
+def _gateway_has_resolvers():
+    try:
+        with open(RESOLV_CONF) as f:
+            return any(line.split()[:1] == ["nameserver"] for line in f)
+    except OSError:
+        return False
+
+
 def write_ns_resolv(main):
     """Writes the namespace's resolv.conf if it differs; True when it changed. A file that exists is
     rewritten in place: `ip netns exec` bind-mounts it into the running core, which would keep reading
@@ -509,6 +517,7 @@ def maint():
         return tr("правила iptables для AmneziaWG восстановлены")
     # 0.4.6: the gateway's resolvers change with its WAN (another provider, a router in front taken
     # away); the namespace kept the ones of the last start, a resolver that may no longer answer.
-    if core.ns_core() and write_ns_resolv(True):
+    # Not while the gateway's file is empty (rewritten by a DHCP renewal): that would be 1.1.1.1 alone for a moment.
+    if core.ns_core() and _gateway_has_resolvers() and write_ns_resolv(True):
         return tr("DNS шлюза сменился — обновлён и для ядра")
     return None

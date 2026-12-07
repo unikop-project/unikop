@@ -36,11 +36,12 @@ function setLang(lang) {
   LANG = LANGS[lang] ? lang : "ru";
   try { localStorage.setItem("unikop.lang", LANG); } catch (_) { /* private mode */ }
   document.documentElement.lang = LANG;
+  // 0.4.6: the page's fixed labels follow the language chosen in the config, not only the first paint's
+  document.querySelector(".skip-link").textContent = T("Перейти к содержимому");
+  document.getElementById("nav").setAttribute("aria-label", T("Разделы"));
 }
 setLang(LANG);
 document.querySelector("#content .loading").textContent = T("Загрузка…");
-document.querySelector(".skip-link").textContent = T("Перейти к содержимому");
-document.getElementById("nav").setAttribute("aria-label", T("Разделы"));
 // ------------------------------------------------------------------ tiny DOM helper (textContent only: no HTML injection)
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -1206,7 +1207,9 @@ document.addEventListener("focusin", (e) => {
   if (strip && strip.scrollWidth > strip.clientWidth) e.target.scrollIntoView({ inline: "nearest", block: "nearest" });
 });
 // The full strip first; if it would scroll sideways, pages go to «Ещё» one by one (NAV_OUT_ORDER) until
-// it fits. Measured again only when the strip's width or its text changed, not on every render.
+// it fits. Measured again only when the strip's width or its labels changed, not on every render;
+// counts are left room for instead of measured, so a page does not come and go with an error count.
+const NAV_COUNT_ROOM = 32;
 function navFit() {
   if (!S.cfg) return;  // nothing drawn yet: the first render() measures
   const b = document.body, side = document.querySelector(".side"), nav = $("nav");
@@ -1215,28 +1218,41 @@ function navFit() {
   if (phoneBar()) {
     out = PAGES.filter((p) => p !== "-" && !TAB_MAIN.includes(p[0])).map((p) => p[0]);
     navFitKey = "";
+  } else if (getComputedStyle(side).display !== "flex") {
+    out = [];  // the menu down the side on a wide screen: everything is there
+    navFitKey = "";
   } else {
-    const key = side.clientWidth + "|" + items.map((a) => a.textContent).join("|");
-    if (key === navFitKey) return;
+    const key = () => side.clientWidth + "|" + LANG + "|" + items.map((a) => a.dataset.page).join();
+    if (key() === navFitKey) return;
     const set = (n) => {
       const o = NAV_OUT_ORDER.slice(0, n);
       b.classList.toggle("nav-tight", n > 0);
       items.forEach((a) => a.classList.toggle("tab-more", o.includes(a.dataset.page)));
       return o;
     };
-    const fits = () => side.scrollWidth <= side.clientWidth + 1;
+    const fits = () => {
+      if (side.scrollWidth > side.clientWidth + 1) return false;
+      const end = side.getBoundingClientRect().right - parseFloat(getComputedStyle(side).paddingRight);
+      const last = Math.max(0, ...[...nav.children].filter((e) => e.id !== "nav-more" && e.getClientRects().length).map((e) => e.getBoundingClientRect().right));
+      return last + NAV_COUNT_ROOM <= end + 1;
+    };
     out = set(0);
     // «Логи» and «Отладка» leave together: «Ещё» for a single page is no shorter than the page itself
     for (let n = 2; !fits() && n <= NAV_OUT_ORDER.length; n++) out = set(n);
-    navFitKey = side.clientWidth + "|" + items.map((a) => a.textContent).join("|");
+    navFitKey = key();
   }
   b.classList.toggle("nav-tight", !phoneBar() && out.length > 0);
   if (out.join() !== navOut.join()) {
     navOut = out;
+    // The menu is rebuilt: the focus inside it stays on the same page, or goes to «Ещё»
+    const at = navMoreOpen && document.activeElement && document.activeElement.closest("#nav-more") ? document.activeElement.getAttribute("href") : null;
     if (!navOut.length) navMoreOpen = false;
     renderNav();
+    if (at) { const el = document.querySelector('#nav-more [href="' + at + '"]') || document.querySelector(".nav-more-btn"); if (el) el.focus(); }
   }
 }
+// The header beside the strip (UniFi frame above 900 px) changes width from page to page: measured after it
+if (window.ResizeObserver) new ResizeObserver(() => navFit()).observe(document.querySelector(".side"));
 function navEdge() {
   const side = document.querySelector(".side");
   side.classList.toggle("more", side.scrollWidth - side.scrollLeft - side.clientWidth > 4);
@@ -1266,7 +1282,15 @@ const changesButton = (cls, n) => h("span", { class: "changes " + cls }, h("butt
 let topFrame = 0, topShown = 0;
 document.addEventListener("input", (e) => {
   if (!S.cfg || topFrame || !e.target.closest || !e.target.closest("#content")) return;
-  topFrame = requestAnimationFrame(() => { topFrame = 0; if (changes().length !== topShown) renderTop(); });
+  topFrame = requestAnimationFrame(() => {
+    topFrame = 0;
+    if (changes().length === topShown) return;
+    renderTop();
+    const bar = $("savebar"), a = document.activeElement;
+    if (bar.hidden || !a || !a.closest("#content")) return;
+    const over = a.getBoundingClientRect().bottom + 8 - bar.getBoundingClientRect().top;
+    if (over > 0) scrollBy(0, over);  // the bar that just appeared is over the field being typed into
+  });
 });
 function renderTop() {
   const si = serviceInfo();
@@ -1409,7 +1433,7 @@ function go(page, replace) {
       // repainted under an open card or the draft's list.
       Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "overview" && render());
       // Not under an open help either, nor while text on the page is selected (a reader copying a name).
-      const calm = () => !topDrawer() && !changesOpen && !helpOpen && !S.undoAsk && !String(window.getSelection() || "");
+      const calm = () => !topDrawer() && !changesOpen && !navMoreOpen && !helpOpen && !S.undoAsk && !String(window.getSelection() || "");
       monitorTimer = setInterval(() => {
         if (document.hidden || !calm()) return;
         Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "overview" && calm() && render());

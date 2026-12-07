@@ -128,6 +128,8 @@ class Namespace(unittest.TestCase):
             self.assertTrue(sidecar.write_ns_resolv(True))
             inode = os.stat(sidecar.NS_RESOLV).st_ino
             self.assertIsNone(sidecar.maint())  # nothing changed, nothing written
+            self.resolv("")  # the gateway's file between two writes: the copy stays
+            self.assertIsNone(sidecar.maint())
             self.resolv("nameserver 127.0.0.1\n")
             self.assertTrue(sidecar.maint())
             with open(sidecar.NS_RESOLV) as f:

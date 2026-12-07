@@ -427,6 +427,8 @@ code{font-family:var(--mono);font-size:var(--fs-mono);background:var(--surface-2
 .cmd .btn{flex:none}.cmd code{overflow-wrap:normal;word-break:normal}
 /* narrow phones (and 400% zoom): a long button label wraps instead of pushing the page sideways */
 @media (max-width:480px){.btn:not(.icon-only):not(.link-btn){white-space:normal;height:auto;min-height:32px;padding-top:6px;padding-bottom:6px;text-align:left}}
+/* 0.4.6: …and a finger still gets a full-height button (the rule above came after the touch one's height) */
+@media (max-width:480px) and (pointer:coarse){.btn:not(.icon-only):not(.link-btn){min-height:40px}.btn.small:not(.icon-only):not(.link-btn){min-height:36px}}
 .changes{position:relative}
 .groups-rt .grp-row{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(150px,1.4fr) 110px 170px 230px;align-items:center;gap:8px 16px;padding:12px 16px}
 .groups-rt .grp-head{font-size:var(--fs-mono);color:var(--muted);padding-top:8px;padding-bottom:8px;border-bottom:1px solid var(--border)}
