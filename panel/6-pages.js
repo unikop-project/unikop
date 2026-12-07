@@ -65,7 +65,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
           fm.length ? h("div", { class: "conn-meta" }, fm.slice(0, 6).map(([k, n]) => h("span", { class: "chip fmt" }, fm.length > 1 ? k + " ×" + n : k))) : null,
           r.names.length ? h("div", { class: "names" }, r.names.slice(0, 12).join(", ") + (r.names.length > 12 || more ? T(" и ещё ") + (r.nodes - Math.min(12, r.names.length)) : "")) : null,
           r.nodes ? null : h("div", {}, T("Ни один сервер не прошёл фильтр — проверьте «Фильтр серверов».")),
-          r.warnings.length ? h("ul", { style: "margin:6px 0 0;padding-left:18px" }, r.warnings.slice(0, 5).map((x) => h("li", {}, x))) : null,
+          r.warnings.length ? h("ul", { class: "tight-list" }, r.warnings.slice(0, 5).map((x) => h("li", {}, x))) : null,
           r.nodes ? null : overrideBtn());
         checked = JSON.stringify(subPayload(c));
         primaryLabel(!r.nodes);
@@ -82,7 +82,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         if (more) more.open = true;
         checkBtn.click();
       } }, T("Создать HWID и проверить снова")) : null;
-      say(false, errorText(e.message, c.type === "subscription" ? h("div", { class: "toolbar wrap", style: "margin-top:8px" }, hwidFix, overrideBtn(true)) : null));
+      say(false, errorText(e.message, c.type === "subscription" ? h("div", { class: "toolbar wrap mt-8" }, hwidFix, overrideBtn(true)) : null));
       primaryLabel(true);
       // The text that failed is marked, and the message under it is what a screen reader reads for it.
       const box = preview.closest(".drawer") && preview.closest(".drawer").querySelector({ link: '[data-field="link"]', wireguard: '[data-field="conf"]', json: '[data-field="json"]' }[c.type] || "#none");
@@ -97,7 +97,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
   // A provider can be down or unreachable from the router while the address is right: «Готово»
   // checks the subscription, and this keeps it anyway.
   let force = false, checked = null;
-  const overrideBtn = (bare) => { const b = h("button", { class: "btn small", type: "button", onclick: () => { force = true; topDrawer()._save(); } }, T("Сохранить без проверки")); return bare ? b : h("div", { style: "margin-top:8px" }, b); };
+  const overrideBtn = (bare) => { const b = h("button", { class: "btn small", type: "button", onclick: () => { force = true; topDrawer()._save(); } }, T("Сохранить без проверки")); return bare ? b : h("div", { class: "mt-8" }, b); };
   let autoT = null;
   const autoCheck = (text) => {
     clearTimeout(autoT);
@@ -158,12 +158,12 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       // 0.4.6: under «Дополнительно», not level with the name: it is not the fix for a link that «does not work».
       h("details", { class: "more", open: c.allow_insecure || /[?&](allowInsecure|insecure)=(1|true)/i.test(c.link || "") ? true : null }, h("summary", {}, T("Дополнительно")),
         bCheck(c, "allow_insecure", T("Разрешить небезопасное: без проверки сертификата или без шифрования")),
-        h("div", { class: "hint", style: "margin:-6px 0 12px" }, T("Только для своего сервера с самоподписанным сертификатом: без проверки трафик можно перехватить."))));
+        h("div", { class: "hint pull-up" }, T("Только для своего сервера с самоподписанным сертификатом: без проверки трафик можно перехватить."))));
   } else if (c.type === "wireguard") {
-    body.push(nameField, field(T("Конфиг WireGuard или AmneziaWG (.conf)"), bArea(c, "conf", { "data-field": "conf", style: "min-height:220px", oninput: (e) => { c.conf = e.target.value; autoCheck(c.conf); }, placeholder: "[Interface]\nPrivateKey = …\nAddress = 10.8.0.2/32\nJc = 4\n…\n\n[Peer]\nPublicKey = …\nEndpoint = vpn.example.com:51820\nAllowedIPs = 0.0.0.0/0" }), T("Как в AmneziaVPN или WireGuard. DNS из файла не используется.")));
+    body.push(nameField, field(T("Конфиг WireGuard или AmneziaWG (.conf)"), bArea(c, "conf", { "data-field": "conf", class: "ta-xl", oninput: (e) => { c.conf = e.target.value; autoCheck(c.conf); }, placeholder: "[Interface]\nPrivateKey = …\nAddress = 10.8.0.2/32\nJc = 4\n…\n\n[Peer]\nPublicKey = …\nEndpoint = vpn.example.com:51820\nAllowedIPs = 0.0.0.0/0" }), T("Как в AmneziaVPN или WireGuard. DNS из файла не используется.")));
   } else if (c.type === "json") {
     c.json_text = c.json_text || (c.outbound ? JSON.stringify(c.outbound, null, 2) : "");
-    body.push(nameField, field(T("Outbound sing-box (описание сервера в JSON)"), bArea(c, "json_text", { "data-field": "json", style: "min-height:220px", placeholder: '{\n  "type": "vless",\n  "server": "…",\n  "server_port": 443\n}' }), T("Объект outbound sing-box %s; тег подставится сам.").replace("%s", S.core.current === "sing-box" ? "1.13" : "1.14")));
+    body.push(nameField, field(T("Outbound sing-box (описание сервера в JSON)"), bArea(c, "json_text", { "data-field": "json", class: "ta-xl", placeholder: '{\n  "type": "vless",\n  "server": "…",\n  "server_port": 443\n}' }), T("Объект outbound sing-box %s; тег подставится сам.").replace("%s", S.core.current === "sing-box" ? "1.13" : "1.14")));
   } else {
     // The address first (it is what a provider hands out), the name can come from it; the rarely
     // touched fields wait under «Дополнительно».
@@ -196,10 +196,10 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         field(T("ID устройства (HWID)"), hwidRow(c),
           T("Нужен, если провайдер привязывает подписку к устройствам: без него такой провайдер отвечает 404. Роутер займёт одно место в лимите устройств.")),
         h("div", { class: "row" }, field(T("Префикс имён"), bText(c, "prefix")), field(T("Суффикс имён"), bText(c, "suffix"))),
-        field(T("Переименование"), bArea(c, "rename", { style: "min-height:56px", placeholder: T("^HK-(.*)$ => Гонконг $1\n🇩🇪 => DE") }), T("«шаблон => замена» по строке, регулярные выражения.")),
-        field(T("JSON-правка серверов"), bArea(c, "patch_text", { "data-field": "patch", style: "min-height:70px", placeholder: '{"tls": {"utls": {"enabled": true, "fingerprint": "chrome"}}}' }), T("Сливается с каждым сервером; null удаляет поле.")),
+        field(T("Переименование"), bArea(c, "rename", { class: "ta-2", placeholder: T("^HK-(.*)$ => Гонконг $1\n🇩🇪 => DE") }), T("«шаблон => замена» по строке, регулярные выражения.")),
+        field(T("JSON-правка серверов"), bArea(c, "patch_text", { "data-field": "patch", class: "ta-3", placeholder: '{"tls": {"utls": {"enabled": true, "fingerprint": "chrome"}}}' }), T("Сливается с каждым сервером; null удаляет поле.")),
         bCheck(c, "allow_insecure", T("Разрешить небезопасные серверы: без проверки сертификата или без шифрования"))),
-      known && known.updated ? h("div", { class: "toolbar wrap", style: "margin-top:12px" }, h("span", { class: "muted" }, T("Загрузить серверы подписки снова, не дожидаясь расписания:")),
+      known && known.updated ? h("div", { class: "toolbar wrap mt-12" }, h("span", { class: "muted" }, T("Загрузить серверы подписки снова, не дожидаясь расписания:")),
         h("button", { class: "btn small", type: "button", onclick: async (e) => {
           const b = e.currentTarget; if (!hold(b, T("Загружаю…"))) return;
           try {
@@ -211,7 +211,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
           release(b);
         } }, T("Обновить серверы"))) : null);
   }
-  if (c.type !== "subscription") body.push(h("div", { style: "margin-top:12px" }, checkBtn, preview));
+  if (c.type !== "subscription") body.push(h("div", { class: "mt-12" }, checkBtn, preview));
   const initial = JSON.stringify(c);
   const nested = !!topDrawer();  // inside a section editor its own «Готово» carries the hint
   drawer((isNew ? T("Новый сервер") : q(orig.name)) + " · " + T(CONN_TYPES[c.type]), body, {
@@ -372,7 +372,7 @@ VIEWS.servers = () => {
     const x = sharedServerState(c);
     return delayBadge(x.d, x.failed);
   };
-  const body = h("table", { class: "fit servers" }, h("thead", {}, h("tr", {}, h("th", {}, T("Сервер")), h("th", {}, T("Состояние")), h("th", { class: "hide-sm" }, T("Формат")), h("th", { class: "hide-sm" }, T("Где используется")))),
+  const body = h("table", { class: "fit servers" }, h("thead", {}, h("tr", {}, h("th", {}, T("Сервер")), h("th", {}, T("Состояние")), h("th", { class: "hide-sm c-fmt" }, T("Формат")), h("th", { class: "hide-sm" }, T("Где используется")))),
     h("tbody", {}, list.map((c, i) => {
       const users = serverUsers(c.name), r = Object.assign({}, c, { shared: true });
       const sum = c.type === "subscription" ? connSummary(null, r).replace(T("подписка · "), "") : connSummary(null, r);
@@ -382,7 +382,7 @@ VIEWS.servers = () => {
           h("div", { class: "muted small conn-addr" }, T(CONN_TYPES[c.type]) + " · " + sum),
           h("div", { class: "muted small show-sm" }, users.length ? T("в секциях: ") + users.map((x) => x.name).join(", ") : T("ни в одной секции"))))),
         h("td", { class: "srv-state-cell" }, state(c, users, i)),
-        h("td", { class: "hide-sm" }, h("div", { class: "conn-meta" }, connFormats(null, r).map((f) => h("span", { class: "chip fmt" }, f)))),
+        h("td", { class: "hide-sm c-fmt" }, h("div", { class: "conn-meta" }, connFormats(null, r).map((f) => h("span", { class: "chip fmt" }, f)))),
         h("td", { class: "hide-sm" }, users.length ? users.map((x) => x.name).join(", ") : h("span", { class: "muted" }, T("ни в одной секции"))));
     })));
   // 0.4.6: with many single links, a search (in place, the list is not redrawn while typing) and one
@@ -469,16 +469,17 @@ VIEWS.settings = () => {
   const system = S.setTab === "system";
   const draftHere = changes().some((c) => c.go === "settings");
   const tabOn = (k) => S.setTab === k || (k === "routing" && !system);
-  const tab = (k, label, note) => h("button", { role: "tab", type: "button", "aria-selected": String(tabOn(k)), tabindex: tabOn(k) ? null : "-1", "data-focus-key": "settab:" + k,
+  const tab = (k, label, note) => h("button", { role: "tab", type: "button", id: "settab-" + k, "aria-controls": tabOn(k) ? "settab-panel" : null, "aria-selected": String(tabOn(k)), tabindex: tabOn(k) ? null : "-1", "data-focus-key": "settab:" + k,
     onclick: () => { if (S.setTab === k) return; S.setTab = k; history.pushState(null, "", "#settings" + (k === "system" ? "/system" : "")); render(); focusKey("settab:" + k); } },
     label, note ? h("span", { class: "count" }, note) : null);
   const head = [h("div", { class: "tabs settings-tabs", role: "tablist", "aria-label": T("Настройки"), onkeydown: menuArrows },
       tab("routing", T("Маршрутизация"), draftHere ? T("есть правки") : null), tab("system", T("Система"))),
     h("p", { class: "group-p" }, system ? T("Эти настройки не ждут «Применить»: меняются сразу.") : T("Вступает в силу после «Применить», вместе с секциями.")),
     h("nav", { class: "settings-toc", id: "settings-toc", "aria-label": T("Разделы настроек") })];
-  if (system) return [...head, serviceControlCard(), languageCard(), uiCard(), coreCard(), aboutCard(), updateCard(), diagCard()];
-  return [
-    ...head,
+  // 0.4.6: the cards are the selected tab's panel, so a screen reader knows what the tabs switch
+  const panel = (cards) => h("div", { role: "tabpanel", id: "settab-panel", "aria-labelledby": "settab-" + (system ? "system" : "routing") }, cards);
+  if (system) return [...head, panel([serviceControlCard(), languageCard(), uiCard(), coreCard(), aboutCard(), updateCard(), diagCard()])];
+  return [...head, panel([
     card(T("Поведение трафика"), null, null, h("div", { class: "card-body" },
       field(T("Если сервер секции не отвечает"), bSelect(st, "on_failure", [
         { v: "direct", t: T("Пускать напрямую, пока сервер не ответит") },
@@ -507,7 +508,7 @@ VIEWS.settings = () => {
       st.dns_mode === "singbox" ? devicesField(st, "dns_devices", T("Только для устройств"), T("Устройства и сети, которые Policy Engine направляет в unikop. Только они получают ответы от sing-box и FakeIP; остальные спрашивают UniFi. Пусто — DNS через sing-box для всей сети, но без FakeIP.")) : null,
       st.dns_mode === "singbox" ? [
         bCheck(st, "fakeip", T("FakeIP для доменов секций"), rerender),
-        h("div", { class: "hint muted", style: "font-size:12px;margin:-6px 0 14px 40px" }, T("Устройства получают для сайтов из списков адрес 198.18.x.x, а sing-box подключается к серверу по имени сайта — не по адресу, который выдал чужой DNS. Только для устройств выше: устройство, чей трафик идёт мимо unikop, по такому адресу никуда не попадёт."),
+        h("div", { class: "hint muted hint-sub" }, T("Устройства получают для сайтов из списков адрес 198.18.x.x, а sing-box подключается к серверу по имени сайта — не по адресу, который выдал чужой DNS. Только для устройств выше: устройство, чей трафик идёт мимо unikop, по такому адресу никуда не попадёт."),
           st.fakeip && !(st.dns_devices || []).some((x) => String(x).split("#")[0].trim()) ? [" ", h("span", { class: "fail-text" }, T("Не включён: укажите устройства выше."))] : null)] : null,
       st.dns_mode === "singbox" ? field(T("Если DNS через sing-box не отвечает"), bSelect(st, "dns_fallback", [
         { v: "unifi", t: T("Временно на DNS UniFi") },
@@ -515,14 +516,14 @@ VIEWS.settings = () => {
         st.dns_fallback === "none"
           ? T("Устройства остаются на sing-box: пока его DNS-сервер не отвечает, у них не открываются сайты, но имена не видит ни UniFi, ни провайдер. Остановка службы unikop всё равно возвращает устройства на DNS UniFi.")
           : T("Через полторы минуты без ответов устройства временно спрашивают UniFi (имена видит его DNS-сервер), а через минуту после восстановления возвращаются.")) : null,
-      field(T("DNS-серверы"), onBlur(bList(st, "dns_servers", { style: "min-height:76px", placeholder: "https://1.1.1.1/dns-query\ntls://dns.google\n8.8.8.8" })), st.dns_mode === "singbox" ? T("Используется первый сервер из списка.") : T("Используется первый сервер из списка. Пусто — резолвер самого роутера: надёжнее, не зависит от внешнего DNS.")),
+      field(T("DNS-серверы"), onBlur(bList(st, "dns_servers", { class: "ta-3", placeholder: "https://1.1.1.1/dns-query\ntls://dns.google\n8.8.8.8" })), st.dns_mode === "singbox" ? T("Используется первый сервер из списка.") : T("Используется первый сервер из списка. Пусто — резолвер самого роутера: надёжнее, не зависит от внешнего DNS.")),
       field(T("DNS через секцию"), bSelect(st, "dns_detour_section", sectionOpts(T("Напрямую"), "dns_detour_section"), rerender)),
       // Rarely touched: open by itself when something here is set.
       h("details", { class: "more", open: (st.bootstrap_dns || []).some((x) => String(x).trim()) || (st.dns_strategy && st.dns_strategy !== "prefer_ipv4") || String(st.static_hosts || "").trim() ? true : null },
         h("summary", {}, T("Дополнительно")),
-        field(T("DNS для адресов DNS-серверов (bootstrap)"), onBlur(bList(st, "bootstrap_dns", { style: "min-height:40px", placeholder: T("напр. 77.88.8.8") })), T("Только IP. Через него роутер узнаёт адрес DNS-сервера, заданного именем, например dns.google.")),
+        field(T("DNS для адресов DNS-серверов (bootstrap)"), onBlur(bList(st, "bootstrap_dns", { class: "ta-1", placeholder: T("напр. 77.88.8.8") })), T("Только IP. Через него роутер узнаёт адрес DNS-сервера, заданного именем, например dns.google.")),
         field(T("Адреса сайтов: IPv4 или IPv6"), bSelect(st, "dns_strategy", [{ v: "prefer_ipv4", t: T("Сначала IPv4") }, { v: "prefer_ipv6", t: T("Сначала IPv6") }, { v: "ipv4_only", t: T("Только IPv4") }, { v: "ipv6_only", t: T("Только IPv6") }], rerender)),
-        field(T("Статические записи"), onBlur(bArea(st, "static_hosts", { style: "min-height:56px", placeholder: T("напр. 192.168.0.20 nas.home media.home") })), T("Как в hosts: IP и имена через пробел.")))), {}),
+        field(T("Статические записи"), onBlur(bArea(st, "static_hosts", { class: "ta-2", placeholder: T("напр. 192.168.0.20 nas.home media.home") })), T("Как в hosts: IP и имена через пробел.")))), {}),
     card(T("Списки и наборы правил"), null, null, h("div", { class: "card-body" },
       h("div", { class: "row" },
         field(T("Обновлять"), bSelect(st, "update_interval", [["1h", 1, "ч"], ["3h", 3, "ч"], ["6h", 6, "ч"], ["12h", 12, "ч"], ["1d", 1, "д"], ["3d", 3, "д"], ["7d", 7, "д"]]
@@ -533,7 +534,7 @@ VIEWS.settings = () => {
     card(T("Уровень логов"), null, null, h("div", { class: "card-body" }, field(T("Уровень"), bSelect(st, "log_level", [["error", "error"], ["warn", "warning"], ["info", "info"], ["debug", "debug"]].map(([v, k]) => ({ v, t: T(LOG_LEVELS.find((x) => x[0] === k)[1]) + " · " + v })), rerender), T("Сколько пишет служба. «Всё и отладка» — для разбора проблем: журнал быстро растёт.")),
       h("div", { class: "hint" }, T("Смотреть: страница"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("logs") }, T("Логи")), T(", или по SSH:"), " ", cmd("journalctl -u unikop -f"))), {}),
     snapshotsCard(),
-  ];
+  ])];
 };
 
 // The configs that ran before the last applies: any of them opens as the draft.
@@ -615,6 +616,7 @@ function settingsToc() {
     } }, name);
   });
   fill(toc, items);
+  stripEdges();  // filled after render(): its fade is measured now
 }
 
 // Downloaded lists of the running config: when each was updated, the last error, «update now».
@@ -666,6 +668,8 @@ function languageCard() {
     const lang = e.target.value;
     e.target.disabled = true;
     try {
+      // the dictionary first: saved English with no words for it would leave a Russian page under it
+      if (!(await loadWords(lang))) throw new Error(T("не удалось загрузить перевод — проверьте связь с роутером"));
       await api("language", { method: "PUT", body: { language: lang } });
       setLang(lang);
       const saved = JSON.parse(S.saved); saved.settings.language = lang; S.saved = JSON.stringify(saved);
@@ -683,8 +687,8 @@ function uiCard() {
   api("ui").then((st) => {
     const on = st.enabled && st.active;
     fill(box,
-      h("p", { style: "margin:0 0 12px" }, on ? T("Панель встроена: Settings → VPN → «Unikop».") : T("Добавить карточку «Unikop» в Settings → VPN интерфейса UniFi Network. Файлы UniFi не меняются, и карточку можно убрать здесь же.")),
-      typeof st.error === "string" && st.error && st.enabled ? h("p", { class: "muted", style: "margin:0 0 12px" }, st.error) : null,
+      h("p", { class: "mt-0 mb-12" }, on ? T("Панель встроена: Settings → VPN → «Unikop».") : T("Добавить карточку «Unikop» в Settings → VPN интерфейса UniFi Network. Файлы UniFi не меняются, и карточку можно убрать здесь же.")),
+      typeof st.error === "string" && st.error && st.enabled ? h("p", { class: "muted mt-0 mb-12" }, st.error) : null,
       h("div", { class: "toolbar wrap" },
         h("button", { class: "btn", type: "button", "data-focus-key": "ui-embed", onclick: async (e) => {
           if (!hold(e.currentTarget)) return;
@@ -746,10 +750,10 @@ function coreCard() {
   const more = h("details", { class: "more", open: coreAsk ? true : null }, h("summary", {}, T("Дополнительно: другое ядро")),
     options.map((c) => h("div", { class: "radio-card" + (c.name === cur ? " on" : "") },
       h("div", { class: "grow" }, h("div", {}, c.title,
-          c.name === cur ? h("span", { class: "chip blue", style: "margin-left:8px" }, c.installed ? T("выбрано") : T("выбрано · не установлено")) : null,
-          c.name === "extended" && c.name !== cur ? h("span", { class: "chip", style: "margin-left:8px" }, T("рекомендуется")) : null),
-        h("div", { style: "font-size:13px;margin-top:2px" }, (notes[c.name] || [""])[0]),
-        notes[c.name] ? h("div", { class: "muted", style: "font-size:12px;margin-top:2px" }, notes[c.name][1]) : null),
+          c.name === cur ? h("span", { class: "chip blue ml-8" }, c.installed ? T("выбрано") : T("выбрано · не установлено")) : null,
+          c.name === "extended" && c.name !== cur ? h("span", { class: "chip ml-8" }, T("рекомендуется")) : null),
+        h("div", { class: "fs-m mt-2" }, (notes[c.name] || [""])[0]),
+        notes[c.name] ? h("div", { class: "muted fs-s mt-2" }, notes[c.name][1]) : null),
       c.name === cur ? null : h("button", { class: "btn small", type: "button", "data-focus-key": "core-pick:" + c.name, disabled: S.busy,
         onclick: () => { coreAsk = c.name; render(); focusKey("core-yes"); } }, T("Переключить…")))),
     askBox, others.length ? null : h("div", { class: "muted" }, T("Других ядер нет.")));
@@ -1407,11 +1411,12 @@ function devicesTable(devs) {
       : T("возможно, ") + plural(maybe, "ошибка", "ошибки", "ошибок") + T(" за 15 мин: устройство определено предположительно"));
     return h("button", { type: "button", class: "err-badge" + (sure ? "" : " maybe"), "data-focus-key": "deverr:" + ip, title: full + ". " + T("Показать ошибки устройства"), "aria-label": full,
       onclick: (ev) => { ev.stopPropagation(); Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connDev: ip, connSrv: "", filter: "", connWindow: "15" }); connAnnounce = true; render(); focusKey("conn-filter"); } },
-      sure ? plural(sure, "ошибка", "ошибки", "ошибок") : T("возможно, ") + plural(maybe, "ошибка", "ошибки", "ошибок"), h("span", { class: "hide-sm" }, T(" за 15 мин")));
+      // one text beside the dot: as two flex items «за 15 мин» stood apart as a column in a narrow table
+      h("span", {}, sure ? plural(sure, "ошибка", "ошибки", "ошибок") : T("возможно, ") + plural(maybe, "ошибка", "ошибки", "ошибок"), h("span", { class: "hide-sm" }, T(" за 15 мин"))));
   };
   return h("table", { class: "devices fit" }, h("thead", {}, h("tr", {}, sortHead(S.devSort, "name", T("Устройство"), "", 1, onSort),
-      sortHead(S.devSort, "now", T("Сейчас"), "num", -1, onSort), sortHead(S.devSort, "count", T("Соединений"), "num hide-sm", -1, onSort), sortHead(S.devSort, "total", T("За 6 ч"), "num", -1, onSort),
-      h("th", { class: "hide-sm" }, T("Получено за 6 ч"), h("div", { class: "th-sub", title: T("Высота графиков одна для всех устройств: по самому загруженному из всех, не из показанных") }, T("одна шкала для всех"))), h("th", { class: "hide-sm" }, T("По секциям"))),
+      sortHead(S.devSort, "now", T("Сейчас"), "num", -1, onSort), sortHead(S.devSort, "count", T("Соединений"), "num hide-sm c-conns", -1, onSort), sortHead(S.devSort, "total", T("За 6 ч"), "num", -1, onSort),
+      h("th", { class: "hide-sm c-spark" }, T("Получено за 6 ч"), h("div", { class: "th-sub", title: T("Высота графиков одна для всех устройств: по самому загруженному из всех, не из показанных") }, T("одна шкала для всех"))), h("th", { class: "hide-sm" }, T("По секциям"))),
     ),
     h("tbody", {}, rows.map((d, i) => [
       !d.active && (i === 0 ? S.devShow === "all" : rows[i - 1].active) ? h("tr", { class: "idle-head" }, h("td", { colspan: 6 },
@@ -1423,9 +1428,9 @@ function devicesTable(devs) {
         d.active ? null : h("div", { class: "idle-since muted" }, d.lastAt ? T("последний трафик ") + fmtAgo(d.lastAt) : T("нет трафика")),
         h("div", { class: "show-sm" }, segBar(d.cats))))),
       h("td", { class: "num" }, !up ? h("span", { class: "muted", title: T("Служба не работает") }, "—") : d.live.down || d.live.up ? ["↓\u00a0" + fmtRate(d.live.down), h("div", { class: "muted" }, "↑\u00a0" + fmtRate(d.live.up))] : h("span", { class: "muted" }, "—")),
-      h("td", { class: "num muted hide-sm" }, up && d.live.count ? d.live.count : "—"),
+      h("td", { class: "num muted hide-sm c-conns" }, up && d.live.count ? d.live.count : "—"),
       h("td", { class: "num" }, "↓\u00a0" + fmtBytes(d.down), h("div", { class: "muted" }, "↑\u00a0" + fmtBytes(d.up))),
-      h("td", { class: "hide-sm spark-cell" }, sparkCell(d.series, max)),
+      h("td", { class: "hide-sm spark-cell c-spark" }, sparkCell(d.series, max)),
       h("td", { class: "seg-cell hide-sm" }, segBar(d.cats)))])));
 }
 function devicesSummary(devs) {
@@ -1548,7 +1553,7 @@ function deviceDrawer(ip) {
         return h("tr", { class: dg ? "err-mini sev-" + sev : null },
           h("td", { class: "mono muted when-s" }, fmtStamp(c.start)),
           h("td", {}, h("div", { class: "host" }, c.host || "—", c.port ? h("span", { class: "muted" }, ":" + c.port) : null),
-            h("div", { class: "muted", style: "font-size:12px" }, dg ? [h("span", { class: "st st-error sev-" + sev }, dg.title),
+            h("div", { class: "muted fs-s" }, dg ? [h("span", { class: "st st-error sev-" + sev }, dg.title),
                 c.outbound ? [" · ", h("button", { type: "button", class: "link-btn muted", onclick: () => serverDrawer(r.sec ? r.sec.name : tagSection(c.outbound), c.outbound) }, T("сервер ") + tagLabel(c.outbound))] : null,
                 c.guess || !c.source ? T(" · возможно, это устройство") : "", c.repeat > 1 ? " · ×" + c.repeat : ""]
               : [c.ip && c.ip !== c.host ? c.ip + " · " : "", routeText(r)])),
@@ -1729,7 +1734,7 @@ function groupRows(rows) {
       h("th", { class: "num" }, T("Соединений")), h("th", { class: "num" }, T("Ошибок")), h("th", { class: "num" }, T("Получено")), h("th", { class: "num" }, T("Отдано")), h("th", {}, T("Последнее")))),
     h("tbody", {}, groups.map((g) => h("tr", { class: "clickable" + (g.err ? " has-err" : ""), onclick: () => g.key && pick(g) },
       h("td", {}, g.key ? h("button", { type: "button", class: "row-link", "data-focus-key": "grp:" + g.key, onclick: (e) => { e.stopPropagation(); pick(g); } }, label(g)) : h("span", { class: "muted" }, label(g)),
-        h("div", { class: "muted", style: "font-size:12px" }, S.connGroup === "host" ? plural(g.devs.size, "устройство", "устройства", "устройств") : plural(g.hosts.size, "адрес", "адреса", "адресов"))),
+        h("div", { class: "muted fs-s" }, S.connGroup === "host" ? plural(g.devs.size, "устройство", "устройства", "устройств") : plural(g.hosts.size, "адрес", "адреса", "адресов"))),
       h("td", { class: "num" }, g.n), h("td", { class: "num" }, g.err ? h("span", { class: "st st-error sev-high" }, g.err) : h("span", { class: "muted" }, "—")),
       h("td", { class: "num muted" }, "↓\u00a0" + fmtBytes(g.down)), h("td", { class: "num muted" }, "↑\u00a0" + fmtBytes(g.up)), h("td", { class: "mono muted" }, g.last ? fmtStamp(g.last) : "—")))));
 }
@@ -2156,10 +2161,10 @@ function fitFrame() {
   } catch (_) { /* not same-origin: keep UniFi's size */ }
 }
 if (framed) try { window.parent.addEventListener("resize", fitFrame); } catch (_) { /* cross-origin */ }
-(function themeLoop(tries) {
+// 0.4.6: only inside UniFi (a page of its own has no parent to follow), and not while the tab is hidden.
+if (framed) (function themeLoop(tries) {
   // Poll fast until the parent page is painted, then slowly: UniFi can switch themes live.
-  fitFrame();
-  const ok = syncTheme();
+  const ok = document.hidden || (fitFrame(), syncTheme());
   setTimeout(() => themeLoop(tries + 1), ok || tries > 50 ? 2000 : 100);
 })(0);
 // «Назад» first closes the card on top (asking, if it holds unsaved edits), then walks the pages.

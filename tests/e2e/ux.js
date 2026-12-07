@@ -67,6 +67,70 @@ async function open(browser, viewport, { persist, extraServers } = {}) {
   check(await page.locator(".drawer .side-act.danger .lbl").isVisible(), "phone editor: «Удалить» has no word");
   await ctx.close();
 
+  // Audit: a mid-width screen folds «Условия» into the name cell instead of scrolling the table sideways
+  ({ ctx, page } = await open(browser, { width: 1024, height: 800 }));
+  await page.goto(URL + "#sections"); await page.waitForTimeout(1000);
+  check(!(await page.locator(".sec-table th.md-cond").first().isVisible()), "1024 px: the «Условия» column still shows");
+  check(await page.locator(".sec-table .show-md").first().isVisible(), "1024 px: no conditions under the section name");
+  check(await page.locator(".sec-table tr.rest .show-md").isVisible(), "1024 px: «Всё остальное» lost its explanation");
+  // a check box clicked with the mouse gets no frame (the keyboard one is :focus-visible)
+  await page.locator(".sec-table tbody input[type=checkbox]").first().click();
+  check(await page.locator(".sec-table tbody input[type=checkbox]").first().evaluate((el) => getComputedStyle(el).boxShadow) === "none", "a clicked check box is framed");
+  const wide = await page.locator(".sec-table").evaluate((t) => { const w = t.closest(".table-wrap"); return w ? w.scrollWidth > w.clientWidth + 1 : false; });
+  check(!wide, "1024 px: the sections table scrolls sideways");
+  // a count after a word is a separate word for a screen reader, not «Все4»
+  await page.goto(URL + "#monitor"); await page.waitForTimeout(1200);
+  check(await page.getByRole("button", { name: /^Все \d/ }).count() === 1, "segment names run into their counts");
+  // the settings tabs name the panel they switch
+  await page.goto(URL + "#settings"); await page.waitForTimeout(1000);
+  check(await page.locator('[role=tabpanel][aria-labelledby="settab-routing"]').count() === 1, "settings: no tab panel");
+  // a focused field is framed by 2 px, not a 1 px colour change
+  const f = page.locator('[data-focus-key="latency-url"]').first();
+  await f.focus();
+  check(/0px 0px 0px 1px/.test(await f.evaluate((el) => getComputedStyle(el).boxShadow)), "focused field has no 2 px frame");
+  await ctx.close();
+
+  // Audit: a sideways strip follows the keyboard (a focused settings link stayed off-screen)
+  ({ ctx, page } = await open(browser, phone));
+  await page.goto(URL + "#settings"); await page.waitForTimeout(1200);
+  // the fade on the edge, now set once a frame after render, still marks a strip with more to scroll
+  check(await page.locator(".settings-toc.more").count() === 1, "phone settings: no fade on the contents strip");
+  const last = page.locator(".settings-toc a, .settings-toc button").last();
+  if (await last.count()) {
+    await last.evaluate((el) => el.focus({ preventScroll: true })); await page.waitForTimeout(400);  // only the panel may bring it in
+    const b = await last.boundingBox();
+    check(b && b.x >= 0 && b.x + b.width <= phone.width, "phone settings: the focused contents link is off-screen");
+  }
+  await ctx.close();
+
+  // A Russian page comes without the English dictionary; choosing English fetches it: no reload,
+  // no «leave the page?» question, and an unsaved edit stays
+  ({ ctx, page } = await open(browser, desk));
+  let asked = false; page.on("dialog", (d) => { asked = true; d.dismiss(); });
+  await page.goto(URL + "#settings/system"); await page.waitForTimeout(1200);
+  check(await page.evaluate(() => Object.keys(enStrings()).length) === 0, "a Russian page carries the English dictionary");
+  await page.evaluate(() => { S.cfg.sections[0].enabled = !(S.cfg.sections[0].enabled !== false); });
+  const marker = await page.evaluate(() => { window.__same = 1; return changes().length; });
+  await page.evaluate(() => { const s = [...document.querySelectorAll("select")].find((x) => [...x.options].some((o) => o.value === "en")); s.value = "en"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+  await page.waitForTimeout(2500);
+  check(await page.textContent("#title") === "Settings", "English chosen: the page is still Russian");
+  check(await page.evaluate(() => window.__same === 1), "choosing English reloaded the page");
+  check(!asked, "choosing English asked to leave the page");
+  check(marker > 0 && await page.evaluate(() => changes().length) === marker, "choosing English lost the unsaved edit");
+  await page.evaluate(() => api("language", { method: "PUT", body: { language: "ru" } }));
+  await ctx.close();
+
+  // Tables fit the width they are given between a phone and a wide screen, beside the menu or not
+  for (const width of [640, 821, 1024]) {
+    ({ ctx, page } = await open(browser, { width, height: 800 }));
+    for (const hash of ["#sections", "#monitor", "#servers", "#entries"]) {
+      await page.goto(URL + hash); await page.waitForTimeout(900);
+      const wide = await page.evaluate(() => [...document.querySelectorAll(".table-wrap")].some((w) => w.scrollWidth > w.clientWidth + 1));
+      check(!wide, width + " px " + hash + ": a table scrolls sideways");
+    }
+    await ctx.close();
+  }
+
   await browser.close();
   for (const f of fails) console.log("FAIL " + f);
   console.log(fails.length ? fails.length + " problem(s)" : "ok: ux checks");

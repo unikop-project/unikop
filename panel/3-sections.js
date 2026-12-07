@@ -212,11 +212,11 @@ async function testGroup(g, btn) {
 // tile is the choice itself; in the automatic modes it only shows, and each can be checked alone.
 function serversGrid(g) {
   const pickable = g.type === "selector";
-  return h("div", { class: "srv-grid", role: pickable ? "radiogroup" : "list", "aria-label": T("Серверы секции ") + g.section },
+  return h("div", { class: "srv-grid", role: pickable ? "group" : "list", "aria-label": T("Серверы секции ") + g.section },
     g.members.map((m) => {
       const cur = m.tag === g.now, md = memberDelay(m), name = memberLabel(g, m.tag);
       const main = h(pickable ? "button" : "div", Object.assign({ class: "srv-main" }, pickable
-        ? { type: "button", role: "radio", "aria-checked": String(cur), "data-focus-key": "srv:" + g.tag + ":" + m.tag, onclick: () => { if (!cur) selectMember(g, m.tag); } }
+        ? { type: "button", "aria-pressed": String(cur), "data-focus-key": "srv:" + g.tag + ":" + m.tag, onclick: () => { if (!cur) selectMember(g, m.tag); } }
         : { role: "listitem" }),
         h("span", { class: "srv-name" }, name, cur ? h("span", { class: "srv-now" }, T("сейчас")) : null),
         h("span", { class: "srv-meta" }, h("span", { class: "muted srv-fmt", title: m.format || null }, m.format || typeLabel(m.type)), delayBadge(md.d, md.failed)));
@@ -384,7 +384,7 @@ VIEWS.sections = () => {
   const selecting = sel.size > 0 || S.secSelMode;
   const body = h("table", { class: "fit sec-table" + (selecting ? " selecting" : "") + (S.secOrderMode ? " ordering" : "") },
     h("thead", {}, h("tr", {}, h("th", { class: "tick" }, tickAll), h("th", { class: "num" }, h("span", { class: "visually-hidden" }, T("Порядок"))), h("th", { class: "order" }, h("span", { class: "visually-hidden" }, T("Переместить"))),
-      h("th", {}, T("Секция")), h("th", { class: "hide-sm" }, T("Условия")), h("th", { class: "hide-sm" }, T("Действие")), h("th", { class: "num" }, T("Вкл.")))),
+      h("th", {}, T("Секция")), h("th", { class: "hide-sm md-cond" }, T("Условия")), h("th", { class: "hide-sm" }, T("Действие")), h("th", { class: "num" }, T("Вкл.")))),
     h("tbody", {},
       list.map((s, i) => {
         const change = sectionChange(s);
@@ -393,24 +393,26 @@ VIEWS.sections = () => {
           h("td", { class: "tick", onclick: (e) => { e.stopPropagation(); if (e.target === e.currentTarget) e.currentTarget.querySelector("input").click(); } }, tick(s)),
           // The section's colour on «Трафик», so its bars there are found here.
           h("td", { class: "idx" }, i < CAT_SLOTS ? h("i", { class: "key sec-key " + catInfo(s.name).cls, style: "background-color:" + catInfo(s.name).color, "aria-hidden": "true" }) : null, i + 1),
-          h("td", { class: "order", style: "width:1%" }, orderButtons(list, i, null, s.name)),
+          h("td", { class: "order shrink" }, orderButtons(list, i, null, s.name)),
           h("td", {}, h("div", { class: "cell-main" }, sectionIco(s), h("div", { class: "cell-text" }, rowLink(s.name, () => editSection(s), "sec:" + i, keys(i)),
             change ? h("span", { class: "chip mark" }, change === "new" ? T("новая") : T("изменена")) : null,
             s.enabled === false ? h("span", { class: "chip" }, T("выключена")) : null,
             h("div", { class: "show-sm muted" }, condSummary(s)),
-            h("div", { class: "show-sm" }, actionChip(s), warningChips(s, i))))),
-          h("td", { class: "muted hide-sm" }, condSummary(s), warningChips(s, i)),
+            h("div", { class: "show-sm" }, actionChip(s), warningChips(s, i)),
+            // 0.4.6: between phone and wide screen the conditions go under the name, so «Действие» and «Вкл.» stay in sight
+            h("div", { class: "show-md muted" }, condSummary(s), warningChips(s, i))))),
+          h("td", { class: "muted hide-sm md-cond" }, condSummary(s), warningChips(s, i)),
           h("td", { class: "hide-sm" }, actionChip(s)),
           h("td", { class: "actions" }, toggle(s.enabled !== false, (v) => { s.enabled = v; render(); }, { name: T("Секция включена") + ": " + s.name })));
       }),
       h("tr", { class: "rest" },
         h("td", { class: "tick" }), h("td", { class: "idx" }), h("td", { class: "order" }),
-        h("td", {}, h("div", { class: "cell-main" }, rowIco("direct"), h("div", { class: "cell-text" }, T("Всё остальное"), h("div", { class: "show-sm muted" }, T("не подошло ни в одну секцию")), h("div", { class: "show-sm" }, h("span", { class: "chip" }, T("Напрямую")))))),
-        h("td", { class: "hide-sm" }, T("не подошло ни в одну секцию")),
+        h("td", {}, h("div", { class: "cell-main" }, rowIco("direct"), h("div", { class: "cell-text" }, T("Всё остальное"), h("div", { class: "show-sm muted" }, T("не подошло ни в одну секцию")), h("div", { class: "show-md muted" }, T("не подошло ни в одну секцию")), h("div", { class: "show-sm" }, h("span", { class: "chip" }, T("Напрямую")))))),
+        h("td", { class: "hide-sm md-cond" }, T("не подошло ни в одну секцию")),
         h("td", { class: "hide-sm" }, h("span", { class: "chip" }, T("Напрямую"))),
         h("td", {}))));
   // A filter once the list grows, and switching all the found ones at once.
-  const bulk = h("div", { class: "toolbar wrap", style: "padding:10px 18px;border-bottom:1px solid var(--border)" });
+  const bulk = h("div", { class: "toolbar wrap bulk-bar" });
   const filterRows = () => {
     const qs = S.secFilter.trim().toLowerCase();
     const hit = [];
@@ -657,7 +659,7 @@ function subPayload(c) {
 }
 // A list of server names, typed or picked from the servers the section really has.
 function namesField(o, k, label, source, key) {
-  const ta = bList(o, k, { style: "min-height:56px", placeholder: T("напр. NL") + "\nDE", "data-field": key });
+  const ta = bList(o, k, { class: "ta-2", placeholder: T("напр. NL") + "\nDE", "data-field": key });
   const pick = async (ev) => {
     const btn = ev.currentTarget;
     if (!hold(btn, T("Загружаю…"))) return;
@@ -672,7 +674,7 @@ function namesField(o, k, label, source, key) {
         ta.value = o[k].join("\n");
       });
   };
-  return field(label, h("div", {}, ta, h("button", { class: "btn small", style: "margin-top:6px", type: "button", onclick: pick }, T("Выбрать из серверов"))));
+  return field(label, h("div", {}, ta, h("button", { class: "btn small mt-6", type: "button", onclick: pick }, T("Выбрать из серверов"))));
 }
 function filterBox(o, k, title, source) {
   o[k] = o[k] || { mode: "all" };
@@ -735,7 +737,7 @@ function routeStep(w, st, paint) {
   // The servers not in the section yet go in with one click; a new one lands in «Серверы» and here.
   const pick = (S.cfg.servers || []).filter((x) => !w.connections.some((c) => c.name === x.name));
   const add = (c) => { w.connections.push({ type: "server", name: c.name }); paint(); focusKey("conn:" + (w.connections.length - 1)); };
-  out.push(h("div", { class: "toolbar wrap add-conns", style: "margin:10px 0 14px" },
+  out.push(h("div", { class: "toolbar wrap add-conns my-tools" },
     pick.length ? [h("span", { class: "muted" }, T("Добавить:")), pick.map((x) => h("button", { class: "btn small" + (w.connections.length ? "" : " primary"), type: "button", "data-focus-key": "ref:" + x.name,
       onclick: () => add(x) }, icon("plus"), x.name))] : null,
     h("button", { class: "btn small" + (w.connections.length || pick.length ? "" : " primary"), type: "button", "data-field": "add-conn", "data-focus-key": "add-conn",
@@ -771,7 +773,7 @@ function routeStep(w, st, paint) {
           field(T("Проверять каждые"), durationInput(ut, "interval", "3m", "ut-interval"), ut.interval ? null : T("по умолчанию: 3 мин")),
           field(T("Запас скорости"), h("div", { class: "unit", "data-single": "1" }, bNumber(ut, "tolerance", { min: 0, max: 10000, field: "ut-tol" }), h("span", {}, T("мс"))), ut.tolerance !== undefined ? null : T("по умолчанию: 50 мс")),
           field(T("Не проверять, если нет трафика"), durationInput(ut, "idle_timeout", "30m", "ut-idle"), ut.idle_timeout ? null : T("по умолчанию: 30 мин"))),
-        h("div", { class: "hint", style: "margin:-8px 0 14px" }, T("Без запаса в скорости секция прыгала бы между почти равными серверами. Без трафика проверки не идут, чтобы не будить сервер зря."),
+        h("div", { class: "hint pull-up" }, T("Без запаса в скорости секция прыгала бы между почти равными серверами. Без трафика проверки не идут, чтобы не будить сервер зря."),
           custom ? [" ", h("button", { class: "btn link-btn", type: "button", "data-focus-key": "ut-reset", onclick: () => {
             ["interval", "tolerance", "idle_timeout", "url", "interrupt"].forEach((k) => delete ut[k]); ut.filter = { mode: "all" }; paint(); focusKey("ut-reset");
           } }, T("Вернуть всё по умолчанию"))] : null),
@@ -792,7 +794,7 @@ function routeStep(w, st, paint) {
     out.push(h("div", { class: "list" }, fb.groups.map((g, i) => {
       const listKey = g.mode === "only" ? "include" : "exclude";
       const rx = g.mode === "only" ? "include_regex" : "exclude_regex";
-      return h("div", { class: "item", style: "align-items:flex-start" }, orderButtons(fb.groups, i, paint, g.name),
+      return h("div", { class: "item align-top" }, orderButtons(fb.groups, i, paint, g.name),
         h("div", { class: "grow" },
           h("div", { class: "row" }, field(T("Группа"), bText(g, "name", { placeholder: T("напр. Основные"), "data-field": "fb-name-" + i })),
             field(T("Серверы"), bSelect(g, "mode", [{ v: "only", t: T("Только выбранные") }, { v: "except", t: T("Все, кроме") }, { v: "rest", t: T("Остальные") }, { v: "direct", t: T("Напрямую") }], paint))),
@@ -802,7 +804,7 @@ function routeStep(w, st, paint) {
           g.mode === "direct" ? null : bCheck(g, "urltest", T("Внутри группы — самый быстрый"), () => { if (g.urltest) ut.enabled = true; paint(); })),
         h("button", { class: "btn small danger icon-only", type: "button", "aria-label": T("Удалить группу") + (g.name ? ": " + g.name : ""), onclick: () => { fb.groups.splice(i, 1); paint(); } }, icon("close")));
     })));
-    out.push(h("div", { class: "toolbar wrap", style: "margin:8px 0 12px" }, h("button", { class: "btn small", type: "button", "data-field": "fb-add", onclick: () => { fb.groups.push({ name: "", mode: "only" }); paint(); } }, T("+ Группа")),
+    out.push(h("div", { class: "toolbar wrap my-tools" }, h("button", { class: "btn small", type: "button", "data-field": "fb-add", onclick: () => { fb.groups.push({ name: "", mode: "only" }); paint(); } }, T("+ Группа")),
       bCheck(fb, "interrupt", T("Обрывать текущие соединения при переключении"))));
     if (ut.enabled && fb.groups.some((g) => g.urltest)) out.push(utFold(T("Проверка самого быстрого")));
   }
@@ -866,7 +868,7 @@ function listsPicker(w, st, paint) {
   search.addEventListener("input", () => { q = search.value.trim().toLowerCase(); draw(); });
   draw();
   const initial = [...sel].sort().join(",");
-  drawer(T("Встроенные списки"), [h("p", { class: "muted", style: "margin-top:0" }, T("Готовые списки трёх проектов; роутер скачивает их сам и обновляет по расписанию из «Настройки → Списки и наборы правил». Чтобы YouTube или Telegram шли иначе, чем остальной большой список, вынесите их в отдельную секцию выше.")),
+  drawer(T("Встроенные списки"), [h("p", { class: "muted mt-0" }, T("Готовые списки трёх проектов; роутер скачивает их сам и обновляет по расписанию из «Настройки → Списки и наборы правил». Чтобы YouTube или Telegram шли иначе, чем остальной большой список, вынесите их в отдельную секцию выше.")),
     tabs, about, search, grid], {
     level: 2, wide: true, saveLabel: T("Выбрать"),
     isDirty: () => [...sel].sort().join(",") !== initial,
@@ -897,13 +899,13 @@ function condStep(w, st, paint) {
     h("div", { class: "picked", "data-field": "lists" }, chips, h("button", { class: "btn small", type: "button", "data-focus-key": "lists-add", onclick: () => listsPicker(w, st, paint) }, w.lists.length ? T("+ Список") : T("Выбрать списки"))),
     caught.length ? h("span", { class: "warn" }, firstN(caught.map((id) => q(listTitle(id))), 2) + T(": сюда не попадёт, раньше сработает ") + q(cov.by["l:" + caught[0]]) + ".")
       : coveredN ? plural(coveredN, "список", "списка", "списков") + T(" уже входят в ") + firstN([...new Set(Object.values(by))], 2) + T(" — добавлять их не нужно.") : null));
-  out.push(field(T("Свои домены и IP"), bArea(w, "destinations", { style: "min-height:86px", "data-field": "dest", "data-focus-key": "dest", placeholder: T("example.com      домен и поддомены\n.ru              вся зона\nfull:api.x.com   только этот домен\nkeyword:google   слово в домене\nregex:^ads\\.\n1.1.1.1\n149.154.160.0/20\n# комментарий"),
+  out.push(field(T("Свои домены и IP"), bArea(w, "destinations", { class: "ta-3", "data-field": "dest", "data-focus-key": "dest", placeholder: T("example.com      домен и поддомены\n.ru              вся зона\nfull:api.x.com   только этот домен\nkeyword:google   слово в домене\nregex:^ads\\.\n1.1.1.1\n149.154.160.0/20\n# комментарий"),
     oninput: (e) => { w.destinations = e.target.value; st.refresh(); } }),
     T("По одному на строку. Домен без приставки включает поддомены.")));
 
   // rule sets
   out.push(field(T("Наборы правил"), h("div", {},
-    w.rule_sets.length ? h("div", { class: "list", style: "margin-bottom:8px" }, w.rule_sets.map((r, i) => h("div", { class: "item" },
+    w.rule_sets.length ? h("div", { class: "list mb-8" }, w.rule_sets.map((r, i) => h("div", { class: "item" },
       h("div", { class: "grow" }, bText(r, "url", { type: "url", placeholder: T("https://…/list.srs, .json или текстовый список"), "aria-label": T("Адрес набора правил"), "data-focus-key": "rs:" + i, "data-field": "rs:" + i })),
       h("label", { class: "checks", title: T("Использовать IP-адреса и подсети из набора") }, toggle(!!r.with_ips, (v) => { r.with_ips = v; }, { inLabel: true }), "IP"),
       h("button", { class: "btn small danger icon-only", type: "button", "aria-label": T("Удалить набор правил"), onclick: () => { w.rule_sets.splice(i, 1); paint(); } }, icon("close"))))) : null,
@@ -924,7 +926,7 @@ function condStep(w, st, paint) {
     devicesField(w, "all_traffic_devices", T("Весь трафик устройств"), T("Всё от этих устройств идёт по действию секции, без других условий."), "all-devices"),
   ];
   if (showEntries) {
-    const box = h("div", { class: "checks", style: "margin-bottom:10px" }, S.cfg.entries.map((e) => h("label", {},
+    const box = h("div", { class: "checks mb-10" }, S.cfg.entries.map((e) => h("label", {},
       h("input", { type: "checkbox", checked: (w.entries || []).includes(e.id), onchange: (ev) => { w.entries = (w.entries || []).filter((x) => x !== e.id); if (ev.target.checked) w.entries.push(e.id); } }), e.name || e.id)));
     inner.push(field(T("Только для точек входа"), box, T("Точка входа — VPN Client в UniFi. Пусто — для всех.")), bCheck(w, "all_traffic", T("Весь трафик этих точек входа (без условий)"), paint));
   }

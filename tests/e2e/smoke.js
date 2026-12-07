@@ -27,10 +27,13 @@ const SIZES = [{ width: 1280, height: 900 }, { width: 390, height: 844 }];
       });
       await page.goto(URL);
       await page.waitForTimeout(1000);
+      // the language as the panel saves it: a Russian config serves the page without the English dictionary
+      await page.evaluate((l) => api("language", { method: "PUT", body: { language: l } }), lang);
+      await page.reload(); await page.waitForTimeout(1000);
+      if (lang === "en" && !(await page.evaluate(() => Object.keys(enStrings()).length))) problems.push("en: the page came without the English dictionary");
       for (const hash of PAGES) {
         await page.goto(URL + hash);
         await page.waitForTimeout(800);
-        if (lang === "en") await page.evaluate(() => { if (window.setLang) { setLang("en"); render(); } });
         const wide = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
         if (wide) problems.push("horizontal scroll (" + where() + ")");
         // the page's own content, not the menu around it: blank or still loading is a failure
@@ -38,6 +41,7 @@ const SIZES = [{ width: 1280, height: 900 }, { width: 390, height: 844 }];
           return !c || !c.innerText.trim() || !!c.querySelector(":scope > .loading"); });
         if (empty) problems.push("empty or still loading (" + where() + ")");
       }
+      if (lang === "en") await page.evaluate(() => api("language", { method: "PUT", body: { language: "ru" } }));
       await ctx.close();
     }
   }

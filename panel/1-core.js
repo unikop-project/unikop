@@ -6,6 +6,21 @@ const LANGS = { ru: "Русский", en: "English" };
 let LANG = (() => { try { const l = localStorage.getItem("unikop.lang"); return LANGS[l] ? l : "ru"; } catch (_) { return "ru"; } })();
 let EN = null;
 const enStrings = () => EN || (EN = JSON.parse(document.getElementById("en-strings").textContent));
+// 0.4.6: a Russian panel comes without the English dictionary; English fetches it first (no reload:
+// a draft and the page stay as they are). Without it the panel keeps the language it has.
+async function loadWords(lang) {
+  if (lang !== "en" || Object.keys(enStrings()).length) return true;
+  let en = null;
+  try { en = await api("strings"); } catch (_) { return false; }
+  if (!en || typeof en !== "object" || !Object.keys(en).length) return false;
+  EN = en;
+  return true;
+}
+async function useLang(lang) {
+  if (!(await loadWords(lang))) return false;
+  setLang(lang);
+  return true;
+}
 const T = (s) => { if (LANG !== "en") return s; const en = enStrings(); return Object.prototype.hasOwnProperty.call(en, s) ? en[s] : s; };
 // Russian has three plural forms, English two: plural(5, "изменение", "изменения", "изменений").
 // 0.4.6: one number, not «2 проблемы (3 ошибки)»: the errors, the unit the «Соединения» tab and the
@@ -25,6 +40,7 @@ function setLang(lang) {
 setLang(LANG);
 document.querySelector("#content .loading").textContent = T("Загрузка…");
 document.querySelector(".skip-link").textContent = T("Перейти к содержимому");
+document.getElementById("nav").setAttribute("aria-label", T("Разделы"));
 // ------------------------------------------------------------------ tiny DOM helper (textContent only: no HTML injection)
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -269,7 +285,7 @@ async function load() {
   let st = await api("state");
   const lang = st.config.settings && st.config.settings.language;
   // The list notes come in the language the request asked for: ask again in the saved one.
-  if (lang && lang !== LANG) { setLang(lang); st = await api("state"); }
+  if (lang && lang !== LANG && await useLang(lang)) st = await api("state");
   S.saved = JSON.stringify(st.config);
   S.revision = st.revision || null;  // sent back with a save: the router refuses it if config.json changed since
   S.applied = st.applied ? JSON.stringify(st.applied) : null;
@@ -1165,12 +1181,26 @@ function navCount(p) {
 }
 // On a phone the menu is a scrolling strip: fade its right edge while more items wait there.
 // Strips of tabs that scroll sideways on a phone fade at the edge while more waits there.
-const STRIPS = ".settings-toc, .log-tools .seg";
+// 0.4.6: tables that scroll sideways too, and a strip follows the keyboard focus (it stayed off-screen).
+const STRIPS = ".settings-toc, .log-tools .seg, .table-wrap";
+// 0.4.6: all sizes read first, then the classes set, once per frame: called in the middle of render() it
+// forced a layout there that the rest of render() threw away (a third of a render on «Трафике»).
+let stripFrame = 0;
 function stripEdges() {
-  document.querySelectorAll(STRIPS).forEach((el) => el.classList.toggle("more", el.scrollWidth - el.scrollLeft - el.clientWidth > 4));
+  if (stripFrame) return;
+  stripFrame = requestAnimationFrame(() => {
+    stripFrame = 0;
+    const els = [...document.querySelectorAll(STRIPS)];
+    const more = els.map((el) => el.scrollWidth - el.scrollLeft - el.clientWidth > 4);
+    els.forEach((el, i) => el.classList.toggle("more", more[i]));
+  });
 }
 document.addEventListener("scroll", (e) => { if (e.target.matches && e.target.matches(STRIPS)) stripEdges(); }, true);
 addEventListener("resize", () => stripEdges());
+document.addEventListener("focusin", (e) => {
+  const strip = e.target.closest && e.target.closest(STRIPS);
+  if (strip && strip.scrollWidth > strip.clientWidth) e.target.scrollIntoView({ inline: "nearest", block: "nearest" });
+});
 // The full strip first; if it would scroll sideways, «3 + Ещё» instead (not on the phone tab bar).
 function navFit() {
   const b = document.body, side = document.querySelector(".side");

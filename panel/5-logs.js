@@ -254,7 +254,7 @@ function aboutCard() {
   const row = (k, v) => h("tr", {}, h("th", { scope: "row" }, k), h("td", {}, v));
   return card(T("О программе"), null, null, h("div", { class: "card-body" },
     h("table", { class: "about", "data-focus-key": "about", tabindex: "-1" }, h("tbody", {},
-      row(T("Версия"), [h("b", {}, "unikop " + verLabel()), isBeta() ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null,
+      row(T("Версия"), [h("b", {}, "unikop " + verLabel()), isBeta() ? h("span", { class: "chip warn ml-8" }, T("бета")) : null,
         " ", updStatus(), " · ", h("a", { href: REPO_URL + "/releases", target: "_blank", rel: "noopener" }, T("Что нового"))]),
       S.build ? row(T("Сборка"), [T("ветка dev, коммит "), h("a", { href: REPO_URL + "/commit/" + S.build.commit, target: "_blank", rel: "noopener" }, h("code", {}, S.build.commit.slice(0, 7))),
         S.build.date ? h("span", { class: "muted" }, " · " + new Date(S.build.date).toLocaleString(locale())) : null]) : null,
@@ -420,7 +420,7 @@ function updateCard() {
     const verb = toRelease ? T("Перейти на релиз ") : T("Обновить до ");
     const when = rel.published_at ? new Date(rel.published_at) : null;
     body.append(h("div", { class: "upd-new" },
-      h("p", {}, h("b", {}, (dev ? T("Новая сборка ") : T("Доступна unikop ")) + nv), (rel.prerelease && !dev) ? h("span", { class: "chip warn", style: "margin-left:8px" }, T("бета")) : null,
+      h("p", {}, h("b", {}, (dev ? T("Новая сборка ") : T("Доступна unikop ")) + nv), (rel.prerelease && !dev) ? h("span", { class: "chip warn ml-8" }, T("бета")) : null,
         when ? h("span", { class: "muted" }, " · " + (dev ? when.toLocaleString(locale()) : when.toLocaleDateString(locale()))) : null),
       rel.notes ? (dev ? h("p", { class: "upd-commit" }, rel.notes.split("\n")[0])
         : h("details", { class: "upd-notes" }, h("summary", {}, T("Что нового")), h("div", { class: "upd-notes-body" }, rel.notes))) : null,

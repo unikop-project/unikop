@@ -197,7 +197,8 @@ def cmd_maint(args):
         return
     # Downloads run outside the lock (every file is replaced atomically): a slow provider must not
     # hold up a Save & apply from the panel.
-    _, warnings, subs_changed = core.refresh_subscriptions(cfg, False)
+    sub_notes = []
+    _, warnings, subs_changed = core.refresh_subscriptions(cfg, False, notes=sub_notes)
     files, rs_warnings, _ = core.refresh_rule_sets(cfg, False)
     warn_all(warnings + rs_warnings)
     # A new subscription list, or a rule-set that just became available or changed its file (JSON ↔
@@ -215,7 +216,7 @@ def cmd_maint(args):
                 return
     except OSError:
         pass
-    print(tr("подписки или списки изменились — пересобираю конфиг"))
+    print(tr("подписки или списки изменились — пересобираю конфиг") + (" (%s)" % "; ".join(sub_notes) if sub_notes else ""))
     try:
         warn_all(core.apply(cfg=cfg, if_revision=revision)["warnings"])
     except core.Superseded as exc:

@@ -31,19 +31,41 @@ PANEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "panel", "index
 _panel_cache = {}
 
 
-def panel_page():
-    """(bytes, gzip bytes, ETag) of the panel, read and compressed once per version of the file: ~700 KB
-    becomes ~200 KB on the wire, and a reload of the same version is a 304."""
+EN_OPEN = b'<script type="application/json" id="en-strings">'
+
+
+def _panel_versions():
+    """Both pages and the English dictionary, built at once per version of the file and swapped in with
+    one assignment: the server is threaded, and a half-filled cache answered a second request with a 500."""
     import gzip
     import hashlib
+    global _panel_cache
     st = os.stat(PANEL)
     key = (st.st_mtime_ns, st.st_size)
-    if _panel_cache.get("key") != key:
+    cache = _panel_cache
+    if cache.get("key") != key:
         with open(PANEL, "rb") as f:
-            data = f.read()
-        _panel_cache.update(key=key, data=data, gz=gzip.compress(data, 9, mtime=0),
-                            etag='W/"%s"' % hashlib.sha256(data).hexdigest()[:32])
-    return _panel_cache["data"], _panel_cache["gz"], _panel_cache["etag"]
+            full = f.read()
+        i = full.find(EN_OPEN)
+        j = full.find(b"</script>", i) if i >= 0 else -1
+        bare = full[:i + len(EN_OPEN)] + b"{}" + full[j:] if j >= 0 else full
+        cache = {"key": key, "strings": full[i + len(EN_OPEN):j] if j >= 0 else b"{}"}
+        for name, data in (("en", full), ("ru", bare)):
+            cache[name] = (data, gzip.compress(data, 9, mtime=0), 'W/"%s"' % hashlib.sha256(data).hexdigest()[:32])
+        _panel_cache = cache
+    return cache
+
+
+def panel_page(lang="en"):
+    """(bytes, gzip bytes, ETag) of the panel: ~700 KB becomes ~200 KB on the wire, and a reload of the
+    same version is a 304. 0.4.6: a Russian panel goes without the English dictionary (~150 KB, ~40 KB
+    gzipped, a fifth of the page); switching to English fetches it from /api/strings."""
+    return _panel_versions()["en" if lang == "en" else "ru"]
+
+
+def panel_strings():
+    """The English dictionary of the running panel version, as JSON bytes."""
+    return _panel_versions()["strings"].replace(b"<\\/", b"</")
 
 
 GZIP_JSON_FROM = 8 * 1024
@@ -99,7 +121,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def send_panel(self):
         """The page itself holds no data (everything comes from /api), so the browser may keep it and
         ask each time whether it changed ("no-cache" revalidates; a new version has a new ETag)."""
-        data, gz, etag = panel_page()
+        data, gz, etag = panel_page(core.configured_language())
         headers = {"Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; "
                    "style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'",
                    "ETag": etag, "Vary": "Accept-Encoding"}
@@ -195,6 +217,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.fail(403, tr("запрос отклонён (CSRF) — обновите страницу"))
             if method == "GET" and path in ("/", "/index.html"):
                 return self.send_panel()
+            if method == "GET" and path == "/api/strings":
+                return self.send(200, panel_strings(), cache="no-cache")
             if method == "GET" and path == "/refresh":
                 # Typed or followed from UniFi itself; a link on another site must not wipe the cache.
                 if self.headers.get("Sec-Fetch-Site", "none") not in ("same-origin", "none"):

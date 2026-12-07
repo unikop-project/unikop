@@ -478,7 +478,53 @@ def _cached_source(key):
         return None
 
 
-def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False):
+def _sub_entry(line):
+    """(what the server is, its name) of a subscription line: the name after «#», or a vmess link's
+    «ps» (vmess:// is base64 JSON with no fragment)."""
+    import base64
+    if line.startswith("vmess://"):
+        try:
+            body = line[8:].split("#", 1)[0]
+            data = json.loads(base64.b64decode(body + "=" * (-len(body) % 4)).decode("utf-8"))
+            if isinstance(data, dict):
+                name = str(data.pop("ps", ""))
+                return "vmess:" + json.dumps(data, sort_keys=True), name
+        except (ValueError, UnicodeDecodeError):
+            pass
+    base, _, name = line.partition("#")
+    return base, name
+
+
+def describe_sub_change(old, new):
+    """What a fresh copy of a subscription changed, for the maintenance log: a provider that writes the
+    traffic left into server names makes every hourly refresh a rebuild and a restart (0.4.6). Counts
+    only, never addresses or keys: the log goes into bug reports."""
+    def split(text):
+        out = {}
+        for line in (text or "").splitlines():
+            if line.strip():
+                base, name = _sub_entry(line.strip())
+                out.setdefault(base, []).append(name)
+        return out
+    a, b = split(old), split(new)
+    added = removed = renamed = 0
+    for k in set(a) | set(b):
+        na, nb = a.get(k, []), b.get(k, [])
+        added += max(0, len(nb) - len(na))
+        removed += max(0, len(na) - len(nb))
+        if na and nb and len(na) == len(nb) and sorted(na) != sorted(nb):
+            renamed += sum(1 for x, y in zip(sorted(na), sorted(nb)) if x != y)
+    parts = []
+    if added or removed:
+        parts.append(tr("серверов +%d −%d") % (added, removed))
+    if renamed:
+        parts.append(tr("новые названия у %d") % renamed)
+    if not parts:
+        parts.append(tr("другой порядок серверов"))
+    return ", ".join(parts)
+
+
+def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False, notes=None):
     """Returns ({key: [links]}, warnings, changed). A failed fetch keeps the cached copy — of the same
     source only: a subscription whose URL (or User-Agent, HWID) changed is fetched at once, and if
     that fails the old provider's servers are not passed off as the new one's. strict (an apply):
@@ -512,6 +558,8 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False)
                 if text != old:
                     write_atomic(path, text)
                     changed = True
+                    if notes is not None:
+                        notes.append("%s: %s" % (label, describe_sub_change(old, text) if old else tr("скачана впервые")))
                 else:
                     os.utime(path)
                 if _cached_source(key) != fp:

@@ -308,7 +308,7 @@ const bText = (o, k, attrs = {}) => h("input", Object.assign({ type: "text", val
 const bArea = (o, k, attrs = {}) => h("textarea", Object.assign({ spellcheck: "false", oninput: (e) => { o[k] = e.target.value; } }, attrs), o[k] || "");
 const bList = (o, k, attrs = {}) => h("textarea", Object.assign({ spellcheck: "false", oninput: (e) => { o[k] = textLines(e.target.value); } }, attrs), (o[k] || []).join("\n"));
 const bSelect = (o, k, options, after) => select(o[k], options, { "data-focus-key": "set:" + k, onchange: (e) => { o[k] = e.target.value; if (after) after(); } });
-const bCheck = (o, k, label, after) => h("label", { class: "checks", style: "margin-bottom:12px" }, toggle(!!o[k], (v) => { o[k] = v; if (after) after(); }, { inLabel: true }), label);
+const bCheck = (o, k, label, after) => h("label", { class: "checks mb-12" }, toggle(!!o[k], (v) => { o[k] = v; if (after) after(); }, { inLabel: true }), label);
 // Addresses the latency check may ask: the same choice podkop offers. Each answers 204 or a tiny page.
 const TEST_URLS = [["https://www.gstatic.com/generate_204", "Google"], ["https://cp.cloudflare.com/generate_204", "Cloudflare"],
   ["https://captive.apple.com", "Apple"], ["https://connectivity-check.ubuntu.com", "Ubuntu"]];
@@ -450,20 +450,20 @@ async function unifiClients() {
 // A checklist in a drawer above: pick from what the router knows instead of typing it from memory.
 function picker(title, intro, items, chosen, onPick) {
   const q = h("input", { type: "search", placeholder: T("Поиск"), "aria-label": T("Поиск"), class: "lists-search" });
-  const box = h("div", { class: "checks col", style: "max-height:min(60vh,520px)" }, items.map((it) =>
+  const box = h("div", { class: "checks col tall" }, items.map((it) =>
     h("label", { "data-q": (it.label + " " + (it.extra || "")).toLowerCase() }, h("input", { type: "checkbox", value: it.value, checked: chosen.has(it.value) }), it.label,
       it.extra ? h("span", { class: "muted mono" }, " " + it.extra) : null, it.chip || null)));
   q.addEventListener("input", () => { const t = q.value.trim().toLowerCase(); box.querySelectorAll("label").forEach((l) => { l.hidden = !!t && !l.dataset.q.includes(t); }); });
   const initial = [...chosen].sort().join("\n");
   const picked = () => [...box.querySelectorAll("input:checked")].map((i) => i.value);
-  drawer(title, [intro ? h("p", { class: "muted", style: "margin-top:0" }, intro) : null, items.length > 12 ? q : null, box], {
+  drawer(title, [intro ? h("p", { class: "muted mt-0" }, intro) : null, items.length > 12 ? q : null, box], {
     level: (document.querySelectorAll(".drawer").length || 0) + 1, saveLabel: T("Выбрать"),
     isDirty: () => picked().sort().join("\n") !== initial,
     onSave: () => onPick(picked()),
   });
 }
 function devicesField(o, k, label, hint, key) {
-  const ta = bList(o, k, { placeholder: T("напр. 192.168.0.20 # Apple TV") + "\n192.168.10.0/24", style: "min-height:70px", "data-field": key });
+  const ta = bList(o, k, { class: "ta-3", placeholder: T("напр. 192.168.0.20 # Apple TV") + "\n192.168.10.0/24", "data-field": key });
   const pick = async (ev) => {
     const btn = ev.currentTarget;
     let clients;
@@ -479,5 +479,5 @@ function devicesField(o, k, label, hint, key) {
         ta.value = o[k].join("\n");
       });
   };
-  return field(label, h("div", {}, ta, h("button", { class: "btn small", style: "margin-top:6px", type: "button", onclick: pick }, T("Выбрать из клиентов UniFi"))), hint);
+  return field(label, h("div", {}, ta, h("button", { class: "btn small mt-6", type: "button", onclick: pick }, T("Выбрать из клиентов UniFi"))), hint);
 }

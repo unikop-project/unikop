@@ -1521,5 +1521,7 @@
  "ошибок за 15 минут: ": "errors in 15 minutes: ",
  "серверы загрузятся при «Применить»": "servers load on \"Apply\"",
  "Готовые списки трёх проектов; роутер скачивает их сам и обновляет по расписанию из «Настройки → Списки и наборы правил». Чтобы YouTube или Telegram шли иначе, чем остальной большой список, вынесите их в отдельную секцию выше.": "Ready-made lists from three projects; the router downloads them itself and updates them on the schedule in Settings → Lists and rule sets. To route YouTube or Telegram differently from the rest of a big list, put them in a separate section above.",
- "серверы ещё не загружены": "servers not loaded yet"
+ "серверы ещё не загружены": "servers not loaded yet",
+ "Разделы": "Pages",
+ "не удалось загрузить перевод — проверьте связь с роутером": "could not load the translation — check the connection to the router"
 }

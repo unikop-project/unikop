@@ -222,7 +222,7 @@ class B2MaintRebuild(Root):
                         (system, "maint_web", lambda: None), (uipatch, "maint", lambda: None),
                         (sidecar, "maint", lambda: None), (srcip, "maint", lambda: None),
                         (core, "apply", self.fake_apply),
-                        (core, "refresh_subscriptions", lambda cfg, force=False: ({}, [], False)),
+                        (core, "refresh_subscriptions", lambda cfg, force=False, notes=None: ({}, [], False)),
                         (core, "refresh_rule_sets", self.fake_rule_sets)]
         self.saved = [(m, n, getattr(m, n)) for m, n, _ in self.patches]
         for m, n, v in self.patches:

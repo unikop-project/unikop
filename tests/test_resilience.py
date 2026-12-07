@@ -109,6 +109,36 @@ class RuleSets(Root):
         self.assertEqual(subs[":servers/P"], ["trojan://pw@a.example:443#A"])
         self.assertIn("используется прежний", warnings[0])
 
+    def test_a_changed_subscription_says_what_changed(self):
+        """0.4.6: the hourly rebuild names its reason; names only, never addresses or keys."""
+        cfg = normalize({"version": 2, "sections": [{"name": "S", "connections": [
+            {"type": "subscription", "name": "P", "url": "https://s.example/x"}]}]})
+        bodies = ["trojan://pw@a.example:443#NL 50 GB left\ntrojan://pw@b.example:443#DE\n",
+                  "trojan://pw@a.example:443#NL 49 GB left\ntrojan://pw@b.example:443#DE\n",
+                  "trojan://pw@b.example:443#DE\ntrojan://pw@c.example:443#FI\n",
+                  "trojan://pw@c.example:443#FI\ntrojan://pw@b.example:443#DE\n"]
+        said = []
+        for body in bodies:
+            notes = []
+            core.refresh_subscriptions(cfg, force=True, fetch=lambda conn: body, notes=notes)
+            said.append(notes)
+        self.assertEqual(said, [["«P»: скачана впервые"], ["«P»: новые названия у 1"],
+                                ["«P»: серверов +1 −1"], ["«P»: другой порядок серверов"]])
+        self.assertFalse(any("pw@" in n or "example" in n for n in sum(said, [])))
+        notes = []
+        core.refresh_subscriptions(cfg, force=True, fetch=lambda conn: bodies[3], notes=notes)
+        self.assertEqual(notes, [])  # the same copy: nothing changed, nothing said
+
+    def test_sub_change_vmess_names_and_duplicates(self):
+        import base64
+        import json as js
+
+        def vm(ps):
+            return "vmess://" + base64.b64encode(js.dumps({"add": "a.example", "port": 443, "id": "u", "ps": ps}).encode()).decode()
+        self.assertEqual(core.describe_sub_change(vm("NL 50 GB") + "\n", vm("NL 49 GB") + "\n"), "новые названия у 1")
+        one = "trojan://pw@a.example:443#A\n"
+        self.assertEqual(core.describe_sub_change(one, one + one), "серверов +1 −0")
+
     def test_never_downloaded_says_so(self):
         cfg = {"version": 2, "sections": [{"name": "S", "connections": [
             {"type": "subscription", "name": "Q", "url": "https://q.example/x"}]}]}

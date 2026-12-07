@@ -176,7 +176,11 @@ class Api(unittest.TestCase):
             conn.close()
             return out
         with open(api.PANEL, "rb") as f:
-            page = f.read()
+            full = f.read()
+        page = api.panel_page("ru")[0]  # the config is Russian: the page goes without the English dictionary
+        self.assertIn(b'id="en-strings">{}</script>', page)
+        self.assertLess(len(page), len(full) - 50000)
+        self.assertEqual(api.panel_page("en")[0], full)
         code, body, resp = get({"Accept-Encoding": "gzip, deflate, br"})
         self.assertEqual((code, resp.getheader("Content-Encoding"), resp.getheader("Cache-Control")), (200, "gzip", "no-cache"))
         self.assertEqual(gzip.decompress(body), page)
@@ -190,6 +194,37 @@ class Api(unittest.TestCase):
         self.assertEqual((code, body, resp.getheader("ETag")), (304, b"", etag))
         self.assertEqual(get({"If-None-Match": '"other"'})[0], 200)
         self.assertEqual(get({"X-UserRole": "viewer"})[0], 403)  # still for administrators only
+        # the dictionary a Russian page fetches when English is chosen: the one the full page carries
+        code, words, _ = self.req("GET", "/api/strings")
+        self.assertEqual(code, 200)
+        self.assertGreater(len(words), 100)
+        self.assertEqual(words.get("Настройки"), "Settings")
+        # English in the config: the full page, under another ETag, so a cached Russian one is not reused
+        self.req("PUT", "/api/language", {"language": "en"})
+        try:
+            code, body, resp = get({"If-None-Match": etag})
+            self.assertEqual((code, body), (200, full))
+            self.assertNotEqual(resp.getheader("ETag"), etag)
+        finally:
+            self.req("PUT", "/api/language", {"language": "ru"})
+
+    def test_panel_cache_filled_at_once(self):
+        """Threaded server: a request during the first build must not find half a cache (a 500)."""
+        import threading
+        api._panel_cache = {}
+        errors = []
+
+        def get():
+            try:
+                api.panel_page("ru"), api.panel_strings()
+            except Exception as exc:  # noqa: BLE001 — any failure is the bug
+                errors.append(repr(exc))
+        threads = [threading.Thread(target=get) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(errors, [])
 
     def test_cached_preview_over_the_api(self):
         os.makedirs(core.P.subs, exist_ok=True)
