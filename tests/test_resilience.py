@@ -129,6 +129,27 @@ class RuleSets(Root):
         core.refresh_subscriptions(cfg, force=True, fetch=lambda conn: bodies[3], notes=notes)
         self.assertEqual(notes, [])  # the same copy: nothing changed, nothing said
 
+    def test_rotated_reality_sid_is_not_a_change(self):
+        """0.4.6: a provider handing out another sid from the server's list on every download made
+        every hourly refresh a rebuild and a core restart. The fresh copy is kept for the next apply."""
+        cfg = normalize({"version": 2, "sections": [{"name": "S", "connections": [
+            {"type": "subscription", "name": "P", "url": "https://s.example/x"}]}]})
+
+        def link(sid, host="a.example"):
+            return ("vless://u@%s:443?encryption=none&pbk=K&security=reality&sid=%s&sni=x.example"
+                    "&type=tcp#DE" % (host, sid))
+        core.refresh_subscriptions(cfg, force=True, fetch=lambda conn: link("1860f059") + "\n")
+        notes = []
+        _, _, changed = core.refresh_subscriptions(cfg, force=True, fetch=lambda conn: link("0d8d6c6d") + "\n", notes=notes)
+        self.assertEqual((changed, notes), (False, []))
+        self.assertEqual(core._cached_links(core.section_subscriptions(cfg)[0][0]),
+                         [link("0d8d6c6d")])
+        # a real change next to a rotated sid is still one, and the sid alone is not counted in it
+        notes = []
+        body = link("aa11") + "\n" + link("bb22", "b.example") + "\n"
+        _, _, changed = core.refresh_subscriptions(cfg, force=True, fetch=lambda conn: body, notes=notes)
+        self.assertEqual((changed, notes), (True, ["«P»: серверов +1 −0"]))
+
     def test_sub_change_vmess_names_and_duplicates(self):
         import base64
         import json as js

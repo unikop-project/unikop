@@ -478,9 +478,19 @@ def _cached_source(key):
         return None
 
 
+# 0.4.6: some providers hand out a different Reality short ID (sid=) from the server's list on every
+# download; any of them is accepted, so a copy that differs only in it is the same subscription.
+_SID_RE = re.compile(r"([?&])sid=[^&#]*")
+
+
+def _sub_static(text):
+    """A subscription's text without what a provider rotates on every download (Reality sid)."""
+    return _SID_RE.sub(r"\1sid=", text or "")
+
+
 def _sub_entry(line):
     """(what the server is, its name) of a subscription line: the name after «#», or a vmess link's
-    «ps» (vmess:// is base64 JSON with no fragment)."""
+    «ps» (vmess:// is base64 JSON with no fragment). A Reality sid does not tell servers apart."""
     import base64
     if line.startswith("vmess://"):
         try:
@@ -492,7 +502,7 @@ def _sub_entry(line):
         except (ValueError, UnicodeDecodeError):
             pass
     base, _, name = line.partition("#")
-    return base, name
+    return _sub_static(base), name
 
 
 def describe_sub_change(old, new):
@@ -557,8 +567,11 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False,
                         old = f.read()
                 if text != old:
                     write_atomic(path, text)
-                    changed = True
-                    if notes is not None:
+                    # Only the rotated sid differs: keep the fresh copy for the next apply, but the
+                    # running core stays (its sid is still one the server accepts) — no hourly restart.
+                    real = old is None or _sub_static(text) != _sub_static(old)
+                    changed = changed or real
+                    if real and notes is not None:
                         notes.append("%s: %s" % (label, describe_sub_change(old, text) if old else tr("скачана впервые")))
                 else:
                     os.utime(path)
