@@ -14,6 +14,10 @@ from . import core
 from .i18n import tr
 
 CHAIN = "UNIKOP_SRC"
+# Where UniFi's peer may point at our entry. 169.254.77.2 is the core in its namespace: UniFi dials
+# 127.0.0.1, but when conntrack is flushed (a WAN change, re-provisioning) the core's next packet comes
+# back un-NATed from 169.254.77.2 and WireGuard moves the peer there; the tunnel works the same.
+OUR_HOSTS = ("127.0.0.1", "[::1]", "169.254.77.2")
 
 
 def run(*args, check=True):
@@ -32,7 +36,8 @@ def entry_interfaces(ports=None):
         if len(fields) < 3 or not fields[0].startswith("wgclt"):
             continue
         host, _, port = fields[2].rpartition(":")
-        if host in ("127.0.0.1", "[::1]") and port.isdigit() and int(port) in ports:
+        # 0.4.6: the moved peer was not ours: «Нет VPN Client» and every device as 10.77.N.2
+        if host in OUR_HOSTS and port.isdigit() and int(port) in ports:
             out[fields[0]] = int(port)
     return out
 

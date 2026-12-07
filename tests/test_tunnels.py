@@ -501,6 +501,8 @@ class Sidecar(unittest.TestCase):
 class SourceIp(unittest.TestCase):
     WG_SHOW = ("wgclt1\tAAAA=\t127.0.0.1:51821\n"
                "wgclt2\tBBBB=\t203.0.113.5:51820\n"      # a real VPN provider: keeps its NAT
+               "wgclt3\tDDDD=\t169.254.77.2:51822\n"     # ours, roamed to the core after a conntrack flush
+               "wgclt4\tEEEE=\t169.254.77.2:40000\n"     # not one of our ports
                "wgsrv1\tCCCC=\t198.51.100.7:40000\n")
 
     def setUp(self):
@@ -528,6 +530,11 @@ class SourceIp(unittest.TestCase):
         import unikop.sidecar
         self.srcip.run = self.saved
         unikop.sidecar.run = self.saved_side
+
+    def test_a_peer_roamed_into_the_namespace_is_ours(self):
+        self.assertEqual(self.srcip.entry_interfaces([51821, 51822]), {"wgclt1": 51821, "wgclt3": 51822})
+        from unikop import sidecar
+        self.assertIn(sidecar.NS_IP, self.srcip.OUR_HOSTS)
 
     def test_only_our_entries_are_exempt(self):
         self.assertEqual(self.srcip.entry_interfaces([51821]), {"wgclt1": 51821})

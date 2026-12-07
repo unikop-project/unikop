@@ -109,6 +109,33 @@ class Namespace(unittest.TestCase):
         self.assertEqual(self.written["/etc/netns/unikop-awg/resolv.conf"], "nameserver 1.1.1.1\n")
         self.assertEqual(self.localnet, [True, False])
 
+    def test_resolvers_follow_a_wan_change(self):
+        # 0.4.6: the gateway's resolvers changed (a router in front taken away) while the core ran: the
+        # timer rewrites the namespace's copy in place, where the running core's bind mount still sees it
+        saved = (sidecar.NS_RESOLV, core.ns_core, sidecar.firewall_present)
+        try:
+            sidecar.NS_RESOLV = os.path.join(self.tmp.name, "ns-resolv.conf")
+            core.ns_core = lambda name=None: True
+            sidecar.firewall_present = lambda: True
+            fake = self.fake
+
+            def run(*a, **kw):
+                if a[0] == "systemctl":
+                    return type("R", (), {"returncode": 0, "stdout": "active\n"})()
+                return fake(*a, **kw)
+            sidecar.run = run
+            self.resolv("nameserver 192.168.1.1\n")
+            self.assertTrue(sidecar.write_ns_resolv(True))
+            inode = os.stat(sidecar.NS_RESOLV).st_ino
+            self.assertIsNone(sidecar.maint())  # nothing changed, nothing written
+            self.resolv("nameserver 127.0.0.1\n")
+            self.assertTrue(sidecar.maint())
+            with open(sidecar.NS_RESOLV) as f:
+                self.assertEqual(f.read(), "nameserver 169.254.77.1\nnameserver 1.1.1.1\n")
+            self.assertEqual(os.stat(sidecar.NS_RESOLV).st_ino, inode)
+        finally:
+            sidecar.NS_RESOLV, core.ns_core, sidecar.firewall_present = saved
+
     def test_main_firewall(self):
         self.fake.chains[("nat", "OUTPUT")] = ["-j UBIOS_OUTPUT"]
         self.fake.chains[("nat", "PREROUTING")] = ["-j UNIKOP_DNS", "-j UBIOS_PREROUTING"]

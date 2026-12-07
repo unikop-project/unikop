@@ -960,7 +960,7 @@ table.dbg-hops td.mono,table.dbg-dns td.mono{font-family:var(--mono);font-size:v
 /* phone: a fixed tab bar at the bottom (not inside UniFi, which has its own chrome) */
 @media (max-width:600px){
   body:not(.embed) .side{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:11;height:auto;overflow:visible;padding:0 0 env(safe-area-inset-bottom);border:0;border-top:1px solid var(--border);background:var(--surface);-webkit-mask-image:none;mask-image:none}
-  body:not(.embed) .nav{display:grid;grid-template-columns:repeat(4,1fr);gap:0;width:100%}
+  body:not(.embed) .nav{display:grid;grid-template-columns:repeat(5,1fr);gap:0;width:100%}
   body:not(.embed) .nav .tab-more,body:not(.embed) .nav hr{display:none}
   body:not(.embed) .nav>.nav-i{flex-direction:column;justify-content:center;gap:2px;padding:7px 2px 6px;min-height:52px;font-size:var(--fs-xs);border-radius:0;position:relative;width:auto;white-space:nowrap}
   body:not(.embed) .nav>.nav-i .nav-l{max-width:100%;overflow:hidden;text-overflow:ellipsis}
@@ -990,7 +990,7 @@ body.nav-tight .nav-more{display:grid;position:absolute;right:0;top:calc(100% + 
 body.nav-tight .nav-more .nav-i{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 12px;border:0;background:none;border-radius:var(--radius);color:var(--text);font-size:var(--fs-base);text-align:left;white-space:nowrap}
 body.nav-tight .nav-more .nav-i[aria-current=page]{color:var(--blue);background:var(--blue-soft)}
 body.nav-tight .nav-more{max-width:calc(100vw - 16px)}
-/* the narrowest UniFi frame: «Обзор · Трафик · Секции · Ещё» fits without scrolling sideways */
+/* the narrowest UniFi frame: fewer pages move to «Ещё» with tighter items */
 @media (max-width:360px){body.nav-tight .side .nav>.nav-i{padding-left:4px;padding-right:4px;gap:3px}body.nav-tight .nav{gap:0}body.nav-tight .nav>.nav-i .count:not(.bad){display:none}body.nav-tight .nav-more-btn .nav-l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}body.nav-tight .nav-more-btn{min-width:36px;justify-content:center}.mon-switch .seg button{white-space:normal;line-height:1.25}}
 /* Windows high contrast: switches and status dots keep their meaning without the palette */
 @media (forced-colors:active){

@@ -131,6 +131,32 @@ async function open(browser, viewport, { persist, extraServers } = {}) {
     await ctx.close();
   }
 
+  // 0.4.6: the menu strip keeps as many pages as fit; «Логи» and «Отладка» are the first to go to «Ещё»
+  for (const [width, q, least] of [[900, "?embed=1", 7], [700, "?embed=1", 5], [360, "?embed=1", 3], [390, "", 4]]) {
+    ({ ctx, page } = await open(browser, { width, height: 700 }));
+    await page.goto(URL + q + "#logs"); await page.waitForTimeout(1000);
+    const shown = await page.$$eval(".nav > a.nav-i", (els) => els.filter((e) => e.offsetParent).map((e) => e.dataset.page));
+    check(shown.length >= least, width + " px " + q + ": " + shown.length + " pages on the menu strip, " + least + " fit");
+    check(!shown.includes("logs") && !shown.includes("debug"), width + " px " + q + ": «Логи»/«Отладка» on the strip while it is short");
+    check(await page.evaluate(() => { const s = document.querySelector(".side"); return s.scrollWidth <= s.clientWidth + 1; }), width + " px " + q + ": the menu scrolls sideways");
+    await page.click(".nav-more-btn"); await page.waitForTimeout(200);
+    const more = await page.$$eval("#nav-more .nav-i", (els) => els.map((e) => e.getAttribute("href")));
+    check(more.includes("#logs") && more.includes("#debug") && more.every((h) => !shown.includes(h.slice(1))), width + " px " + q + ": «Ещё» holds " + more.join(" "));
+    check(await page.getAttribute(".nav-more-btn", "aria-current") === "page", width + " px " + q + ": «Ещё» not marked while «Логи» is open");
+    await ctx.close();
+  }
+
+  // 0.4.6: «Применить» appears while a field is typed into, not only once the focus leaves it
+  for (const vp of [desk, phone]) {
+    ({ ctx, page } = await open(browser, vp));
+    await page.goto(URL + "#settings"); await page.waitForTimeout(1000);
+    const area = page.locator('textarea[placeholder^="https://1.1.1.1"]');
+    await area.focus(); await page.keyboard.type("9.9.9.9 "); await page.waitForTimeout(200);
+    check(await area.evaluate((el) => el === document.activeElement), vp.width + " px: the DNS field lost the focus while typing");
+    check(await page.locator("#savebar").isVisible() || await page.locator("#top-actions .draft-btn").isVisible(), vp.width + " px: no «Применить» while the field is typed into");
+    await ctx.close();
+  }
+
   await browser.close();
   for (const f of fails) console.log("FAIL " + f);
   console.log(fails.length ? fails.length + " problem(s)" : "ok: ux checks");

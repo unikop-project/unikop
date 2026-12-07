@@ -214,12 +214,35 @@ def ns_up(main=None):
     # the namespace: the kernel routes a loopback source or destination there only with route_localnet.
     # The sidecar needs none of that, so it is off again after a switch back.
     set_route_localnet(main)
-    resolv = "/etc/netns/%s/resolv.conf" % NS
-    try:
-        core.write_atomic(resolv, ns_resolv_text(main), 0o644)
-    except OSError:
-        pass  # the sidecar uses its own DNS server anyway; the main core then has 1.1.1.1 only
+    write_ns_resolv(main)
     firewall()
+
+
+NS_RESOLV = "/etc/netns/%s/resolv.conf" % NS
+
+
+def write_ns_resolv(main):
+    """Writes the namespace's resolv.conf if it differs; True when it changed. A file that exists is
+    rewritten in place: `ip netns exec` bind-mounts it into the running core, which would keep reading
+    the old inode of an atomic rename until a restart."""
+    text = ns_resolv_text(main)
+    try:
+        with open(NS_RESOLV, "r+") as f:
+            if f.read() == text:
+                return False
+            f.seek(0)
+            f.write(text)
+            f.truncate()
+        return True
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return False
+    try:
+        core.write_atomic(NS_RESOLV, text, 0o644)
+    except OSError:
+        return False  # the sidecar uses its own DNS server anyway; the main core then has 1.1.1.1 only
+    return True
 
 
 # Our own chains in shared parents. Their rules never overlap, so their order among themselves does
@@ -484,4 +507,8 @@ def maint():
     if not firewall_present():
         firewall()
         return tr("правила iptables для AmneziaWG восстановлены")
+    # 0.4.6: the gateway's resolvers change with its WAN (another provider, a router in front taken
+    # away); the namespace kept the ones of the last start, a resolver that may no longer answer.
+    if core.ns_core() and write_ns_resolv(True):
+        return tr("DNS шлюза сменился — обновлён и для ядра")
     return None

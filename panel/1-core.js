@@ -1138,7 +1138,7 @@ const PAGES = [
 ];
 const pageTitle = () => T((PAGES.find((p) => p[0] === S.page) || [, ""])[1]);
 
-// On a phone the menu is a tab bar at the bottom, under the thumb: the three pages of daily use and
+// On a phone the menu is a tab bar at the bottom, under the thumb: the four pages of daily use and
 // «Ещё», which opens the rest above it. The bar stays put while the page scrolls.
 // Arrow keys inside a role=menu / role=tablist: the expected keyboard model for both.
 function menuArrows(e) {
@@ -1152,15 +1152,19 @@ function menuArrows(e) {
   e.preventDefault(); items[n].focus();
   if (items[n].getAttribute("role") === "tab") items[n].click();
 }
-const TAB_MAIN = ["overview", "monitor", "sections"];
-let navMoreOpen = false;
+// 0.4.6: as many pages on the strip as fit; «Ещё» takes the rest in this order, the tools first.
+// The phone's tab bar has room for four and «Ещё»: the pages that are never moved out first.
+const NAV_OUT_ORDER = ["debug", "logs", "setup", "entries", "settings", "servers", "sections"];
+const TAB_MAIN = ["overview", "monitor", "sections", "servers"];
+const phoneBar = () => matchMedia("(max-width:600px)").matches && !document.body.classList.contains("embed");
+let navMoreOpen = false, navOut = [], navFitKey = "";
 function renderNav() {
-  const more = PAGES.filter((p) => p !== "-" && !TAB_MAIN.includes(p[0]));
+  const more = PAGES.filter((p) => p !== "-" && navOut.includes(p[0]));
   const inMore = more.find((p) => p[0] === S.page);
   // Links, so a page opens in a new tab too; a plain click stays in the panel.
   const follow = (page) => (e) => { if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); navMoreOpen = false; go(page); };
   fill($("nav"), ...PAGES.map((p) => p === "-" ? h("hr") :
-    h("a", { href: "#" + p[0], "aria-current": S.page === p[0] ? "page" : null, "data-page": p[0], class: "nav-i " + (TAB_MAIN.includes(p[0]) ? "tab-main" : "tab-more"), onclick: follow(p[0]) },
+    h("a", { href: "#" + p[0], "aria-current": S.page === p[0] ? "page" : null, "data-page": p[0], class: "nav-i " + (navOut.includes(p[0]) ? "tab-more" : "tab-main"), onclick: follow(p[0]) },
       icon(NAV_ICON[p[0]]), h("span", { class: "nav-l" }, T(p[1])), p[2] ? navCount(p) : null)),
     h("button", { class: "nav-i nav-more-btn", type: "button", "aria-expanded": String(navMoreOpen), "aria-controls": "nav-more", "aria-current": inMore ? "page" : null,
       onclick: () => { navMoreOpen = !navMoreOpen; renderNav(); if (navMoreOpen) { const f = document.querySelector("#nav-more .nav-i"); if (f) f.focus(); } } },
@@ -1201,14 +1205,37 @@ document.addEventListener("focusin", (e) => {
   const strip = e.target.closest && e.target.closest(STRIPS);
   if (strip && strip.scrollWidth > strip.clientWidth) e.target.scrollIntoView({ inline: "nearest", block: "nearest" });
 });
-// The full strip first; if it would scroll sideways, «3 + Ещё» instead (not on the phone tab bar).
+// The full strip first; if it would scroll sideways, pages go to «Ещё» one by one (NAV_OUT_ORDER) until
+// it fits. Measured again only when the strip's width or its text changed, not on every render.
 function navFit() {
-  const b = document.body, side = document.querySelector(".side");
-  const was = b.classList.contains("nav-tight");
-  b.classList.remove("nav-tight");
-  const tight = !(matchMedia("(max-width:600px)").matches && !b.classList.contains("embed")) && side.scrollWidth > side.clientWidth + 1;
-  b.classList.toggle("nav-tight", tight);
-  if (was && !tight && navMoreOpen) { navMoreOpen = false; renderNav(); }
+  if (!S.cfg) return;  // nothing drawn yet: the first render() measures
+  const b = document.body, side = document.querySelector(".side"), nav = $("nav");
+  const items = [...nav.querySelectorAll(":scope > a.nav-i")];
+  let out;
+  if (phoneBar()) {
+    out = PAGES.filter((p) => p !== "-" && !TAB_MAIN.includes(p[0])).map((p) => p[0]);
+    navFitKey = "";
+  } else {
+    const key = side.clientWidth + "|" + items.map((a) => a.textContent).join("|");
+    if (key === navFitKey) return;
+    const set = (n) => {
+      const o = NAV_OUT_ORDER.slice(0, n);
+      b.classList.toggle("nav-tight", n > 0);
+      items.forEach((a) => a.classList.toggle("tab-more", o.includes(a.dataset.page)));
+      return o;
+    };
+    const fits = () => side.scrollWidth <= side.clientWidth + 1;
+    out = set(0);
+    // «Логи» and «Отладка» leave together: «Ещё» for a single page is no shorter than the page itself
+    for (let n = 2; !fits() && n <= NAV_OUT_ORDER.length; n++) out = set(n);
+    navFitKey = side.clientWidth + "|" + items.map((a) => a.textContent).join("|");
+  }
+  b.classList.toggle("nav-tight", !phoneBar() && out.length > 0);
+  if (out.join() !== navOut.join()) {
+    navOut = out;
+    if (!navOut.length) navMoreOpen = false;
+    renderNav();
+  }
 }
 function navEdge() {
   const side = document.querySelector(".side");
@@ -1218,6 +1245,8 @@ document.querySelector(".side").addEventListener("scroll", navEdge, { passive: t
 document.addEventListener("click", (e) => { if (navMoreOpen && !e.target.closest(".nav-more,.nav-more-btn")) { navMoreOpen = false; renderNav(); } });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && navMoreOpen) { navMoreOpen = false; renderNav(); const b = document.querySelector(".nav-more-btn"); if (b) b.focus(); } });
 window.addEventListener("resize", () => { navFit(); navEdge(); });
+// The labels' font arrives after the first measure: wider text, measured again.
+if (document.fonts) document.fonts.ready.then(() => { navFitKey = ""; navFit(); });
 
 // One verb for the one action. The draft's count opens its list; discarding lives in that list.
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform || "");
@@ -1232,11 +1261,18 @@ const applyButton = (cls, label, quiet) => coreMissing() && !S.busy
   S.busy ? T("Применяю…") : label || T("Применить"), S.busy ? null : kbd(MAC ? "⌘S" : "Ctrl+S"));
 const changesButton = (cls, n) => h("span", { class: "changes " + cls }, h("button", { class: "btn draft-btn", type: "button", "data-focus-key": "changes", "aria-expanded": "false", "aria-controls": "changes-pop",
   onclick: () => showChanges(!changesOpen) }, h("span", { class: "dot warn", "aria-hidden": "true" }), T("Черновик: ") + plural(n, "изменение", "изменения", "изменений"), caretIcon(changesOpen)));
+// 0.4.6: a text field changes the draft as it is typed into, but the page redraws only on its «change»
+// (focus leaving it): until then «Применить» did not appear. Now it does with the first letter.
+let topFrame = 0, topShown = 0;
+document.addEventListener("input", (e) => {
+  if (!S.cfg || topFrame || !e.target.closest || !e.target.closest("#content")) return;
+  topFrame = requestAnimationFrame(() => { topFrame = 0; if (changes().length !== topShown) renderTop(); });
+});
 function renderTop() {
   const si = serviceInfo();
   // «Обзор» opens with the service card, which says the same and more: the header does not repeat it.
   const kids = S.page === "overview" ? [] : [h("span", { class: "state" }, h("span", { class: "dot " + si.dot, "aria-hidden": "true" }), si.label)];
-  const n = changes().length;
+  const n = topShown = changes().length;
   if (n) {
     kids.push(changesButton("on-bar", n), applyButton("on-bar"));
   } else if (S.status && (S.status.config_changed || !S.status.applied_at) && S.cfg.sections.length) {

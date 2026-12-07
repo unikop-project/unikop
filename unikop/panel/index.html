@@ -960,7 +960,7 @@ table.dbg-hops td.mono,table.dbg-dns td.mono{font-family:var(--mono);font-size:v
 /* phone: a fixed tab bar at the bottom (not inside UniFi, which has its own chrome) */
 @media (max-width:600px){
   body:not(.embed) .side{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:11;height:auto;overflow:visible;padding:0 0 env(safe-area-inset-bottom);border:0;border-top:1px solid var(--border);background:var(--surface);-webkit-mask-image:none;mask-image:none}
-  body:not(.embed) .nav{display:grid;grid-template-columns:repeat(4,1fr);gap:0;width:100%}
+  body:not(.embed) .nav{display:grid;grid-template-columns:repeat(5,1fr);gap:0;width:100%}
   body:not(.embed) .nav .tab-more,body:not(.embed) .nav hr{display:none}
   body:not(.embed) .nav>.nav-i{flex-direction:column;justify-content:center;gap:2px;padding:7px 2px 6px;min-height:52px;font-size:var(--fs-xs);border-radius:0;position:relative;width:auto;white-space:nowrap}
   body:not(.embed) .nav>.nav-i .nav-l{max-width:100%;overflow:hidden;text-overflow:ellipsis}
@@ -990,7 +990,7 @@ body.nav-tight .nav-more{display:grid;position:absolute;right:0;top:calc(100% + 
 body.nav-tight .nav-more .nav-i{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 12px;border:0;background:none;border-radius:var(--radius);color:var(--text);font-size:var(--fs-base);text-align:left;white-space:nowrap}
 body.nav-tight .nav-more .nav-i[aria-current=page]{color:var(--blue);background:var(--blue-soft)}
 body.nav-tight .nav-more{max-width:calc(100vw - 16px)}
-/* the narrowest UniFi frame: «Обзор · Трафик · Секции · Ещё» fits without scrolling sideways */
+/* the narrowest UniFi frame: fewer pages move to «Ещё» with tighter items */
 @media (max-width:360px){body.nav-tight .side .nav>.nav-i{padding-left:4px;padding-right:4px;gap:3px}body.nav-tight .nav{gap:0}body.nav-tight .nav>.nav-i .count:not(.bad){display:none}body.nav-tight .nav-more-btn .nav-l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}body.nav-tight .nav-more-btn{min-width:36px;justify-content:center}.mon-switch .seg button{white-space:normal;line-height:1.25}}
 /* Windows high contrast: switches and status dots keep their meaning without the palette */
 @media (forced-colors:active){
@@ -3746,14 +3746,16 @@ function menuArrows(e) {
   e.preventDefault(); items[n].focus();
   if (items[n].getAttribute("role") === "tab") items[n].click();
 }
-const TAB_MAIN = ["overview", "monitor", "sections"];
-let navMoreOpen = false;
+const NAV_OUT_ORDER = ["debug", "logs", "setup", "entries", "settings", "servers", "sections"];
+const TAB_MAIN = ["overview", "monitor", "sections", "servers"];
+const phoneBar = () => matchMedia("(max-width:600px)").matches && !document.body.classList.contains("embed");
+let navMoreOpen = false, navOut = [], navFitKey = "";
 function renderNav() {
-  const more = PAGES.filter((p) => p !== "-" && !TAB_MAIN.includes(p[0]));
+  const more = PAGES.filter((p) => p !== "-" && navOut.includes(p[0]));
   const inMore = more.find((p) => p[0] === S.page);
   const follow = (page) => (e) => { if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); navMoreOpen = false; go(page); };
   fill($("nav"), ...PAGES.map((p) => p === "-" ? h("hr") :
-    h("a", { href: "#" + p[0], "aria-current": S.page === p[0] ? "page" : null, "data-page": p[0], class: "nav-i " + (TAB_MAIN.includes(p[0]) ? "tab-main" : "tab-more"), onclick: follow(p[0]) },
+    h("a", { href: "#" + p[0], "aria-current": S.page === p[0] ? "page" : null, "data-page": p[0], class: "nav-i " + (navOut.includes(p[0]) ? "tab-more" : "tab-main"), onclick: follow(p[0]) },
       icon(NAV_ICON[p[0]]), h("span", { class: "nav-l" }, T(p[1])), p[2] ? navCount(p) : null)),
     h("button", { class: "nav-i nav-more-btn", type: "button", "aria-expanded": String(navMoreOpen), "aria-controls": "nav-more", "aria-current": inMore ? "page" : null,
       onclick: () => { navMoreOpen = !navMoreOpen; renderNav(); if (navMoreOpen) { const f = document.querySelector("#nav-more .nav-i"); if (f) f.focus(); } } },
@@ -3788,12 +3790,33 @@ document.addEventListener("focusin", (e) => {
   if (strip && strip.scrollWidth > strip.clientWidth) e.target.scrollIntoView({ inline: "nearest", block: "nearest" });
 });
 function navFit() {
-  const b = document.body, side = document.querySelector(".side");
-  const was = b.classList.contains("nav-tight");
-  b.classList.remove("nav-tight");
-  const tight = !(matchMedia("(max-width:600px)").matches && !b.classList.contains("embed")) && side.scrollWidth > side.clientWidth + 1;
-  b.classList.toggle("nav-tight", tight);
-  if (was && !tight && navMoreOpen) { navMoreOpen = false; renderNav(); }
+  if (!S.cfg) return;  // nothing drawn yet: the first render() measures
+  const b = document.body, side = document.querySelector(".side"), nav = $("nav");
+  const items = [...nav.querySelectorAll(":scope > a.nav-i")];
+  let out;
+  if (phoneBar()) {
+    out = PAGES.filter((p) => p !== "-" && !TAB_MAIN.includes(p[0])).map((p) => p[0]);
+    navFitKey = "";
+  } else {
+    const key = side.clientWidth + "|" + items.map((a) => a.textContent).join("|");
+    if (key === navFitKey) return;
+    const set = (n) => {
+      const o = NAV_OUT_ORDER.slice(0, n);
+      b.classList.toggle("nav-tight", n > 0);
+      items.forEach((a) => a.classList.toggle("tab-more", o.includes(a.dataset.page)));
+      return o;
+    };
+    const fits = () => side.scrollWidth <= side.clientWidth + 1;
+    out = set(0);
+    for (let n = 2; !fits() && n <= NAV_OUT_ORDER.length; n++) out = set(n);
+    navFitKey = side.clientWidth + "|" + items.map((a) => a.textContent).join("|");
+  }
+  b.classList.toggle("nav-tight", !phoneBar() && out.length > 0);
+  if (out.join() !== navOut.join()) {
+    navOut = out;
+    if (!navOut.length) navMoreOpen = false;
+    renderNav();
+  }
 }
 function navEdge() {
   const side = document.querySelector(".side");
@@ -3803,6 +3826,7 @@ document.querySelector(".side").addEventListener("scroll", navEdge, { passive: t
 document.addEventListener("click", (e) => { if (navMoreOpen && !e.target.closest(".nav-more,.nav-more-btn")) { navMoreOpen = false; renderNav(); } });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && navMoreOpen) { navMoreOpen = false; renderNav(); const b = document.querySelector(".nav-more-btn"); if (b) b.focus(); } });
 window.addEventListener("resize", () => { navFit(); navEdge(); });
+if (document.fonts) document.fonts.ready.then(() => { navFitKey = ""; navFit(); });
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform || "");
 const kbd = (keys) => h("kbd", { class: "hide-sm", "aria-hidden": "true" }, keys);
@@ -3815,10 +3839,15 @@ const applyButton = (cls, label, quiet) => coreMissing() && !S.busy
   S.busy ? T("Применяю…") : label || T("Применить"), S.busy ? null : kbd(MAC ? "⌘S" : "Ctrl+S"));
 const changesButton = (cls, n) => h("span", { class: "changes " + cls }, h("button", { class: "btn draft-btn", type: "button", "data-focus-key": "changes", "aria-expanded": "false", "aria-controls": "changes-pop",
   onclick: () => showChanges(!changesOpen) }, h("span", { class: "dot warn", "aria-hidden": "true" }), T("Черновик: ") + plural(n, "изменение", "изменения", "изменений"), caretIcon(changesOpen)));
+let topFrame = 0, topShown = 0;
+document.addEventListener("input", (e) => {
+  if (!S.cfg || topFrame || !e.target.closest || !e.target.closest("#content")) return;
+  topFrame = requestAnimationFrame(() => { topFrame = 0; if (changes().length !== topShown) renderTop(); });
+});
 function renderTop() {
   const si = serviceInfo();
   const kids = S.page === "overview" ? [] : [h("span", { class: "state" }, h("span", { class: "dot " + si.dot, "aria-hidden": "true" }), si.label)];
-  const n = changes().length;
+  const n = topShown = changes().length;
   if (n) {
     kids.push(changesButton("on-bar", n), applyButton("on-bar"));
   } else if (S.status && (S.status.config_changed || !S.status.applied_at) && S.cfg.sections.length) {

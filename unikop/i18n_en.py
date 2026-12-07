@@ -275,6 +275,7 @@ EN = {
     "%s: неверное регулярное выражение %r — %s": "%s: invalid regular expression %r — %s",
     "Секция %d": "Section %d",
     "правила iptables для AmneziaWG восстановлены": "iptables rules for AmneziaWG restored",
+    "DNS шлюза сменился — обновлён и для ядра": "the gateway's DNS changed — updated for the core too",
     "подсеть 169.254.77.0/30 уже занята интерфейсом %s — пространство AmneziaWG не поднято": "subnet 169.254.77.0/30 is already used by interface %s — AmneziaWG namespace not brought up",
     "sing-box-forkop отклонил конфиг AmneziaWG:\n": "sing-box-forkop rejected the AmneziaWG config:\n",
     "исключение из NAT снято": "NAT exclusion removed",
