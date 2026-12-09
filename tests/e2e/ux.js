@@ -158,6 +158,28 @@ async function open(browser, viewport, { persist, extraServers } = {}) {
     await ctx.close();
   }
 
+  // 0.4.6 critique: a help near the right edge of a phone stays on the screen
+  ({ ctx, page } = await open(browser, phone));
+  await page.goto(URL + "#overview"); await page.waitForTimeout(1200);
+  for (const b of await page.$$(".help > button")) {
+    if (!(await b.isVisible())) continue;
+    await b.scrollIntoViewIfNeeded(); await b.click(); await page.waitForTimeout(80);
+    const off = await page.evaluate(() => { const p = document.querySelector(".help-pop:not([hidden])").getBoundingClientRect(); return Math.max(p.right - innerWidth, document.documentElement.scrollWidth - innerWidth); });
+    check(off <= 0, "phone: a help popover runs " + off + " px off the screen");
+    await b.click();
+  }
+  await ctx.close();
+
+  // 0.4.6 critique: a second server is a spare, not a manual choice nobody makes
+  ({ ctx, page } = await open(browser, desk));
+  await page.goto(URL + "#sections"); await page.waitForTimeout(900);
+  await page.evaluate(() => editSection(null, null, undefined, "route")); await page.waitForTimeout(300);
+  for (let k = 0; k < 2; k++) await page.locator(".add-conns button[data-focus-key^='ref:']").first().click();
+  await page.waitForTimeout(200);
+  check(await page.getAttribute("[data-focus-key='mode:urltest']", "aria-pressed") === "true", "two servers in a new section: not «Самый быстрый»");
+  check(await page.locator(".add-conns .btn.primary").count() === 0, "server chips in «Добавить:» are primary buttons");
+  await ctx.close();
+
   await browser.close();
   for (const f of fails) console.log("FAIL " + f);
   console.log(fails.length ? fails.length + " problem(s)" : "ok: ux checks");

@@ -273,7 +273,7 @@ function eventsCard() {
   const row = (e, cur) => h("tr", { class: cur ? "ev-now" : null },
     h("td", { class: "muted" }, cur ? T("сейчас") : fmtTime(e.ts)), h("td", {}, tagSection(e.group) || tagLabel(e.group)),
     h("td", {}, cur ? null : [tagLabel(e.from), h("span", { class: "muted" }, " → ")], tagLabel(e.to)),
-    h("td", { class: "muted hide-sm" }, cur ? T("выбран сейчас; переключение между записями истории") : e.reason));
+    h("td", { class: "muted hide-sm" }, cur ? T("текущий выбор") : e.reason));
   const body = ev.length ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Когда")), h("th", {}, T("Секция")), h("th", {}, T("Переключение")), h("th", { class: "hide-sm" }, T("Причина")))),
     h("tbody", {}, now.map((e) => row(e, true)), ev.slice(0, 20).map((e) => row(e, false))))
     : h("div", { class: "empty" }, T("Переключений пока нет. История пишется раз в минуту, пока работает панель."));
@@ -736,9 +736,18 @@ function routeStep(w, st, paint) {
   }) : h("div", { class: "empty" }, T("Серверов пока нет. Добавьте хотя бы один — или выберите «Напрямую»."))));
   // The servers not in the section yet go in with one click; a new one lands in «Серверы» and here.
   const pick = (S.cfg.servers || []).filter((x) => !w.connections.some((c) => c.name === x.name));
-  const add = (c) => { w.connections.push({ type: "server", name: c.name }); paint(); focusKey("conn:" + (w.connections.length - 1)); };
+  const add = (c) => {
+    w.connections.push({ type: "server", name: c.name });
+    // 0.4.6: a second server meant a spare, but «Вручную» kept only the first working: nothing took over
+    // when it failed. Unless the way of choosing was picked here, two servers start as «Самый быстрый».
+    if (w.connections.length === 2 && serverMode(w) === "selector" && !st.modePicked) {
+      w.urltest.enabled = true;
+      toast(T("Два сервера: секция сама берёт самый быстрый из работающих. Изменить — в «Как выбирать сервер»."));
+    }
+    paint(); focusKey("conn:" + (w.connections.length - 1));
+  };
   out.push(h("div", { class: "toolbar wrap add-conns my-tools" },
-    pick.length ? [h("span", { class: "muted" }, T("Добавить:")), pick.map((x) => h("button", { class: "btn small" + (w.connections.length ? "" : " primary"), type: "button", "data-focus-key": "ref:" + x.name,
+    pick.length ? [h("span", { class: "muted" }, T("Добавить:")), pick.map((x) => h("button", { class: "btn small", type: "button", "data-focus-key": "ref:" + x.name,
       onclick: () => add(x) }, icon("plus"), x.name))] : null,
     h("button", { class: "btn small" + (w.connections.length || pick.length ? "" : " primary"), type: "button", "data-field": "add-conn", "data-focus-key": "add-conn",
       onclick: () => editSharedServer(null, paint, "link", add) }, pick.length ? T("Новый сервер…") : T("+ Сервер"))),
@@ -748,6 +757,7 @@ function routeStep(w, st, paint) {
   // Choosing makes sense from two servers on; a mode set earlier stays visible to be undone.
   if (w.connections.length < 2 && mode === "selector") return out;
   const setMode = (m) => {
+    st.modePicked = true;
     if (m === "urltest") { ut.enabled = true; fb.enabled = false; }
     else if (m === "fallback") { fb.enabled = true; if (!fb.groups.length) fb.groups = [{ name: T("Все серверы"), mode: "rest" }]; }
     else { ut.enabled = false; fb.enabled = false; }
@@ -899,9 +909,13 @@ function condStep(w, st, paint) {
     h("div", { class: "picked", "data-field": "lists" }, chips, h("button", { class: "btn small", type: "button", "data-focus-key": "lists-add", onclick: () => listsPicker(w, st, paint) }, w.lists.length ? T("+ Список") : T("Выбрать списки"))),
     caught.length ? h("span", { class: "warn" }, firstN(caught.map((id) => q(listTitle(id))), 2) + T(": сюда не попадёт, раньше сработает ") + q(cov.by["l:" + caught[0]]) + ".")
       : coveredN ? plural(coveredN, "список", "списка", "списков") + T(" уже входят в ") + firstN([...new Set(Object.values(by))], 2) + T(" — добавлять их не нужно.") : null));
-  out.push(field(T("Свои домены и IP"), bArea(w, "destinations", { class: "ta-3", "data-field": "dest", "data-focus-key": "dest", placeholder: T("example.com      домен и поддомены\n.ru              вся зона\nfull:api.x.com   только этот домен\nkeyword:google   слово в домене\nregex:^ads\\.\n1.1.1.1\n149.154.160.0/20\n# комментарий"),
+  out.push(field(T("Свои домены и IP"), bArea(w, "destinations", { class: "ta-3", "data-field": "dest", "data-focus-key": "dest", placeholder: "example.com\n149.154.160.0/20",
     oninput: (e) => { w.destinations = e.target.value; st.refresh(); } }),
-    T("По одному на строку. Домен без приставки включает поддомены.")));
+    // 0.4.6: the syntax lived in the placeholder: cut off in the box and gone with the first letter
+    h("span", { class: "dest-syntax" }, T("По одному на строку:"), " ",
+      [["example.com", "с поддоменами"], [".ru", "вся зона"], ["full:api.x.com", "только этот домен"], ["keyword:google", "слово в домене"],
+        ["regex:^ads\\.", "выражение"], ["1.1.1.1, 10.0.0.0/8", "адрес или подсеть"], ["#", "комментарий"]]
+        .map(([c, t], i) => [i ? " · " : null, h("code", {}, c), " ", T(t)]))));
 
   // rule sets
   out.push(field(T("Наборы правил"), h("div", {},

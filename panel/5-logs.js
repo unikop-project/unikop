@@ -219,9 +219,14 @@ function persistWarn() {
     return h("div", { class: "svc-warn", "data-focus-key": "persist-warn", tabindex: "-1" },
       h("span", { class: "grow" }, T("После обновления прошивки UniFi unikop не запустится сам, и сеть через него пропадёт.")), persistFixButton("persist-fix-ov", "svc"));
   }
+  // 0.4.6: nothing to set up here, only to know: read once, it leaves «Обзор» (it stays in «О программе»),
+  // so the orange of real problems is not the colour of every visit.
+  if (persistSeen()) return null;
   return h("div", { class: "svc-warn", "data-focus-key": "persist-warn", tabindex: "-1" },
-    h("span", {}, T("На этой прошивке unikop не возвращается сам после её обновления. После обновления выполните по SSH:")), " ", cmd("/data/unikop/app/bin/unikop boot"));
+    h("span", { class: "grow" }, T("На этой прошивке unikop не возвращается сам после её обновления. После обновления выполните по SSH:"), " ", cmd("/data/unikop/app/bin/unikop boot")),
+    h("button", { class: "btn small", type: "button", onclick: () => { try { localStorage.setItem("unikop.persistSeen", "1"); } catch (_) { /* private mode */ } render(); focusKey("svc"); } }, T("Понятно")));
 }
+const persistSeen = () => { try { return localStorage.getItem("unikop.persistSeen") === "1"; } catch (_) { return false; } };
 function persistRow(row) {
   const p = S.upd.data && S.upd.data.persist;
   if (!p) return null;

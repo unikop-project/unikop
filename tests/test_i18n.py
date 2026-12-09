@@ -165,5 +165,30 @@ class LogLines(unittest.TestCase):
         self.assertEqual(i18n.translate_line("скачиваю x"), "скачиваю x")
 
 
+
+class StoredErrors(unittest.TestCase):
+    """0.4.6: an error kept on the router is shown in the language of whoever reads it."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        core.set_root(self.tmp.name)
+        os.makedirs(core.P.subs, exist_ok=True)
+
+    def tearDown(self):
+        i18n.set_language("ru")
+        self.tmp.cleanup()
+
+    def test_subscription_error_follows_the_reader(self):
+        i18n.set_language("en")
+        reason = i18n.tr("прокси, заданный роутеру (HTTPS_PROXY), не пропустил запрос (ответ %s)") % "403"
+        core._note_sub_error("P", reason)
+        self.assertEqual(core._sub_error("P")["error"], reason)
+        i18n.set_language("ru")
+        self.assertEqual(core._sub_error("P")["error"], "прокси, заданный роутеру (HTTPS_PROXY), не пропустил запрос (ответ 403)")
+
+    def test_unknown_text_is_kept(self):
+        i18n.set_language("en")
+        self.assertEqual(i18n.to_russian("HTTP Error 502: Bad Gateway"), "HTTP Error 502: Bad Gateway")
+
+
 if __name__ == "__main__":
     unittest.main()

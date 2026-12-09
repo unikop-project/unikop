@@ -149,7 +149,7 @@ EN = {
     " (используется прежний)": " (using the previous one)",
     "нужна хотя бы одна точка входа (entries)": "at least one entry point is required (entries)",
     "сервер": "server",
-    "секция «%s», сервер «%s»": "section «%s», server «%s»",
+    "секция «%s», сервер «%s»": "section '%s', server '%s'",
     "секция %r": "section %r",
     "нет точки входа %r": "no entry point %r",
     "не больше %d точек входа": "no more than %d entry points",
@@ -598,7 +598,7 @@ EN = {
         "networks Policy Engine sends to unikop.",
     "список %s: FakeIP без него — не удалось выделить домены: %s":
         "list %s: FakeIP goes without it — could not pick out its domains: %s",
-    "DNS, «Только для устройств»": "DNS, «Only for devices»",
+    "DNS, «Только для устройств»": "DNS, 'Only for devices'",
     "sing-box не найден": "sing-box not found",
     "%s: encryption — не похоже на VLESS Encryption (mlkem768x25519plus.…)":
         "%s: encryption does not look like VLESS Encryption (mlkem768x25519plus.…)",
@@ -609,7 +609,7 @@ EN = {
         "DNS through sing-box is not answering: devices are on UniFi's DNS for now",
     "DNS через sing-box снова отвечает — устройства вернулись на него":
         "DNS through sing-box answers again: devices are back on it",
-    "DNS, «Только для устройств»: только IPv4-адреса и подсети": "DNS, «Only for devices»: IPv4 addresses and subnets only",
+    "DNS, «Только для устройств»: только IPv4-адреса и подсети": "DNS, 'Only for devices': IPv4 addresses and subnets only",
     "Стратегия DNS «Только IPv6» не сочетается с DNS через sing-box: устройства "
     "не получат IPv4-адресов, а туннель несёт только IPv4":
         "The «IPv6 only» DNS strategy does not go with DNS through sing-box: devices would get no IPv4 "
@@ -643,7 +643,7 @@ EN = {
     "снимок повреждён: %s": "the snapshot is damaged: %s",
     "%s: сервер": "%s: server",
     "%s: неизвестный тип сервера %r": "%s: unknown server type %r",
-    "%s: у сервера нет имени или в нём «/»": "%s: a server has no name or its name has a «/»",
+    "%s: у сервера нет имени или в нём «/»": "%s: a server has no name or its name has a '/'",
     "%s: два сервера с именем %r": "%s: two servers are named %r",
     "секция %r: сервера %r нет в списке серверов": "section %r: server %r is not in the server list",
     "список серверов": "the server list",

@@ -511,6 +511,9 @@ body.embed.has-savebar:not(.drawer-open) .toasts{bottom:calc(var(--savebar-h,60p
   .nav .nav-i{padding:11px 12px}
   .tabs button{padding:12px 14px}
   .seg button{padding:10px 14px}
+  /* 0.4.6: the small ones a finger still has to hit: help, copy a command, .conf, a problem chip, the menu */
+  .help .btn.icon-only,.cmd .btn,td.actions .btn.small,.menu-wrap .btn.icon-only{height:40px;min-width:40px}
+  button.chip.warn,.err-badge{min-height:40px}
 }
 @media (prefers-reduced-motion:reduce){*,*:before{transition:none!important}}
 
@@ -1088,7 +1091,7 @@ ol.marks li:before{content:counter(m);display:inline-grid;place-items:center;fle
 @media (max-width:900px){.setup-cols{grid-template-columns:minmax(0,1fr)}.wz-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:480px){.setup-head{flex-direction:column;gap:8px}.wz-step{padding:6px 10px;font-size:var(--fs-m)}.sch{overflow-x:auto;overscroll-behavior-x:contain}.sch-svg{min-width:440px}.sch figcaption{position:sticky;left:0}}
 .sch-svg{max-width:560px}.sch-svg.narrow{max-width:400px}
-@media (max-width:900px){body.embed .app{grid-template-columns:minmax(0,1fr)}body.embed .side{grid-column:1;grid-row:1}body.embed .top{grid-column:1;grid-row:2;padding:6px 0}body.embed .content{grid-row:3}body.embed .nav{gap:0}body.embed .nav .nav-i{padding:7px 6px;gap:5px}}
+@media (max-width:900px){body.embed.top-quiet .top{display:none}body.embed .app{grid-template-columns:minmax(0,1fr)}body.embed .side{grid-column:1;grid-row:1}body.embed .top{grid-column:1;grid-row:2;padding:6px 0}body.embed .content{grid-row:3}body.embed .nav{gap:0}body.embed .nav .nav-i{padding:7px 6px;gap:5px}}
 @media (max-width:600px){.banner{gap:6px}td.tunnel{white-space:normal}.cell-main{gap:8px}.row-ico{width:26px;height:26px}}
 
 @media (min-width:601px) and (max-width:1100px){table.connlog col.c-when{width:112px}table.connlog col.c-who{width:124px}table.connlog col.c-route{width:20%}table.connlog col.c-bytes{width:100px}}
@@ -1161,6 +1164,8 @@ table.about:focus{outline:none}
 .fs-s{font-size:var(--fs-s)!important}.fs-m{font-size:var(--fs-m)!important}
 .checks.col.tall{max-height:min(60vh,520px)}.shrink{width:1%}.bulk-bar{padding:10px 18px;border-bottom:1px solid var(--border)}
 .tight-list{margin:6px 0 0!important;padding-left:18px}.hint-sub{font-size:var(--fs-s)!important;margin:-6px 0 14px 40px!important}
+.srv-health{display:flex;flex-direction:column;align-items:flex-start;gap:2px}.srv-errs{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-s)}
+.dest-syntax code{white-space:nowrap;font-size:var(--fs-s)}
 textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-height:76px}textarea.ta-xl{min-height:220px}
 </style>
 </head>

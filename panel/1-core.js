@@ -242,6 +242,13 @@ function helpLink(key, topic) {
       const show = pop.hidden;
       if (helpOpen && helpOpen !== pop) closeHelp();
       pop.hidden = !show; btn.setAttribute("aria-expanded", String(show)); helpOpen = show ? pop : null;
+      // 0.4.6: it opens from the icon's left edge; near the right side of a phone it ran off the screen
+      // and widened the page. Moved left just enough to stay inside.
+      if (show) {
+        pop.style.left = "";
+        const over = pop.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
+        if (over > 0) pop.style.left = -Math.min(over, btn.getBoundingClientRect().left - 8) + "px";
+      }
     } }, icon("help"));
   pop._btn = btn;
   return h("span", { class: "help", onclick: (e) => e.stopPropagation() }, btn, pop);
@@ -482,7 +489,10 @@ async function saveAndApply(force) {
     const live = S.status.service === "active";
     const warnings = res.warnings || [];
     // Success reads as success: the caveats get their own block under it, not the banner's colour.
-    S.notice = { kind: live ? "ok" : "err", title: live ? at + T(" — служба работает") : T("Сохранено в ") + fmtClock(Date.now() / 1000),
+    // 0.4.6: the heading counts the notes below it: a green «служба работает» over two amber blocks
+    // left the reader asking whether it worked.
+    const ran = at + T(" — служба работает") + (warnings.length ? ", " + plural(warnings.length, "замечание", "замечания", "замечаний") : "");
+    S.notice = { kind: live ? "ok" : "err", title: live ? ran : T("Сохранено в ") + fmtClock(Date.now() / 1000),
       lines: applySummary(res), warnings, snapshot: live ? res.snapshot : null, snapshotAt: Date.now() / 1000 };
     rememberApply(live ? res.snapshot : null);
     if (live) probeServers(S.notice);
@@ -1305,6 +1315,9 @@ function renderTop() {
     kids.push(applyButton("", S.page === "monitor" ? T("Применить сохранённое") : null, S.page === "monitor"));
   }
   fill($("top-actions"), ...kids);
+  // 0.4.6: inside UniFi below 900 px the header is a row of its own: holding only «● Работает», it is
+  // left out (the menu above and the page say the rest); a problem or a button brings it back.
+  document.body.classList.toggle("top-quiet", si.dot === "ok" && kids.length <= 1 && !n);
   // The same actions at the bottom, where the header scrolled away (UniFi frame, phone).
   const bar = $("savebar");
   bar.hidden = !n;
@@ -1442,7 +1455,8 @@ function go(page, replace) {
   }
   if (page === "settings") { S.setTab = full === "settings/system" ? "system" : "routing"; S.snaps.list = null; loadUpdate().then(() => S.page === "settings" && render()); loadLists(); }
   if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); loadLogs().then(() => S.page === "logs" && render()); }
-  if (page === "servers" && S.status && S.status.service === "active") loadRuntime().then(() => S.page === "servers" && !topDrawer() && render());
+  // 0.4.6: with the journal too, for the errors beside each server
+  if (page === "servers" && S.status && S.status.service === "active") Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "servers" && !topDrawer() && render());
   if (page === "setup") { S.setupStep = null; monitorTimer = setupPoll(); loadRuntime().then(() => S.page === "setup" && render()); }
   const want = page === "monitor" ? monHash() : page === "settings" && S.setTab === "system" ? "#settings/system" : "#" + page;
   history[replace || location.hash === want ? "replaceState" : "pushState"](null, "", want);

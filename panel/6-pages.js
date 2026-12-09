@@ -325,7 +325,7 @@ function stateText(x) {
 }
 VIEWS.servers = () => {
   const list = S.cfg.servers || [];
-  const add = h("button", { class: "btn primary", type: "button", "data-focus-key": "add-server", onclick: () => editSharedServer(null, render) }, icon("plus"), T("Добавить"));
+  const add = h("button", { class: "btn primary", type: "button", "data-focus-key": "add-server", onclick: () => editSharedServer(null, render) }, icon("plus"), T("Добавить сервер"));
   // Every server of the router lives here; a section only points at the ones it uses.
   if (!list.length) return [card(T("Серверов пока нет"), T("Добавьте подписку VPN-провайдера или отдельный сервер. Секции выбирают их в шаге «Куда отправлять», подписка скачивается один раз для всех."), null,
     h("div", { class: "card-body" }, h("div", { class: "toolbar wrap" },
@@ -370,7 +370,15 @@ VIEWS.servers = () => {
     }
     if (!users.length) return h("span", { class: "muted" }, "—");
     const x = sharedServerState(c);
-    return delayBadge(x.d, x.failed);
+    // 0.4.6: the probe alone said «87 мс» in green while the server failed real traffic; the errors of
+    // the last 15 minutes (as «Что не работает» counts them) stand beside it and open in «Трафике».
+    const tags = users.map((u) => u.name + "/" + c.name);
+    const errs = S.connlog && !S.connlog.error ? recentErrors().filter((e) => tags.some((t) => viaServer(e, t))) : [];
+    if (!errs.length) return delayBadge(x.d, x.failed);
+    const tag = tags.find((t) => errs.some((e) => viaServer(e, t)));
+    return h("div", { class: "srv-health" }, delayBadge(x.d, x.failed), h("button", { class: "btn link-btn srv-errs", type: "button", "data-focus-key": "srv-errs:" + i,
+      onclick: (e) => { e.stopPropagation(); go("monitor/conns?state=error&srv=" + encodeURIComponent(tag)); } },
+      h("span", { class: "dot warn", "aria-hidden": "true" }), plural(errs.length, "ошибка", "ошибки", "ошибок") + T(" за 15 мин")));
   };
   const body = h("table", { class: "fit servers" }, h("thead", {}, h("tr", {}, h("th", {}, T("Сервер")), h("th", {}, T("Состояние")), h("th", { class: "hide-sm c-fmt" }, T("Формат")), h("th", { class: "hide-sm" }, T("Где используется")))),
     h("tbody", {}, list.map((c, i) => {
@@ -416,7 +424,7 @@ VIEWS.entries = () => {
   return [
     card(T("Все точки входа"), T("Точка входа — это VPN Client в UniFi: через него Policy Engine отправляет устройства в секции. Обычно хватает одной, до четырёх — если удобнее делить по сетям или VLAN."),
       h("div", { class: "toolbar" }, h("button", { class: "btn", type: "button", onclick: () => go("setup") }, icon("plug"), T("Подключение к UniFi")),
-        S.cfg.entries.length < 4 ? h("button", { class: "btn primary", onclick: () => editEntry(null), "data-focus-key": "add-entry" }, icon("plus"), T("Добавить")) : null),
+        S.cfg.entries.length < 4 ? h("button", { class: "btn primary", onclick: () => editEntry(null), "data-focus-key": "add-entry" }, icon("plus"), T("Добавить точку входа")) : null),
       body, { help: helpLink("setup", T("Точки входа")) }),
   ];
 };
@@ -1068,7 +1076,18 @@ const serviceUp = () => S.status && S.status.service === "active";
 // every row and in every chart. Red is kept for errors, so seven slots; the rest fold into «Другое».
 const CAT = { direct: "\u0001direct", block: "\u0001block", other: "\u0001other" };
 const CAT_SLOTS = 7;
+// 0.4.6: the same few targets are classified for every minute of every device (a RegExp per list each
+// time): remembered until the config on screen changes.
+let catMemo = new Map(), catMemoCfg = null, catMemoSaved = null, catMemoN = -1;
 function targetCat(key) {
+  if (catMemoCfg !== S.cfg || catMemoSaved !== S.saved || catMemoN !== S.cfg.sections.length) {
+    catMemo = new Map(); catMemoCfg = S.cfg; catMemoSaved = S.saved; catMemoN = S.cfg.sections.length;
+  }
+  let v = catMemo.get(key);
+  if (v === undefined) { v = targetCatOf(key); catMemo.set(key, v); }
+  return v;
+}
+function targetCatOf(key) {
   const m = /^(direct|block)\|([\s\S]*)$/.exec(key);
   let name;
   if (m) { const sec = /=>/.test(m[2]) ? ruleSection(m[2]) : null; if (!sec) return m[1] === "block" ? CAT.block : CAT.direct; name = sec.name; }
@@ -1123,17 +1142,25 @@ const swatch = (k) => h("i", { class: "key " + catInfo(k).cls, style: "backgroun
 // The last 6 h in 5-minute steps, as average bytes per second. Steps end where the data ends (the
 // last finished minute), so the newest step is complete and does not fake a drop.
 const STEP = 300;
-function timeline(series) {
+// noCats: the rates alone (sparklines, peaks); one device's are remembered for the repaint, which
+// asked for them three times (the shared scale, the peak, the line).
+const lineMemo = new WeakMap();
+function timeline(series, noCats) {
   const now = (S.clients && S.clients.live_at) || Date.now() / 1000;
   const end = Math.floor(now / 60) * 60, n = 72, t0 = end - n * STEP;
-  const down = new Array(n).fill(0), up = new Array(n).fill(0), cats = Array.from({ length: n }, () => ({}));
+  const one = noCats && series.length === 1 && series[0] && typeof series[0] === "object" ? series[0] : null;
+  const hit = one && lineMemo.get(one);
+  if (hit && hit.t0 === t0) return hit;
+  const down = new Array(n).fill(0), up = new Array(n).fill(0), cats = noCats ? null : Array.from({ length: n }, () => ({}));
   for (const s of series) for (const [t, u, d, tg] of s) {
     const i = Math.floor((t - t0) / STEP);
     if (i < 0 || i >= n) continue;
     up[i] += u / STEP; down[i] += d / STEP;
-    for (const [k, v] of Object.entries(tg || {})) { const c = targetCat(k); cats[i][c] = (cats[i][c] || 0) + v / STEP; }
+    if (cats) for (const k in tg || {}) { const c = targetCat(k); cats[i][c] = (cats[i][c] || 0) + tg[k] / STEP; }
   }
-  return { t0, n, up, down, cats };
+  const tl = { t0, n, up, down, cats };
+  if (one) lineMemo.set(one, tl);
+  return tl;
 }
 function niceMax(v) {  // in bytes per second, rounded so the axis reads in round bits
   const bits = v * 8;
@@ -1262,7 +1289,7 @@ function chartModeSeg(onChange) {
 }
 // Each row's sparkline shares one scale with the others, so a small device looks small.
 function rateSpark(series, max) {
-  const tl = timeline([series]), ns = "http://www.w3.org/2000/svg";
+  const tl = timeline([series], true), ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   const peak = tl.down.reduce((b, v, i) => (v > tl.down[b] ? i : b), 0);
   svg.setAttribute("class", "rspark"); svg.setAttribute("viewBox", "0 0 " + (tl.n - 1) + " 24"); svg.setAttribute("preserveAspectRatio", "none");
@@ -1274,7 +1301,7 @@ function rateSpark(series, max) {
   svg.append(p);
   return svg;
 }
-const seriesPeak = (series) => Math.max(0, ...timeline([series]).down);
+const seriesPeak = (series) => Math.max(0, ...timeline([series], true).down);
 // The sparkline with its peak written beside it: on the shared scale a quiet device is a flat line,
 // and the number says how quiet.
 function sparkCell(series, max) {
@@ -1469,7 +1496,7 @@ function devicesView() {
   const cats = {};
   devs.forEach((d) => { for (const [k, v] of Object.entries(d.cats)) cats[k] = (cats[k] || 0) + v; });
   const filterInput = h("input", { type: "search", value: S.devFilter, "aria-label": T("Фильтр устройств"), placeholder: T("Имя или IP"),
-    oninput: (e) => { S.devFilter = e.target.value; paintMonitor(true); syncMonHash(); } });
+    oninput: (e) => { S.devFilter = e.target.value; searchPaint(); } });
   const chartBox = h("div", { class: "card-body", id: "devices-chart" });
   const head = h("div", { class: "chart-tools" });
   const paintChart = () => { const ds = deviceList(), tl = timeline(ds.map((d) => d.series)); fill(chartBox, rateChart(tl, { label: T("Все устройства"), now: serviceUp() ? liveTotal(ds) : null })); fill(head, chartLegend(tl), chartModeSeg(paintChart)); };
@@ -1704,15 +1731,22 @@ function detailRow(c) {
 const MID_JOURNAL = matchMedia("(min-width:601px) and (max-width:1100px)");
 const compactJournal = () => MID_JOURNAL.matches;
 MID_JOURNAL.addEventListener("change", () => { if (S.page === "monitor") paintMonitor(true); });
+// 0.4.6: what a row shows, as one string: the 3-second repaint keeps a row whose signature is the same
+// instead of serialising both tables row by row (outerHTML was most of a tick with a few hundred rows).
+// Everything a row draws comes from the connection, the config, device names, the language and the day.
+let savedSeen = null, savedGen = 0;
+const cfgGen = () => { if (S.saved !== savedSeen) { savedSeen = S.saved; savedGen++; } return savedGen; };
+const rowSig = (c, sev) => [JSON.stringify(c), connOpen.has(c.key), compactJournal(), sev, c.source ? deviceName(c.source) : "", c.maybe && c.maybe.length ? deviceName(c.maybe[0]) : "",
+  LANG, new Date().toDateString(), savedGen].join("\u0001");
 function connRow(c, recent) {
   const toggle = (e) => { if (!e.target.closest("button,a,code,select,summary")) toggleRow(c.key); };
   if (c.state === "error") {
-    const dg = errDiagnosis(c), sev = errSeverity(c, recent);
-    return [h("tr", { class: "err-row clickable sev-" + sev, onclick: toggle }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
+    const dg = errDiagnosis(c), sev = errSeverity(c, recent), sig = rowSig(c, sev);
+    return [h("tr", { class: "err-row clickable sev-" + sev, onclick: toggle, "data-sig": sig }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
       h("td", { colspan: compactJournal() ? "2" : "3", class: "num muted rep" }, c.repeat > 1 ? "×" + c.repeat + T(" с ") + fmtStamp(c.first) : "")),
-      h("tr", { class: "err-diag sev-" + sev, onclick: toggle }, h("td", {}), h("td", { colspan: compactJournal() ? "5" : "6" }, h("span", { class: "err-title" }, dg.title), h("span", { class: "muted" }, " — " + dg.cause)))];
+      h("tr", { class: "err-diag sev-" + sev, onclick: toggle, "data-sig": "d" + sig }, h("td", {}), h("td", { colspan: compactJournal() ? "5" : "6" }, h("span", { class: "err-title" }, dg.title), h("span", { class: "muted" }, " — " + dg.cause)))];
   }
-  return h("tr", { class: (c.state === "closed" ? "closed " : "") + "clickable", onclick: toggle }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
+  return h("tr", { class: (c.state === "closed" ? "closed " : "") + "clickable", onclick: toggle, "data-sig": rowSig(c, "") }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
     compactJournal() ? null : h("td", { class: "num muted dur" }, c.dur == null ? "—" : fmtDur(c.dur)),
     h("td", { class: "num muted bytes" }, "↓\u00a0" + fmtBytes(c.down)), h("td", { class: "num muted bytes" }, "↑\u00a0" + fmtBytes(c.up)));
 }
@@ -1763,6 +1797,7 @@ function chipsRow() {
 }
 let connViewOpen = false;
 function monitorRows() {
+  cfgGen();
   const log = S.connlog, ready = log && !log.error;
   const all = connFiltered(connEntries()), recent = recentErrors();
   const counts = { all: all.length, open: 0, closed: 0, error: 0 };
@@ -1981,8 +2016,18 @@ function paintCounts() {
   const nav = document.querySelector('#nav [data-page="monitor"] .count');
   if (nav) { nav.textContent = np || ""; nav.hidden = !np; }
 }
+// 0.4.6: a search repaints once typing pauses, not on every key: with a few hundred rows each key
+// rebuilt the table (up to 300 ms on a slow phone) and the letters lagged behind the fingers.
+let searchTimer = 0;
+function searchPaint() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { if (S.page === "monitor") { paintMonitor(true); syncMonHash(); } }, 150);
+}
 function paintMonitor(force) {
   refill("fail-summary", failuresCard());
+  // 0.4.6: the menu's count is redrawn with the summary: «Трафик 2» beside «3 ошибки» on the same screen
+  const nc = document.querySelector('.nav [data-page="monitor"] .count'), mp = PAGES.find((x) => x[0] === "monitor");
+  if (nc && mp) nc.replaceWith(navCount(mp));
   paintCounts();
   if (S.monView === "devices") {
     const body = $("devices-body");
@@ -2026,8 +2071,9 @@ function morph(parent, kids) {
   if (old.length !== kids.length) return fill(parent, kids);
   kids.forEach((k, i) => {
     const o = old[i];
-    if (o.outerHTML === k.outerHTML) return;
+    // the part with the journal's table is compared row by row below, never serialised whole
     const ot = o.querySelector && o.querySelector("table.connlog"), nt = k.querySelector && k.querySelector("table.connlog");
+    if (!(ot && nt) && o.outerHTML === k.outerHTML) return;
     if (o.tagName === k.tagName && o.className === k.className && ot && nt && ot.tHead && nt.tHead && ot.tHead.outerHTML === nt.tHead.outerHTML && ot.className === nt.className) {
       morphRows(ot.tBodies[0], nt.tBodies[0]);
       // anything around the table (the «Показать ещё» row lives outside it) follows as is
@@ -2040,8 +2086,9 @@ function morph(parent, kids) {
 function morphRows(ob, nb) {
   if (!ob || !nb) return;
   const pool = new Map();
-  for (const r of ob.children) { const sig = r.outerHTML; (pool.get(sig) || pool.set(sig, []).get(sig)).push(r); }
-  const next = [...nb.children].map((r) => { const same = pool.get(r.outerHTML); return same && same.length ? same.shift() : r; });
+  const sigOf = (r) => (r.dataset.sig ? "s" + r.dataset.sig : r.outerHTML);
+  for (const r of ob.children) { const sig = sigOf(r); (pool.get(sig) || pool.set(sig, []).get(sig)).push(r); }
+  const next = [...nb.children].map((r) => { const same = pool.get(sigOf(r)); return same && same.length ? same.shift() : r; });
   const keep = new Set(next);
   let ref = ob.firstChild;
   for (const r of next) {
@@ -2094,7 +2141,7 @@ function connectionsView() {
   // Without the service there is nothing open, but the journal still says what failed and when.
   const filterInput = h("input", { type: "search", value: S.filter, "aria-label": T("Фильтр соединений"), placeholder: T("Сайт, IP, устройство"), "data-focus-key": "conn-filter",
     title: T("Сайт, IP, устройство, секция, сервер или сервис (youtube, telegram…)"),
-    oninput: (e) => { S.filter = e.target.value; connLimit = 200; paintMonitor(true); syncMonHash(); } });
+    oninput: (e) => { S.filter = e.target.value; connLimit = 200; searchPaint(); } });
   const C = S.connClear || (S.connClear = { ask: false, closeOpen: false, busy: false });
   // The destructive one is a menu item, away from the thumb and from the search.
   const clearBtn = h("span", { class: "menu-wrap" },

@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/unikop-project/unikop/actions/workflows/ci.yml/badge.svg)](https://github.com/unikop-project/unikop/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/unikop-project/unikop?include_prereleases&label=версия)](https://github.com/unikop-project/unikop/releases) [![License](https://img.shields.io/badge/license-GPL--2.0-blue)](LICENSE)
 
-> Текущая версия — `0.4.5`. Установленная видна внизу каждой страницы панели и в Настройки → Система → «О программе».
+> Текущая версия — `0.4.6`. Установленная видна внизу каждой страницы панели и в Настройки → Система → «О программе».
 >
 > **Проверено на:** UDM SE (UniFi OS 6.1.7) · UniFi Network 11.1.61.
 >
@@ -93,8 +93,8 @@ unikop srcip enable     # если итог «sing-box видит адреса �
 Проверка запускается на шлюзе, ничего не ставит и не меняет системные файлы:
 
 ```sh
-cd /tmp && curl -fsSLO https://github.com/unikop-project/unikop/releases/download/v0.4.5/unikop-0.4.5.tar.gz
-tar -xzf unikop-0.4.5.tar.gz && python3 unikop/tools/preflight.py
+cd /tmp && curl -fsSLO https://github.com/unikop-project/unikop/releases/download/v0.4.6/unikop-0.4.6.tar.gz
+tar -xzf unikop-0.4.6.tar.gz && python3 unikop/tools/preflight.py
 ```
 
 Что она делает:
@@ -111,7 +111,7 @@ tar -xzf unikop-0.4.5.tar.gz && python3 unikop/tools/preflight.py
 На шлюзе по SSH, от root — установщик из [релиза](https://github.com/unikop-project/unikop/releases):
 
 ```sh
-curl -fsSL https://github.com/unikop-project/unikop/releases/download/v0.4.5/install.sh | sh
+curl -fsSL https://github.com/unikop-project/unikop/releases/download/v0.4.6/install.sh | sh
 ```
 
 `install.sh` релиза знает свою версию и SHA-256 архива: скачивает `unikop-<версия>.tar.gz` этого релиза и сверяет хеш. Всё ставится в `/data/unikop`. Ядро (sing-box-extended 1.14.6-extended-2.7.4) скачивается с GitHub автора и тоже проверяется по SHA-256 (`unikop core ensure`). Если на шлюзе уже выбрано другое ядро, обновление его не меняет.
@@ -120,8 +120,8 @@ curl -fsSL https://github.com/unikop-project/unikop/releases/download/v0.4.5/ins
 
 **Обновление из панели** — Настройки → «Обновления unikop»:
 
-- **Канал обновлений**: «Релизы (main)» — опубликованные релизы с проверкой SHA-256 (по умолчанию); «Бета (dev)» — последний коммит ветки `dev`, то есть всё, что уже сделано, но ещё не выпущено. Сборка dev видна как `0.4.5 · dev 1a2b3c4` и предлагается, пока на роутере не тот же коммит. Вернуться на релизы — переключить канал обратно: панель предложит «Перейти на релиз …».
-- **Проверить обновления**: роутер сам спрашивает GitHub о релизах (и раз в сутки по таймеру обслуживания); новая версия видна в карточке и внизу каждой страницы («доступна 0.4.5») вместе с «Что нового» из CHANGELOG. Бета-версии предлагаются, только если сейчас стоит бета.
+- **Канал обновлений**: «Релизы (main)» — опубликованные релизы с проверкой SHA-256 (по умолчанию); «Бета (dev)» — последний коммит ветки `dev`, то есть всё, что уже сделано, но ещё не выпущено. Сборка dev видна как `0.4.6 · dev 1a2b3c4` и предлагается, пока на роутере не тот же коммит. Вернуться на релизы — переключить канал обратно: панель предложит «Перейти на релиз …».
+- **Проверить обновления**: роутер сам спрашивает GitHub о релизах (и раз в сутки по таймеру обслуживания); новая версия видна в карточке и внизу каждой страницы («доступна 0.4.6») вместе с «Что нового» из CHANGELOG. Бета-версии предлагаются, только если сейчас стоит бета.
 - **Обновить до …**: роутер скачивает архив релиза, сверяет его SHA-256 с `SHA256SUMS` релиза и запускает тот же `install.sh` отдельной службой (`unikop-update`), потому что установщик перезапускает API панели. Панель показывает ход установки и сама перезагружается новой версией.
 - **Установить из файла…**: архив релиза (`.tar.gz`) или тестовая сборка (`.zip`) прямо из браузера, без scp. До установки панель показывает, какая версия в файле.
 - **Откат**: прошлая версия остаётся в `/data/unikop/app.prev`. Если установка не удалась после того, как новый код встал на место, прежний возвращается сам. «Вернуть» в карточке переключает на прошлую версию и обратно.

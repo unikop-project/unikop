@@ -33,17 +33,54 @@ _PH = re.compile(r"%[-#0 +]*\d*(?:\.\d+)?[sdirf]")
 _templates = None
 
 
-def _compile():
-    """Messages with placeholders as patterns: (literal prefix, regex, English with the same placeholders)."""
+def _compile(reverse=False):
+    """Messages with placeholders as patterns: (literal prefix, regex, English with the same placeholders).
+    reverse: the English as the pattern and the Russian as the result."""
     from .i18n_en import EN
     out = []
     for ru, en in EN.items():
-        parts = _PH.split(ru.replace("%%", "\0"))
+        src, dst = (en, ru) if reverse else (ru, en)
+        parts = _PH.split(src.replace("%%", "\0"))
         if len(parts) < 2:
             continue
         rx = "(.+?)".join(re.escape(p.replace("\0", "%")) for p in parts)
-        out.append((parts[0].replace("\0", "%"), re.compile(rx + r"\Z", re.S), en))
+        out.append((parts[0].replace("\0", "%"), re.compile(rx + r"\Z", re.S), dst))
     return out
+
+
+_ru_templates = None
+
+
+def to_russian(text):
+    """A message composed in the current language, back in Russian (the message id), for text unikop keeps
+    on disk and shows later, perhaps in the other language: translate_line() then shows it in that one.
+    0.4.6: a subscription error saved while the panel was English stayed English in a Russian panel,
+    and the other way round. Text that matches no message comes back unchanged."""
+    if language() != "en" or not text:
+        return text
+    global _ru_templates
+    from .i18n_en import EN
+    if _ru_templates is None:
+        _ru_templates = _compile(reverse=True)
+    exact = {v: k for k, v in EN.items()}
+
+    def one(part):
+        if part in exact:
+            return exact[part]
+        for prefix, rx, ru in _ru_templates:
+            if part.startswith(prefix):
+                m = rx.match(part)
+                if m:
+                    vals = iter(m.groups())
+                    return _PH.sub(lambda _m: next(vals, ""), ru.replace("%%", "\0")).replace("\0", "%")
+        return None
+
+    whole = one(text)
+    if whole is not None:
+        return whole
+    parts = text.split(": ")
+    done = [one(p) for p in parts]
+    return ": ".join(d if d is not None else p for d, p in zip(done, parts))
 
 
 def translate_line(text):

@@ -511,6 +511,9 @@ body.embed.has-savebar:not(.drawer-open) .toasts{bottom:calc(var(--savebar-h,60p
   .nav .nav-i{padding:11px 12px}
   .tabs button{padding:12px 14px}
   .seg button{padding:10px 14px}
+  /* 0.4.6: the small ones a finger still has to hit: help, copy a command, .conf, a problem chip, the menu */
+  .help .btn.icon-only,.cmd .btn,td.actions .btn.small,.menu-wrap .btn.icon-only{height:40px;min-width:40px}
+  button.chip.warn,.err-badge{min-height:40px}
 }
 @media (prefers-reduced-motion:reduce){*,*:before{transition:none!important}}
 
@@ -1088,7 +1091,7 @@ ol.marks li:before{content:counter(m);display:inline-grid;place-items:center;fle
 @media (max-width:900px){.setup-cols{grid-template-columns:minmax(0,1fr)}.wz-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:480px){.setup-head{flex-direction:column;gap:8px}.wz-step{padding:6px 10px;font-size:var(--fs-m)}.sch{overflow-x:auto;overscroll-behavior-x:contain}.sch-svg{min-width:440px}.sch figcaption{position:sticky;left:0}}
 .sch-svg{max-width:560px}.sch-svg.narrow{max-width:400px}
-@media (max-width:900px){body.embed .app{grid-template-columns:minmax(0,1fr)}body.embed .side{grid-column:1;grid-row:1}body.embed .top{grid-column:1;grid-row:2;padding:6px 0}body.embed .content{grid-row:3}body.embed .nav{gap:0}body.embed .nav .nav-i{padding:7px 6px;gap:5px}}
+@media (max-width:900px){body.embed.top-quiet .top{display:none}body.embed .app{grid-template-columns:minmax(0,1fr)}body.embed .side{grid-column:1;grid-row:1}body.embed .top{grid-column:1;grid-row:2;padding:6px 0}body.embed .content{grid-row:3}body.embed .nav{gap:0}body.embed .nav .nav-i{padding:7px 6px;gap:5px}}
 @media (max-width:600px){.banner{gap:6px}td.tunnel{white-space:normal}.cell-main{gap:8px}.row-ico{width:26px;height:26px}}
 
 @media (min-width:601px) and (max-width:1100px){table.connlog col.c-when{width:112px}table.connlog col.c-who{width:124px}table.connlog col.c-route{width:20%}table.connlog col.c-bytes{width:100px}}
@@ -1161,6 +1164,8 @@ table.about:focus{outline:none}
 .fs-s{font-size:var(--fs-s)!important}.fs-m{font-size:var(--fs-m)!important}
 .checks.col.tall{max-height:min(60vh,520px)}.shrink{width:1%}.bulk-bar{padding:10px 18px;border-bottom:1px solid var(--border)}
 .tight-list{margin:6px 0 0!important;padding-left:18px}.hint-sub{font-size:var(--fs-s)!important;margin:-6px 0 14px 40px!important}
+.srv-health{display:flex;flex-direction:column;align-items:flex-start;gap:2px}.srv-errs{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-s)}
+.dest-syntax code{white-space:nowrap;font-size:var(--fs-s)}
 textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-height:76px}textarea.ta-xl{min-height:220px}
 </style>
 </head>
@@ -1211,7 +1216,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 " · с их начала ↓ ": " · since they opened ↓ ",
 " · сейчас ": " · now ",
 " · сейчас ↓ ": " · now ↓ ",
-" · секции выбирают их в шаге «Куда отправлять»": " · sections pick them in the «Where to send» step",
+" · секции выбирают их в шаге «Куда отправлять»": " · sections pick them in the \"Where to send\" step",
 " · снова активны и оставлены: ": " · active again and kept: ",
 " · цель не ответила": " · the target did not answer",
 " · через sing-box-forkop": " · via sing-box-forkop",
@@ -1232,7 +1237,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 " забирает весь трафик точки входа": " takes all traffic of the entry",
 " забирает весь трафик этого устройства": " takes all traffic of this device",
 " и ": " and ",
-" и ещё ": " and more: ",
+" и ещё ": " + ",
 " из ": " of ",
 " изменены": " changed",
 " изменён": " changed",
@@ -1261,7 +1266,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 " секции ": " of the section ",
 " секция не сработает: весь её трафик заберёт ": " the section will not work: all its traffic is taken by ",
 " теперь «Напрямую».": " now \"Direct\".",
-" убран из секции; в «Серверах» он остался.": " removed from the section; it stays in «Servers».",
+" убран из секции; в «Серверах» он остался.": " removed from the section; it stays in \"Servers\".",
 " удалена.": " deleted.",
 " удалён.": " deleted.",
 " уже входят в ": " are already in ",
@@ -1320,7 +1325,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 ". Они хранятся только в этом браузере.": ". They are kept only in this browser.",
 ". Осталось нажать «Применить».": ". What is left is to press Apply.",
 ". Правка коснётся всех. Удалить сервер можно, когда ни одна секция его не использует.": ". An edit affects all of them. The server can be deleted once no section uses it.",
-". Секции выбирают их в шаге «Куда отправлять».": ". Sections pick them in the «Where to send» step.",
+". Секции выбирают их в шаге «Куда отправлять».": ". Sections pick them in the \"Where to send\" step.",
 ". Стрелки — по шагам.": ". Arrow keys step through.",
 ". Укажите устройство, чтобы учесть их.": ". Enter a device to take them into account.",
 "1 ч": "1 h",
@@ -1334,7 +1339,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "6 часов": "6 hours",
 ": ниже её трафик забирала бы эта секция.": ": below it, that section would take its traffic.",
 ": последние 1000 закрытых и 300 ошибок. ": ": the last 1000 closed and 300 errors. ",
-": причины ниже, в «Как идёт трафик».": ": the reasons are below, in «How traffic flows».",
+": причины ниже, в «Как идёт трафик».": ": the reasons are below, in \"How traffic flows\".",
 ": с ": ": from ",
 ": сервер не отвечает с ": ": the server hasn't responded since ",
 ": сервис сверяет его с реестром Роскомнадзора и списками заблокированных CDN и хранит запросы вместе с IP роутера.": ": the service compares it with the Roskomnadzor registry and the lists of blocked CDNs, and keeps requests together with the router's IP.",
@@ -1351,7 +1356,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "DNS не отвечает": "DNS is not answering",
 "DNS только для устройств": "DNS only for devices",
 "DNS устройств": "Devices' DNS",
-"DNS через sing-box не отвечает — устройства временно спрашивают DNS UniFi, FakeIP не выдаётся. Вернутся сами, когда DNS-сервер из настроек снова ответит. Если так подолгу — проверьте DNS-сервер или включите «DNS через секцию».": "DNS through sing-box is not answering: devices ask UniFi's DNS for now, and no FakeIP is given out. They come back by themselves once the DNS server of the settings answers again. If it lasts, check the DNS server or turn on «DNS through section».",
+"DNS через sing-box не отвечает — устройства временно спрашивают DNS UniFi, FakeIP не выдаётся. Вернутся сами, когда DNS-сервер из настроек снова ответит. Если так подолгу — проверьте DNS-сервер или включите «DNS через секцию».": "DNS through sing-box is not answering: devices ask UniFi's DNS for now, and no FakeIP is given out. They come back by themselves once the DNS server of the settings answers again. If it lasts, check the DNS server or turn on \"DNS through section\".",
 "DNS через секцию": "DNS through section",
 "DNS-сервер не ответил": "DNS server did not answer",
 "DNS-серверы": "DNS servers",
@@ -1381,23 +1386,22 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "VPN Client подключён к «": "VPN Client connected to “",
 "VPN Client с адресом 127.0.0.1:": "A VPN Client with the address 127.0.0.1:",
 "^HK-(.*)$ => Гонконг $1\n🇩🇪 => DE": "^HK-(.*)$ => Hong Kong $1\n🇩🇪 => DE",
-"example.com      домен и поддомены\n.ru              вся зона\nfull:api.x.com   только этот домен\nkeyword:google   слово в домене\nregex:^ads\\.\n1.1.1.1\n149.154.160.0/20\n# комментарий": "example.com      domain and subdomains\n.ru              whole zone\nfull:api.x.com   this domain only\nkeyword:google   word in domain\nregex:^ads\\.\n1.1.1.1\n149.154.160.0/20\n# comment",
 "https://…/list.srs, .json или текстовый список": "https://…/list.srs, .json, or a text list",
 "sing-box 1.14 в отдельном сетевом пространстве; VPN Client UniFi подключается к нему через NAT.": "sing-box 1.14 in its own network namespace; UniFi's VPN Client reaches it through NAT.",
 "systemctl не ответил. Проверьте по SSH:": "systemctl did not answer. Check over SSH:",
 "unikop не запустится сам, и панели не будет: после обновления выполните по SSH": "unikop will not start by itself, and there will be no panel: after the update run over SSH",
 "unikop сам не VPN: трафик секций уходит через ваш сервер. Обычно это подписка VPN-провайдера — https-адрес из его приложения или личного кабинета; подойдёт и одна ссылка vless://, trojan:// и т. п., или конфиг WireGuard.": "unikop is not a VPN itself: section traffic leaves through your server. Usually it is your VPN provider's subscription, an https address from its app or account page; a single vless://, trojan:// etc. link or a WireGuard config works too.",
-"unikop сам ответит им на DNS: сайты из списков получат FakeIP и откроются через сервер по имени, даже если DNS провайдера подменяет адреса. Вступит в силу после «Применить».": "unikop will answer their DNS itself: the sites in the lists get FakeIP and open through the server by name, even if the ISP's DNS swaps addresses. Takes effect after «Apply».",
+"unikop сам ответит им на DNS: сайты из списков получат FakeIP и откроются через сервер по имени, даже если DNS провайдера подменяет адреса. Вступит в силу после «Применить».": "unikop will answer their DNS itself: the sites in the lists get FakeIP and open through the server by name, even if the ISP's DNS swaps addresses. Takes effect after \"Apply\".",
 "«": "\"",
-"«Готово» в открытой панели": "«Done» in the open panel",
+"«Готово» в открытой панели": "\"Done\" in the open panel",
 "«Готово» сохранит правку в черновик, заработает она после «Применить».": "\"Done\" keeps the edit in the draft; it takes effect after \"Apply\".",
 "«Применить» запустит её снова, или по SSH:": "\"Apply\" starts it again, or over SSH:",
 "«Применить» не удастся: файл ядра не установлен": "Apply will fail: the core file is not installed",
 "«Применить» перезапустит службу unikop: соединения прервутся на пару секунд.": "\"Apply\" restarts the unikop service: connections drop for a couple of seconds.",
 "«Проверить» разберёт сохранённую ссылку снова.": "\"Check\" parses the saved link again.",
 "«Проверить» разберёт сохранённый конфиг снова.": "\"Check\" parses the saved config again.",
-"«Трафик»: соединения": "«Traffic»: connections",
-"«Трафик»: устройства": "«Traffic»: devices",
+"«Трафик»: соединения": "\"Traffic\": connections",
+"«Трафик»: устройства": "\"Traffic\": devices",
 "«шаблон => замена» по строке, регулярные выражения.": "One \"pattern => replacement\" per line, regular expressions.",
 "»": "\"",
 "» (для этого устройства) стоит ниже «": "\" (for this device) is below \"",
@@ -1408,7 +1412,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "» → напрямую, в черновике. Нажмите «Применить»; вернуть — в списке черновика.": "\" → direct, in the draft. Press \"Apply\"; undo it from the draft list.",
 "»)": "\")",
 "», поднимите её выше.": "\", move it higher.",
-"». Изменить — ": "». Change it in ",
+"». Изменить — ": "\". Change it in ",
 "». Сайты, которые подходят под обе, уходят в «": "\". Sites that match both go to \"",
 "»: ": "”: ",
 "»: секции проверяются сверху вниз. Чтобы они шли через «": "\": sections are checked top to bottom. To send them through \"",
@@ -1446,8 +1450,8 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Блокировки в России": "Blocking in Russia",
 "Блокируется": "Blocked",
 "Будет скачано ~%s МБ.": "About %s MB will be downloaded.",
-"В «Серверах» уже есть сервер ": "«Servers» already has a server ",
-"В «Серверах»: ": "In «Servers»: ",
+"В «Серверах» уже есть сервер ": "\"Servers\" already has a server ",
+"В «Серверах»: ": "In \"Servers\": ",
 "В архиве версии, состояние службы и конфиги. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны. Без логов разобрать сбой труднее, но домены сайтов в архив не попадут.": "The archive holds versions, the service state and the configs. Links, keys, passwords, HWID, server addresses and public IPs are taken out. Without the logs a failure is harder to work out, but no site domains go in.",
 "В имени не может быть «/»": "The name can't contain \"/\"",
 "В конец списка": "Move to bottom",
@@ -1555,6 +1559,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Группировать": "Group",
 "Группы по порядку: пока работает первая, трафик идёт через неё, иначе через следующую. Проверка каждые 30 секунд.": "Groups in order: traffic goes through the first group while it works, otherwise through the next. Checked every 30 seconds.",
 "Далее": "Next",
+"Два сервера: секция сама берёт самый быстрый из работающих. Изменить — в «Как выбирать сервер».": "Two servers: the section picks the fastest working one. Change it in \"How to choose a server\".",
 "Действие": "Action",
 "Действия с выбранными": "Actions on selected",
 "Длительность": "Duration",
@@ -1566,14 +1571,16 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Добавить карточку «Unikop» в Settings → VPN интерфейса UniFi Network. Файлы UniFi не меняются, и карточку можно убрать здесь же.": "Add a \"Unikop\" card to Settings → VPN in the UniFi Network interface. UniFi files are not changed, and the card can be removed here too.",
 "Добавить логи служб — в них видны сайты, которые открывали устройства": "Add the service logs — they show the sites devices opened",
 "Добавить секцию": "Add section",
+"Добавить сервер": "Add server",
+"Добавить точку входа": "Add entry point",
 "Добавить условия": "Add conditions",
 "Добавить:": "Add:",
 "Добавлены «Реклама» и «Российское». Осталось дать «Заблокированному» сервер.": "Added \"Ads\" and \"Russian\". Now give \"Blocked\" a server.",
-"Добавлены три секции; «Заблокированное» идёт через ": "Three sections added; «Blocked» goes through ",
+"Добавлены три секции; «Заблокированное» идёт через ": "Three sections added; \"Blocked\" goes through ",
 "Добавляет карточку «Unikop» в Settings → VPN интерфейса UniFi. Файлы UniFi не меняются: nginx отдаёт изменённые копии. После обновления UniFi встраивание повторяется само.": "Adds a “Unikop” card to Settings → VPN in the UniFi interface. UniFi's files are not changed: nginx serves patched copies. After a UniFi update the embedding is redone by itself.",
 "Добавьте группу или выберите другой способ": "Add a group or choose another way",
 "Добавьте ещё сервер или временно отправьте секцию напрямую.": "Add another server, or send the section direct for now.",
-"Добавьте подписку VPN-провайдера или отдельный сервер. Секции выбирают их в шаге «Куда отправлять», подписка скачивается один раз для всех.": "Add your VPN provider's subscription or a single server. Sections pick them in the «Where to send» step; a subscription is downloaded once for all of them.",
+"Добавьте подписку VPN-провайдера или отдельный сервер. Секции выбирают их в шаге «Куда отправлять», подписка скачивается один раз для всех.": "Add your VPN provider's subscription or a single server. Sections pick them in the \"Where to send\" step; a subscription is downloaded once for all of them.",
 "Добавьте сервер: ссылку, подписку, WireGuard или JSON sing-box": "Add a server: a link, subscription, WireGuard, or sing-box JSON",
 "Добавьте условия: что попадает в секцию": "Add conditions: what goes into the section",
 "Домены секций узнаются из самих соединений: по имени сайта в начале TLS- и HTTP-соединения (SNI, Host). DNS решает другое: кто видит, какие сайты открывают устройства, и какой адрес сайта получит прокси.": "Section domains are taken from the connections themselves: the site name at the start of a TLS or HTTP connection (SNI, Host). DNS decides something else: who sees which sites the devices open, and which address of a site the proxy gets.",
@@ -1804,10 +1811,10 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Новая сборка ": "New build ",
 "Новая секция": "New section",
 "Новая секция ": "New section ",
-"Новая секция (на «Секциях»)": "New section (on «Sections»)",
+"Новая секция (на «Секциях»)": "New section (on \"Sections\")",
 "Новая точка входа": "New entry point",
 "Новый сервер": "New server",
-"Новый сервер появится и в «Серверах»: там его можно выбрать для других секций.": "A new server also appears in «Servers», where other sections can pick it.",
+"Новый сервер появится и в «Серверах»: там его можно выбрать для других секций.": "A new server also appears in \"Servers\", where other sections can pick it.",
 "Новый сервер…": "New server…",
 "Новых записей нет с ": "No new entries since ",
 "Новых серьёзных ошибок нет уже несколько минут; проблема уйдёт из списка, когда её ошибки выйдут из окна 15 минут.": "No new serious errors for a few minutes; the problem leaves the list once its errors are older than 15 minutes.",
@@ -1862,7 +1869,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Открыть «Обзор»": "Open \"Overview\"",
 "Открыть «Подключение к UniFi»": "Open \"Connect to UniFi\"",
 "Открыть «Секции»": "Open \"Sections\"",
-"Открыть «Серверы»": "Open «Servers»",
+"Открыть «Серверы»": "Open \"Servers\"",
 "Открыть «Соединения»": "Open \"Connections\"",
 "Открыть как «Подписку»": "Open as \"Subscription\"",
 "Открыть как черновик": "Open as draft",
@@ -1926,14 +1933,14 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Переместить": "Move",
 "Переместить секцию выше (на её названии)": "Move the section up (on its name)",
 "Переместить секцию ниже": "Move the section down",
-"Переместить: «Порядок».": "To move: «Order».",
+"Переместить: «Порядок».": "To move: \"Order\".",
 "Переместить: стрелки или Alt+↑/↓ на названии.": "To move: the arrows or Alt+↑/↓ on the name.",
 "Пинг": "Ping",
 "По SSH:": "Over SSH:",
 "По адресу": "By address",
 "По возрастанию, сменить": "Ascending, change",
 "По нему проверяются серверы и интернет напрямую. Секция может задать свой в «Самый быстрый».": "Servers and the direct internet are checked against it. A section can set its own under \"Fastest\".",
-"По одному на строку. Домен без приставки включает поддомены.": "One per line. A domain without a prefix includes its subdomains.",
+"По одному на строку:": "One per line:",
 "По приоритету": "By priority",
 "По секциям": "By section",
 "По убыванию, сменить": "Descending, change",
@@ -1971,6 +1978,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Получено": "Received",
 "Получено + отдано, по секциям": "Received + sent, by section",
 "Получено за 6 ч": "Received in 6 h",
+"Понятно": "Got it",
 "Порт": "Port",
 "Порт на 127.0.0.1": "Port on 127.0.0.1",
 "Порт уже занят другой точкой входа": "Port is already used by another entry point",
@@ -2181,7 +2189,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Служба перезапустится, открытые соединения прервутся на пару секунд.": "The service will restart; open connections will drop for a couple of seconds.",
 "Служба перезапущена": "Service restarted",
 "Служба работает на уже запущенном процессе; следующий «Применить» или перезапуск не удастся.": "The service runs on the process already started; the next Apply or restart will fail.",
-"Служба сейчас пишет только «": "The service currently writes only «",
+"Служба сейчас пишет только «": "The service currently writes only \"",
 "Служба упала": "Service crashed",
 "Смотреть: страница": "To read it: the page",
 "Сначала IPv4": "Prefer IPv4",
@@ -2247,7 +2255,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "ТБ": "TB",
 "ТВ-приставки": "TV boxes",
 "Таблицей": "As a table",
-"Так сервер называется в «Серверах» и в секциях, которые его используют.": "The server's name in «Servers» and in the sections that use it.",
+"Так сервер называется в «Серверах» и в секциях, которые его используют.": "The server's name in \"Servers\" and in the sections that use it.",
 "Также разорвать открытые соединения — устройства переподключатся, и новые соединения пойдут по текущим секциям": "Also cut open connections: devices reconnect, and the new connections follow the current sections",
 "Такого адреса нет, или DNS недоступен. Если так со всеми сайтами — проверьте DNS роутера.": "No such address, or DNS is unreachable. If every site fails, check the router's DNS.",
 "Такой ID уже есть": "This ID already exists",
@@ -2399,7 +2407,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Это адрес подписки — открыт тип «Подписка».": "This is a subscription address — switched to the \"Subscription\" type.",
 "Это адрес подписки, а не ссылка сервера.": "This is a subscription address, not a server link.",
 "Это не конфигурация unikop: в файле нет списка секций.": "This is not a unikop configuration: the file has no list of sections.",
-"Этого сервера больше нет в «Серверах»: уберите его из секции.": "This server is no longer in «Servers»: remove it from the section.",
+"Этого сервера больше нет в «Серверах»: уберите его из секции.": "This server is no longer in \"Servers\": remove it from the section.",
 "Этот список": "This list",
 "Ядро": "Core",
 "Ядро не получило ответ от DNS-сервера. Если так со многими адресами — проверьте настройку DNS и связь роутера.": "The core got no answer from the DNS server. If many addresses fail like this, check the DNS setting and the router's connection.",
@@ -2412,6 +2420,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "адрес": "address",
 "адрес добавлен": "address added",
 "адрес есть ": "the address is ",
+"адрес или подсеть": "address or subnet",
 "адрес локальной сети — всегда напрямую": "a local network address: always direct",
 "адрес самого роутера — через туннель не ходит": "the router's own address: it never goes through the tunnel",
 "адреса": "addresses",
@@ -2440,13 +2449,13 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "включится": "turns on",
 "включится, другие условия": "turns on, other conditions",
 "возможно": "maybe",
-"возможно, ": "possibly ",
+"возможно, ": "maybe ",
 "возможно: ": "possibly: ",
 "вручную": "manual",
+"вся зона": "whole zone",
 "вся подсеть ": "the whole subnet ",
 "вход «": "entry \"",
 "выбор серверов": "server choice",
-"выбран сейчас; переключение между записями истории": "selected now; switched between history samples",
 "выбрано": "selected",
 "выбрано · не установлено": "chosen · not installed",
 "выкл.": "off",
@@ -2454,6 +2463,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "выключена — пропускается": "disabled — skipped",
 "выключится": "turns off",
 "выключится, другие условия": "turns off, other conditions",
+"выражение": "expression",
 "готово": "done",
 "д": "d",
 "давно не обновлялась": "not updated for a while",
@@ -2471,12 +2481,15 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "за 6 ч ↓ ": "last 6 h ↓ ",
 "забирает": "takes it",
 "закрыто": "closed",
+"замечание": "note",
+"замечаний": "notes",
+"замечания": "notes",
 "записей": "entries",
 "записи": "entries",
 "записи служб — в ": "service records are in ",
 "запись": "entry",
 "затихает": "fading",
-"и ещё ": "and more: ",
+"и ещё ": "+ ",
 "и ещё %s": "and %s more",
 "и куда они ушли": "and where they went",
 "идёт трафик: ": "traffic: ",
@@ -2490,6 +2503,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "или регулярное выражение": "or a regular expression",
 "иначе: ": "also differs: ",
 "исключённые устройства": "excluded devices",
+"комментарий": "comment",
 "любое": "any",
 "маршрут не построен": "no route traced",
 "мин": "min",
@@ -2533,7 +2547,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "не сработает: условия по устройствам": "won't work: device conditions",
 "не удалось загрузить перевод — проверьте связь с роутером": "could not load the translation — check the connection to the router",
 "неизвестно": "unknown",
-"нет в «Серверах»": "not in «Servers»",
+"нет в «Серверах»": "not in \"Servers\"",
 "нет данных": "no data",
 "нет ответа": "no answer",
 "нет сервера": "no server",
@@ -2620,6 +2634,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "рукопожатие ": "handshake ",
 "с": "s",
 "с Kill Switch": "with Kill Switch",
+"с поддоменами": "with subdomains",
 "с прошлого раза": "from the last time",
 "сайт": "site",
 "сайт в списке ": "the site is in the list ",
@@ -2660,6 +2675,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "сеть": "network",
 "слишком много перезапусков подряд": "too many restarts in a row",
 "слово в адресе": "word in the address",
+"слово в домене": "word in the domain",
 "служба не работает": "service not running",
 "совпадает с текущей": "same as the current one",
 "соединение": "connection",
@@ -2675,12 +2691,14 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "список не обновился": "list not updated",
 "ссылка": "link",
 "старейший обновлён ": "oldest updated ",
+"текущий выбор": "current choice",
 "только ": "only ",
 "только для устройств": "only for devices",
 "только из ": "only from ",
 "только с ": "only from ",
 "только что": "just now",
 "только этот адрес": "this address only",
+"только этот домен": "this domain only",
 "точек входа": "entry points",
 "точек входа нет · ": "no entry points · ",
 "точка входа": "entry point",
@@ -2923,6 +2941,11 @@ function helpLink(key, topic) {
       const show = pop.hidden;
       if (helpOpen && helpOpen !== pop) closeHelp();
       pop.hidden = !show; btn.setAttribute("aria-expanded", String(show)); helpOpen = show ? pop : null;
+      if (show) {
+        pop.style.left = "";
+        const over = pop.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
+        if (over > 0) pop.style.left = -Math.min(over, btn.getBoundingClientRect().left - 8) + "px";
+      }
     } }, icon("help"));
   pop._btn = btn;
   return h("span", { class: "help", onclick: (e) => e.stopPropagation() }, btn, pop);
@@ -3134,7 +3157,8 @@ async function saveAndApply(force) {
     await load(); await loadRuntime();
     const live = S.status.service === "active";
     const warnings = res.warnings || [];
-    S.notice = { kind: live ? "ok" : "err", title: live ? at + T(" — служба работает") : T("Сохранено в ") + fmtClock(Date.now() / 1000),
+    const ran = at + T(" — служба работает") + (warnings.length ? ", " + plural(warnings.length, "замечание", "замечания", "замечаний") : "");
+    S.notice = { kind: live ? "ok" : "err", title: live ? ran : T("Сохранено в ") + fmtClock(Date.now() / 1000),
       lines: applySummary(res), warnings, snapshot: live ? res.snapshot : null, snapshotAt: Date.now() / 1000 };
     rememberApply(live ? res.snapshot : null);
     if (live) probeServers(S.notice);
@@ -3876,6 +3900,7 @@ function renderTop() {
     kids.push(applyButton("", S.page === "monitor" ? T("Применить сохранённое") : null, S.page === "monitor"));
   }
   fill($("top-actions"), ...kids);
+  document.body.classList.toggle("top-quiet", si.dot === "ok" && kids.length <= 1 && !n);
   const bar = $("savebar");
   bar.hidden = !n;
   document.body.classList.toggle("has-savebar", !!n);
@@ -3994,7 +4019,7 @@ function go(page, replace) {
   }
   if (page === "settings") { S.setTab = full === "settings/system" ? "system" : "routing"; S.snaps.list = null; loadUpdate().then(() => S.page === "settings" && render()); loadLists(); }
   if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); loadLogs().then(() => S.page === "logs" && render()); }
-  if (page === "servers" && S.status && S.status.service === "active") loadRuntime().then(() => S.page === "servers" && !topDrawer() && render());
+  if (page === "servers" && S.status && S.status.service === "active") Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "servers" && !topDrawer() && render());
   if (page === "setup") { S.setupStep = null; monitorTimer = setupPoll(); loadRuntime().then(() => S.page === "setup" && render()); }
   const want = page === "monitor" ? monHash() : page === "settings" && S.setTab === "system" ? "#settings/system" : "#" + page;
   history[replace || location.hash === want ? "replaceState" : "pushState"](null, "", want);
@@ -4691,7 +4716,7 @@ function eventsCard() {
   const row = (e, cur) => h("tr", { class: cur ? "ev-now" : null },
     h("td", { class: "muted" }, cur ? T("сейчас") : fmtTime(e.ts)), h("td", {}, tagSection(e.group) || tagLabel(e.group)),
     h("td", {}, cur ? null : [tagLabel(e.from), h("span", { class: "muted" }, " → ")], tagLabel(e.to)),
-    h("td", { class: "muted hide-sm" }, cur ? T("выбран сейчас; переключение между записями истории") : e.reason));
+    h("td", { class: "muted hide-sm" }, cur ? T("текущий выбор") : e.reason));
   const body = ev.length ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Когда")), h("th", {}, T("Секция")), h("th", {}, T("Переключение")), h("th", { class: "hide-sm" }, T("Причина")))),
     h("tbody", {}, now.map((e) => row(e, true)), ev.slice(0, 20).map((e) => row(e, false))))
     : h("div", { class: "empty" }, T("Переключений пока нет. История пишется раз в минуту, пока работает панель."));
@@ -5114,9 +5139,16 @@ function routeStep(w, st, paint) {
         } }, T("Убрать"))));
   }) : h("div", { class: "empty" }, T("Серверов пока нет. Добавьте хотя бы один — или выберите «Напрямую»."))));
   const pick = (S.cfg.servers || []).filter((x) => !w.connections.some((c) => c.name === x.name));
-  const add = (c) => { w.connections.push({ type: "server", name: c.name }); paint(); focusKey("conn:" + (w.connections.length - 1)); };
+  const add = (c) => {
+    w.connections.push({ type: "server", name: c.name });
+    if (w.connections.length === 2 && serverMode(w) === "selector" && !st.modePicked) {
+      w.urltest.enabled = true;
+      toast(T("Два сервера: секция сама берёт самый быстрый из работающих. Изменить — в «Как выбирать сервер»."));
+    }
+    paint(); focusKey("conn:" + (w.connections.length - 1));
+  };
   out.push(h("div", { class: "toolbar wrap add-conns my-tools" },
-    pick.length ? [h("span", { class: "muted" }, T("Добавить:")), pick.map((x) => h("button", { class: "btn small" + (w.connections.length ? "" : " primary"), type: "button", "data-focus-key": "ref:" + x.name,
+    pick.length ? [h("span", { class: "muted" }, T("Добавить:")), pick.map((x) => h("button", { class: "btn small", type: "button", "data-focus-key": "ref:" + x.name,
       onclick: () => add(x) }, icon("plus"), x.name))] : null,
     h("button", { class: "btn small" + (w.connections.length || pick.length ? "" : " primary"), type: "button", "data-field": "add-conn", "data-focus-key": "add-conn",
       onclick: () => editSharedServer(null, paint, "link", add) }, pick.length ? T("Новый сервер…") : T("+ Сервер"))),
@@ -5125,6 +5157,7 @@ function routeStep(w, st, paint) {
   const ut = w.urltest, fb = w.fallback, mode = serverMode(w);
   if (w.connections.length < 2 && mode === "selector") return out;
   const setMode = (m) => {
+    st.modePicked = true;
     if (m === "urltest") { ut.enabled = true; fb.enabled = false; }
     else if (m === "fallback") { fb.enabled = true; if (!fb.groups.length) fb.groups = [{ name: T("Все серверы"), mode: "rest" }]; }
     else { ut.enabled = false; fb.enabled = false; }
@@ -5266,9 +5299,12 @@ function condStep(w, st, paint) {
     h("div", { class: "picked", "data-field": "lists" }, chips, h("button", { class: "btn small", type: "button", "data-focus-key": "lists-add", onclick: () => listsPicker(w, st, paint) }, w.lists.length ? T("+ Список") : T("Выбрать списки"))),
     caught.length ? h("span", { class: "warn" }, firstN(caught.map((id) => q(listTitle(id))), 2) + T(": сюда не попадёт, раньше сработает ") + q(cov.by["l:" + caught[0]]) + ".")
       : coveredN ? plural(coveredN, "список", "списка", "списков") + T(" уже входят в ") + firstN([...new Set(Object.values(by))], 2) + T(" — добавлять их не нужно.") : null));
-  out.push(field(T("Свои домены и IP"), bArea(w, "destinations", { class: "ta-3", "data-field": "dest", "data-focus-key": "dest", placeholder: T("example.com      домен и поддомены\n.ru              вся зона\nfull:api.x.com   только этот домен\nkeyword:google   слово в домене\nregex:^ads\\.\n1.1.1.1\n149.154.160.0/20\n# комментарий"),
+  out.push(field(T("Свои домены и IP"), bArea(w, "destinations", { class: "ta-3", "data-field": "dest", "data-focus-key": "dest", placeholder: "example.com\n149.154.160.0/20",
     oninput: (e) => { w.destinations = e.target.value; st.refresh(); } }),
-    T("По одному на строку. Домен без приставки включает поддомены.")));
+    h("span", { class: "dest-syntax" }, T("По одному на строку:"), " ",
+      [["example.com", "с поддоменами"], [".ru", "вся зона"], ["full:api.x.com", "только этот домен"], ["keyword:google", "слово в домене"],
+        ["regex:^ads\\.", "выражение"], ["1.1.1.1, 10.0.0.0/8", "адрес или подсеть"], ["#", "комментарий"]]
+        .map(([c, t], i) => [i ? " · " : null, h("code", {}, c), " ", T(t)]))));
 
   out.push(field(T("Наборы правил"), h("div", {},
     w.rule_sets.length ? h("div", { class: "list mb-8" }, w.rule_sets.map((r, i) => h("div", { class: "item" },
@@ -6182,9 +6218,12 @@ function persistWarn() {
     return h("div", { class: "svc-warn", "data-focus-key": "persist-warn", tabindex: "-1" },
       h("span", { class: "grow" }, T("После обновления прошивки UniFi unikop не запустится сам, и сеть через него пропадёт.")), persistFixButton("persist-fix-ov", "svc"));
   }
+  if (persistSeen()) return null;
   return h("div", { class: "svc-warn", "data-focus-key": "persist-warn", tabindex: "-1" },
-    h("span", {}, T("На этой прошивке unikop не возвращается сам после её обновления. После обновления выполните по SSH:")), " ", cmd("/data/unikop/app/bin/unikop boot"));
+    h("span", { class: "grow" }, T("На этой прошивке unikop не возвращается сам после её обновления. После обновления выполните по SSH:"), " ", cmd("/data/unikop/app/bin/unikop boot")),
+    h("button", { class: "btn small", type: "button", onclick: () => { try { localStorage.setItem("unikop.persistSeen", "1"); } catch (_) { /* private mode */ } render(); focusKey("svc"); } }, T("Понятно")));
 }
+const persistSeen = () => { try { return localStorage.getItem("unikop.persistSeen") === "1"; } catch (_) { return false; } };
 function persistRow(row) {
   const p = S.upd.data && S.upd.data.persist;
   if (!p) return null;
@@ -6699,7 +6738,7 @@ function stateText(x) {
 }
 VIEWS.servers = () => {
   const list = S.cfg.servers || [];
-  const add = h("button", { class: "btn primary", type: "button", "data-focus-key": "add-server", onclick: () => editSharedServer(null, render) }, icon("plus"), T("Добавить"));
+  const add = h("button", { class: "btn primary", type: "button", "data-focus-key": "add-server", onclick: () => editSharedServer(null, render) }, icon("plus"), T("Добавить сервер"));
   if (!list.length) return [card(T("Серверов пока нет"), T("Добавьте подписку VPN-провайдера или отдельный сервер. Секции выбирают их в шаге «Куда отправлять», подписка скачивается один раз для всех."), null,
     h("div", { class: "card-body" }, h("div", { class: "toolbar wrap" },
       h("button", { class: "btn primary", type: "button", "data-focus-key": "add-server", onclick: () => editSharedServer(null, render, "subscription") }, icon("plus"), T("Подписка провайдера")),
@@ -6737,7 +6776,13 @@ VIEWS.servers = () => {
     }
     if (!users.length) return h("span", { class: "muted" }, "—");
     const x = sharedServerState(c);
-    return delayBadge(x.d, x.failed);
+    const tags = users.map((u) => u.name + "/" + c.name);
+    const errs = S.connlog && !S.connlog.error ? recentErrors().filter((e) => tags.some((t) => viaServer(e, t))) : [];
+    if (!errs.length) return delayBadge(x.d, x.failed);
+    const tag = tags.find((t) => errs.some((e) => viaServer(e, t)));
+    return h("div", { class: "srv-health" }, delayBadge(x.d, x.failed), h("button", { class: "btn link-btn srv-errs", type: "button", "data-focus-key": "srv-errs:" + i,
+      onclick: (e) => { e.stopPropagation(); go("monitor/conns?state=error&srv=" + encodeURIComponent(tag)); } },
+      h("span", { class: "dot warn", "aria-hidden": "true" }), plural(errs.length, "ошибка", "ошибки", "ошибок") + T(" за 15 мин")));
   };
   const body = h("table", { class: "fit servers" }, h("thead", {}, h("tr", {}, h("th", {}, T("Сервер")), h("th", {}, T("Состояние")), h("th", { class: "hide-sm c-fmt" }, T("Формат")), h("th", { class: "hide-sm" }, T("Где используется")))),
     h("tbody", {}, list.map((c, i) => {
@@ -6780,7 +6825,7 @@ VIEWS.entries = () => {
   return [
     card(T("Все точки входа"), T("Точка входа — это VPN Client в UniFi: через него Policy Engine отправляет устройства в секции. Обычно хватает одной, до четырёх — если удобнее делить по сетям или VLAN."),
       h("div", { class: "toolbar" }, h("button", { class: "btn", type: "button", onclick: () => go("setup") }, icon("plug"), T("Подключение к UniFi")),
-        S.cfg.entries.length < 4 ? h("button", { class: "btn primary", onclick: () => editEntry(null), "data-focus-key": "add-entry" }, icon("plus"), T("Добавить")) : null),
+        S.cfg.entries.length < 4 ? h("button", { class: "btn primary", onclick: () => editEntry(null), "data-focus-key": "add-entry" }, icon("plus"), T("Добавить точку входа")) : null),
       body, { help: helpLink("setup", T("Точки входа")) }),
   ];
 };
@@ -7374,7 +7419,16 @@ const serviceUp = () => S.status && S.status.service === "active";
 
 const CAT = { direct: "\u0001direct", block: "\u0001block", other: "\u0001other" };
 const CAT_SLOTS = 7;
+let catMemo = new Map(), catMemoCfg = null, catMemoSaved = null, catMemoN = -1;
 function targetCat(key) {
+  if (catMemoCfg !== S.cfg || catMemoSaved !== S.saved || catMemoN !== S.cfg.sections.length) {
+    catMemo = new Map(); catMemoCfg = S.cfg; catMemoSaved = S.saved; catMemoN = S.cfg.sections.length;
+  }
+  let v = catMemo.get(key);
+  if (v === undefined) { v = targetCatOf(key); catMemo.set(key, v); }
+  return v;
+}
+function targetCatOf(key) {
   const m = /^(direct|block)\|([\s\S]*)$/.exec(key);
   let name;
   if (m) { const sec = /=>/.test(m[2]) ? ruleSection(m[2]) : null; if (!sec) return m[1] === "block" ? CAT.block : CAT.direct; name = sec.name; }
@@ -7420,17 +7474,23 @@ const catOrder = (cats) => Object.keys(cats).filter((k) => cats[k] > 0).sort((a,
 const swatch = (k) => h("i", { class: "key " + catInfo(k).cls, style: "background-color:" + catInfo(k).color });
 
 const STEP = 300;
-function timeline(series) {
+const lineMemo = new WeakMap();
+function timeline(series, noCats) {
   const now = (S.clients && S.clients.live_at) || Date.now() / 1000;
   const end = Math.floor(now / 60) * 60, n = 72, t0 = end - n * STEP;
-  const down = new Array(n).fill(0), up = new Array(n).fill(0), cats = Array.from({ length: n }, () => ({}));
+  const one = noCats && series.length === 1 && series[0] && typeof series[0] === "object" ? series[0] : null;
+  const hit = one && lineMemo.get(one);
+  if (hit && hit.t0 === t0) return hit;
+  const down = new Array(n).fill(0), up = new Array(n).fill(0), cats = noCats ? null : Array.from({ length: n }, () => ({}));
   for (const s of series) for (const [t, u, d, tg] of s) {
     const i = Math.floor((t - t0) / STEP);
     if (i < 0 || i >= n) continue;
     up[i] += u / STEP; down[i] += d / STEP;
-    for (const [k, v] of Object.entries(tg || {})) { const c = targetCat(k); cats[i][c] = (cats[i][c] || 0) + v / STEP; }
+    if (cats) for (const k in tg || {}) { const c = targetCat(k); cats[i][c] = (cats[i][c] || 0) + tg[k] / STEP; }
   }
-  return { t0, n, up, down, cats };
+  const tl = { t0, n, up, down, cats };
+  if (one) lineMemo.set(one, tl);
+  return tl;
 }
 function niceMax(v) {  // in bytes per second, rounded so the axis reads in round bits
   const bits = v * 8;
@@ -7550,7 +7610,7 @@ function chartModeSeg(onChange) {
   return h("div", { class: "seg small", role: "group", "aria-label": T("Что показывать на графике") }, b("dir", T("Направление")), b("sec", T("Секции")));
 }
 function rateSpark(series, max) {
-  const tl = timeline([series]), ns = "http://www.w3.org/2000/svg";
+  const tl = timeline([series], true), ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   const peak = tl.down.reduce((b, v, i) => (v > tl.down[b] ? i : b), 0);
   svg.setAttribute("class", "rspark"); svg.setAttribute("viewBox", "0 0 " + (tl.n - 1) + " 24"); svg.setAttribute("preserveAspectRatio", "none");
@@ -7562,7 +7622,7 @@ function rateSpark(series, max) {
   svg.append(p);
   return svg;
 }
-const seriesPeak = (series) => Math.max(0, ...timeline([series]).down);
+const seriesPeak = (series) => Math.max(0, ...timeline([series], true).down);
 function sparkCell(series, max) {
   const pk = seriesPeak(series);
   return [rateSpark(series, max), h("div", { class: "spark-peak muted", "aria-hidden": "true" }, pk > 0 ? T("пик ") + fmtRate(pk) : T("нет трафика"))];
@@ -7741,7 +7801,7 @@ function devicesView() {
   const cats = {};
   devs.forEach((d) => { for (const [k, v] of Object.entries(d.cats)) cats[k] = (cats[k] || 0) + v; });
   const filterInput = h("input", { type: "search", value: S.devFilter, "aria-label": T("Фильтр устройств"), placeholder: T("Имя или IP"),
-    oninput: (e) => { S.devFilter = e.target.value; paintMonitor(true); syncMonHash(); } });
+    oninput: (e) => { S.devFilter = e.target.value; searchPaint(); } });
   const chartBox = h("div", { class: "card-body", id: "devices-chart" });
   const head = h("div", { class: "chart-tools" });
   const paintChart = () => { const ds = deviceList(), tl = timeline(ds.map((d) => d.series)); fill(chartBox, rateChart(tl, { label: T("Все устройства"), now: serviceUp() ? liveTotal(ds) : null })); fill(head, chartLegend(tl), chartModeSeg(paintChart)); };
@@ -7953,15 +8013,19 @@ function detailRow(c) {
 const MID_JOURNAL = matchMedia("(min-width:601px) and (max-width:1100px)");
 const compactJournal = () => MID_JOURNAL.matches;
 MID_JOURNAL.addEventListener("change", () => { if (S.page === "monitor") paintMonitor(true); });
+let savedSeen = null, savedGen = 0;
+const cfgGen = () => { if (S.saved !== savedSeen) { savedSeen = S.saved; savedGen++; } return savedGen; };
+const rowSig = (c, sev) => [JSON.stringify(c), connOpen.has(c.key), compactJournal(), sev, c.source ? deviceName(c.source) : "", c.maybe && c.maybe.length ? deviceName(c.maybe[0]) : "",
+  LANG, new Date().toDateString(), savedGen].join("\u0001");
 function connRow(c, recent) {
   const toggle = (e) => { if (!e.target.closest("button,a,code,select,summary")) toggleRow(c.key); };
   if (c.state === "error") {
-    const dg = errDiagnosis(c), sev = errSeverity(c, recent);
-    return [h("tr", { class: "err-row clickable sev-" + sev, onclick: toggle }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
+    const dg = errDiagnosis(c), sev = errSeverity(c, recent), sig = rowSig(c, sev);
+    return [h("tr", { class: "err-row clickable sev-" + sev, onclick: toggle, "data-sig": sig }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
       h("td", { colspan: compactJournal() ? "2" : "3", class: "num muted rep" }, c.repeat > 1 ? "×" + c.repeat + T(" с ") + fmtStamp(c.first) : "")),
-      h("tr", { class: "err-diag sev-" + sev, onclick: toggle }, h("td", {}), h("td", { colspan: compactJournal() ? "5" : "6" }, h("span", { class: "err-title" }, dg.title), h("span", { class: "muted" }, " — " + dg.cause)))];
+      h("tr", { class: "err-diag sev-" + sev, onclick: toggle, "data-sig": "d" + sig }, h("td", {}), h("td", { colspan: compactJournal() ? "5" : "6" }, h("span", { class: "err-title" }, dg.title), h("span", { class: "muted" }, " — " + dg.cause)))];
   }
-  return h("tr", { class: (c.state === "closed" ? "closed " : "") + "clickable", onclick: toggle }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
+  return h("tr", { class: (c.state === "closed" ? "closed " : "") + "clickable", onclick: toggle, "data-sig": rowSig(c, "") }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
     compactJournal() ? null : h("td", { class: "num muted dur" }, c.dur == null ? "—" : fmtDur(c.dur)),
     h("td", { class: "num muted bytes" }, "↓\u00a0" + fmtBytes(c.down)), h("td", { class: "num muted bytes" }, "↑\u00a0" + fmtBytes(c.up)));
 }
@@ -8010,6 +8074,7 @@ function chipsRow() {
 }
 let connViewOpen = false;
 function monitorRows() {
+  cfgGen();
   const log = S.connlog, ready = log && !log.error;
   const all = connFiltered(connEntries()), recent = recentErrors();
   const counts = { all: all.length, open: 0, closed: 0, error: 0 };
@@ -8209,8 +8274,15 @@ function paintCounts() {
   const nav = document.querySelector('#nav [data-page="monitor"] .count');
   if (nav) { nav.textContent = np || ""; nav.hidden = !np; }
 }
+let searchTimer = 0;
+function searchPaint() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { if (S.page === "monitor") { paintMonitor(true); syncMonHash(); } }, 150);
+}
 function paintMonitor(force) {
   refill("fail-summary", failuresCard());
+  const nc = document.querySelector('.nav [data-page="monitor"] .count'), mp = PAGES.find((x) => x[0] === "monitor");
+  if (nc && mp) nc.replaceWith(navCount(mp));
   paintCounts();
   if (S.monView === "devices") {
     const body = $("devices-body");
@@ -8251,8 +8323,8 @@ function morph(parent, kids) {
   if (old.length !== kids.length) return fill(parent, kids);
   kids.forEach((k, i) => {
     const o = old[i];
-    if (o.outerHTML === k.outerHTML) return;
     const ot = o.querySelector && o.querySelector("table.connlog"), nt = k.querySelector && k.querySelector("table.connlog");
+    if (!(ot && nt) && o.outerHTML === k.outerHTML) return;
     if (o.tagName === k.tagName && o.className === k.className && ot && nt && ot.tHead && nt.tHead && ot.tHead.outerHTML === nt.tHead.outerHTML && ot.className === nt.className) {
       morphRows(ot.tBodies[0], nt.tBodies[0]);
       [...k.children].forEach((c, j) => { if (!c.contains(nt) && o.children[j] && o.children[j].outerHTML !== c.outerHTML) o.children[j].replaceWith(c); });
@@ -8264,8 +8336,9 @@ function morph(parent, kids) {
 function morphRows(ob, nb) {
   if (!ob || !nb) return;
   const pool = new Map();
-  for (const r of ob.children) { const sig = r.outerHTML; (pool.get(sig) || pool.set(sig, []).get(sig)).push(r); }
-  const next = [...nb.children].map((r) => { const same = pool.get(r.outerHTML); return same && same.length ? same.shift() : r; });
+  const sigOf = (r) => (r.dataset.sig ? "s" + r.dataset.sig : r.outerHTML);
+  for (const r of ob.children) { const sig = sigOf(r); (pool.get(sig) || pool.set(sig, []).get(sig)).push(r); }
+  const next = [...nb.children].map((r) => { const same = pool.get(sigOf(r)); return same && same.length ? same.shift() : r; });
   const keep = new Set(next);
   let ref = ob.firstChild;
   for (const r of next) {
@@ -8316,7 +8389,7 @@ function switchView(k) {
 function connectionsView() {
   const filterInput = h("input", { type: "search", value: S.filter, "aria-label": T("Фильтр соединений"), placeholder: T("Сайт, IP, устройство"), "data-focus-key": "conn-filter",
     title: T("Сайт, IP, устройство, секция, сервер или сервис (youtube, telegram…)"),
-    oninput: (e) => { S.filter = e.target.value; connLimit = 200; paintMonitor(true); syncMonHash(); } });
+    oninput: (e) => { S.filter = e.target.value; connLimit = 200; searchPaint(); } });
   const C = S.connClear || (S.connClear = { ask: false, closeOpen: false, busy: false });
   const clearBtn = h("span", { class: "menu-wrap" },
     h("button", { class: "btn icon-only", type: "button", "aria-label": T("Ещё действия"), title: T("Ещё действия"), "aria-haspopup": "menu", "aria-expanded": String(!!C.menu), "data-focus-key": "conn-menu",

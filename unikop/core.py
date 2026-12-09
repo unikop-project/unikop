@@ -25,6 +25,7 @@ import urllib.request
 from .generator import DNS_TWIN_TAG, NS_CORES, NS_IP, ConfigError, client_conf as _client_conf, generate, validate_entries
 from .links import parse_subscription
 from .formats import counts as format_counts, link_format, outbound_format
+from . import i18n
 from .i18n import tr
 
 SERVICE = "unikop"
@@ -458,14 +459,17 @@ def _note_sub_error(key, reason):
         if os.path.exists(_error_path(key)):
             os.unlink(_error_path(key))
         return
-    write_atomic(_error_path(key), json.dumps({"error": reason, "at": int(time.time())}, ensure_ascii=False))
+    # kept in Russian, shown in the language of whoever reads it (0.4.6)
+    write_atomic(_error_path(key), json.dumps({"error": i18n.to_russian(reason), "at": int(time.time())}, ensure_ascii=False))
 
 
 def _sub_error(key):
     try:
         with open(_error_path(key), encoding="utf-8") as f:
             e = json.load(f)
-        return e if isinstance(e, dict) and e.get("error") else None
+        if not (isinstance(e, dict) and e.get("error")):
+            return None
+        return dict(e, error=i18n.translate_line(str(e["error"])))
     except (OSError, ValueError):
         return None
 
@@ -850,7 +854,7 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
                     _note_failure("rs:" + key)
                 # a refused tunnel names who refused it (the section's server, with «Скачивать через секцию»)
                 why = fetch_reason(exc, via) if "Tunnel connection failed" in str(exc) else str(exc)
-                log[key] = {"at": time.time(), "error": why[:300]}
+                log[key] = {"at": time.time(), "error": i18n.to_russian(why)[:300]}
                 label = url.rsplit("/", 1)[-1] if kind == "list" else url
                 warnings.append(tr("список %s не обновлён%s: %s") % (
                     label, tr(" (используется прежний)") if current else "", why))
@@ -916,7 +920,7 @@ def lists_status(cfg=None, now=None):
         lid = of_key(key) if kind == "list" else None
         last = state.get(key) if isinstance(state.get(key), dict) else {}
         item = {"key": key, "url": url, "list": lid, "title": title(lid) if lid else None, "with_ips": with_ips,
-                "file": None, "error": last.get("error"), "tried_at": last.get("at"), "next_at": None}
+                "file": None, "error": i18n.translate_line(last["error"]) if last.get("error") else None, "tried_at": last.get("at"), "next_at": None}
         if cur:
             st = os.stat(cur)
             item["file"] = {"format": "srs" if cur.endswith(".srs") else "json", "size": st.st_size, "updated_at": st.st_mtime}
