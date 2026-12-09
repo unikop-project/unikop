@@ -237,6 +237,9 @@ html:not([data-input=key]) .drawer header h3:focus-visible,html:not([data-input=
 details.raw{margin-top:6px;font-size:var(--fs-s);color:var(--muted)}
 details.raw summary{cursor:pointer;width:max-content}
 details.raw code{display:block;margin-top:4px;white-space:pre-wrap}
+details.raw.inline{display:inline;margin-top:0}
+details.raw.inline summary{display:inline;width:auto}
+details.raw.inline[open] summary{display:block}
 .field{margin-bottom:16px}
 /* Settings pages are wide; a short value does not need a 1100px box. Fields in a row keep their cell. */
 .card-body>.field>:is(input,select,textarea,.unit,.secret),.card-body>details>.field>:is(input,select,textarea),.card-body>.field>.url-preset,.card-body>.field>.devices{max-width:560px}
@@ -285,6 +288,7 @@ label.checks{flex-wrap:nowrap;align-items:flex-start;gap:0}label.checks>.switch{
 .unit select{width:auto;flex:none}
 .unit span{color:var(--faint);font-size:var(--fs-m)}
 .preview{font-size:var(--fs-m);padding:8px 10px;border-radius:var(--radius);background:var(--surface-2);border:1px solid var(--border);margin-top:8px}
+.check-row{margin:-8px 0 16px}
 .preview.idle{background:none;border:1px dashed var(--border-strong);color:var(--muted)}
 .preview.err{color:var(--red-text);background:var(--red-soft);border-color:transparent}
 .preview .names{color:var(--muted);font-size:var(--fs-mono);margin-top:4px;overflow-wrap:anywhere}

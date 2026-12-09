@@ -545,7 +545,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         "info": core.subscription_info(cfg).get(key)})
 
     def h_get_runtime(self, rest):
-        self.send(200, core.runtime())
+        r = core.runtime()
+        hist = getattr(self.server, "history", None)
+        if hist is not None and hist.last_read:
+            r["rate"] = hist.live_total()
+        self.send(200, r)
 
     def h_post_groups(self, rest):
         if len(rest) != 2:

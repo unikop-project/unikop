@@ -380,8 +380,8 @@ function orderButtons(list, i, after, name) {
   return h("span", { class: "order", onclick: (e) => e.stopPropagation() }, up, down);
 }
 const rowLink = (text, onclick, key, onkeydown) => h("button", { type: "button", class: "row-link", "data-focus-key": key, onkeydown, onclick: (e) => { e.stopPropagation(); onclick(); } }, text);
-function secret(o, k, placeholder, key) {
-  const inp = h("input", { type: "password", value: o[k] || "", placeholder, autocomplete: "off", spellcheck: "false", "data-field": key, oninput: (e) => { o[k] = e.target.value; } });
+function secret(o, k, placeholder, key, after) {
+  const inp = h("input", { type: "password", value: o[k] || "", placeholder, autocomplete: "off", spellcheck: "false", "data-field": key, oninput: (e) => { o[k] = e.target.value; if (after) after(e); } });
   return h("div", { class: "secret" }, inp, h("button", { class: "btn small", type: "button", "aria-pressed": "false", onclick: (e) => {
     const show = inp.type === "password"; inp.type = show ? "text" : "password";
     e.currentTarget.textContent = show ? T("Скрыть") : T("Показать"); e.currentTarget.setAttribute("aria-pressed", String(show));

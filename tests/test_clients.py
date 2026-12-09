@@ -29,6 +29,13 @@ class Traffic(unittest.TestCase):
         self.assertEqual(snap["live"], {})  # nothing open now
         self.assertEqual(snap["live_at"], 660)
 
+    def test_live_total_is_the_speed_of_all_devices_now(self):
+        h = History()
+        self.assertEqual(h.live_total(), {"up": 0, "down": 0, "at": None})
+        h.record_traffic([conn("a", "10.0.0.5", 0, 0), conn("c", "10.0.0.7", 0, 0)], now=600)
+        h.record_traffic([conn("a", "10.0.0.5", 100, 5000), conn("c", "10.0.0.7", 50, 1000)], now=610)
+        self.assertEqual(h.live_total(), {"up": 15, "down": 600, "at": 610})
+
     def test_counter_reset_and_missing_fields_do_not_count_negative(self):
         h = History()
         h.record_traffic([conn("a", "10.0.0.5", 500, 500)], now=0)

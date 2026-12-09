@@ -10,7 +10,9 @@ function applyNowButton(label) {
 const trafficLine = (rt) => {
   const devs = new Set((rt.connections || []).map((c) => c.source).filter(Boolean)).size;
   return plural(rt.total.count, "открытое соединение", "открытых соединения", "открытых соединений") + (devs ? T(" от ") + plural(devs, "устройства", "устройств", "устройств") : "")
-    + " · " + T("передали ") + "↓ " + fmtBytes(rt.total.down) + " ↑ " + fmtBytes(rt.total.up);
+    // 0.4.7 (F14): the speed now, as the chart beside it; bytes since the connections opened said little.
+    + " · " + (rt.rate ? T("сейчас ") + "↓\u00a0" + fmtRate(rt.rate.down) + " ↑\u00a0" + fmtRate(rt.rate.up)
+      : T("передали ") + "↓ " + fmtBytes(rt.total.down) + " ↑ " + fmtBytes(rt.total.up));
 };
 
 VIEWS.overview = () => {

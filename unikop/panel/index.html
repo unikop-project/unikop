@@ -237,6 +237,9 @@ html:not([data-input=key]) .drawer header h3:focus-visible,html:not([data-input=
 details.raw{margin-top:6px;font-size:var(--fs-s);color:var(--muted)}
 details.raw summary{cursor:pointer;width:max-content}
 details.raw code{display:block;margin-top:4px;white-space:pre-wrap}
+details.raw.inline{display:inline;margin-top:0}
+details.raw.inline summary{display:inline;width:auto}
+details.raw.inline[open] summary{display:block}
 .field{margin-bottom:16px}
 /* Settings pages are wide; a short value does not need a 1100px box. Fields in a row keep their cell. */
 .card-body>.field>:is(input,select,textarea,.unit,.secret),.card-body>details>.field>:is(input,select,textarea),.card-body>.field>.url-preset,.card-body>.field>.devices{max-width:560px}
@@ -285,6 +288,7 @@ label.checks{flex-wrap:nowrap;align-items:flex-start;gap:0}label.checks>.switch{
 .unit select{width:auto;flex:none}
 .unit span{color:var(--faint);font-size:var(--fs-m)}
 .preview{font-size:var(--fs-m);padding:8px 10px;border-radius:var(--radius);background:var(--surface-2);border:1px solid var(--border);margin-top:8px}
+.check-row{margin:-8px 0 16px}
 .preview.idle{background:none;border:1px dashed var(--border-strong);color:var(--muted)}
 .preview.err{color:var(--red-text);background:var(--red-soft);border-color:transparent}
 .preview .names{color:var(--muted);font-size:var(--fs-mono);margin-top:4px;overflow-wrap:anywhere}
@@ -2352,7 +2356,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Устройства остаются на sing-box: пока его DNS-сервер не отвечает, у них не открываются сайты, но имена не видит ни UniFi, ни провайдер. Остановка службы unikop всё равно возвращает устройства на DNS UniFi.": "Devices stay on sing-box: while its DNS server is silent, sites do not open for them, but neither UniFi nor the provider sees the names. Stopping the unikop service still sends devices back to UniFi DNS.",
 "Устройства получают для сайтов из списков адрес 198.18.x.x, а sing-box подключается к серверу по имени сайта — не по адресу, который выдал чужой DNS. Только для устройств выше: устройство, чей трафик идёт мимо unikop, по такому адресу никуда не попадёт.": "Devices get a 198.18.x.x address for the sites in the lists, and sing-box connects through the server by the site's name, not by the address some other DNS gave out. Only for the devices above: a device whose traffic bypasses unikop gets nowhere with such an address.",
 "Устройства попадают в секции unikop через WireGuard VPN Client в UniFi Network. Пять шагов, около пяти минут; панель проверяет роутер сама и отмечает, что уже сделано.": "Devices reach unikop's sections through a WireGuard VPN Client in UniFi Network. Five steps, about five minutes; the panel checks the router itself and marks what is done.",
-"Устройства спрашивают DNS у UniFi, а он — у провайдера: провайдер видит имена всех сайтов, и прокси получает адрес, который выдал провайдер. Ниже — DNS для запросов, которые устройства сами шлют на внешние серверы (8.8.8.8 и т. п.).": "Devices ask UniFi for DNS, and UniFi asks the ISP: the ISP sees the names of all sites, and the proxy gets the address the ISP gave. Below is the DNS for queries devices send to outside servers themselves (8.8.8.8 and so on).",
+"Устройства спрашивают DNS у UniFi, а он — у провайдера: провайдер видит имена всех сайтов, и прокси получает адрес, который выдал провайдер. В «Дополнительно» — DNS для запросов, которые устройства сами шлют на внешние серверы (8.8.8.8 и т. п.).": "Devices ask UniFi for DNS, and UniFi asks the ISP: the ISP sees the names of all sites, and the proxy gets the address the ISP gave. Under \"Advanced\" is the DNS for queries devices send to outside servers themselves (8.8.8.8 and so on).",
 "Устройства → правило UniFi (Policy Engine) → ": "Devices → UniFi rule (Policy Engine) → ",
 "Устройство": "Device",
 "Устройство без имени: задайте ему имя в UniFi (Client Devices) — здесь оно появится само.": "A device has no name: name it in UniFi (Client Devices) and it shows here.",
@@ -2510,6 +2514,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "мин ": "min ",
 "мс": "ms",
 "на CDN под ограничениями: ": "on a restricted CDN: ",
+"на роутере нет нужной системной программы": "a system program the router needs is missing",
 "набор правил": "rule set",
 "набора правил": "rule sets",
 "наборах правил": "rule sets",
@@ -2620,6 +2625,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "проверено в ": "checked at ",
 "проверить не удалось": "check failed",
 "проверка ": "checked ",
+"прокси в системе роутера не пропустил запрос": "the proxy set in the router's system refused the request",
 "работает ": "running for ",
 "работала до ": "ran until ",
 "раз": "times",
@@ -2631,6 +2637,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "резерв": "fallback",
 "рекомендуем": "recommended",
 "рекомендуется": "recommended",
+"роутер не принял сетевое правило": "the router did not accept a network rule",
 "рукопожатие ": "handshake ",
 "с": "s",
 "с Kill Switch": "with Kill Switch",
@@ -2970,8 +2977,28 @@ function plainError(msg) {
   return { text: m, raw: null };
 }
 function errorText(msg, extra) {
-  const p = plainError(msg);
+  let p = plainError(msg);
+  if (!p.raw) { const n = noteParts(msg); if (n.raw) p = { text: n.lead, raw: String(msg) }; }
   return [h("div", {}, p.text), extra || null, p.raw ? h("details", { class: "raw" }, h("summary", {}, T("Подробности")), h("code", {}, p.raw)) : null];
+}
+const NOTE_CAUSES = [
+  [/HTTPS_PROXY/, () => T("прокси в системе роутера не пропустил запрос")],
+  [/не найдена команда|command \S+ not found/i, () => T("на роутере нет нужной системной программы")],
+  [/RTNETLINK|\bip6? (?:-\d )?(?:rule|route|link|netns|addr)\b|ip6?tables|\bnft\b/i, () => T("роутер не принял сетевое правило")],
+];
+function noteParts(msg) {
+  const m = String(msg || "");
+  for (const [re, cause] of NOTE_CAUSES) {
+    const i = m.search(re);
+    if (i < 0) continue;
+    const cut = m.lastIndexOf(": ", i);  // the colon that introduces the cause
+    return { lead: (cut > 0 ? m.slice(0, cut) + ": " : "") + cause() + ".", raw: cut > 0 ? m.slice(cut + 2) : m };
+  }
+  return { lead: m, raw: null };
+}
+function noteView(msg) {
+  const p = noteParts(msg);
+  return p.raw ? [p.lead, " ", h("details", { class: "raw inline" }, h("summary", {}, T("Подробности")), h("code", {}, p.raw))] : p.lead;
 }
 
 const S = { saved: null, cfg: null, status: null, runtime: null, lists: [], page: "overview", busy: false, filter: "", secFilter: "", notice: null, connSort: { k: "start", dir: -1 }, connState: "all", connWindow: "15", connGroup: "none", connDev: "", connSrv: "", chartMode: "dir", connlog: null, monPaused: false, monView: "devices", devSort: { k: "total", dir: -1 }, devFilter: "", devShow: "all", devForget: { ask: false, busy: false }, clients: null, subErr: {} };
@@ -3947,7 +3974,7 @@ function noticeBanner() {
         n.kind === "ok" ? h("div", { class: "attn-h" }, T("Обратите внимание")) : null,
         h("ul", { class: "notes" }, n.warnings.map((w) => {
           const srv = (S.cfg.servers || []).find((c) => w.includes("«" + c.name + "»"));
-          return h("li", {}, n.kind === "err" ? errorText(w) : w,
+          return h("li", {}, n.kind === "err" ? errorText(w) : noteView(w),
             srv ? [" ", h("button", { class: "btn link-btn", type: "button", onclick: () => { if (S.page !== "servers") go("servers"); editSharedServer(srv, render); } }, T("Открыть сервер"))] : null);
         }))) : null,
       n.applyErr ? h("div", { class: "hint" }, T("Почему не запустилось — в журнале:"), " ", cmd("journalctl -u unikop -n 50")) : null,
@@ -4379,8 +4406,8 @@ function orderButtons(list, i, after, name) {
   return h("span", { class: "order", onclick: (e) => e.stopPropagation() }, up, down);
 }
 const rowLink = (text, onclick, key, onkeydown) => h("button", { type: "button", class: "row-link", "data-focus-key": key, onkeydown, onclick: (e) => { e.stopPropagation(); onclick(); } }, text);
-function secret(o, k, placeholder, key) {
-  const inp = h("input", { type: "password", value: o[k] || "", placeholder, autocomplete: "off", spellcheck: "false", "data-field": key, oninput: (e) => { o[k] = e.target.value; } });
+function secret(o, k, placeholder, key, after) {
+  const inp = h("input", { type: "password", value: o[k] || "", placeholder, autocomplete: "off", spellcheck: "false", "data-field": key, oninput: (e) => { o[k] = e.target.value; if (after) after(e); } });
   return h("div", { class: "secret" }, inp, h("button", { class: "btn small", type: "button", "aria-pressed": "false", onclick: (e) => {
     const show = inp.type === "password"; inp.type = show ? "text" : "password";
     e.currentTarget.textContent = show ? T("Скрыть") : T("Показать"); e.currentTarget.setAttribute("aria-pressed", String(show));
@@ -4479,7 +4506,8 @@ function applyNowButton(label) {
 const trafficLine = (rt) => {
   const devs = new Set((rt.connections || []).map((c) => c.source).filter(Boolean)).size;
   return plural(rt.total.count, "открытое соединение", "открытых соединения", "открытых соединений") + (devs ? T(" от ") + plural(devs, "устройства", "устройств", "устройств") : "")
-    + " · " + T("передали ") + "↓ " + fmtBytes(rt.total.down) + " ↑ " + fmtBytes(rt.total.up);
+    + " · " + (rt.rate ? T("сейчас ") + "↓\u00a0" + fmtRate(rt.rate.down) + " ↑\u00a0" + fmtRate(rt.rate.up)
+      : T("передали ") + "↓ " + fmtBytes(rt.total.down) + " ↑ " + fmtBytes(rt.total.up));
 };
 
 VIEWS.overview = () => {
@@ -6583,7 +6611,8 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       linkBox = h("div", { class: "secret secret-link" }, h("span", { class: "mono small grow" }, linkSummary(c.link)),
         h("button", { class: "btn small", type: "button", "data-focus-key": "link-show", onclick: () => { linkBox.replaceWith(linkArea); linkArea.focus(); } }, T("Показать ссылку")));
     }
-    body.push(field(T("Ссылка"), linkBox, !isNew && linkBox !== linkArea ? T("Скрыта, чтобы не попасть на скриншот: в ней ключ доступа.") : null), kindBox, nameField,
+    body.push(field(T("Ссылка"), linkBox, !isNew && linkBox !== linkArea ? T("Скрыта, чтобы не попасть на скриншот: в ней ключ доступа.") : null), kindBox,
+      h("div", { class: "check-row" }, checkBtn, preview), nameField,
       h("details", { class: "more", open: c.allow_insecure || /[?&](allowInsecure|insecure)=(1|true)/i.test(c.link || "") ? true : null }, h("summary", {}, T("Дополнительно")),
         bCheck(c, "allow_insecure", T("Разрешить небезопасное: без проверки сертификата или без шифрования")),
         h("div", { class: "hint pull-up" }, T("Только для своего сервера с самоподписанным сертификатом: без проверки трафик можно перехватить."))));
@@ -6602,20 +6631,22 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     const lastErr = key && (S.subErr[key] || (known && known.error));
     if (known && known.updated) {
       fill(preview, T("На роутере: ") + plural(known.nodes, "сервер", "сервера", "серверов") + T(", загружено ") + fmtAgo(known.updated) + "."
-        + (lastErr ? " " + T("Последняя попытка обновить не удалась: ") + subReason(lastErr) : ""));
+        + (lastErr ? " " + T("Последняя попытка обновить не удалась: ") + noteParts(subReason(lastErr)).lead : ""));
       if (lastErr) preview.className = "preview err";
       checkBtn.textContent = T("Проверить снова");
     } else if (lastErr) {
       preview.className = "preview err";
-      fill(preview, T("Роутер не скачал её: ") + subReason(lastErr));
+      fill(preview, T("Роутер не скачал её: ") + noteParts(subReason(lastErr)).lead);
       setTimeout(() => primaryLabel(true));  // the drawer and its footer exist once this body is mounted
     }
     const allNames = async () => (await api("subscriptions/preview", { method: "POST", body: { connection: subPayload(Object.assign({}, c, { filter: { mode: "all" } })), cached_key: key } })).names;
     body.push(
-      field(T("Адрес подписки"), secret(c, "url", "https://…", "url"), T("Скрыт, чтобы не попасть на скриншот.")),
+      field(T("Адрес подписки"), secret(c, "url", "https://…", "url", (e) => {
+        if (e.inputType === "insertFromPaste" && /^https:\/\/\S{8,}$/.test(String(c.url || "").trim())) autoCheck(c.url);
+      }), T("Скрыт, чтобы не попасть на скриншот.")),
+      h("div", { class: "check-row" }, checkBtn, preview),
       nameField,
       filterBox(c, "filter", T("Фильтр серверов"), allNames),
-      h("div", {}, checkBtn, preview),
       h("details", { class: "more", open: advanced ? true : null }, h("summary", {}, T("Дополнительно")),
         h("div", { class: "row" }, field("User-Agent", bText(c, "user_agent")), field(T("Обновлять"), bSelect(c, "update_interval", [["30m", 30, "мин"], ["1h", 1, "ч"], ["3h", 3, "ч"], ["6h", 6, "ч"], ["12h", 12, "ч"], ["1d", 1, "д"]].map(([v, n, u]) => ({ v, t: T("раз в ") + n + " " + T(u) }))))),
         field(T("ID устройства (HWID)"), hwidRow(c),
@@ -6629,14 +6660,14 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
           const b = e.currentTarget; if (!hold(b, T("Загружаю…"))) return;
           try {
             const r = await api("subscriptions/refresh", { method: "POST", body: { key } });
-            if (r.warnings.length) { S.subErr[key] = r.warnings.join("; "); r.warnings.forEach((x) => toast(x, "err")); }
+            if (r.warnings.length) { S.subErr[key] = r.warnings.join("; "); r.warnings.forEach((x) => toast(noteParts(x).lead, "err")); }
             else { delete S.subErr[key]; toast(r.changed ? T("Подписка скачана, список изменился — нажмите «Применить»") : T("Подписка скачана, изменений нет"), "ok"); }
             S.status = (await api("state")).status;
           } catch (er) { toast(plainError(er.message).text, "err"); }
           release(b);
         } }, T("Обновить серверы"))) : null);
   }
-  if (c.type !== "subscription") body.push(h("div", { class: "mt-12" }, checkBtn, preview));
+  if (c.type === "wireguard" || c.type === "json") body.push(h("div", { class: "check-row" }, checkBtn, preview));
   const initial = JSON.stringify(c);
   const nested = !!topDrawer();  // inside a section editor its own «Готово» carries the hint
   drawer((isNew ? T("Новый сервер") : q(orig.name)) + " · " + T(CONN_TYPES[c.type]), body, {
@@ -6755,7 +6786,7 @@ VIEWS.servers = () => {
           const r = await api("subscriptions/refresh", { method: "POST", body: { key } });
           if (r.warnings.length) {
             S.subErr[key] = r.warnings.join("; ");
-            toast(r.warnings[0], "err", { label: T("Открыть сервер"), key: "server:" + c.name, run: () => editSharedServer(c, render) });
+            toast(noteParts(r.warnings[0]).lead, "err", { label: T("Открыть сервер"), key: "server:" + c.name, run: () => editSharedServer(c, render) });
           } else {
             delete S.subErr[key];
             toast(users.length ? T("Подписка скачана — нажмите «Применить», чтобы секции получили её серверы.")
@@ -6769,10 +6800,10 @@ VIEWS.servers = () => {
         const head = failed ? T("не обновляется") : T("давно не обновлялась");
         return h("div", { class: "sub-failed" }, h("span", { class: failed ? "fail-text" : "chip warn" }, head), " ", btn,
           h("div", { class: "muted small" }, plural(info.nodes, "сервер", "сервера", "серверов") + " " + T("с прошлого раза") + " · " + fmtAgo(info.updated)
-            + (failed ? " · " + subReason(failed) : "")));
+            + (failed ? " · " : ""), failed ? noteView(subReason(failed)) : null));
       }
       return failed ? h("div", { class: "sub-failed" }, h("span", { class: "fail-text" }, T("не скачалась")), " ", btn,
-        h("div", { class: "muted small" }, subReason(failed))) : btn;
+        h("div", { class: "muted small" }, noteView(subReason(failed)))) : btn;
     }
     if (!users.length) return h("span", { class: "muted" }, "—");
     const x = sharedServerState(c);
@@ -6799,7 +6830,16 @@ VIEWS.servers = () => {
     })));
   const unused = list.filter((c) => !serverUsers(c.name).length);
   const filter = (q) => { q = q.trim().toLowerCase(); body.querySelectorAll("tbody tr").forEach((tr) => { tr.hidden = !!q && !tr.dataset.q.includes(q); }); };
-  const tools = list.length > 5 || unused.length > 1 ? h("div", { class: "card-body toolbar wrap srv-tools" },
+  const groups = (S.runtime && !S.runtime.error && S.runtime.groups) || [];
+  const testAll = groups.length ? h("button", { class: "btn small", type: "button", "data-focus-key": "srv-test-all", onclick: async (e) => {
+    const b = e.currentTarget; if (!hold(b, T("Проверяю…"))) return;
+    const res = await Promise.allSettled(groups.map((g) => api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} })));
+    try { await loadRuntime(); } catch (_) { /* the rows keep the last delays */ }
+    const bad = res.filter((x) => x.status === "rejected");
+    render(); focusKey("srv-test-all");
+    if (bad.length) toast(plainError(bad[0].reason.message).text, "err"); else toast(T("Задержка проверена"), "ok");
+  } }, icon("refresh"), T("Проверить все")) : null;
+  const tools = list.length > 5 || unused.length > 1 || testAll ? h("div", { class: "card-body toolbar wrap srv-tools" }, testAll,
     list.length > 5 ? h("input", { type: "search", value: S.srvQ || "", placeholder: T("Найти: имя, адрес, формат"), "aria-label": T("Найти сервер"), "data-focus-key": "srv-q",
       oninput: (e) => { S.srvQ = e.target.value; filter(S.srvQ); } }) : null,
     unused.length > 1 ? h("button", { class: "btn small", type: "button", onclick: () => {
@@ -6905,22 +6945,24 @@ VIEWS.settings = () => {
         st.dns_mode === "singbox"
           ? h("span", null, T("Запросы устройств к роутеру (порт 53) уходят в sing-box и дальше на первый DNS-сервер ниже; с «DNS через секцию» — через прокси. На местные имена (DHCP, .lan, .local) по-прежнему отвечает UniFi. Если ядро остановлено, устройства сами вернутся на DNS UniFi."),
             (st.dns_servers || []).some((x) => String(x).trim()) ? null : [" ", h("span", { class: "fail-text" }, T("Укажите DNS-сервер ниже (лучше https:// или tls://): без него запросы всё равно уйдут резолверу роутера, а через него провайдеру."))])
-          : T("Устройства спрашивают DNS у UniFi, а он — у провайдера: провайдер видит имена всех сайтов, и прокси получает адрес, который выдал провайдер. Ниже — DNS для запросов, которые устройства сами шлют на внешние серверы (8.8.8.8 и т. п.).")),
+          : T("Устройства спрашивают DNS у UniFi, а он — у провайдера: провайдер видит имена всех сайтов, и прокси получает адрес, который выдал провайдер. В «Дополнительно» — DNS для запросов, которые устройства сами шлют на внешние серверы (8.8.8.8 и т. п.).")),
       st.dns_mode === "singbox" ? devicesField(st, "dns_devices", T("Только для устройств"), T("Устройства и сети, которые Policy Engine направляет в unikop. Только они получают ответы от sing-box и FakeIP; остальные спрашивают UniFi. Пусто — DNS через sing-box для всей сети, но без FakeIP.")) : null,
       st.dns_mode === "singbox" ? [
         bCheck(st, "fakeip", T("FakeIP для доменов секций"), rerender),
         h("div", { class: "hint muted hint-sub" }, T("Устройства получают для сайтов из списков адрес 198.18.x.x, а sing-box подключается к серверу по имени сайта — не по адресу, который выдал чужой DNS. Только для устройств выше: устройство, чей трафик идёт мимо unikop, по такому адресу никуда не попадёт."),
           st.fakeip && !(st.dns_devices || []).some((x) => String(x).split("#")[0].trim()) ? [" ", h("span", { class: "fail-text" }, T("Не включён: укажите устройства выше."))] : null)] : null,
-      st.dns_mode === "singbox" ? field(T("Если DNS через sing-box не отвечает"), bSelect(st, "dns_fallback", [
+      st.dns_mode === "singbox" ? field(T("DNS-серверы"), onBlur(bList(st, "dns_servers", { class: "ta-3", placeholder: "https://1.1.1.1/dns-query\ntls://dns.google\n8.8.8.8" })), T("Используется первый сервер из списка.")) : null,
+      h("details", { class: "more", open: S.dnsMore || (st.bootstrap_dns || []).some((x) => String(x).trim()) || (st.dns_strategy && st.dns_strategy !== "prefer_ipv4") || String(st.static_hosts || "").trim()
+          || st.dns_detour_section || (st.dns_mode === "singbox" ? st.dns_fallback === "none" : (st.dns_servers || []).some((x) => (x = String(x).trim()) && x !== "https://1.1.1.1/dns-query")) ? true : null },
+        h("summary", { onclick: (e) => { S.dnsMore = !e.currentTarget.parentElement.open; } }, T("Дополнительно")),
+        st.dns_mode === "singbox" ? null : field(T("DNS-серверы"), onBlur(bList(st, "dns_servers", { class: "ta-3", placeholder: "https://1.1.1.1/dns-query\ntls://dns.google\n8.8.8.8" })), T("Используется первый сервер из списка. Пусто — резолвер самого роутера: надёжнее, не зависит от внешнего DNS.")),
+        field(T("DNS через секцию"), bSelect(st, "dns_detour_section", sectionOpts(T("Напрямую"), "dns_detour_section"), rerender)),
+        st.dns_mode === "singbox" ? field(T("Если DNS через sing-box не отвечает"), bSelect(st, "dns_fallback", [
         { v: "unifi", t: T("Временно на DNS UniFi") },
         { v: "none", t: T("Не переключать") }], rerender),
         st.dns_fallback === "none"
           ? T("Устройства остаются на sing-box: пока его DNS-сервер не отвечает, у них не открываются сайты, но имена не видит ни UniFi, ни провайдер. Остановка службы unikop всё равно возвращает устройства на DNS UniFi.")
           : T("Через полторы минуты без ответов устройства временно спрашивают UniFi (имена видит его DNS-сервер), а через минуту после восстановления возвращаются.")) : null,
-      field(T("DNS-серверы"), onBlur(bList(st, "dns_servers", { class: "ta-3", placeholder: "https://1.1.1.1/dns-query\ntls://dns.google\n8.8.8.8" })), st.dns_mode === "singbox" ? T("Используется первый сервер из списка.") : T("Используется первый сервер из списка. Пусто — резолвер самого роутера: надёжнее, не зависит от внешнего DNS.")),
-      field(T("DNS через секцию"), bSelect(st, "dns_detour_section", sectionOpts(T("Напрямую"), "dns_detour_section"), rerender)),
-      h("details", { class: "more", open: (st.bootstrap_dns || []).some((x) => String(x).trim()) || (st.dns_strategy && st.dns_strategy !== "prefer_ipv4") || String(st.static_hosts || "").trim() ? true : null },
-        h("summary", {}, T("Дополнительно")),
         field(T("DNS для адресов DNS-серверов (bootstrap)"), onBlur(bList(st, "bootstrap_dns", { class: "ta-1", placeholder: T("напр. 77.88.8.8") })), T("Только IP. Через него роутер узнаёт адрес DNS-сервера, заданного именем, например dns.google.")),
         field(T("Адреса сайтов: IPv4 или IPv6"), bSelect(st, "dns_strategy", [{ v: "prefer_ipv4", t: T("Сначала IPv4") }, { v: "prefer_ipv6", t: T("Сначала IPv6") }, { v: "ipv4_only", t: T("Только IPv4") }, { v: "ipv6_only", t: T("Только IPv6") }], rerender)),
         field(T("Статические записи"), onBlur(bArea(st, "static_hosts", { class: "ta-2", placeholder: T("напр. 192.168.0.20 nas.home media.home") })), T("Как в hosts: IP и имена через пробел.")))), {}),

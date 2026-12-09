@@ -219,6 +219,13 @@ class History:
             self.idle_minutes = minutes
         self.save()
 
+    def live_total(self):
+        """0.4.7: the speed now, all devices together (bytes/s, at the last read): the overview says it
+        beside the open connections instead of the bytes they carried since they opened."""
+        with self.lock:
+            return {"up": sum(v.get("up", 0) for v in self.live.values()),
+                    "down": sum(v.get("down", 0) for v in self.live.values()), "at": self.last_read}
+
     def clients_snapshot(self, since=None, now=None):
         now = int(now if now is not None else time.time())
         with self.lock:

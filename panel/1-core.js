@@ -276,8 +276,31 @@ function plainError(msg) {
 }
 // The plain text, and the original under a disclosure when it differs.
 function errorText(msg, extra) {
-  const p = plainError(msg);
+  let p = plainError(msg);
+  if (!p.raw) { const n = noteParts(msg); if (n.raw) p = { text: n.lead, raw: String(msg) }; }
   return [h("div", {}, p.text), extra || null, p.raw ? h("details", { class: "raw" }, h("summary", {}, T("Подробности")), h("code", {}, p.raw)) : null];
+}
+// 0.4.7 (F9): a note from the router reads consequence first. Its technical cause (a missing command,
+// a refused netlink rule, the router's own HTTPS_PROXY) becomes plain words, the original goes under
+// «Подробности». Notes without such a cause stay as they are.
+const NOTE_CAUSES = [
+  [/HTTPS_PROXY/, () => T("прокси в системе роутера не пропустил запрос")],
+  [/не найдена команда|command \S+ not found/i, () => T("на роутере нет нужной системной программы")],
+  [/RTNETLINK|\bip6? (?:-\d )?(?:rule|route|link|netns|addr)\b|ip6?tables|\bnft\b/i, () => T("роутер не принял сетевое правило")],
+];
+function noteParts(msg) {
+  const m = String(msg || "");
+  for (const [re, cause] of NOTE_CAUSES) {
+    const i = m.search(re);
+    if (i < 0) continue;
+    const cut = m.lastIndexOf(": ", i);  // the colon that introduces the cause
+    return { lead: (cut > 0 ? m.slice(0, cut) + ": " : "") + cause() + ".", raw: cut > 0 ? m.slice(cut + 2) : m };
+  }
+  return { lead: m, raw: null };
+}
+function noteView(msg) {
+  const p = noteParts(msg);
+  return p.raw ? [p.lead, " ", h("details", { class: "raw inline" }, h("summary", {}, T("Подробности")), h("code", {}, p.raw))] : p.lead;
 }
 
 // ------------------------------------------------------------------ state
@@ -1370,7 +1393,7 @@ function noticeBanner() {
         h("ul", { class: "notes" }, n.warnings.map((w) => {
           // a note that names one of the servers gets the way to it
           const srv = (S.cfg.servers || []).find((c) => w.includes("«" + c.name + "»"));
-          return h("li", {}, n.kind === "err" ? errorText(w) : w,
+          return h("li", {}, n.kind === "err" ? errorText(w) : noteView(w),
             srv ? [" ", h("button", { class: "btn link-btn", type: "button", onclick: () => { if (S.page !== "servers") go("servers"); editSharedServer(srv, render); } }, T("Открыть сервер"))] : null);
         }))) : null,
       n.applyErr ? h("div", { class: "hint" }, T("Почему не запустилось — в журнале:"), " ", cmd("journalctl -u unikop -n 50")) : null,

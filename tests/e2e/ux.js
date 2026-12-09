@@ -151,6 +151,8 @@ async function open(browser, viewport, { persist, extraServers } = {}) {
   for (const vp of [desk, phone]) {
     ({ ctx, page } = await open(browser, vp));
     await page.goto(URL + "#settings"); await page.waitForTimeout(1000);
+    // 0.4.7: with DNS UniFi the field waits under «Дополнительно»
+    await page.evaluate(() => { const d = document.querySelector('textarea[placeholder^="https://1.1.1.1"]').closest("details"); if (d) d.open = true; });
     const area = page.locator('textarea[placeholder^="https://1.1.1.1"]');
     await area.focus(); await page.keyboard.type("9.9.9.9 "); await page.waitForTimeout(200);
     check(await area.evaluate((el) => el === document.activeElement), vp.width + " px: the DNS field lost the focus while typing");
@@ -178,6 +180,34 @@ async function open(browser, viewport, { persist, extraServers } = {}) {
   await page.waitForTimeout(200);
   check(await page.getAttribute("[data-focus-key='mode:urltest']", "aria-pressed") === "true", "two servers in a new section: not «Самый быстрый»");
   check(await page.locator(".add-conns .btn.primary").count() === 0, "server chips in «Добавить:» are primary buttons");
+  await ctx.close();
+
+  // 0.4.7 critique: the rest of the findings
+  ({ ctx, page } = await open(browser, desk));
+  await page.goto(URL + "#overview"); await page.waitForTimeout(1200);
+  // F9: a technical cause reads in plain words, the original under «Подробности»
+  const np = await page.evaluate(() => [noteParts("подписка «X» не обновлена: прокси, заданный роутеру (HTTPS_PROXY), не пропустил запрос (ответ 403)"),
+    noteParts("IP устройств не сохраняются: ip rule add fwmark 0x1: RTNETLINK answers: File exists"), noteParts("подписка «X» не скачалась: сервер ответил 404"), noteParts("список x не обновлён: [Errno 28] No space left on device")]);
+  check(np[0].lead === "подписка «X» не обновлена: прокси в системе роутера не пропустил запрос." && /HTTPS_PROXY/.test(np[0].raw), "F9: HTTPS_PROXY note: " + JSON.stringify(np[0]));
+  check(np[1].lead === "IP устройств не сохраняются: роутер не принял сетевое правило." && /RTNETLINK/.test(np[1].raw), "F9: netlink note: " + JSON.stringify(np[1]));
+  check(np[2].raw === null && np[3].raw === null, "F9: a plain note got «Подробности»");
+  // F14: the overview says the speed now, not the bytes of the open connections
+  check(/сейчас ↓/.test(await page.locator("#content").innerText()), "F14: no speed now on the overview");
+  // F12: one click tests every server
+  await page.goto(URL + "#servers"); await page.waitForTimeout(900);
+  check(await page.locator("[data-focus-key='srv-test-all']").count() === 1, "F12: no «Проверить все» on «Серверы»");
+  // F11: the result of a check sits under the link, above the name
+  await page.evaluate(() => editSharedServer(null, render, "link")); await page.waitForTimeout(300);
+  const order = await page.evaluate(() => { const d = document.querySelector(".drawer"), l = d.querySelector('[data-field="link"]'), p = d.querySelector(".check-row"), n = d.querySelector('[data-field="name"]');
+    return !!(l && p && n) && !!(l.compareDocumentPosition(p) & 4) && !!(p.compareDocumentPosition(n) & 4); });
+  check(order, "F11: the check result is not between the link and the name");
+  await page.keyboard.press("Escape");
+  // F16: with DNS UniFi the routing tab keeps the rare DNS fields folded
+  await page.goto(URL + "#settings"); await page.waitForTimeout(900);
+  const hidden = () => page.evaluate(() => { const t = document.querySelector('textarea[placeholder^="https://1.1.1.1"]'); return !t || !t.checkVisibility(); });
+  check(!(await hidden()), "F16: «Дополнительно» closed while the demo has static records in it");
+  await page.evaluate(() => { S.cfg.settings.static_hosts = ""; render(); }); await page.waitForTimeout(150);
+  check(await hidden(), "F16: DNS servers in sight with DNS UniFi and the default server");
   await ctx.close();
 
   await browser.close();
