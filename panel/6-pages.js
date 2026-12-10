@@ -9,8 +9,32 @@ function nameFromUrl(url) {
 }
 // What a provider hands out is often not a server link: a subscription's address, its base64 body or
 // several links at once. Said as the text is pasted, with the way out.
+// 0.4.7: «Add to Happ» / «Open in v2RayTun» links carry the subscription's https address (as links.app_link_url).
+const APP_LINK_RE = /^(happ|v2raytun|incy|hiddify|streisand|karing|v2rayng|v2box|clash|clashmeta|clashx|sing-box|foxray|shadowrocket):\/\//i;
+function appLinkUrl(text) {
+  const t = String(text || "").trim(), m = t.match(APP_LINK_RE);
+  if (!m) return null;
+  const rest = t.slice(m[0].length);
+  if (/^crypt\d*\//i.test(rest)) return { error: T("Зашифрованная ссылка Happ: адрес подписки в ней не прочитать. Возьмите у провайдера обычную ссылку https://") };
+  let u = null;
+  try { u = new URL(t); } catch (_) { /* the address is looked for in the text below */ }
+  const dec = (x) => { try { return decodeURIComponent(x); } catch (_) { return x; } };
+  // the fragment as typed: URL() percent-encodes a Cyrillic one, and the address must lose it as it stands
+  const hi = t.indexOf("#"), frag = hi >= 0 ? t.slice(hi + 1) : "", name = dec(frag);
+  if (u) for (const k of ["url", "config", "remote", "sub", "link"]) {
+    const v = u.searchParams.get(k);
+    if (v && /^https?:\/\//i.test(v)) return { url: v.trim(), name };
+  }
+  const f = rest.search(/https?(:\/\/|%3A%2F%2F)/i);
+  if (f < 0) return { error: T("В ссылке нет адреса подписки: возьмите у провайдера ссылку https://") };
+  let url = rest.slice(f);
+  if (/^https?%3A%2F%2F/i.test(url)) url = dec(url);
+  if (frag && url.endsWith("#" + frag)) url = url.slice(0, -frag.length - 1);
+  return { url: url.trim(), name };
+}
 function linkKind(text) {
   const t = String(text || "").trim();
+  if (APP_LINK_RE.test(t)) return "app";
   if (/^https?:\/\//i.test(t) && !/\s/.test(t)) return "url";
   const lines = t.split(/\s+/).filter((x) => x.includes("://"));
   if (lines.length > 1) return "many";
@@ -33,7 +57,18 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     const b = preview.closest(".drawer") && preview.closest(".drawer").querySelector("footer .btn.primary");
     if (b && c.type === "subscription") b.textContent = failed ? T("Проверить снова") : T("Готово");
   };
-  let nameInput;
+  let nameInput, urlBox;
+  // 0.4.7: an app's import link in «Адрес подписки» becomes the address it carries (its name too, if any)
+  const fromAppLink = () => {
+    const a = c.type === "subscription" ? appLinkUrl(c.url) : null;
+    if (!a) return false;
+    if (a.error) throw new FieldError("url", a.error);
+    c.url = a.url;
+    const inp = urlBox && urlBox.querySelector("input");
+    if (inp) inp.value = a.url;
+    if (!String(c.name || "").trim() && a.name && nameInput) { c.name = a.name.replace(/\//g, "-").slice(0, 40); nameInput.value = c.name; }
+    return true;
+  };
   const check = async () => {
     try {
       if (c.type === "link") {
@@ -53,6 +88,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         if (!ob || typeof ob !== "object" || !ob.type) throw new FieldError("json", T("В объекте нет поля type"));
         c.outbound = ob; say(true, "sing-box · " + ob.type);
       } else {
+        fromAppLink();
         const url = String(c.url || "").trim();
         if (!url.startsWith("https://") && !url.startsWith("/")) throw new FieldError("url", T("Нужен https-адрес подписки"));
         say(true, T("Скачиваю подписку…"));
@@ -61,7 +97,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         if (r.nodes) S.subPreview[subPreviewKey(Object.assign({}, c, { url }))] = { nodes: r.nodes, at: new Date().toISOString() };
         const more = r.names.length < r.nodes ? r.nodes - r.names.length : 0;
         const fm = Object.entries(r.formats || {});
-        say(!!r.nodes, h("div", {}, T("Серверов после фильтров: ") + r.nodes + T(" из ") + r.links),
+        say(!!r.nodes, h("div", {}, T("Серверов после фильтров: ") + r.nodes + T(" из ") + r.links), quotaView(quotaOf(r.userinfo)),
           fm.length ? h("div", { class: "conn-meta" }, fm.slice(0, 6).map(([k, n]) => h("span", { class: "chip fmt" }, fm.length > 1 ? k + " ×" + n : k))) : null,
           r.names.length ? h("div", { class: "names" }, r.names.slice(0, 12).join(", ") + (r.names.length > 12 || more ? T(" и ещё ") + (r.nodes - Math.min(12, r.names.length)) : "")) : null,
           r.nodes ? null : h("div", {}, T("Ни один сервер не прошёл фильтр — проверьте «Фильтр серверов».")),
@@ -112,13 +148,13 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
   nameInput = bText(c, "name", { placeholder: c.type === "subscription" ? T("Из адреса, если пусто") : c.type === "link" ? T("Из ссылки, если пусто") : T("напр. NL"), "data-field": "name", maxlength: 64 });
   const nameField = field(T("Имя"), nameInput, T("Так сервер называется в «Серверах» и в секциях, которые его используют."));
   const kindBox = h("div", { "aria-live": "polite" });
-  const kindText = (k) => ({ url: T("Это адрес подписки, а не ссылка сервера."), base64: T("Похоже на содержимое подписки, а не на ссылку сервера: вставьте её https-адрес в тип «Подписка»."),
+  const kindText = (k) => ({ url: T("Это адрес подписки, а не ссылка сервера."), app: T("Это ссылка приложения на подписку, а не ссылка сервера."), base64: T("Похоже на содержимое подписки, а не на ссылку сервера: вставьте её https-адрес в тип «Подписка»."),
     many: T("Здесь несколько ссылок, а одна ссылка — один сервер. Добавьте их по одной или возьмите адрес подписки у провайдера.") })[k] || "";
   const kindNote = () => {
     const k = c.type === "link" ? linkKind(c.link) : "";
     preview.hidden = !!k;  // one message at a time: the note says what this is, the idle hint would contradict it
     fill(kindBox, k ? h("div", { class: "note" }, h("span", {}, kindText(k)),
-      k === "url" && isNew ? h("button", { class: "btn small", type: "button", "data-focus-key": "as-sub", onclick: () => {
+      (k === "url" || k === "app") && isNew ? h("button", { class: "btn small", type: "button", "data-focus-key": "as-sub", onclick: () => {
         const url = String(c.link).trim(); closeDrawer(); editConnection(w, null, "subscription", paint, st, c.name, { url }); focusKey("url");
       } }, T("Открыть как «Подписку»")) : null) : null);
   };
@@ -130,7 +166,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
   if (isNew) body.push(h("div", { class: "seg type-seg", role: "group", "aria-label": T("Тип сервера") }, Object.entries(CONN_TYPES).map(([k, t]) =>
     h("button", { type: "button", "aria-pressed": String(k === c.type), "data-focus-key": "ctype:" + k, onclick: () => {
       if (k === c.type) return;
-      const carry = k === "subscription" && c.type === "link" && linkKind(c.link) === "url" ? { url: String(c.link).trim() } : null;
+      const carry = k === "subscription" && c.type === "link" && ["url", "app"].includes(linkKind(c.link)) ? { url: String(c.link).trim() } : null;
       closeDrawer(); editConnection(w, null, k, paint, st, c.name, carry); focusKey("ctype:" + k);
     } }, T(t)))));
   if (c.type === "link") {
@@ -139,7 +175,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       oninput: (e) => {
         c.link = e.target.value;
         // a subscription address pasted into «Ссылка» of a new server: open it where it belongs, with a way back
-        if (isNew && e.inputType === "insertFromPaste" && linkKind(c.link) === "url") {
+        if (isNew && e.inputType === "insertFromPaste" && ["url", "app"].includes(linkKind(c.link))) {
           const url = String(c.link).trim(), name = c.name;
           closeDrawer(); editConnection(w, null, "subscription", paint, st, name, { url }); focusKey("url");
           toast(T("Это адрес подписки — открыт тип «Подписка»."), "", { label: T("Оставить ссылкой"), run: () => { closeDrawer(); editConnection(w, null, "link", paint, st, name, { link: url }); } });
@@ -178,7 +214,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     const lastErr = key && (S.subErr[key] || (known && known.error));
     if (known && known.updated) {
       fill(preview, T("На роутере: ") + plural(known.nodes, "сервер", "сервера", "серверов") + T(", загружено ") + fmtAgo(known.updated) + "."
-        + (lastErr ? " " + T("Последняя попытка обновить не удалась: ") + noteParts(subReason(lastErr)).lead : ""));
+        + (lastErr ? " " + T("Последняя попытка обновить не удалась: ") + noteParts(subReason(lastErr)).lead : ""), quotaView(quotaOf(known.userinfo)));
       if (lastErr) preview.className = "preview err";
       checkBtn.textContent = T("Проверить снова");
     } else if (lastErr) {
@@ -189,9 +225,13 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     const allNames = async () => (await api("subscriptions/preview", { method: "POST", body: { connection: subPayload(Object.assign({}, c, { filter: { mode: "all" } })), cached_key: key } })).names;
     body.push(
       // 0.4.7 (F12): a pasted address is checked at once, no «Проверить» click; typed by hand it waits.
-      field(T("Адрес подписки"), secret(c, "url", "https://…", "url", (e) => {
-        if (e.inputType === "insertFromPaste" && /^https:\/\/\S{8,}$/.test(String(c.url || "").trim())) autoCheck(c.url);
-      }), T("Скрыт, чтобы не попасть на скриншот.")),
+      field(T("Адрес подписки"), urlBox = secret(c, "url", "https://…", "url", (e) => {
+        if (e.inputType !== "insertFromPaste") return;
+        let app = false;
+        try { app = fromAppLink(); } catch (er) { showError(topDrawer(), er); return; }
+        if (app) toast(T("Адрес подписки взят из ссылки приложения."), "ok");
+        if (/^https:\/\/\S{8,}$/.test(String(c.url || "").trim())) autoCheck(c.url);
+      }), T("Скрыт, чтобы не попасть на скриншот. Подойдёт и ссылка «Добавить в Happ» (happ://, v2raytun://…).")),
       // 0.4.7 (F11): the result of the check sits under the address it is about.
       h("div", { class: "check-row" }, checkBtn, preview),
       nameField,
@@ -218,6 +258,9 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
   }
   if (c.type === "wireguard" || c.type === "json") body.push(h("div", { class: "check-row" }, checkBtn, preview));
   const initial = JSON.stringify(c);
+  if (isNew && c.type === "subscription" && appLinkUrl(c.url)) setTimeout(() => {  // the fields exist once mounted
+    try { if (fromAppLink()) { say(true, T("Адрес подписки взят из ссылки приложения.")); autoCheck(c.url); } } catch (er) { showError(topDrawer(), er); }
+  });
   const nested = !!topDrawer();  // inside a section editor its own «Готово» carries the hint
   drawer((isNew ? T("Новый сервер") : q(orig.name)) + " · " + T(CONN_TYPES[c.type]), body, {
     level: 2, draft: !nested,
@@ -232,6 +275,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       c.name = String(c.name || "").trim();
       if (c.type === "subscription") {
         c.url = String(c.url || "").trim();
+        fromAppLink();
         if (!c.url.startsWith("https://")) throw new FieldError("url", T("Нужен https-адрес подписки"));
         if (!c.name) { c.name = nameFromUrl(c.url); nameInput.value = c.name; }
         // Downloaded once more only when the address or what shapes the names changed since the last check.
@@ -298,6 +342,33 @@ function editSharedServer(orig, paint, type, onAdd) {
 // A shared server's state from its copies in the sections that use it (the core probes each as «Section/name»).
 // «подписка «X» не скачалась: сервер ответил 404 — …» under a label that already says it: the reason alone.
 const subReason = (msg) => String(msg).replace(/^[^:]*?(не скачалась|не обновлена|not updated|did not download)[^:]*:\s*/, "");
+// 0.4.7: the plan as the provider tells it (subscription-userinfo): what is left and until when.
+// warn: under a tenth of the traffic left, or three days to the end; over: it has ended.
+function quotaOf(ui, now = Date.now() / 1000) {
+  if (!ui || (!ui.total && !ui.expire)) return null;
+  const parts = [];
+  let warn = false, over = false;
+  if (ui.total) {
+    const left = Math.max(0, ui.total - (ui.used || 0));
+    if (!left) { over = true; parts.push(T("трафик закончился")); }
+    else { warn = left < ui.total / 10; parts.push(T("осталось ") + fmtBytes(left) + T(" из ") + fmtBytes(ui.total)); }
+  }
+  if (ui.expire) {
+    const day = fmtDate(new Date(ui.expire * 1000), "dmy", { day: "numeric", month: "short", year: "numeric" });
+    if (ui.expire <= now) { over = true; parts.push(T("срок истёк ") + day); }
+    else { warn = warn || ui.expire - now < 3 * 86400; parts.push(T("до ") + day); }
+  }
+  return { text: parts.join(" · "), warn: warn || over, over };
+}
+const quotaView = (q) => q ? h("div", { class: "small " + (q.warn ? "fail-text" : "muted") + " sub-quota" }, q.text) : null;
+// Subscriptions whose plan ends soon or has ended, by server name: «Обзор» says it before the servers stop.
+function quotaAlerts() {
+  return (S.cfg.servers || []).filter((c) => c.type === "subscription").map((c) => {
+    const info = (S.status.subscriptions || {})[subKey(null, Object.assign({}, c, { shared: true }))];
+    const q = quotaOf(info && info.userinfo);
+    return q && q.warn ? { name: c.name, q } : null;
+  }).filter(Boolean);
+}
 // What «Проверить» found for a subscription not downloaded yet: by its address, so a rename keeps it.
 S.subPreview = {};
 const subPreviewKey = (c) => [c.url, c.user_agent, c.hwid].map((x) => x || "").join("\n");
@@ -342,7 +413,9 @@ VIEWS.servers = () => {
       // The router keeps the last failed download (info.error): the reason survives a reload and shows
       // on every device. S.subErr only bridges the moment between a click and the next state.
       const failed = S.subErr[key] || (info && info.error);
-      if (info && info.updated && !failed && !info.stale) return h("span", { class: "muted" }, plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated));
+      const quota = quotaView(quotaOf(info && info.userinfo));
+      if (info && info.updated && !failed && !info.stale) return quota ? h("div", {}, h("span", { class: "muted" }, plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated)), quota)
+        : h("span", { class: "muted" }, plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated));
       // The router downloads only what is saved: a new or changed subscription is fetched by «Применить».
       // 0.4.6: what «Проверить» found is said here, not «сначала «Применить»» over an empty row.
       if (!(info && info.updated) && !savedSubscription(c)) return h("span", { class: "muted" }, subPendingText(c));
@@ -368,7 +441,7 @@ VIEWS.servers = () => {
         const head = failed ? T("не обновляется") : T("давно не обновлялась");
         return h("div", { class: "sub-failed" }, h("span", { class: failed ? "fail-text" : "chip warn" }, head), " ", btn,
           h("div", { class: "muted small" }, plural(info.nodes, "сервер", "сервера", "серверов") + " " + T("с прошлого раза") + " · " + fmtAgo(info.updated)
-            + (failed ? " · " : ""), failed ? noteView(subReason(failed)) : null));
+            + (failed ? " · " : ""), failed ? noteView(subReason(failed)) : null), quota);
       }
       return failed ? h("div", { class: "sub-failed" }, h("span", { class: "fail-text" }, T("не скачалась")), " ", btn,
         h("div", { class: "muted small" }, noteView(subReason(failed)))) : btn;

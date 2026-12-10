@@ -328,6 +328,7 @@ async function load() {
   S.lists = st.lists || [];
   S.listSources = st.list_sources || {};
   S.core = st.core || { current: null, available: [] };
+  acSet(S.status.apply_check); acWatch();
 }
 
 // ------------------------------------------------------------------ the draft survives a reload
@@ -522,6 +523,8 @@ async function saveAndApply(force) {
   } catch (e) {
     S.saved = JSON.stringify(draft); S.revision = res.revision || S.revision;  // what the router now holds
     S.notice = { kind: "warn", title: at, lines: [T("Конфигурация применена, но состояние роутера не загрузилось: ") + plainError(e.message).text], reload: true, warnings: res.warnings || [] };
+    // 0.4.7: exactly when the apply broke the way to the panel — the check's countdown is still shown
+    if (res.apply_check && S.status) { acSet(res.apply_check); acWatch(); }
   }
   S.busy = false; render();
   focusKey("notice");
@@ -1410,6 +1413,79 @@ function noticeBanner() {
     h("div", { class: "grow" }, h("div", { class: "title" }, n.title), body), h("div", { class: "banner-acts" }, S.busy ? null : close));
 }
 
+// ------------------------------------------------------------------ the check after «Применить» (0.4.7)
+// The router checks its way out after an apply; one that took it away goes back by itself after a
+// minute and a half unless the owner keeps it. The panel follows while the check runs.
+const AC_LIVE = new Set(["checking", "failed"]);
+let acTimer = null, acTick = null;
+const acState = () => (S.status && S.status.apply_check) || null;
+// The router says how many seconds are left: a phone whose clock is off still counts the right time.
+function acSet(ac) {
+  if (ac && ac.left != null) ac.until = Date.now() / 1000 + ac.left;
+  if (S.status) S.status.apply_check = ac || null;
+}
+const acLeft = (ac) => Math.max(0, Math.round((ac.until || ac.deadline || 0) - Date.now() / 1000));
+function acWatch() {
+  const ac = acState();
+  if (!ac || !AC_LIVE.has(ac.state)) { clearInterval(acTimer); clearInterval(acTick); acTimer = acTick = null; return; }
+  if (!acTick) acTick = setInterval(() => {
+    const el = $("ac-left"), a = acState();
+    if (el && a) el.textContent = acLeft(a);
+  }, 1000);
+  if (acTimer) return;
+  acTimer = setInterval(async () => {
+    let r;
+    try { r = await api("applycheck"); } catch (_) { return; }  // the tunnel the apply broke: try again
+    const was = acState() || {}, now = r.apply_check;
+    acSet(now);
+    if (!now || now.state !== was.state) {
+      if (now && now.state === "rolled_back") { try { await load(); await loadRuntime(); } catch (_) { /* shown on the next refresh */ } }
+      acWatch(); render();
+    }
+  }, 3000);
+}
+async function acAction(what) {
+  S.acBusy = what; render();
+  try { acSet((await api("applycheck/" + what, { method: "POST", body: {} })).apply_check); if (what === "rollback") { await load(); await loadRuntime(); } }
+  catch (e) { toast(plainError(e.message).text, "err"); }
+  S.acBusy = null; acWatch(); render(); focusKey("notice-ac");
+}
+function acWhat(ac) {
+  const f = ac.failed || [];
+  return f.includes("core") && f.includes("dns") ? T("пропал интернет через ядро и перестал отвечать DNS устройств")
+    : f.includes("dns") ? T("перестал отвечать DNS устройств") : T("пропал интернет через ядро");
+}
+function applyCheckBanner() {
+  const ac = acState();
+  if (!ac || S.acHide === ac.id || S.busy) return null;
+  const btn = (label, onclick, cls, key) => h("button", { class: "btn small" + (cls ? " " + cls : ""), type: "button", "data-focus-key": key || null, disabled: S.acBusy ? true : null, onclick }, label);
+  const banner = (kind, title, ...body) => h("div", { class: "banner " + kind, role: kind === "err" ? "alert" : "status", tabindex: "-1", "data-focus-key": "notice-ac" },
+    h("div", { class: "grow" }, h("div", { class: "title" }, title), body),
+    AC_LIVE.has(ac.state) ? null : h("div", { class: "banner-acts" }, h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: () => { S.acHide = ac.id; render(); } }, icon("close"))));
+  if (ac.state === "checking") {
+    return h("div", { class: "ac-checking muted small", role: "status" }, T("Проверяю, что после применения интернет работает…"));
+  }
+  if (ac.state === "failed") {
+    const left = acLeft(ac);
+    return banner("err", T("После применения ") + acWhat(ac),
+      h("div", {}, T("Роутер сам в сети — значит, дело в новой конфигурации. Через "), h("b", { id: "ac-left" }, String(left)),
+        T(" с вернётся прежняя, если не оставить новую.")),
+      h("div", { class: "toolbar wrap" },
+        btn(S.acBusy === "rollback" ? T("Возвращаю…") : T("Вернуть сейчас"), () => acAction("rollback"), "primary", "ac-rollback"),
+        btn(T("Оставить новую"), () => acAction("keep"), null, "ac-keep")));
+  }
+  if (ac.state === "rolled_back") {
+    return banner("warn", ac.by === "owner" ? T("Прежняя конфигурация возвращена") : T("Прежняя конфигурация возвращена сама: после применения ") + acWhat(ac),
+      h("div", {}, T("Правки не потеряны: их можно открыть как черновик, исправить и применить снова.")),
+      ac.bad ? h("div", { class: "toolbar" }, btn(T("Открыть правки снова"), () => { S.acHide = ac.id; openSnapshot(ac.bad, ac.back_at || ac.at); }, null, "ac-reopen")) : null);
+  }
+  if (ac.state === "rollback_failed") {
+    return banner("err", T("Не удалось вернуть прежнюю конфигурацию"), h("div", {}, errorText(ac.error || "")),
+      h("div", { class: "hint" }, T("Почему — в журнале:"), " ", cmd("journalctl -u unikop -n 50")));
+  }
+  return null;
+}
+
 // A re-render replaces the page under the keyboard: the focused control comes back, found by its
 // data-focus-key or, without one, by its place among the page's controls.
 const FOCUSABLE = "button,input,select,textarea,a[href],[tabindex]";
@@ -1423,7 +1499,7 @@ function render() {
   // The result of «Применить» appears above the page: a reader scrolled down keeps what was under the cursor.
   const bannerH = () => { const f = $("content").firstElementChild; return f && f.classList.contains("banner") ? f.offsetHeight : 0; };
   const samePage = render.page === S.page, wasH = bannerH();
-  fill($("content"), noticeBanner(), ...[].concat(VIEWS[S.page]()), pageFoot());
+  fill($("content"), noticeBanner(), applyCheckBanner(), ...[].concat(VIEWS[S.page]()), pageFoot());
   render.page = S.page;
   const dh = bannerH() - wasH;
   if (samePage && dh && window.scrollY > 0) window.scrollBy(0, dh);

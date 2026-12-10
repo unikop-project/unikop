@@ -17,7 +17,7 @@ import time
 import traceback
 import urllib.parse
 
-from . import __version__, core
+from . import __version__, applycheck, core
 from .core import UnikopError
 from .history import History
 from .links import LinkError, parse_link
@@ -399,6 +399,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.fail(404, tr("не найдено"))
         self.send(200, calls[tool]())
 
+    def h_post_fix(self, rest):
+        """POST /api/fix/<conntrack|dns|connections|direct> ({"minutes": n} for direct, 0 ends it): «Отладка»."""
+        from . import fixes
+        if len(rest) != 1:
+            return self.fail(404, tr("не найдено"))
+        self.send(200, fixes.run_fix(rest[0], self.body() or {}))
+
     def h_post_logs(self, rest):
         """POST /api/logs/clear: entries up to now are left out of the Logs page (journald keeps them)."""
         from . import logs
@@ -505,8 +512,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
         """{"config": draft, "base": revision}: save and apply in one step (409 if config.json changed
         since the panel loaded it). Without "config": apply what is saved, with the same check if "base"."""
         body = self.body()
-        self.send(200, core.save_and_apply(body.get("config"), base=body.get("base"),
-                                           force_subs=bool(body.get("refresh")), log=lambda *_: None))
+        # 0.4.7: what works before the apply, to tell afterwards whether the apply broke it.
+        before = applycheck.probe()
+        res = core.save_and_apply(body.get("config"), base=body.get("base"),
+                                  force_subs=bool(body.get("refresh")), log=lambda *_: None)
+        if res.get("snapshot") and core.service_state() == "active":
+            applycheck.start(before, res["snapshot"], core.applied_revision())
+            res["apply_check"] = applycheck.shown()
+        self.send(200, res)
+
+    def h_get_applycheck(self, rest):
+        self.send(200, {"apply_check": applycheck.shown()})
+
+    def h_post_applycheck(self, rest):
+        """keep: «Оставить новую»; rollback: «Вернуть сейчас»."""
+        if rest == ["keep"]:
+            applycheck.keep()
+        elif rest == ["rollback"]:
+            applycheck.rollback_now()
+        else:
+            return self.fail(404, tr("не найдено"))
+        self.send(200, {"apply_check": applycheck.shown()})
 
     def h_get_snapshots(self, rest):
         """The configs that ran before the last applies: a list, or one of them ({"config": …}) by id."""

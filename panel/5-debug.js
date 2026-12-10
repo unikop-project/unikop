@@ -318,9 +318,49 @@ function cmdCard() {
       h("div", { class: "dbg-cmd-out" }, cmdOutput(D.out && D.out.tool === D.tool ? D.out : null))),
     { help: helpLink("netcmd", T("Сетевые команды")) });
 }
+// 0.4.7: what an owner would otherwise do over SSH when something sticks. Each says what it touches
+// before it runs; «Всё напрямую» ends by itself.
+const FIXES = [
+  ["conntrack", () => T("Сбросить таблицу соединений"), () => T("Помогает после смены провайдера или WAN: туннель «Нет VPN Client», устройства под одним адресом. Все соединения через роутер прервутся на пару секунд.")],
+  ["dns", () => T("Очистить кэш DNS роутера"), () => T("Если сайт открывается по старому адресу или «не найден», хотя должен.")],
+  ["connections", () => T("Переподключить соединения ядра"), () => T("Приложения заново откроют соединения — по текущим правилам и серверам. Видео и звонки прервутся на секунду.")],
+];
+S.fix = { busy: null, note: null };
+async function runFix(name, body) {
+  S.fix.busy = name; render();
+  try {
+    const r = await api("fix/" + name, { method: "POST", body: body || {} });
+    S.fix.note = { ok: true, text: r.note };
+    if ("direct_until" in r && S.status) S.status.direct_until = r.direct_until;
+  } catch (e) { S.fix.note = { ok: false, text: plainError(e.message).text }; }
+  S.fix.busy = null; render(); focusKey("fix-" + name);
+}
+// «Всё напрямую» is on: said with when it ends and the way back (Отладка and Обзор)
+function directNote(withButton = true) {
+  const until = S.status && S.status.direct_until;
+  if (!until) return null;
+  return h("div", { class: "svc-warn direct-on" }, T("Всё идёт напрямую, секции не действуют — до ") + fmtClock(until) + ". ",
+    withButton ? h("button", { class: "btn small", type: "button", "data-focus-key": "fix-direct-off", disabled: S.fix.busy ? true : null,
+      onclick: () => runFix("direct", { minutes: 0 }) }, T("Вернуть секции")) : null);
+}
+function fixesCard() {
+  const live = S.status && S.status.service === "active", busy = S.fix.busy;
+  const row = ([k, label, about]) => h("div", { class: "fix-row" },
+    h("button", { class: "btn small", type: "button", "data-focus-key": "fix-" + k, disabled: busy || (!live && k === "connections") ? true : null,
+      onclick: () => runFix(k) }, busy === k ? T("Выполняю…") : label()),
+    h("span", { class: "muted small" }, about()));
+  const direct = S.status && S.status.direct_until ? directNote() : h("div", { class: "fix-row" },
+    h("div", { class: "toolbar wrap" }, h("span", {}, T("Всё напрямую на")), [15, 30, 60, 120].map((m) =>
+      h("button", { class: "btn small", type: "button", "data-focus-key": "fix-direct-" + m, disabled: busy || !live ? true : null,
+        onclick: () => runFix("direct", { minutes: m }) }, m < 60 ? m + " " + T("мин") : m / 60 + " " + T("ч")))),
+    h("span", { class: "muted small" }, T("Трафик идёт мимо секций, как без unikop: проверить, виноват ли сервер. Затем секции вернутся сами.")));
+  return card(T("Быстрые исправления"), T("Что обычно делают по SSH, когда что-то застряло. Конфигурацию не меняют."), null,
+    h("div", { class: "card-body fixes" }, FIXES.map(row), direct,
+      S.fix.note ? h("p", { class: S.fix.note.ok ? "fix-note" : "fix-note err-text", role: "status" }, S.fix.note.text) : null));
+}
 VIEWS.debug = () => {
   if (!S.dbg.tools) { S.dbg.tools = {}; api("debug").then((d) => { S.dbg.tools = d.tools || {}; if (S.page === "debug") render(); }).catch(() => {}); }
-  return [routeCard(), cmdCard(),
+  return [routeCard(), cmdCard(), fixesCard(),
     h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("span", { class: "nowrap" }, h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ","),
       " ", h("span", { class: "nowrap" }, T("записи служб — в "), h("button", { class: "btn link-btn", type: "button", onclick: () => go("logs") }, T("Логах")), "."))];
 };

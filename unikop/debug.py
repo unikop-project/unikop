@@ -547,8 +547,8 @@ def route(query, device=None, port_number=None, entry=None, cfg=None, matchers=N
     titles = list_titles(cfg)
     hit, device_sections, tried = None, [], set()
     for i, rule in enumerate(rules):
-        if rule.get("action") not in ("route", "reject"):
-            continue
+        if rule.get("action") not in ("route", "reject") or rule.get("clash_mode"):
+            continue  # «Всё напрямую» is a mode of the core, not a rule a connection meets
         probe.needs_device = False
         ok, detail = probe.match(rule)
         section = (notes[i] or {}).get("section")

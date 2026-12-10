@@ -401,7 +401,13 @@ def check_subscription(c, cname):
     c.setdefault("update_interval", "1h")
     _check_duration(c["update_interval"], tr("подписка %r: update_interval") % cname, INTERVAL_RE)
     c.setdefault("filter", {"mode": "all"})
-    url = str(c.get("url", ""))
+    url = str(c.get("url", "")).strip()
+    from .links import LinkError, app_link_url, is_app_link
+    if is_app_link(url):  # 0.4.7: «Add to Happ» links carry the subscription's address
+        try:
+            url = c["url"] = app_link_url(url)[0]
+        except LinkError as exc:
+            raise ModelError(tr("подписка %r: %s") % (cname, exc))
     if not (url.startswith("https://") or local_path_ok(url)):
         raise ModelError(tr("подписка %r: нужен https-адрес или путь к файлу в %s") % (cname, LOCAL_DIR))
     parse_rename(c.get("rename", ""))

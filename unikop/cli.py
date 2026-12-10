@@ -169,6 +169,9 @@ def cmd_maint(args):
     _maint_step(lambda: core.dns_redirect() and None)
     from . import update
     _maint_step(update.maint)  # once a day: is there a newer release (the panel shows it)
+    from . import applycheck, fixes
+    _maint_step(applycheck.maint)  # an apply that took the internet away goes back, if the panel did not
+    _maint_step(fixes.maint)  # «Всё напрямую» ends on time
     if core.service_state() == "active":
         _maint_step(lambda: core.health_tick() and None)
         _maint_step(core.dns_health_tick)

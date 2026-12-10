@@ -698,6 +698,9 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             rules.append({"inbound": ["lists-in"], "action": "route", "outbound": "direct"})
             b.warnings.append(tr("Списки через секцию %r: секция выключена или без серверов — списки "
                                  "скачиваются напрямую (при сбое: напрямую)") % via)
+    # 0.4.7: «Всё напрямую» on «Отладка» switches the core's Clash mode to Direct for a while (fixes.py):
+    # every section is passed by, the lists above keep their own way.
+    rules.append({"clash_mode": "Direct", "action": "route", "outbound": "direct", "_note": {"kind": "direct-mode"}})
     if settings.get("private_direct", True):
         rules.append({"ip_is_private": True, "action": "route", "outbound": "direct", "_note": {"kind": "private"}})
     if settings.get("bittorrent_direct"):
@@ -821,7 +824,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         "experimental": {
             # store_fakeip: devices keep a fake address for its TTL, a restarted core must still know it
             "cache_file": dict({"enabled": True, "path": cache_path}, **({"store_fakeip": True} if fakeip else {})),
-            "clash_api": {"external_controller": "%s:9090" % host, "secret": clash_secret},
+            "clash_api": {"external_controller": "%s:9090" % host, "secret": clash_secret, "default_mode": "Rule"},
         },
     }
     if inbounds:

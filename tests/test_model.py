@@ -170,9 +170,11 @@ class Generate(unittest.TestCase):
         self.assertEqual(rules[0], {"action": "sniff"})
         self.assertEqual(rules[1]["action"], "hijack-dns")
         self.assertEqual(rules[2], {"source_ip_cidr": ["192.168.0.250/32"], "action": "route", "outbound": "direct"})
-        self.assertEqual(rules[3]["ip_is_private"], True)
-        self.assertEqual(rules[4], {"protocol": "bittorrent", "action": "route", "outbound": "direct"})
-        ads, ru_own, ru_list, blocked_own, blocked_list, tv = rules[5:11]
+        # 0.4.7: «Всё напрямую» (the core's Clash mode) before every section
+        self.assertEqual(rules[3], {"clash_mode": "Direct", "action": "route", "outbound": "direct"})
+        self.assertEqual(rules[4]["ip_is_private"], True)
+        self.assertEqual(rules[5], {"protocol": "bittorrent", "action": "route", "outbound": "direct"})
+        ads, ru_own, ru_list, blocked_own, blocked_list, tv = rules[6:12]
         self.assertEqual(ads, {"rule_set": ["list-ads"], "action": "reject"})
         # own domains and rule sets are separate rules, as in Forkop
         self.assertEqual(ru_own, {"domain_suffix": ["ru", "xn--p1ai"], "action": "route", "outbound": "direct"})

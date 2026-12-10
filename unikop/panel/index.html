@@ -289,6 +289,12 @@ label.checks{flex-wrap:nowrap;align-items:flex-start;gap:0}label.checks>.switch{
 .unit span{color:var(--faint);font-size:var(--fs-m)}
 .preview{font-size:var(--fs-m);padding:8px 10px;border-radius:var(--radius);background:var(--surface-2);border:1px solid var(--border);margin-top:8px}
 .check-row{margin:-8px 0 16px}
+.fixes .fix-row{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--border)}
+.fixes .fix-row:last-of-type{border-bottom:0}
+.fixes .fix-row>.btn{flex:none}
+.fixes .fix-row>span{flex:1 1 260px}
+.fixes .direct-on{margin:10px 0 0}
+.fix-note{margin:10px 0 0}
 .preview.idle{background:none;border:1px dashed var(--border-strong);color:var(--muted)}
 .preview.err{color:var(--red-text);background:var(--red-soft);border-color:transparent}
 .preview .names{color:var(--muted);font-size:var(--fs-mono);margin-top:4px;overflow-wrap:anywhere}
@@ -1265,6 +1271,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 " при проверке · загрузятся при «Применить»": " when checked · they load on \"Apply\"",
 " при следующей проверке.": " at the next check.",
 " с ": " from ",
+" с вернётся прежняя, если не оставить новую.": " s the previous one comes back, unless you keep the new one.",
 " с ошибкой": " with errors",
 " с. Откройте пару сайтов на устройстве из правила Policy Engine.": " s left. Open a couple of sites on a device from the Policy Engine rule.",
 " секции ": " of the section ",
@@ -1430,6 +1437,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Адрес отказал в соединении": "The address refused the connection",
 "Адрес по DNS роутера: ": "Address from the router's DNS: ",
 "Адрес подписки": "Subscription URL",
+"Адрес подписки взят из ссылки приложения.": "The subscription address was taken from the app link.",
 "Адрес подписки хранится только на роутере. Роутер скачивает её сам и обновляет по расписанию.": "The subscription address is kept on the router only. The router downloads it and refreshes it on schedule.",
 "Адрес проверки": "Test URL",
 "Адрес проверки задержки": "Latency test URL",
@@ -1454,6 +1462,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Блокировки в России": "Blocking in Russia",
 "Блокируется": "Blocked",
 "Будет скачано ~%s МБ.": "About %s MB will be downloaded.",
+"Быстрые исправления": "Quick fixes",
 "В «Серверах» уже есть сервер ": "\"Servers\" already has a server ",
 "В «Серверах»: ": "In \"Servers\": ",
 "В архиве версии, состояние службы и конфиги. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны. Без логов разобрать сбой труднее, но домены сайтов в архив не попадут.": "The archive holds versions, the service state and the configs. Links, keys, passwords, HWID, server addresses and public IPs are taken out. Without the logs a failure is harder to work out, but no site domains go in.",
@@ -1465,6 +1474,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "В секцию": "To section",
 "В сетях ": "The networks ",
 "В списках блокировок не найден": "Not on the block lists",
+"В ссылке нет адреса подписки: возьмите у провайдера ссылку https://": "The link holds no subscription address: get the https:// link from the provider",
 "В старых версиях UniFi Network это Settings → Routing → Policy-Based Routes (или Traffic Routes).": "In older UniFi Network versions this is Settings → Routing → Policy-Based Routes (or Traffic Routes).",
 "В файле ссылки серверов, адреса подписок и ключи: храните его как пароль. Загруженный файл откроется черновиком.": "The file holds server links, subscription addresses and keys: keep it like a password. A loaded file opens as a draft.",
 "В файле — закрытый ключ туннеля. Он работает только внутри роутера, но пересылать файл всё равно не нужно. Ключ не меняется при «Применить», так что VPN Client настраивается один раз.": "The file holds the tunnel's private key. It only works inside the router, but there is still no need to pass the file around. Apply does not change the key, so the VPN Client is set up once.",
@@ -1482,6 +1492,8 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Вернуть конфигурацию, работавшую до ": "Restore the configuration that ran before ",
 "Вернуть прежний": "Restore the old one",
 "Вернуть работающую, правки — в черновик": "Restore the running one, keep edits as a draft",
+"Вернуть сейчас": "Roll back now",
+"Вернуть секции": "Turn sections back on",
 "Вернуться к правке": "Back to editing",
 "Вернётся код прошлой версии; настройки, ключи и секции останутся. Панель перезапустится, страница обновится сама.": "The code of the previous version comes back; settings, keys and sections stay. The panel restarts and the page reloads by itself.",
 "Версия": "Version",
@@ -1496,6 +1508,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Вместе с подсетями: ловит и приложения, которые ходят по IP": "With subnets: also catches apps that connect by IP",
 "Внутри группы — самый быстрый": "Fastest within the group",
 "Возвращаю unikop ": "Going back to unikop ",
+"Возвращаю…": "Rolling back…",
 "Возвращена версия ": "Back on version ",
 "Возможно": "Possibly",
 "Восстановить": "Restore",
@@ -1524,6 +1537,8 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Вступает в силу после «Применить», вместе с секциями.": "Takes effect after \"Apply\", together with sections.",
 "Всё": "All",
 "Всё и отладка": "Everything with debug",
+"Всё идёт напрямую, секции не действуют — до ": "Everything goes direct, the sections are off — until ",
+"Всё напрямую на": "Everything direct for",
 "Всё остальное": "Everything else",
 "Всё остальное → Напрямую": "Everything else → Direct",
 "Всё от этих устройств идёт по действию секции, без других условий.": "All traffic from these devices follows the section action, regardless of other conditions.",
@@ -1549,6 +1564,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Выполнить": "Run",
 "Выполняется…": "Running…",
 "Выполняются на самом роутере, мимо секций: показывают его собственный выход в интернет.": "These run on the router itself, outside the sections: they show its own way out to the internet.",
+"Выполняю…": "Running…",
 "Высота графиков одна для всех устройств: по самому загруженному из всех, не из показанных": "All charts share one height: scaled to the busiest device of all, not only of those shown",
 "Выше": "Up",
 "ГБ": "GB",
@@ -1601,6 +1617,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Если не проходит — журнал панели:": "If it keeps failing, the panel's log:",
 "Если новое ядро не запустится, вернётся прежнее.": "If the new core does not start, the previous one comes back.",
 "Если привыкли к podkop или нужны сервисы вместе с подсетями.": "If you are used to podkop or need services together with their subnets.",
+"Если сайт открывается по старому адресу или «не найден», хотя должен.": "When a site opens at its old address or is \"not found\" although it should be.",
 "Если сервер не отвечает": "If a server doesn't respond",
 "Если сервер не работает": "If the server is down",
 "Если сервер секции не отвечает": "If a section's server doesn't respond",
@@ -1653,6 +1670,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Запускаю…": "Starting…",
 "Запустить": "Start",
 "Затронуты": "Affected",
+"Зашифрованная ссылка Happ: адрес подписки в ней не прочитать. Возьмите у провайдера обычную ссылку https://": "An encrypted Happ link: the subscription address in it cannot be read. Get the plain https:// link from the provider",
 "Здесь несколько ссылок, а одна ссылка — один сервер. Добавьте их по одной или возьмите адрес подписки у провайдера.": "There are several links here, and one link is one server. Add them one by one or get the subscription address from your provider.",
 "Здесь списки работающей конфигурации; добавленные в секции начнут скачиваться после «Применить». Если файл не скачался, работает прежний.": "These are the lists of the running config; ones added to sections start downloading after Apply. If a file fails to download, the previous one keeps working.",
 "Идёт": "Running for",
@@ -1784,6 +1802,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Не проверены списки: ": "Lists not checked: ",
 "Не проверять, если нет трафика": "Pause checks with no traffic after",
 "Не сохранено: конфигурация не прошла проверку": "Not saved: the configuration failed validation",
+"Не удалось вернуть прежнюю конфигурацию": "Could not roll back to the previous configuration",
 "Не удалось получить данные с роутера": "Could not get data from the router",
 "Не удалось проверить сбои: история соединений не загрузилась": "Could not check for failures: connection history did not load",
 "Не удалось проверить: ": "Could not check: ",
@@ -1848,6 +1867,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Обычно его обрывает провайдер или фильтрация по пути к серверу.": "Usually cut by the ISP or by filtering on the way to the server.",
 "Обычно это неверные настройки сервера (SNI, ключ, Reality) или подмена трафика по пути.": "Usually wrong server settings (SNI, key, Reality) or interception on the way.",
 "Оставить как есть": "Keep it as it is",
+"Оставить новую": "Keep the new one",
 "Оставить ссылкой": "Keep as a link",
 "Остальные": "Remaining",
 "Останавливается только служба, панель продолжает работать. После перезагрузки роутера служба запустится снова.": "Only the service stops; the panel keeps running. The service starts again after a router reboot.",
@@ -1877,6 +1897,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Открыть «Соединения»": "Open \"Connections\"",
 "Открыть как «Подписку»": "Open as \"Subscription\"",
 "Открыть как черновик": "Open as draft",
+"Открыть правки снова": "Open the edits again",
 "Открыть сайт напрямую": "Open the site directly",
 "Открыть сайт через секцию": "Open the site through the section",
 "Открыть секции": "Open sections",
@@ -1893,6 +1914,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Очистить": "Clear",
 "Очистить историю соединений?": "Clear connection history?",
 "Очистить историю…": "Clear history…",
+"Очистить кэш DNS роутера": "Clear the router's DNS cache",
 "Очистить логи?": "Clear the logs?",
 "Очистить логи…": "Clear logs…",
 "Очищаю…": "Clearing…",
@@ -1939,6 +1961,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Переместить секцию ниже": "Move the section down",
 "Переместить: «Порядок».": "To move: \"Order\".",
 "Переместить: стрелки или Alt+↑/↓ на названии.": "To move: the arrows or Alt+↑/↓ on the name.",
+"Переподключить соединения ядра": "Reconnect the core's connections",
 "Пинг": "Ping",
 "По SSH:": "Over SSH:",
 "По адресу": "By address",
@@ -1955,6 +1978,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Подключение к UniFi": "Connect to UniFi",
 "Подключён": "Connected",
 "Подписка": "Subscription",
+"Подписка ": "Subscription ",
 "Подписка провайдера": "Provider subscription",
 "Подписка скачана — нажмите «Применить», чтобы секции получили её серверы.": "Subscription downloaded — press \"Apply\" so the sections get its servers.",
 "Подписка скачана, изменений нет": "Subscription downloaded, no changes",
@@ -1982,6 +2006,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Получено": "Received",
 "Получено + отдано, по секциям": "Received + sent, by section",
 "Получено за 6 ч": "Received in 6 h",
+"Помогает после смены провайдера или WAN: туннель «Нет VPN Client», устройства под одним адресом. Все соединения через роутер прервутся на пару секунд.": "Helps after an ISP or WAN change: a tunnel showing \"No VPN Client\", devices under one address. Every connection through the router drops for a couple of seconds.",
 "Понятно": "Got it",
 "Порт": "Port",
 "Порт на 127.0.0.1": "Port on 127.0.0.1",
@@ -1993,6 +2018,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Порядок": "Order",
 "После обновления прошивки": "After a firmware update",
 "После обновления прошивки UniFi unikop не запустится сам, и сеть через него пропадёт.": "After a UniFi firmware update unikop will not start by itself, and the network through it will go down.",
+"После применения ": "After the apply, ",
 "После того как вы начали правки, конфигурацию на роутере сохранили из другой вкладки или по SSH. Ваши правки остались в черновике — откройте «Черновик», проверьте список изменений относительно новой конфигурации и примените снова.": "After you started editing, the config on the router was saved from another tab or over SSH. Your edits are kept as the draft: open \"Draft\", check the changes against the new config and apply again.",
 "Последнее": "Last",
 "Последние соединения": "Recent connections",
@@ -2002,18 +2028,23 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Поставить перед ": "Move above ",
 "Похоже на содержимое подписки, а не на ссылку сервера: вставьте её https-адрес в тип «Подписка».": "This looks like the contents of a subscription, not a server link: paste its https address into the \"Subscription\" type.",
 "Почему не запустилось — в журнале:": "Why it didn't start is in the log:",
+"Почему — в журнале:": "Why — in the log:",
 "Почему: ": "Why: ",
 "Правило sing-box": "sing-box rule",
 "Правки из прошлого раза не применены: ": "Edits from last time weren't applied: ",
+"Правки не потеряны: их можно открыть как черновик, исправить и применить снова.": "The edits are not lost: open them as a draft, fix them and apply again.",
 "Правки остались в черновике. Обновите состояние, прежде чем применять снова.": "The edits are kept as the draft. Reload the state before applying again.",
 "Правки остались в черновике: исправьте и примените снова или сбросьте их.": "Your edits stay in the draft: fix them and apply again, or discard them.",
 "Предупреждение": "Warning",
 "Предупреждения и ошибки": "Warnings and errors",
 "Предыдущая версия: ": "Previous version: ",
 "Прежние конфигурации": "Previous configurations",
+"Прежняя конфигурация возвращена": "The previous configuration is back",
+"Прежняя конфигурация возвращена сама: после применения ": "The previous configuration came back by itself: after the apply, ",
 "Префикс имён": "Name prefix",
 "При сбое DNS": "On DNS failure",
 "Приложение само отменило попытку — обычно вслед за медленным или заблокированным адресом рядом в журнале.": "The app cancelled the attempt itself — usually after a slow or blocked address nearby in the journal.",
+"Приложения заново откроют соединения — по текущим правилам и серверам. Видео и звонки прервутся на секунду.": "Apps open their connections again — under the current rules and servers. Video and calls pause for a second.",
 "Применено в ": "Applied at ",
 "Применить": "Apply",
 "Применить правки": "Apply the edits",
@@ -2042,6 +2073,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Проверяю адреса устройств, осталось ": "Checking device addresses, ",
 "Проверяю по спискам блокировок…": "Checking the block lists…",
 "Проверяю сбои за 15 минут…": "Checking for failures in the last 15 minutes…",
+"Проверяю, что после применения интернет работает…": "Checking that the internet works after the apply…",
 "Проверяются сверху вниз, срабатывает первая подходящая.": "Checked top to bottom; the first match wins.",
 "Проверяю…": "Checking…",
 "Продолжить": "Resume",
@@ -2083,6 +2115,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Роутер не скачал её: ": "The router did not download it: ",
 "Роутер работает с новой конфигурацией. Проверьте «Трафик», что всё идёт как ожидалось.": "The router runs the new config. Check \"Traffic\" that everything flows as expected.",
 "Роутер раз в 10 секунд смотрит открытые соединения и складывает их по устройствам и минутам; график — средняя скорость за 5 минут, «сейчас» — последний замер. Мини-графики в таблице в одном масштабе. Соединение короче 10 секунд может не попасть в цифры.": "Every 10 seconds the router looks at open connections and adds them up by device and minute; the chart is the average speed over 5 minutes, \"now\" is the latest sample. The mini charts in the table share one scale. A connection shorter than 10 seconds may be missed.",
+"Роутер сам в сети — значит, дело в новой конфигурации. Через ": "The router itself is online, so the new configuration is to blame. In ",
 "Сайт или IP-адрес": "Site or IP address",
 "Сайт, IP, устройство": "Site, IP, device",
 "Сайт, IP, устройство, секция, сервер или сервис (youtube, telegram…)": "Site, IP, device, section, server or service (youtube, telegram…)",
@@ -2100,6 +2133,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Сбросить ": "Discard ",
 "Сбросить все": "Discard all",
 "Сбросить кеш и открыть": "Clear cache and open",
+"Сбросить таблицу соединений": "Flush the connection table",
 "Сбросить фильтр": "Clear filter",
 "Сбросить фильтры": "Clear filters",
 "Сброшено: ": "Discarded: ",
@@ -2166,7 +2200,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Скопировать команду": "Copy command",
 "Скопировать сообщение": "Copy message",
 "Скорость": "Throughput",
-"Скрыт, чтобы не попасть на скриншот.": "Hidden so it doesn't show up in screenshots.",
+"Скрыт, чтобы не попасть на скриншот. Подойдёт и ссылка «Добавить в Happ» (happ://, v2raytun://…).": "Hidden so it does not end up in a screenshot. An \"Add to Happ\" link (happ://, v2raytun://…) works too.",
 "Скрыта, чтобы не попасть на скриншот: в ней ключ доступа.": "Hidden so it does not end up in a screenshot: it holds the access key.",
 "Скрыть": "Hide",
 "Скрыть «Подключение к UniFi»": "Hide \"Connect to UniFi\"",
@@ -2294,6 +2328,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Точки входа": "Entry points",
 "Точки входа в UniFi": "Entry points in UniFi",
 "Трафик": "Traffic",
+"Трафик идёт мимо секций, как без unikop: проверить, виноват ли сервер. Затем секции вернутся сами.": "Traffic bypasses the sections, as without unikop: to check whether the server is to blame. The sections come back by themselves afterwards.",
 "Трафик секции идёт мимо прокси, через провайдера.": "Section traffic bypasses the proxy and goes through your ISP.",
 "Трафик секции идёт через её серверы.": "The section's traffic goes through its servers.",
 "Трафик через unikop": "Traffic through unikop",
@@ -2397,6 +2432,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Что добавить: ": "What to add: ",
 "Что не работает": "What's not working",
 "Что нового": "What's new",
+"Что обычно делают по SSH, когда что-то застряло. Конфигурацию не меняют.": "What is usually done over SSH when something is stuck. The configuration is not changed.",
 "Что показывать на графике": "What the chart shows",
 "Что попадает": "What it matches",
 "Что случилось": "What happened",
@@ -2411,6 +2447,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Это адрес подписки — открыт тип «Подписка».": "This is a subscription address — switched to the \"Subscription\" type.",
 "Это адрес подписки, а не ссылка сервера.": "This is a subscription address, not a server link.",
 "Это не конфигурация unikop: в файле нет списка секций.": "This is not a unikop configuration: the file has no list of sections.",
+"Это ссылка приложения на подписку, а не ссылка сервера.": "This is an app's subscription link, not a server link.",
 "Этого сервера больше нет в «Серверах»: уберите его из секции.": "This server is no longer in \"Servers\": remove it from the section.",
 "Этот список": "This list",
 "Ядро": "Core",
@@ -2472,6 +2509,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "д": "d",
 "давно не обновлялась": "not updated for a while",
 "действие: ": "action: ",
+"до ": "until ",
 "домен": "domain",
 "домен и поддомены": "domain and subdomains",
 "доступна ": "available: ",
@@ -2567,6 +2605,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "одна шкала для всех": "one scale for all",
 "определено по времени соединения": "matched by connection time",
 "определено предположительно: по соединениям к этому адресу в то же время": "a guess: from connections to this address at the same time",
+"осталось ": "left: ",
 "ответил": "answered",
 "ответил ": "answered ",
 "ответил за ": "answered in ",
@@ -2587,6 +2626,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "пауза": "paused",
 "передали ": "carried ",
 "перекрыта ": "shadowed by ",
+"перестал отвечать DNS устройств": "the devices' DNS stopped answering",
 "пик ": "peak ",
 "пик ↓ ": "peak ↓ ",
 "по SSH": "over SSH",
@@ -2626,6 +2666,8 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "проверить не удалось": "check failed",
 "проверка ": "checked ",
 "прокси в системе роутера не пропустил запрос": "the proxy set in the router's system refused the request",
+"пропал интернет через ядро": "the internet through the core was lost",
+"пропал интернет через ядро и перестал отвечать DNS устройств": "the internet through the core was lost and the devices' DNS stopped answering",
 "работает ": "running for ",
 "работала до ": "ran until ",
 "раз": "times",
@@ -2696,6 +2738,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "список": "list",
 "список ": "list ",
 "список не обновился": "list not updated",
+"срок истёк ": "expired ",
 "ссылка": "link",
 "старейший обновлён ": "oldest updated ",
 "текущий выбор": "current choice",
@@ -2710,6 +2753,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "точек входа нет · ": "no entry points · ",
 "точка входа": "entry point",
 "точки входа": "entry points",
+"трафик закончился": "traffic used up",
 "уберёт: ": "removes: ",
 "уже в ": "already in ",
 "уже в секции": "already in the section",
@@ -3023,6 +3067,7 @@ async function load() {
   S.lists = st.lists || [];
   S.listSources = st.list_sources || {};
   S.core = st.core || { current: null, available: [] };
+  acSet(S.status.apply_check); acWatch();
 }
 
 const DRAFT_KEY = "unikop.draft";
@@ -3192,6 +3237,7 @@ async function saveAndApply(force) {
   } catch (e) {
     S.saved = JSON.stringify(draft); S.revision = res.revision || S.revision;  // what the router now holds
     S.notice = { kind: "warn", title: at, lines: [T("Конфигурация применена, но состояние роутера не загрузилось: ") + plainError(e.message).text], reload: true, warnings: res.warnings || [] };
+    if (res.apply_check && S.status) { acSet(res.apply_check); acWatch(); }
   }
   S.busy = false; render();
   focusKey("notice");
@@ -3989,6 +4035,75 @@ function noticeBanner() {
     h("div", { class: "grow" }, h("div", { class: "title" }, n.title), body), h("div", { class: "banner-acts" }, S.busy ? null : close));
 }
 
+const AC_LIVE = new Set(["checking", "failed"]);
+let acTimer = null, acTick = null;
+const acState = () => (S.status && S.status.apply_check) || null;
+function acSet(ac) {
+  if (ac && ac.left != null) ac.until = Date.now() / 1000 + ac.left;
+  if (S.status) S.status.apply_check = ac || null;
+}
+const acLeft = (ac) => Math.max(0, Math.round((ac.until || ac.deadline || 0) - Date.now() / 1000));
+function acWatch() {
+  const ac = acState();
+  if (!ac || !AC_LIVE.has(ac.state)) { clearInterval(acTimer); clearInterval(acTick); acTimer = acTick = null; return; }
+  if (!acTick) acTick = setInterval(() => {
+    const el = $("ac-left"), a = acState();
+    if (el && a) el.textContent = acLeft(a);
+  }, 1000);
+  if (acTimer) return;
+  acTimer = setInterval(async () => {
+    let r;
+    try { r = await api("applycheck"); } catch (_) { return; }  // the tunnel the apply broke: try again
+    const was = acState() || {}, now = r.apply_check;
+    acSet(now);
+    if (!now || now.state !== was.state) {
+      if (now && now.state === "rolled_back") { try { await load(); await loadRuntime(); } catch (_) { /* shown on the next refresh */ } }
+      acWatch(); render();
+    }
+  }, 3000);
+}
+async function acAction(what) {
+  S.acBusy = what; render();
+  try { acSet((await api("applycheck/" + what, { method: "POST", body: {} })).apply_check); if (what === "rollback") { await load(); await loadRuntime(); } }
+  catch (e) { toast(plainError(e.message).text, "err"); }
+  S.acBusy = null; acWatch(); render(); focusKey("notice-ac");
+}
+function acWhat(ac) {
+  const f = ac.failed || [];
+  return f.includes("core") && f.includes("dns") ? T("пропал интернет через ядро и перестал отвечать DNS устройств")
+    : f.includes("dns") ? T("перестал отвечать DNS устройств") : T("пропал интернет через ядро");
+}
+function applyCheckBanner() {
+  const ac = acState();
+  if (!ac || S.acHide === ac.id || S.busy) return null;
+  const btn = (label, onclick, cls, key) => h("button", { class: "btn small" + (cls ? " " + cls : ""), type: "button", "data-focus-key": key || null, disabled: S.acBusy ? true : null, onclick }, label);
+  const banner = (kind, title, ...body) => h("div", { class: "banner " + kind, role: kind === "err" ? "alert" : "status", tabindex: "-1", "data-focus-key": "notice-ac" },
+    h("div", { class: "grow" }, h("div", { class: "title" }, title), body),
+    AC_LIVE.has(ac.state) ? null : h("div", { class: "banner-acts" }, h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: () => { S.acHide = ac.id; render(); } }, icon("close"))));
+  if (ac.state === "checking") {
+    return h("div", { class: "ac-checking muted small", role: "status" }, T("Проверяю, что после применения интернет работает…"));
+  }
+  if (ac.state === "failed") {
+    const left = acLeft(ac);
+    return banner("err", T("После применения ") + acWhat(ac),
+      h("div", {}, T("Роутер сам в сети — значит, дело в новой конфигурации. Через "), h("b", { id: "ac-left" }, String(left)),
+        T(" с вернётся прежняя, если не оставить новую.")),
+      h("div", { class: "toolbar wrap" },
+        btn(S.acBusy === "rollback" ? T("Возвращаю…") : T("Вернуть сейчас"), () => acAction("rollback"), "primary", "ac-rollback"),
+        btn(T("Оставить новую"), () => acAction("keep"), null, "ac-keep")));
+  }
+  if (ac.state === "rolled_back") {
+    return banner("warn", ac.by === "owner" ? T("Прежняя конфигурация возвращена") : T("Прежняя конфигурация возвращена сама: после применения ") + acWhat(ac),
+      h("div", {}, T("Правки не потеряны: их можно открыть как черновик, исправить и применить снова.")),
+      ac.bad ? h("div", { class: "toolbar" }, btn(T("Открыть правки снова"), () => { S.acHide = ac.id; openSnapshot(ac.bad, ac.back_at || ac.at); }, null, "ac-reopen")) : null);
+  }
+  if (ac.state === "rollback_failed") {
+    return banner("err", T("Не удалось вернуть прежнюю конфигурацию"), h("div", {}, errorText(ac.error || "")),
+      h("div", { class: "hint" }, T("Почему — в журнале:"), " ", cmd("journalctl -u unikop -n 50")));
+  }
+  return null;
+}
+
 const FOCUSABLE = "button,input,select,textarea,a[href],[tabindex]";
 function render() {
   const act = document.activeElement;
@@ -3999,7 +4114,7 @@ function render() {
   if (!VIEWS[S.page]) S.page = "overview";
   const bannerH = () => { const f = $("content").firstElementChild; return f && f.classList.contains("banner") ? f.offsetHeight : 0; };
   const samePage = render.page === S.page, wasH = bannerH();
-  fill($("content"), noticeBanner(), ...[].concat(VIEWS[S.page]()), pageFoot());
+  fill($("content"), noticeBanner(), applyCheckBanner(), ...[].concat(VIEWS[S.page]()), pageFoot());
   render.page = S.page;
   const dh = bannerH() - wasH;
   if (samePage && dh && window.scrollY > 0) window.scrollBy(0, dh);
@@ -4547,6 +4662,7 @@ function serviceCard() {
   if (live) {
     const back = recentApply();
     lines.push(h("div", { class: "muted" }, T("применено ") + fmtAgo(st.applied_at)));
+    lines.push(directNote());  // 0.4.7: «Всё напрямую» from «Отладка» is never forgotten
     if (back && !S.busy) lines.push(h("div", { class: "svc-undo" }, undoButton(back.snapshot, back.at, "svc-undo")));
     if (rt && rt.total) lines.push(h("div", {}, trafficLine(rt), " ", toTraffic()));
     else if (rt && rt.error) lines.push(h("div", { class: "muted" }, errorText(rt.error)));
@@ -4562,6 +4678,8 @@ function serviceCard() {
         excl ? T("исключённые устройства") : null].filter(Boolean).join(T(" и ")) + ".", " ",
       h("button", { class: "btn small", type: "button", "data-focus-key": "srcip-run", onclick: () => srcipRun() }, T("Проверить и включить"))));
     if (si.install) lines.push(h("div", { class: "svc-warn" }, si.detail, " ", installCoreButton("primary")));
+    for (const a of quotaAlerts()) lines.push(h("div", { class: "svc-warn" }, T("Подписка ") + q(a.name) + ": " + a.q.text.replace(/\.$/, "") + ". ",
+      h("button", { class: "btn link-btn", type: "button", onclick: () => go("servers") }, T("Серверы"))));
     lines.push(persistWarn());
   } else {
     if (si.detail) lines.push(h("div", {}, si.detail, si.cmd ? [" ", cmd(si.cmd)] : null));
@@ -6031,9 +6149,46 @@ function cmdCard() {
       h("div", { class: "dbg-cmd-out" }, cmdOutput(D.out && D.out.tool === D.tool ? D.out : null))),
     { help: helpLink("netcmd", T("Сетевые команды")) });
 }
+const FIXES = [
+  ["conntrack", () => T("Сбросить таблицу соединений"), () => T("Помогает после смены провайдера или WAN: туннель «Нет VPN Client», устройства под одним адресом. Все соединения через роутер прервутся на пару секунд.")],
+  ["dns", () => T("Очистить кэш DNS роутера"), () => T("Если сайт открывается по старому адресу или «не найден», хотя должен.")],
+  ["connections", () => T("Переподключить соединения ядра"), () => T("Приложения заново откроют соединения — по текущим правилам и серверам. Видео и звонки прервутся на секунду.")],
+];
+S.fix = { busy: null, note: null };
+async function runFix(name, body) {
+  S.fix.busy = name; render();
+  try {
+    const r = await api("fix/" + name, { method: "POST", body: body || {} });
+    S.fix.note = { ok: true, text: r.note };
+    if ("direct_until" in r && S.status) S.status.direct_until = r.direct_until;
+  } catch (e) { S.fix.note = { ok: false, text: plainError(e.message).text }; }
+  S.fix.busy = null; render(); focusKey("fix-" + name);
+}
+function directNote(withButton = true) {
+  const until = S.status && S.status.direct_until;
+  if (!until) return null;
+  return h("div", { class: "svc-warn direct-on" }, T("Всё идёт напрямую, секции не действуют — до ") + fmtClock(until) + ". ",
+    withButton ? h("button", { class: "btn small", type: "button", "data-focus-key": "fix-direct-off", disabled: S.fix.busy ? true : null,
+      onclick: () => runFix("direct", { minutes: 0 }) }, T("Вернуть секции")) : null);
+}
+function fixesCard() {
+  const live = S.status && S.status.service === "active", busy = S.fix.busy;
+  const row = ([k, label, about]) => h("div", { class: "fix-row" },
+    h("button", { class: "btn small", type: "button", "data-focus-key": "fix-" + k, disabled: busy || (!live && k === "connections") ? true : null,
+      onclick: () => runFix(k) }, busy === k ? T("Выполняю…") : label()),
+    h("span", { class: "muted small" }, about()));
+  const direct = S.status && S.status.direct_until ? directNote() : h("div", { class: "fix-row" },
+    h("div", { class: "toolbar wrap" }, h("span", {}, T("Всё напрямую на")), [15, 30, 60, 120].map((m) =>
+      h("button", { class: "btn small", type: "button", "data-focus-key": "fix-direct-" + m, disabled: busy || !live ? true : null,
+        onclick: () => runFix("direct", { minutes: m }) }, m < 60 ? m + " " + T("мин") : m / 60 + " " + T("ч")))),
+    h("span", { class: "muted small" }, T("Трафик идёт мимо секций, как без unikop: проверить, виноват ли сервер. Затем секции вернутся сами.")));
+  return card(T("Быстрые исправления"), T("Что обычно делают по SSH, когда что-то застряло. Конфигурацию не меняют."), null,
+    h("div", { class: "card-body fixes" }, FIXES.map(row), direct,
+      S.fix.note ? h("p", { class: S.fix.note.ok ? "fix-note" : "fix-note err-text", role: "status" }, S.fix.note.text) : null));
+}
 VIEWS.debug = () => {
   if (!S.dbg.tools) { S.dbg.tools = {}; api("debug").then((d) => { S.dbg.tools = d.tools || {}; if (S.page === "debug") render(); }).catch(() => {}); }
-  return [routeCard(), cmdCard(),
+  return [routeCard(), cmdCard(), fixesCard(),
     h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("span", { class: "nowrap" }, h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ","),
       " ", h("span", { class: "nowrap" }, T("записи служб — в "), h("button", { class: "btn link-btn", type: "button", onclick: () => go("logs") }, T("Логах")), "."))];
 };
@@ -6479,8 +6634,30 @@ function nameFromUrl(url) {
     return (parts.length > 1 ? parts[parts.length - 2] : parts[0] || "").slice(0, 40);
   } catch (_) { return ""; }
 }
+const APP_LINK_RE = /^(happ|v2raytun|incy|hiddify|streisand|karing|v2rayng|v2box|clash|clashmeta|clashx|sing-box|foxray|shadowrocket):\/\//i;
+function appLinkUrl(text) {
+  const t = String(text || "").trim(), m = t.match(APP_LINK_RE);
+  if (!m) return null;
+  const rest = t.slice(m[0].length);
+  if (/^crypt\d*\//i.test(rest)) return { error: T("Зашифрованная ссылка Happ: адрес подписки в ней не прочитать. Возьмите у провайдера обычную ссылку https://") };
+  let u = null;
+  try { u = new URL(t); } catch (_) { /* the address is looked for in the text below */ }
+  const dec = (x) => { try { return decodeURIComponent(x); } catch (_) { return x; } };
+  const hi = t.indexOf("#"), frag = hi >= 0 ? t.slice(hi + 1) : "", name = dec(frag);
+  if (u) for (const k of ["url", "config", "remote", "sub", "link"]) {
+    const v = u.searchParams.get(k);
+    if (v && /^https?:\/\//i.test(v)) return { url: v.trim(), name };
+  }
+  const f = rest.search(/https?(:\/\/|%3A%2F%2F)/i);
+  if (f < 0) return { error: T("В ссылке нет адреса подписки: возьмите у провайдера ссылку https://") };
+  let url = rest.slice(f);
+  if (/^https?%3A%2F%2F/i.test(url)) url = dec(url);
+  if (frag && url.endsWith("#" + frag)) url = url.slice(0, -frag.length - 1);
+  return { url: url.trim(), name };
+}
 function linkKind(text) {
   const t = String(text || "").trim();
+  if (APP_LINK_RE.test(t)) return "app";
   if (/^https?:\/\//i.test(t) && !/\s/.test(t)) return "url";
   const lines = t.split(/\s+/).filter((x) => x.includes("://"));
   if (lines.length > 1) return "many";
@@ -6500,7 +6677,17 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     const b = preview.closest(".drawer") && preview.closest(".drawer").querySelector("footer .btn.primary");
     if (b && c.type === "subscription") b.textContent = failed ? T("Проверить снова") : T("Готово");
   };
-  let nameInput;
+  let nameInput, urlBox;
+  const fromAppLink = () => {
+    const a = c.type === "subscription" ? appLinkUrl(c.url) : null;
+    if (!a) return false;
+    if (a.error) throw new FieldError("url", a.error);
+    c.url = a.url;
+    const inp = urlBox && urlBox.querySelector("input");
+    if (inp) inp.value = a.url;
+    if (!String(c.name || "").trim() && a.name && nameInput) { c.name = a.name.replace(/\//g, "-").slice(0, 40); nameInput.value = c.name; }
+    return true;
+  };
   const check = async () => {
     try {
       if (c.type === "link") {
@@ -6519,6 +6706,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         if (!ob || typeof ob !== "object" || !ob.type) throw new FieldError("json", T("В объекте нет поля type"));
         c.outbound = ob; say(true, "sing-box · " + ob.type);
       } else {
+        fromAppLink();
         const url = String(c.url || "").trim();
         if (!url.startsWith("https://") && !url.startsWith("/")) throw new FieldError("url", T("Нужен https-адрес подписки"));
         say(true, T("Скачиваю подписку…"));
@@ -6527,7 +6715,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         if (r.nodes) S.subPreview[subPreviewKey(Object.assign({}, c, { url }))] = { nodes: r.nodes, at: new Date().toISOString() };
         const more = r.names.length < r.nodes ? r.nodes - r.names.length : 0;
         const fm = Object.entries(r.formats || {});
-        say(!!r.nodes, h("div", {}, T("Серверов после фильтров: ") + r.nodes + T(" из ") + r.links),
+        say(!!r.nodes, h("div", {}, T("Серверов после фильтров: ") + r.nodes + T(" из ") + r.links), quotaView(quotaOf(r.userinfo)),
           fm.length ? h("div", { class: "conn-meta" }, fm.slice(0, 6).map(([k, n]) => h("span", { class: "chip fmt" }, fm.length > 1 ? k + " ×" + n : k))) : null,
           r.names.length ? h("div", { class: "names" }, r.names.slice(0, 12).join(", ") + (r.names.length > 12 || more ? T(" и ещё ") + (r.nodes - Math.min(12, r.names.length)) : "")) : null,
           r.nodes ? null : h("div", {}, T("Ни один сервер не прошёл фильтр — проверьте «Фильтр серверов».")),
@@ -6574,13 +6762,13 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
   nameInput = bText(c, "name", { placeholder: c.type === "subscription" ? T("Из адреса, если пусто") : c.type === "link" ? T("Из ссылки, если пусто") : T("напр. NL"), "data-field": "name", maxlength: 64 });
   const nameField = field(T("Имя"), nameInput, T("Так сервер называется в «Серверах» и в секциях, которые его используют."));
   const kindBox = h("div", { "aria-live": "polite" });
-  const kindText = (k) => ({ url: T("Это адрес подписки, а не ссылка сервера."), base64: T("Похоже на содержимое подписки, а не на ссылку сервера: вставьте её https-адрес в тип «Подписка»."),
+  const kindText = (k) => ({ url: T("Это адрес подписки, а не ссылка сервера."), app: T("Это ссылка приложения на подписку, а не ссылка сервера."), base64: T("Похоже на содержимое подписки, а не на ссылку сервера: вставьте её https-адрес в тип «Подписка»."),
     many: T("Здесь несколько ссылок, а одна ссылка — один сервер. Добавьте их по одной или возьмите адрес подписки у провайдера.") })[k] || "";
   const kindNote = () => {
     const k = c.type === "link" ? linkKind(c.link) : "";
     preview.hidden = !!k;  // one message at a time: the note says what this is, the idle hint would contradict it
     fill(kindBox, k ? h("div", { class: "note" }, h("span", {}, kindText(k)),
-      k === "url" && isNew ? h("button", { class: "btn small", type: "button", "data-focus-key": "as-sub", onclick: () => {
+      (k === "url" || k === "app") && isNew ? h("button", { class: "btn small", type: "button", "data-focus-key": "as-sub", onclick: () => {
         const url = String(c.link).trim(); closeDrawer(); editConnection(w, null, "subscription", paint, st, c.name, { url }); focusKey("url");
       } }, T("Открыть как «Подписку»")) : null) : null);
   };
@@ -6591,14 +6779,14 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
   if (isNew) body.push(h("div", { class: "seg type-seg", role: "group", "aria-label": T("Тип сервера") }, Object.entries(CONN_TYPES).map(([k, t]) =>
     h("button", { type: "button", "aria-pressed": String(k === c.type), "data-focus-key": "ctype:" + k, onclick: () => {
       if (k === c.type) return;
-      const carry = k === "subscription" && c.type === "link" && linkKind(c.link) === "url" ? { url: String(c.link).trim() } : null;
+      const carry = k === "subscription" && c.type === "link" && ["url", "app"].includes(linkKind(c.link)) ? { url: String(c.link).trim() } : null;
       closeDrawer(); editConnection(w, null, k, paint, st, c.name, carry); focusKey("ctype:" + k);
     } }, T(t)))));
   if (c.type === "link") {
     const linkArea = bArea(c, "link", { "data-field": "link", placeholder: "vless://…  trojan://…  ss://…  hysteria2://…  tuic://…  vmess://…",
       oninput: (e) => {
         c.link = e.target.value;
-        if (isNew && e.inputType === "insertFromPaste" && linkKind(c.link) === "url") {
+        if (isNew && e.inputType === "insertFromPaste" && ["url", "app"].includes(linkKind(c.link))) {
           const url = String(c.link).trim(), name = c.name;
           closeDrawer(); editConnection(w, null, "subscription", paint, st, name, { url }); focusKey("url");
           toast(T("Это адрес подписки — открыт тип «Подписка»."), "", { label: T("Оставить ссылкой"), run: () => { closeDrawer(); editConnection(w, null, "link", paint, st, name, { link: url }); } });
@@ -6631,7 +6819,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     const lastErr = key && (S.subErr[key] || (known && known.error));
     if (known && known.updated) {
       fill(preview, T("На роутере: ") + plural(known.nodes, "сервер", "сервера", "серверов") + T(", загружено ") + fmtAgo(known.updated) + "."
-        + (lastErr ? " " + T("Последняя попытка обновить не удалась: ") + noteParts(subReason(lastErr)).lead : ""));
+        + (lastErr ? " " + T("Последняя попытка обновить не удалась: ") + noteParts(subReason(lastErr)).lead : ""), quotaView(quotaOf(known.userinfo)));
       if (lastErr) preview.className = "preview err";
       checkBtn.textContent = T("Проверить снова");
     } else if (lastErr) {
@@ -6641,9 +6829,13 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     }
     const allNames = async () => (await api("subscriptions/preview", { method: "POST", body: { connection: subPayload(Object.assign({}, c, { filter: { mode: "all" } })), cached_key: key } })).names;
     body.push(
-      field(T("Адрес подписки"), secret(c, "url", "https://…", "url", (e) => {
-        if (e.inputType === "insertFromPaste" && /^https:\/\/\S{8,}$/.test(String(c.url || "").trim())) autoCheck(c.url);
-      }), T("Скрыт, чтобы не попасть на скриншот.")),
+      field(T("Адрес подписки"), urlBox = secret(c, "url", "https://…", "url", (e) => {
+        if (e.inputType !== "insertFromPaste") return;
+        let app = false;
+        try { app = fromAppLink(); } catch (er) { showError(topDrawer(), er); return; }
+        if (app) toast(T("Адрес подписки взят из ссылки приложения."), "ok");
+        if (/^https:\/\/\S{8,}$/.test(String(c.url || "").trim())) autoCheck(c.url);
+      }), T("Скрыт, чтобы не попасть на скриншот. Подойдёт и ссылка «Добавить в Happ» (happ://, v2raytun://…).")),
       h("div", { class: "check-row" }, checkBtn, preview),
       nameField,
       filterBox(c, "filter", T("Фильтр серверов"), allNames),
@@ -6669,6 +6861,9 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
   }
   if (c.type === "wireguard" || c.type === "json") body.push(h("div", { class: "check-row" }, checkBtn, preview));
   const initial = JSON.stringify(c);
+  if (isNew && c.type === "subscription" && appLinkUrl(c.url)) setTimeout(() => {  // the fields exist once mounted
+    try { if (fromAppLink()) { say(true, T("Адрес подписки взят из ссылки приложения.")); autoCheck(c.url); } } catch (er) { showError(topDrawer(), er); }
+  });
   const nested = !!topDrawer();  // inside a section editor its own «Готово» carries the hint
   drawer((isNew ? T("Новый сервер") : q(orig.name)) + " · " + T(CONN_TYPES[c.type]), body, {
     level: 2, draft: !nested,
@@ -6682,6 +6877,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       c.name = String(c.name || "").trim();
       if (c.type === "subscription") {
         c.url = String(c.url || "").trim();
+        fromAppLink();
         if (!c.url.startsWith("https://")) throw new FieldError("url", T("Нужен https-адрес подписки"));
         if (!c.name) { c.name = nameFromUrl(c.url); nameInput.value = c.name; }
         const same = checked === JSON.stringify(subPayload(c)) || (!isNew && JSON.stringify(subPayload(c)) === JSON.stringify(subPayload(orig)));
@@ -6738,6 +6934,30 @@ function editSharedServer(orig, paint, type, onAdd) {
   editConnection({ name: "", connections: S.cfg.servers }, orig || null, orig ? orig.type : type || first, paint || render, { shared: true, savedName: null, onAdd });
 }
 const subReason = (msg) => String(msg).replace(/^[^:]*?(не скачалась|не обновлена|not updated|did not download)[^:]*:\s*/, "");
+function quotaOf(ui, now = Date.now() / 1000) {
+  if (!ui || (!ui.total && !ui.expire)) return null;
+  const parts = [];
+  let warn = false, over = false;
+  if (ui.total) {
+    const left = Math.max(0, ui.total - (ui.used || 0));
+    if (!left) { over = true; parts.push(T("трафик закончился")); }
+    else { warn = left < ui.total / 10; parts.push(T("осталось ") + fmtBytes(left) + T(" из ") + fmtBytes(ui.total)); }
+  }
+  if (ui.expire) {
+    const day = fmtDate(new Date(ui.expire * 1000), "dmy", { day: "numeric", month: "short", year: "numeric" });
+    if (ui.expire <= now) { over = true; parts.push(T("срок истёк ") + day); }
+    else { warn = warn || ui.expire - now < 3 * 86400; parts.push(T("до ") + day); }
+  }
+  return { text: parts.join(" · "), warn: warn || over, over };
+}
+const quotaView = (q) => q ? h("div", { class: "small " + (q.warn ? "fail-text" : "muted") + " sub-quota" }, q.text) : null;
+function quotaAlerts() {
+  return (S.cfg.servers || []).filter((c) => c.type === "subscription").map((c) => {
+    const info = (S.status.subscriptions || {})[subKey(null, Object.assign({}, c, { shared: true }))];
+    const q = quotaOf(info && info.userinfo);
+    return q && q.warn ? { name: c.name, q } : null;
+  }).filter(Boolean);
+}
 S.subPreview = {};
 const subPreviewKey = (c) => [c.url, c.user_agent, c.hwid].map((x) => x || "").join("\n");
 function subPendingText(c) {
@@ -6778,7 +6998,9 @@ VIEWS.servers = () => {
     if (c.type === "subscription") {
       const key = subKey(null, Object.assign({}, c, { shared: true })), info = (S.status.subscriptions || {})[key];
       const failed = S.subErr[key] || (info && info.error);
-      if (info && info.updated && !failed && !info.stale) return h("span", { class: "muted" }, plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated));
+      const quota = quotaView(quotaOf(info && info.userinfo));
+      if (info && info.updated && !failed && !info.stale) return quota ? h("div", {}, h("span", { class: "muted" }, plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated)), quota)
+        : h("span", { class: "muted" }, plural(info.nodes, "сервер", "сервера", "серверов") + " · " + fmtAgo(info.updated));
       if (!(info && info.updated) && !savedSubscription(c)) return h("span", { class: "muted" }, subPendingText(c));
       const btn = h("button", { class: "btn small sub-load", type: "button", "data-focus-key": "sub-load:" + i, onclick: async (e) => {
         e.stopPropagation(); const b = e.currentTarget; if (!hold(b, T("Загружаю…"))) return;
@@ -6800,7 +7022,7 @@ VIEWS.servers = () => {
         const head = failed ? T("не обновляется") : T("давно не обновлялась");
         return h("div", { class: "sub-failed" }, h("span", { class: failed ? "fail-text" : "chip warn" }, head), " ", btn,
           h("div", { class: "muted small" }, plural(info.nodes, "сервер", "сервера", "серверов") + " " + T("с прошлого раза") + " · " + fmtAgo(info.updated)
-            + (failed ? " · " : ""), failed ? noteView(subReason(failed)) : null));
+            + (failed ? " · " : ""), failed ? noteView(subReason(failed)) : null), quota);
       }
       return failed ? h("div", { class: "sub-failed" }, h("span", { class: "fail-text" }, T("не скачалась")), " ", btn,
         h("div", { class: "muted small" }, noteView(subReason(failed)))) : btn;

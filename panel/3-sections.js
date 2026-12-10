@@ -54,6 +54,7 @@ function serviceCard() {
     // Right after an apply the way back is one click away, not three levels deep in Settings.
     const back = recentApply();
     lines.push(h("div", { class: "muted" }, T("применено ") + fmtAgo(st.applied_at)));
+    lines.push(directNote());  // 0.4.7: «Всё напрямую» from «Отладка» is never forgotten
     if (back && !S.busy) lines.push(h("div", { class: "svc-undo" }, undoButton(back.snapshot, back.at, "svc-undo")));
     if (rt && rt.total) lines.push(h("div", {}, trafficLine(rt), " ", toTraffic()));
     else if (rt && rt.error) lines.push(h("div", { class: "muted" }, errorText(rt.error)));
@@ -71,6 +72,9 @@ function serviceCard() {
         excl ? T("исключённые устройства") : null].filter(Boolean).join(T(" и ")) + ".", " ",
       h("button", { class: "btn small", type: "button", "data-focus-key": "srcip-run", onclick: () => srcipRun() }, T("Проверить и включить"))));
     if (si.install) lines.push(h("div", { class: "svc-warn" }, si.detail, " ", installCoreButton("primary")));
+    // 0.4.7: a plan that ends soon is said before its servers stop answering
+    for (const a of quotaAlerts()) lines.push(h("div", { class: "svc-warn" }, T("Подписка ") + q(a.name) + ": " + a.q.text.replace(/\.$/, "") + ". ",
+      h("button", { class: "btn link-btn", type: "button", onclick: () => go("servers") }, T("Серверы"))));
     lines.push(persistWarn());
   } else {
     if (si.detail) lines.push(h("div", {}, si.detail, si.cmd ? [" ", cmd(si.cmd)] : null));

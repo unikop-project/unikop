@@ -291,12 +291,15 @@ def _open(req, timeout, via_proxy=False):
     return opener.open(req, timeout=timeout)
 
 
-def fetch_bytes(req, limit, timeout, deadline, via_proxy=False):
+def fetch_bytes(req, limit, timeout, deadline, via_proxy=False, headers=None):
     """Up to limit+1 bytes. urllib's timeout covers one socket read, so a server that trickles a byte
-    now and then would keep read() going for ever: the whole download also gets a deadline."""
+    now and then would keep read() going for ever: the whole download also gets a deadline.
+    headers: a dict that gets the answer's headers (names in lower case)."""
     end = time.monotonic() + deadline
     chunks, size = [], 0
     with _open(req, timeout, via_proxy) as resp:
+        if headers is not None:
+            headers.update((k.lower(), v) for k, v in (getattr(resp, "headers", None) or {}).items())
         while size <= limit:
             if time.monotonic() > end:
                 raise ValueError(tr("загрузка не уложилась в %d с") % deadline)
@@ -375,8 +378,32 @@ def fetch_reason(exc, via_section=False):
     return text or exc.__class__.__name__
 
 
-def fetch_subscription(conn, via_proxy=False):
-    url = conn.get("url", "")
+def parse_userinfo(value):
+    """0.4.7: «subscription-userinfo: upload=…; download=…; total=…; expire=…» (bytes, epoch seconds), the
+    header Happ, v2RayTun and the panels behind them (Marzban, Remnawave, 3x-ui) use for the plan's
+    traffic and end date. total 0 or none: no limit; expire 0 or none: no end. None when nothing is known."""
+    out = {}
+    for part in str(value or "").split(";"):
+        k, _, v = part.partition("=")
+        k = k.strip().lower()
+        if k in ("upload", "download", "total", "expire"):
+            try:
+                n = int(float(v.strip()))
+            except (ValueError, OverflowError):  # «inf», «1e400»: not a number of bytes
+                continue
+            if n >= 0:
+                out[k] = n
+    if not out.get("total") and not out.get("expire"):
+        return None  # used bytes alone say nothing about what is left
+    return {"used": out.get("upload", 0) + out.get("download", 0), "total": out.get("total") or 0,
+            "expire": out.get("expire") or 0}
+
+
+def fetch_subscription(conn, via_proxy=False, meta=None):
+    url = str(conn.get("url", "")).strip()
+    from .links import app_link_url, is_app_link
+    if is_app_link(url):  # 0.4.7: a check of a draft that still holds happ://add/https://…
+        url = app_link_url(url)[0]
     if url.startswith("/"):
         return read_local(url, SUB_MAX_BYTES).decode("utf-8", "replace")
     if not url.startswith("https://"):
@@ -391,7 +418,10 @@ def fetch_subscription(conn, via_proxy=False):
         # list. Never to another origin (_HttpsOnlyRedirects).
         for key, value in device_headers(conn["hwid"]).items():
             req.add_unredirected_header(key, value)
-    body = fetch_bytes(req, SUB_MAX_BYTES, 20, 60, via_proxy)
+    hdr = {}
+    body = fetch_bytes(req, SUB_MAX_BYTES, 20, 60, via_proxy, headers=hdr)
+    if meta is not None:
+        meta["userinfo"] = parse_userinfo(hdr.get("subscription-userinfo"))
     if len(body) > SUB_MAX_BYTES:
         raise ValueError(tr("ответ больше 5 МБ"))
     return body.decode("utf-8", "replace")
@@ -461,6 +491,37 @@ def _note_sub_error(key, reason):
         return
     # kept in Russian, shown in the language of whoever reads it (0.4.6)
     write_atomic(_error_path(key), json.dumps({"error": i18n.to_russian(reason), "at": int(time.time())}, ensure_ascii=False))
+
+
+def _meta_path(key):
+    return sub_path(key)[:-4] + ".meta"
+
+
+def _note_sub_meta(key, userinfo):
+    """What the provider said of the plan at the last good download; gone once it stops saying it."""
+    if not userinfo:
+        if os.path.exists(_meta_path(key)):
+            os.unlink(_meta_path(key))
+        return
+    write_atomic(_meta_path(key), json.dumps({"userinfo": userinfo, "at": int(time.time())}))
+
+
+def _sub_meta(key):
+    try:
+        with open(_meta_path(key), encoding="utf-8") as f:
+            m = json.load(f)
+        return m if isinstance(m, dict) and isinstance(m.get("userinfo"), dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _fetch_with_meta(fetch, conn):
+    """(body, userinfo): the provider's own fetch tells the plan; a test's or the CLI's may not."""
+    if fetch is fetch_subscription or getattr(fetch, "takes_meta", False):
+        meta = {}
+        body = fetch(conn, meta=meta)
+        return body, meta.get("userinfo")
+    return fetch(conn), None
 
 
 def _sub_error(key):
@@ -559,7 +620,8 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False,
             wanted = False  # failed a moment ago: wait before asking the provider again
         if wanted:
             try:
-                links, errs = parse_subscription(fetch(conn))
+                body, userinfo = _fetch_with_meta(fetch, conn)
+                links, errs = parse_subscription(body)
                 if not links:
                     # A local file's lines are not echoed back: the panel shows these warnings.
                     local = str(conn.get("url", "")).startswith("/")
@@ -584,6 +646,8 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False,
                 moved = False
                 _retry_note("sub:%s:%s" % (key, fp), False)
                 _note_sub_error(key, None)
+                if not str(conn.get("url", "")).startswith("/"):
+                    _note_sub_meta(key, userinfo)
             except Exception as exc:  # provider/network errors must not take the tunnel down
                 _note_failure("sub:%s:%s" % (key, fp))
                 _note_sub_error(key, fetch_reason(exc))
@@ -621,11 +685,13 @@ def preview_subscription(conn, cached_key=None, fetch=None):
             check_subscription(conn, conn["name"])
         except ModelError as exc:
             raise UnikopError(str(exc))
+    userinfo = None
     if cached:
         links, errs = _cached_links(cached_key), []
+        userinfo = (_sub_meta(cached_key) or {}).get("userinfo")
     else:
         try:
-            body = (fetch or fetch_subscription)(conn)
+            body, userinfo = _fetch_with_meta(fetch or fetch_subscription, conn)
         except Exception as exc:  # network, TLS, HTTP status: the provider's answer, said plainly
             raise UnikopError(tr("подписка не скачалась: %s") % fetch_reason(exc))
         links, errs = parse_subscription(body)
@@ -637,7 +703,8 @@ def preview_subscription(conn, cached_key=None, fetch=None):
     except Exception as exc:  # a bad rename or filter regex the model did not catch
         raise UnikopError(str(exc))
     return {"links": len(links), "nodes": len(nodes), "cached": cached,
-            "names": [n for n, _, _ in nodes][:PREVIEW_NAMES], "formats": format_counts(formats=[link_format(pl) if kind == "sidecar" else outbound_format(pl) for _, kind, pl in nodes]), "warnings": (errs + warnings)[:20]}
+            "names": [n for n, _, _ in nodes][:PREVIEW_NAMES], "formats": format_counts(formats=[link_format(pl) if kind == "sidecar" else outbound_format(pl) for _, kind, pl in nodes]), "warnings": (errs + warnings)[:20],
+            "userinfo": userinfo}
 
 
 def subscription_info(cfg):
@@ -657,6 +724,9 @@ def subscription_info(cfg):
         err = _sub_error(key)
         if err:
             info[key].update(error=err["error"], error_at=err.get("at"))
+        meta = _sub_meta(key)
+        if meta:
+            info[key].update(userinfo=meta["userinfo"], userinfo_at=meta.get("at"))
     return info
 
 
@@ -1583,7 +1653,7 @@ def prune_caches(cfg, now=None):
     a file can come back with an undo, and an unused one stops being refreshed, so it only ages."""
     from .generator import wanted_rule_sets
     cutoff = (now if now is not None else time.time()) - CACHE_GRACE_DAYS * 86400
-    keep_subs = {os.path.basename(f(key)) for key, _ in section_subscriptions(cfg, unused=True) for f in (sub_path, _source_path)}
+    keep_subs = {os.path.basename(f(key)) for key, _ in section_subscriptions(cfg, unused=True) for f in (sub_path, _source_path, _meta_path)}
     keep_rs = {key + ext for key, *_ in wanted_rule_sets(cfg) for ext in (".srs", ".json", DNS_TWIN_EXT)}
     removed = []
     # A list that changed format (JSON ↔ SRS) left its old file behind; once the applied config points
@@ -1601,7 +1671,7 @@ def prune_caches(cfg, now=None):
             if used and x not in used and os.path.exists(x) and os.path.getmtime(x) <= os.path.getmtime(used[0]):
                 os.unlink(x)
                 removed.append(os.path.basename(x))
-    for folder, keep, ext in ((P.subs, keep_subs, (".txt", ".src")), (rs_folder, keep_rs, (".srs", ".json"))):
+    for folder, keep, ext in ((P.subs, keep_subs, (".txt", ".src", ".meta")), (rs_folder, keep_rs, (".srs", ".json"))):
         if not os.path.isdir(folder):
             continue
         for name in os.listdir(folder):
@@ -1954,6 +2024,10 @@ def status():
         out["ipv6_lan"] = []
     out["dns_redirect"] = bool(run_dns_port())
     out["dns_suspended"] = out["dns_redirect"] and dns_suspended()
+    from .fixes import direct_until
+    out["direct_until"] = direct_until() if state == "active" else None
+    from .applycheck import shown
+    out["apply_check"] = shown()
     return out
 
 

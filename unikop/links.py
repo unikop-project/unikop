@@ -927,3 +927,44 @@ def parse_subscription(body):
             continue
         links.append(line)
     return links, errors
+
+
+# ---------------------------------------------------------------- app links to a subscription
+# 0.4.7: providers hand out «Add to Happ» / «Open in v2RayTun» buttons: happ://add/https://…,
+# v2raytun://import/https://…, incy://import/…, hiddify://import/…#name, clash://install-config?url=…
+# They carry the subscription's https address; that address is what the router downloads.
+APP_SCHEMES = ("happ", "v2raytun", "incy", "hiddify", "streisand", "karing", "v2rayng", "v2box",
+               "clash", "clashmeta", "clashx", "sing-box", "foxray", "shadowrocket")
+APP_LINK_RE = re.compile(r"^(%s)://" % "|".join(re.escape(s) for s in APP_SCHEMES), re.I)
+
+
+def is_app_link(text):
+    return bool(APP_LINK_RE.match(str(text or "").strip()))
+
+
+def app_link_url(text):
+    """(https address, name) from an app's import link; LinkError for an encrypted one (happ://crypt…)
+    or one without an address. Not an app link: (None, "")."""
+    t = str(text or "").strip()
+    m = APP_LINK_RE.match(t)
+    if not m:
+        return None, ""
+    rest = t[m.end():]
+    if re.match(r"crypt\d*/", rest, re.I):
+        raise LinkError(tr("зашифрованная ссылка Happ: адрес подписки в ней не прочитать — возьмите у провайдера "
+                           "обычную ссылку https://"), "crypt")
+    parts = urlsplit(t)
+    name = unquote(parts.fragment or "")
+    for key, value in parse_qsl(parts.query, keep_blank_values=True):
+        if key.lower() in ("url", "config", "remote", "sub", "link") and re.match(r"^https?://", value, re.I):
+            return value.strip(), name
+    # the address follows the verb: happ://add/https://… (sometimes percent-encoded)
+    found = re.search(r"https?(://|%3A%2F%2F)", rest, re.I)
+    if not found:
+        raise LinkError(tr("в ссылке %s:// нет адреса подписки") % m.group(1).lower(), "no-url")
+    url = rest[found.start():]
+    if url[:16].upper().replace("HTTPS", "HTTP").startswith("HTTP%3A%2F%2F"):
+        url = unquote(url)
+    if name and url.endswith("#" + parts.fragment):
+        url = url[:-len(parts.fragment) - 1]
+    return url.strip(), name
