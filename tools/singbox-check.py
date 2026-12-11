@@ -96,7 +96,7 @@ def runner():
         return []
     q = shutil.which("qemu-aarch64-static") or shutil.which("qemu-aarch64")
     if not q:
-        sys.exit("an arm64 core needs qemu-aarch64-static here (apt install qemu-user-static)")
+        sys.exit("an arm64 core needs qemu-aarch64-static here (apt install qemu-user-static, or qemu-user)")
     # the official sing-box is linked against glibc: qemu takes the arm64 one from libc6-arm64-cross
     sysroot = "/usr/aarch64-linux-gnu"
     return [q, "-L", sysroot] if os.path.isdir(sysroot) else [q]

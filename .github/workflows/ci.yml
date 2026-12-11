@@ -65,7 +65,8 @@ jobs:
 
   singbox:
     name: sing-box check (pinned cores)
-    runs-on: ubuntu-latest
+    # 24.04: as checked locally; on newer Ubuntu qemu-user-static is only a virtual package
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -75,7 +76,8 @@ jobs:
       - name: qemu for the gateway's arm64 cores
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q qemu-user-static libc6-arm64-cross
+          sudo apt-get install -y -q libc6-arm64-cross
+          sudo apt-get install -y -q qemu-user-static || sudo apt-get install -y -q qemu-user
       - name: Generated configs pass `sing-box check`
         run: python tools/singbox-check.py
 
