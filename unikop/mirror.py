@@ -27,15 +27,19 @@ def path():
     return os.path.join(core.P.root, "download.json")
 
 
-def get():
-    """{"mirror": str, "proxy": str}; the environment (install.sh, UNIKOP_MIRROR/UNIKOP_PROXY) wins."""
+def _stored():
     try:
         with open(path(), encoding="utf-8") as f:
             data = json.load(f)
         data = data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         data = {}
-    out = {k: str(data.get(k) or "") for k in ("mirror", "proxy")}
+    return {k: str(data.get(k) or "") for k in ("mirror", "proxy")}
+
+
+def get():
+    """{"mirror": str, "proxy": str}; the environment (install.sh, UNIKOP_MIRROR/UNIKOP_PROXY) wins."""
+    out = _stored()
     for k in out:
         env = os.environ.get("UNIKOP_" + k.upper())
         if env is not None:
@@ -70,7 +74,8 @@ def clean_proxy(value):
 
 
 def save(mirror=None, proxy=None):
-    cur = get()
+    # 0.4.8: what is kept is the file's, not the shell's UNIKOP_* (unchecked, and only for that shell)
+    cur = _stored()
     if mirror is not None:
         cur["mirror"] = clean_mirror(mirror)
     if proxy is not None:

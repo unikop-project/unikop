@@ -501,7 +501,7 @@ VIEWS.servers = () => {
 // ------------------------------------------------------------------ entries
 VIEWS.entries = () => {
   const saved = (e) => S.status.entries.some((x) => x.id === e.id);
-  const body = h("table", { class: "fit" }, h("thead", {}, h("tr", {}, h("th", {}, T("Название")), h("th", {}, T("VPN Client в UniFi")), h("th", { class: "hide-sm" }, T("Адрес")), h("th", {}))),
+  const body = h("table", { class: "fit" }, h("thead", {}, h("tr", {}, h("th", {}, T("Название")), h("th", {}, T("VPN Client в UniFi")), h("th", { class: "hide-sm" }, T("Адрес")), h("th", {}, h("span", { class: "visually-hidden" }, T("Действия"))))),
     h("tbody", {}, S.cfg.entries.map((e) => h("tr", { class: "clickable", onclick: () => editEntry(e) },
       h("td", {}, h("div", { class: "cell-main" }, rowIco("vpn", tunnelOf(e.id).state === "up" ? "blue" : ""), h("div", { class: "cell-text" },
         rowLink(e.name || e.id, () => editEntry(e), "entry:" + e.id), e.name && e.name !== e.id ? h("div", { class: "muted small mono" }, e.id) : null))),
@@ -586,7 +586,8 @@ VIEWS.settings = () => {
       bCheck(st, "bittorrent_direct", T("BitTorrent всегда напрямую"), rerender),
       bCheck(st, "private_direct", T("Локальные адреса (10.x, 192.168.x и т. п.) всегда напрямую"), rerender),
       // 0.4.8: one control: switching it on runs the check, which turns it on when the addresses come through
-      h("label", { class: "checks mb-12", "aria-busy": srcipBusy && !srcipOff ? "true" : null }, toggle(!!st.preserve_source_ip || (srcipBusy && !srcipOff), (v) => { if (v) srcipRun(rerender); else { srcipOff = true; st.preserve_source_ip = false; rerender(); } }, { inLabel: true }),
+      // no aria-busy: it would swallow the click that switches it off; the countdown (role=status) says it is checking
+      h("label", { class: "checks mb-12" }, toggle(!!st.preserve_source_ip || (srcipBusy && !srcipOff), (v) => { if (v) srcipRun(rerender); else { srcipOff = true; st.preserve_source_ip = false; rerender(); } }, { inLabel: true }),
         T("Сохранять IP устройств — нужно для условий «Только для устройств» и «Весь трафик устройств»")),
       h("div", { class: "hint muted srcip-hint" }, T("Служба видит устройства под их адресами, а не под адресом туннеля: UniFi перестаёт подменять адреса (NAT) для своего VPN Client."),
         st.preserve_source_ip ? null : [" ", T("При включении панель сначала проверит, что адреса доходят (20 с)."), srcipSsh()]),

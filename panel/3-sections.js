@@ -33,7 +33,7 @@ VIEWS.overview = () => {
   out.push(flowCard());
   if (rt && !rt.error && rt.groups.length) out.push(groupsRuntimeCard());
   if (st.service === "active" || ((S.history && S.history.events) || []).length) out.push(eventsCard());
-  const entries = h("table", { class: "fit" }, h("thead", {}, h("tr", {}, h("th", {}, T("Точка входа")), h("th", {}, T("VPN Client в UniFi")), h("th", { class: "hide-sm" }, T("Адрес")), h("th", { class: "num" }, ""))),
+  const entries = h("table", { class: "fit" }, h("thead", {}, h("tr", {}, h("th", {}, T("Точка входа")), h("th", {}, T("VPN Client в UniFi")), h("th", { class: "hide-sm" }, T("Адрес")), h("th", { class: "num" }, h("span", { class: "visually-hidden" }, T("Действия"))))),
     h("tbody", {}, st.entries.map((e) => h("tr", {},
       h("td", {}, h("div", { class: "cell-main" }, rowIco("vpn", tunnelOf(e.id).state === "up" ? "blue" : ""), h("div", { class: "cell-text" }, h("div", {}, e.name || e.id), h("div", { class: "muted mono small" }, e.id)))),
       h("td", { class: "tunnel" }, tunnelCell(e.id)),

@@ -120,8 +120,10 @@ function shotSet(on) {
 const shotToggle = () => { shotSet(!shot.on); announce(shot.on ? T("Режим скриншота: адреса, сайты и устройства скрыты. Выключить — Alt+Shift+S.") : T("Режим скриншота выключен.")); };
 function shotButton() {
   return h("button", { class: "btn small" + (shot.on ? " shot-on" : " ghost shot-off"), type: "button", "data-focus-key": "shot", "aria-pressed": String(shot.on),
-    title: T("Скрыть адреса, сайты и устройства для скриншота (Alt+Shift+S)"), "aria-label": T("Режим скриншота"), onclick: shotToggle },
-    icon("eye"), shot.on ? T("Скриншот") : h("span", { class: "hide-sm-inline" }, T("Для скриншота")));
+    title: T("Скрыть адреса, сайты и устройства для скриншота (Alt+Shift+S)"), onclick: shotToggle },
+    // the name is the visible word (voice control says what it sees); on a phone the word is hidden, not dropped
+    icon("eye"), shot.on ? T("Скриншот") : h("span", { class: "hide-sm-inline" }, T("Для скриншота")),
+    shot.on ? null : h("span", { class: "visually-hidden show-sm-inline" }, T("Для скриншота")));
 }
 document.addEventListener("keydown", (e) => {
   if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === "KeyS") { e.preventDefault(); shotToggle(); }

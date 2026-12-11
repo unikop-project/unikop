@@ -2539,6 +2539,37 @@ def _try_select(group, name, events):
         return False
 
 
+def failover_health():
+    """0.4.8: {target: "down" | "up"} for the sections' servers the health check has looked at since the
+    last apply. A server not checked yet (an apply or a restart forgets them) is in neither: «снова
+    отвечает» is said on a check that went through, not on a state that was wiped."""
+    try:
+        state = read_json(health_path(), {}) if os.path.exists(health_path()) else {}
+    except UnikopError:
+        return {}
+    out = {}
+    for k, v in state.items():
+        if k.startswith("fo:") and isinstance(v, dict):
+            if v.get("mode") == "direct":
+                out[k[3:]] = "down"
+            elif v.get("ok", 0) >= 1:
+                out[k[3:]] = "up"
+    return out
+
+
+def dns_health():
+    """0.4.8: "down", "up" (a probe answered since the last apply) or None (not checked yet)."""
+    try:
+        st = read_json(_dns_health_path(), {}) if os.path.exists(_dns_health_path()) else {}
+    except (UnikopError, OSError, ValueError):
+        return None
+    if not isinstance(st, dict):
+        return None
+    if st.get("down"):
+        return "down"
+    return "up" if st.get("oks", 0) >= 1 else None
+
+
 def failover_state():
     try:
         state = read_json(health_path(), {})

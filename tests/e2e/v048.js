@@ -84,6 +84,19 @@ async function open(browser, routes = {}) {
   check(pl === "5 ошибок", "plural: English rules on Russian words: " + pl);
   await ctx.close();
 
+  // audit of 0.4.8: the screenshot button is named by its visible word; no table header without text
+  for (const [w, page2] of [[1280, "overview"], [390, "entries"]]) {
+    const c = await browser.newContext({ viewport: { width: w, height: 844 } }), p = await c.newPage();
+    await p.goto(URL + "#" + page2); await p.waitForTimeout(1500);
+    const a = await p.evaluate(() => {
+      const b = document.querySelector('[data-focus-key="shot"]');
+      return { label: b && b.getAttribute("aria-label"), text: b && b.textContent.trim(), empty: [...document.querySelectorAll("#content th")].filter((th) => !th.textContent.trim() && !th.querySelector("input,button")).length };
+    });
+    check(!a.label && /Для скриншота/.test(a.text), page2 + " " + w + ": the screenshot button's name is not its word: " + JSON.stringify(a));
+    check(a.empty === 0, page2 + " " + w + ": " + a.empty + " table header(s) without text");
+    await c.close();
+  }
+
   // the overview: problems in the headline; a draft change marked as not running yet; DPI named
   ({ ctx, page } = await open(browser));
   await page.goto(URL + "#overview"); await page.waitForTimeout(2500);
@@ -136,10 +149,19 @@ async function open(browser, routes = {}) {
   check(await asked, "settings: switching «Сохранять IP» on does not run the check");
   // review: on while it checks; switched off meanwhile, the verdict does not turn it back on
   check(await sw.locator("input").isChecked(), "settings: the switch springs back off while it checks");
+  check(await page.locator('[data-toast="srcip"][role="status"]').count() === 1, "settings: nothing says the check is running");
   await sw.locator(".switch").click(); await page.waitForTimeout(300);
   check(!await sw.locator("input").isChecked(), "settings: the switch did not go off during the check");
   await page.waitForTimeout(4000);  // the demo answers in 3 s
   check(await page.evaluate(() => !ST().preserve_source_ip), "settings: the check turned «Сохранять IP» back on after it was switched off");
+  // on, a redraw, off, on again: every click counts, and the check's verdict stands
+  await page.evaluate(() => { ST().preserve_source_ip = false; render(); }); await page.waitForTimeout(300);
+  await sw.locator(".switch").click(); await page.waitForTimeout(200);
+  await page.evaluate(() => render()); await page.waitForTimeout(200);
+  await sw.locator(".switch").click(); await page.waitForTimeout(200);
+  check(!await sw.locator("input").isChecked(), "settings: after a redraw the switch cannot be turned off during the check");
+  await sw.locator(".switch").click(); await page.waitForTimeout(4000);
+  check(await page.evaluate(() => ST().preserve_source_ip === true), "settings: switched on again during the check, the verdict was ignored");
   await ctx.close();
 
   // Updates: the mirror and proxy, folded while unset
@@ -181,6 +203,16 @@ async function open(browser, routes = {}) {
   const card = await page.locator('[data-focus-key="notify"]').innerText();
   check(/Сообщения не доходят/.test(card) && /Разблокируйте/.test(card) && !/Forbidden/.test(card), "telegram: a failing delivery reads as fine: " + card.slice(0, 200));
   check(/@my_home_bot/.test(card) && /«Owner»/.test(card), "telegram: the bot and the chat are not named");
+  // review: with «Блокировать» the server alert never comes, and the card says so
+  await page.evaluate(() => { ST().on_failure = "block"; render(); }); await page.waitForTimeout(300);
+  check(/не приходит: в «Поведение трафика»/.test(await page.locator(".ntf-events").innerText()), "telegram: «Блокировать» and the server alert that never comes");
+  await page.evaluate(() => { ST().on_failure = "direct"; render(); }); await page.waitForTimeout(300);
+  // review: «Другой бот» with an empty field asks for the token; it does not turn alerts off
+  const postsBefore = posts.length;
+  await page.locator('[data-focus-key="ntf-other"]').click(); await page.waitForTimeout(400);
+  await page.locator('[data-focus-key="ntf-token-save"]').click(); await page.waitForTimeout(400);
+  check(posts.length === postsBefore, "telegram: an empty token was sent (it deletes the setup): " + JSON.stringify(posts.slice(postsBefore)));
+  check(await page.locator('[data-focus-key="ntf-token"][aria-invalid="true"]').count() === 1, "telegram: no error under an empty token");
   await ctx.close();
 
   await browser.close();

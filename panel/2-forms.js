@@ -394,7 +394,8 @@ const note = (text, ...actions) => h("div", { class: "note", role: "note" }, h("
 // 0.4.8: the switch stays on while the check runs; switching it off meanwhile (srcipOff) wins over the verdict.
 let srcipBusy = false, srcipOff = false;
 async function srcipRun(after) {
-  if (srcipBusy) { announce(T("Проверка уже идёт")); if (after) after(); return; }
+  // switched on again while it runs: the running check decides again
+  if (srcipBusy) { srcipOff = false; announce(T("Проверка уже идёт")); if (after) after(); return; }
   srcipBusy = true; srcipOff = false;
   // The check takes 20 s while the owner goes to a device: the instruction and a countdown stay on
   // screen until it ends (not a toast that fades), and the pressed button says it is busy.

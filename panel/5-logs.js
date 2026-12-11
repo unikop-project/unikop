@@ -278,7 +278,7 @@ const NTF_QUIET = [["", () => T("Нет")], ["23-8", () => T("23:00–8:00")], [
 // Telegram's answers, said as the owner's next step (the text after «Telegram ответил 403: …» is English).
 function ntfError(e) {
   if (/blocked by the user/i.test(e)) return T("Бот заблокирован в Telegram. Разблокируйте его (откройте бота → «Разблокировать») и нажмите «Отправить проверку».");
-  if (/chat not found|bot was kicked|not a member/i.test(e)) return T("Чат недоступен боту. Напишите боту снова и нажмите «Найти чат заново».");
+  if (/chat not found|bot was kicked|not a member|can.t initiate conversation/i.test(e)) return T("Чат недоступен боту. Напишите боту снова и нажмите «Найти чат заново».");
   if (/\b401\b|unauthorized/i.test(e)) return T("Telegram не принимает токен: бота удалили или токен сменили. Нажмите «Другой бот» и вставьте новый токен.");
   if (/\b429\b|too many requests/i.test(e)) return T("Telegram просит подождать: сообщения уйдут чуть позже сами.");
   if (/нет связи с Telegram|cannot reach Telegram/i.test(e)) return T("Нет связи с Telegram. Если он недоступен у провайдера, задайте «Скачивать через секцию» или свой адрес Bot API ниже.");
@@ -305,7 +305,20 @@ function notifyCard() {
   const btn = (label, onclick, cls, key, busyKey) => h("button", { class: "btn" + (cls ? " " + cls : ""), type: "button", "data-focus-key": key, disabled: N.busy ? true : null, onclick }, N.busy === busyKey ? T("Подождите…") : label);
   if (!d.set || N.tokenEdit) {
     const input = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "123456789:AA…", "data-focus-key": "ntf-token" });
-    const save = async () => { if (await ntfAction("", { token: input.value }, "token")) { N.tokenEdit = false; focusKey("ntf-find"); } };
+    const save = async () => {
+      // 0.4.8: an empty token means «off» to the router — that is «Отключить…», asked first, not this button
+      if (!input.value.trim()) {
+        if (!input.dataset.errorId) {
+          const id = "err" + (++fieldSeq), msg = h("div", { class: "field-error", id }, T("Вставьте токен от @BotFather."));
+          (input.closest(".field") || input.parentNode).append(msg);
+          input.setAttribute("aria-invalid", "true"); input.dataset.errorId = id; input.setAttribute("aria-describedby", id);
+          input.addEventListener("input", () => unmarkError(input), { once: true });
+        }
+        input.focus();
+        return;
+      }
+      if (await ntfAction("", { token: input.value }, "token")) { N.tokenEdit = false; focusKey("ntf-find"); }
+    };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
     body.append(h("p", {}, T("Роутер пишет, когда что-то сломалось: сервер секции не отвечает, подписка не скачалась или кончается, служба остановилась. Только оповещения — команд бот не принимает.")),
       h("ol", { class: "ntf-steps" },
@@ -343,7 +356,10 @@ function notifyCard() {
       btn(T("Найти чат заново"), async () => { const r = await ntfAction("find-chat", {}, "find"); if (r && r.found) toast(T("Чат найден: ") + r.found.name, "ok"); }, "", "ntf-refind", "find")),
     h("div", { class: "sub-h" }, T("О чём писать")),
     h("div", { class: "ntf-events" }, NTF_EVENTS.map(([k, label]) => h("label", { class: "checks" },
-      toggle(events.has(k), (v) => setEvents(k, v), { inLabel: true }), label()))),
+      toggle(events.has(k), (v) => setEvents(k, v), { inLabel: true }), label(),
+      // 0.4.8: with «Блокировать» there is no switch to direct, and nothing watches the servers
+      k === "server" && S.cfg && (S.cfg.settings || {}).on_failure === "block"
+        ? h("span", { class: "muted" }, " — " + T("не приходит: в «Поведение трафика» выбрано «Блокировать трафик секции»")) : null))),
     field(T("Тихие часы"), select(d.quiet || "", NTF_QUIET.map(([v, t]) => ({ v, t: t() })), { "data-focus-key": "ntf-quiet", onchange: (e) => ntfAction("", { quiet: e.target.value }, "quiet") }),
       T("Сообщения приходят и ночью, но без звука.")),
     h("details", { class: "ntf-more" }, h("summary", {}, T("Если Telegram недоступен")),

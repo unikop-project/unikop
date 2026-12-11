@@ -34,6 +34,7 @@ EVENTS = ("server", "subscription", "dns", "service", "rollback", "update")
 API = "https://api.telegram.org"
 TOKEN_RE = re.compile(r"^\d{5,12}:[A-Za-z0-9_-]{30,50}$")
 QUIET_RE = re.compile(r"^(\d{1,2})-(\d{1,2})$")
+SEND_BUDGET = 25  # seconds of one timer run spent on sending
 MAX_PER_TICK = 6
 SERVICE_GRACE = 120  # a restart or an apply takes the core down for seconds: not an alert
 
@@ -90,6 +91,10 @@ def save(token=None, chat_id=None, events=None, quiet=None, api=None):
             _write_state({})
             return info()
         if token != s.get("token"):
+            # 0.4.8: another bot has never talked to the old chat: «Найти чат» comes back
+            if s.get("token") and chat_id is None:
+                s.pop("chat_id", None)
+                s.pop("chat_name", None)
             s["token"] = token
             s.pop("bot_name", None)
             try:  # 0.4.8: the bot's @name, so the panel can say which bot to open; not a reason to refuse
@@ -113,7 +118,7 @@ def save(token=None, chat_id=None, events=None, quiet=None, api=None):
     if quiet is not None:
         quiet = str(quiet).strip()
         m = QUIET_RE.match(quiet)
-        if quiet and not (m and int(m.group(1)) < 24 and int(m.group(2)) < 24 and m.group(1) != m.group(2)):
+        if quiet and not (m and int(m.group(1)) < 24 and int(m.group(2)) < 24 and int(m.group(1)) != int(m.group(2))):
             raise UnikopError(tr("тихие часы: «23-8» — с 23:00 до 8:00"))
         s["quiet"] = quiet
     if api is not None:
@@ -162,6 +167,8 @@ def _quiet_now(quiet, now):
     if not m:
         return False
     a, b, hour = int(m.group(1)), int(m.group(2)), time.localtime(now).tm_hour
+    if a == b:
+        return False  # «8-8» is no window (save refuses it; a file written by hand may hold it)
     return a <= hour < b if a < b else hour >= a or hour < b
 
 
@@ -252,10 +259,14 @@ def facts(now=None):
     out = {}
     state = core.service_state()
     if state == "active":
-        for tag in core.failover_state():
-            out["server:" + tag] = ("down", tr("сервер секции «%s» не отвечает — её трафик пошёл напрямую") % _target_name(tag))
-        if core.run_dns_port() and core.dns_suspended():
-            out["dns"] = ("down", tr("DNS ядра для устройств перестал отвечать — устройства пока на DNS UniFi"))
+        # 0.4.8: "up" only from a check that went through; not checked yet = not here (see tick)
+        for tag, health in core.failover_health().items():
+            out["server:" + tag] = ("down", tr("сервер секции «%s» не отвечает — её трафик пошёл напрямую") % _target_name(tag)) \
+                if health == "down" else ("up", None)
+        dns = core.dns_health() if core.run_dns_port() else None
+        if dns:
+            out["dns"] = ("down", tr("DNS ядра для устройств перестал отвечать — устройства пока на DNS UniFi")) \
+                if dns == "down" else ("up", None)
     stopped = os.path.exists(core.stopped_path())
     if state != "active" and not stopped and core.applied_revision():
         # down for a while, not a restart in progress
@@ -324,27 +335,40 @@ def tick(now=None, send_fn=None):
     cur = facts(now)
     wanted = set(s.get("events") if isinstance(s.get("events"), list) else EVENTS)
     msgs = []  # (key, text, recovery)
+    quiet_values = ("starting", "up")  # states, not news
     for key, (value, text) in cur.items():
-        if seen.get(key) != value and value not in ("starting",) and KIND[key.split(":", 1)[0]] in wanted:
+        if seen.get(key) != value and value not in quiet_values and KIND[key.split(":", 1)[0]] in wanted:
             msgs.append((key, text, False))
     for key, value in seen.items():
         kind = key.split(":", 1)[0]
-        if key not in cur and kind in BACK and value == "down" and KIND[kind] in wanted:
-            if kind == "service" and core.service_state() != "active":
-                continue  # stopped by the owner meanwhile: not «работает»
+        if kind not in BACK or value != "down" or KIND[kind] not in wanted:
+            continue
+        if kind in ("server", "dns"):
+            back = cur.get(key, (None,))[0] == "up"  # 0.4.8: a check that went through, not a wiped state
+        else:
+            back = key not in cur and core.service_state() == "active"  # stopped by the owner: not «работает»
+        if back:
             msgs.append((key, BACK[kind](key.split(":", 1)[-1]), True))
-    new_seen = {k: v for k, (v, _) in cur.items() if v != "starting"}
+    new_seen = {k: v for k, (v, _) in cur.items() if v not in quiet_values}
+    # 0.4.8: a server or DNS not checked yet (the core is down or just restarted) keeps what was seen
+    for key, value in seen.items():
+        if key.split(":", 1)[0] in ("server", "dns") and key not in cur:
+            new_seen[key] = value
     if first:
         msgs = []  # alerts just turned on: what is, is noted
     sent, error, unsent = 0, None, []
+    t0 = time.monotonic()
     for i, (key, text, _) in enumerate(msgs[:MAX_PER_TICK]):
+        if i and time.monotonic() - t0 > SEND_BUDGET:
+            unsent = msgs[i:]  # 0.4.8: a slow Telegram does not hold the timer; the rest go on the next run
+            break
         try:
             (send_fn or send)(text, now, s)
             sent += 1
         except UnikopError as exc:
             error, unsent = str(exc), msgs[i:]
             break
-    if len(msgs) > MAX_PER_TICK and not error:
+    if len(msgs) > MAX_PER_TICK and not error and not unsent:
         try:
             (send_fn or send)(tr("и ещё %d — подробности в панели") % (len(msgs) - MAX_PER_TICK), now, s)
         except UnikopError as exc:

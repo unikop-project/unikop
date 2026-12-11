@@ -19,23 +19,44 @@ set -eu
 main() {
 
 # --mirror URL, --proxy URL (also --mirror=URL); the environment's UNIKOP_MIRROR / UNIKOP_PROXY otherwise
-SOURCE_GIVEN=0
-[ -n "${UNIKOP_MIRROR+x}${UNIKOP_PROXY+x}" ] && SOURCE_GIVEN=1
+# Only what was given is saved: --proxy alone keeps a mirror saved before.
+MIRROR_GIVEN=0
+PROXY_GIVEN=0
+[ -n "${UNIKOP_MIRROR+x}" ] && MIRROR_GIVEN=1
+[ -n "${UNIKOP_PROXY+x}" ] && PROXY_GIVEN=1
 while [ $# -gt 0 ]; do
     case "$1" in
         --mirror|--proxy)
             # 0.4.8: «shift 2» with one argument left is a fatal error in dash
             [ $# -ge 2 ] || { printf '%s: a URL is needed after it\n' "$1" >&2; exit 2; }
-            if [ "$1" = --mirror ]; then UNIKOP_MIRROR="$2"; else UNIKOP_PROXY="$2"; fi
-            SOURCE_GIVEN=1; shift 2 ;;
-        --mirror=*) UNIKOP_MIRROR="${1#*=}"; SOURCE_GIVEN=1; shift ;;
-        --proxy=*) UNIKOP_PROXY="${1#*=}"; SOURCE_GIVEN=1; shift ;;
+            if [ "$1" = --mirror ]; then UNIKOP_MIRROR="$2"; MIRROR_GIVEN=1; else UNIKOP_PROXY="$2"; PROXY_GIVEN=1; fi
+            shift 2 ;;
+        --mirror=*) UNIKOP_MIRROR="${1#*=}"; MIRROR_GIVEN=1; shift ;;
+        --proxy=*) UNIKOP_PROXY="${1#*=}"; PROXY_GIVEN=1; shift ;;
         *) printf 'unknown option: %s\n' "$1" >&2; exit 2 ;;
     esac
 done
 UNIKOP_MIRROR="${UNIKOP_MIRROR:-}"
 UNIKOP_PROXY="${UNIKOP_PROXY:-}"
+# 0.4.8: checked before anything is downloaded, by the same rules as `unikop source` (unikop/mirror.py):
+# a value curl takes but unikop refuses would stop the install half-way, after the old version is gone.
+case "$UNIKOP_MIRROR" in
+    "") ;;
+    *[!A-Za-z0-9._~:/%+=,-]*|*://*@*) printf -- '--mirror: https://host/… without a login or parameters\n' >&2; exit 2 ;;
+    https://[A-Za-z0-9]*) ;;
+    *) printf -- '--mirror: https://host/… without a login or parameters\n' >&2; exit 2 ;;
+esac
 case "$UNIKOP_MIRROR" in ""|*/) ;; *) UNIKOP_MIRROR="$UNIKOP_MIRROR/" ;; esac
+case "$UNIKOP_PROXY" in "") ;; http://*) ;; *://*) UNIKOP_PROXY="bad" ;; *) UNIKOP_PROXY="http://$UNIKOP_PROXY" ;; esac
+case "${UNIKOP_PROXY%/}" in
+    "") ;;
+    http://[A-Za-z0-9]*:[0-9]*)
+        _hp="${UNIKOP_PROXY#http://}"; _hp="${_hp%/}"
+        case "$_hp" in
+            *[!A-Za-z0-9.:-]*|*:*:*|*:|*:*[!0-9]*) printf -- '--proxy: http://host:port without a login or password\n' >&2; exit 2 ;;
+        esac ;;
+    *) printf -- '--proxy: http://host:port without a login or password\n' >&2; exit 2 ;;
+esac
 
 ROOT="/data/unikop"
 APP="$ROOT/app"
@@ -159,17 +180,22 @@ cp -R "$SRC_DIR/unikop" "$SRC_DIR/bin" "$APP.new/"
 [ -d "$SRC_DIR/examples" ] && cp -R "$SRC_DIR/examples" "$APP.new/"
 find "$APP.new" -name '__pycache__' -type d -prune -exec rm -rf {} +
 chmod 755 "$APP.new/bin/unikop"
+# --- where GitHub's files come from (0.4.8) -----------------------------------
+# Kept for the panel's updates and the core; exported so the commands below use it already.
+# 0.4.8: saved by the new code before it replaces the old one: a refused value leaves the old version in place.
+if [ "$MIRROR_GIVEN" = 1 ]; then
+    export UNIKOP_MIRROR
+    "$APP.new/bin/unikop" source --mirror "$UNIKOP_MIRROR" || die "$(t "неверное зеркало (см. выше)" "a wrong mirror (see above)")"
+fi
+if [ "$PROXY_GIVEN" = 1 ]; then
+    export UNIKOP_PROXY
+    "$APP.new/bin/unikop" source --proxy "$UNIKOP_PROXY" || die "$(t "неверный прокси (см. выше)" "a wrong proxy (see above)")"
+fi
+
 # The version from before stays as app.prev: the panel's «Вернуть предыдущую версию» goes back to it.
 rm -rf "$APP.prev"
 [ -d "$APP" ] && mv "$APP" "$APP.prev"
 mv "$APP.new" "$APP"
-
-# --- where GitHub's files come from (0.4.8) -----------------------------------
-# Kept for the panel's updates and the core; exported so the commands below use it already.
-if [ "$SOURCE_GIVEN" = 1 ]; then
-    export UNIKOP_MIRROR UNIKOP_PROXY
-    "$APP/bin/unikop" source --mirror "$UNIKOP_MIRROR" --proxy "$UNIKOP_PROXY" || die "$(t "неверное зеркало или прокси (см. выше)" "a wrong mirror or proxy (see above)")"
-fi
 
 # --- core ---------------------------------------------------------------------
 # sing-box-extended (1.14 with AmneziaWG and xhttp, in its own network namespace) is the core of a new
