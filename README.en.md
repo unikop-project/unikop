@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/unikop-project/unikop/actions/workflows/ci.yml/badge.svg)](https://github.com/unikop-project/unikop/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/unikop-project/unikop?include_prereleases&label=version)](https://github.com/unikop-project/unikop/releases) [![License](https://img.shields.io/badge/license-GPL--2.0-blue)](LICENSE)
 
-> The current version is `0.4.7`. The installed one is shown at the bottom of every panel page and in Settings → System → "About".
+> The current version is `0.4.8`. The installed one is shown at the bottom of every panel page and in Settings → System → "About".
 >
 > **Tested on:** UDM SE (UniFi OS 6.1.7) · UniFi Network 11.1.61.
 >
@@ -38,7 +38,7 @@ device ─▶ Policy Engine (UniFi) ─▶ WireGuard VPN Client "main"
 A **section** is a rule with an action:
 
 - **Via server**: traffic goes through the section's servers: links (VLESS + REALITY, VMess, Trojan, Shadowsocks/SS2022, Hysteria2, TUIC; VLESS over xhttp/splithttp too; the list of formats is in [Connection formats](#connection-formats)), WireGuard and AmneziaWG configs, subscriptions, or a raw sing-box outbound. With several servers, **URLTest** picks the fastest, **Fallback** keeps traffic on the first working group by priority (only selected / all except / the rest / direct), otherwise the server is chosen manually on "Overview".
-- **Direct**: bypasses the proxy.
+- **Direct**: bypasses the proxy. A DPI bypass can be turned on: the start of a TLS connection is split (into TLS records or TCP segments), and some sites the provider's filter cuts open without a VPN.
 - **Block**: connections are dropped.
 
 **Section conditions**:
@@ -93,8 +93,8 @@ The same from the panel: "Check and turn on" (on the device-conditions warning, 
 The check runs on the gateway, installs nothing and changes no system files:
 
 ```sh
-cd /tmp && curl -fsSLO https://github.com/unikop-project/unikop/releases/download/v0.4.7/unikop-0.4.7.tar.gz
-tar -xzf unikop-0.4.7.tar.gz && python3 unikop/tools/preflight.py
+cd /tmp && curl -fsSLO https://github.com/unikop-project/unikop/releases/download/v0.4.8/unikop-0.4.8.tar.gz
+tar -xzf unikop-0.4.8.tar.gz && python3 unikop/tools/preflight.py
 ```
 
 What it does:
@@ -111,7 +111,7 @@ It ends with a summary. On errors the script exits with code 1. The temporary fo
 On the gateway over SSH, as root, run the installer from a [release](https://github.com/unikop-project/unikop/releases):
 
 ```sh
-curl -fsSL https://github.com/unikop-project/unikop/releases/download/v0.4.7/install.sh | UNIKOP_LANG=en sh
+curl -fsSL https://github.com/unikop-project/unikop/releases/download/v0.4.8/install.sh | UNIKOP_LANG=en sh
 ```
 
 A release's `install.sh` knows its version and the archive's SHA-256: it downloads that release's `unikop-<version>.tar.gz` and checks the hash. Everything goes into `/data/unikop`. The core (sing-box-extended 1.14.6-extended-2.7.4) is downloaded from its author's GitHub and verified by SHA-256 as well (`unikop core ensure`). If the gateway already uses another core, an update keeps it.
@@ -119,7 +119,7 @@ A release's `install.sh` knows its version and the archive's SHA-256: it downloa
 **If GitHub is unreachable or very slow from the router**, use a mirror and/or an HTTP proxy:
 
 ```sh
-curl -fsSL https://gh-proxy.com/https://github.com/unikop-project/unikop/releases/download/v0.4.7/install.sh | UNIKOP_LANG=en sh -s -- --mirror https://gh-proxy.com/
+curl -fsSL https://gh-proxy.com/https://github.com/unikop-project/unikop/releases/download/v0.4.8/install.sh | UNIKOP_LANG=en sh -s -- --mirror https://gh-proxy.com/
 ```
 
 The mirror is used only when GitHub does not give a file, and only for files whose SHA-256 is known beforehand: the release archive (its hash is written into `install.sh`) and the core (its hash is in unikop's code). `--proxy http://host:port` is for every request to GitHub. Both are kept for updates from the panel (Settings → System → "If GitHub is unreachable", or `unikop source`). An `install.sh` downloaded through a mirror cannot be checked itself — use a mirror you trust.
@@ -128,8 +128,8 @@ The mirror is used only when GitHub does not give a file, and only for files who
 
 **Updating from the panel**: Settings → "unikop updates":
 
-- **Update channel**: "Releases (main)" — published releases, checked with SHA-256 (the default); "Beta (dev)" — the newest commit of the `dev` branch, i.e. everything done but not yet released. A dev build shows as `0.4.7 · dev 1a2b3c4` and is offered while the router has a different commit. To go back to releases, switch the channel back: the panel offers "Switch to release …".
-- **Check for updates**: the router asks GitHub for releases itself (and once a day from the maintenance timer); a new version shows in the card and at the bottom of every page ("available: 0.4.7") with "What's new" from the CHANGELOG. Betas are offered only while a beta is installed.
+- **Update channel**: "Releases (main)" — published releases, checked with SHA-256 (the default); "Beta (dev)" — the newest commit of the `dev` branch, i.e. everything done but not yet released. A dev build shows as `0.4.8 · dev 1a2b3c4` and is offered while the router has a different commit. To go back to releases, switch the channel back: the panel offers "Switch to release …".
+- **Check for updates**: the router asks GitHub for releases itself (and once a day from the maintenance timer); a new version shows in the card and at the bottom of every page ("available: 0.4.8") with "What's new" from the CHANGELOG. Betas are offered only while a beta is installed.
 - **Update to …**: the router downloads the release archive, checks its SHA-256 against the release's `SHA256SUMS` and runs the same `install.sh` as a unit of its own (`unikop-update`), since the installer restarts the panel API. The panel shows the progress and reloads itself on the new version.
 - **Install from a file…**: a release archive (`.tar.gz`) or a test build (`.zip`) straight from the browser, no scp. The panel shows the version in the file before installing.
 - **Going back**: the previous version stays in `/data/unikop/app.prev`. If an install fails after the new code was put in place, the previous one comes back by itself. "Go back" in the card switches to the previous version and back.
@@ -177,6 +177,8 @@ The installer turns on the panel: `https://<gateway IP>/proxy/network/unikop/`. 
 - **Debug** — "Where will a site go?": enter a domain or an IP (a link works too), and the panel walks the applied configuration rule by rule, as the core does: which section takes the address and why (a list, an own address, a port, a device, "everything else"), which server it uses now, and it can open the site through the section or directly. The "Check the block lists" button asks [cheburcheck.ru](https://cheburcheck.ru/) whether the address is in the Roskomnadzor registry, in blocked subnets or on a restricted CDN, and reads the answer against the route: a blocked site that the sections send directly gets a "Through a server…" button. The address goes to the service only on the press (the service keeps requests together with the router's IP); the router makes the request itself, the answer is kept for an hour, at most one request per 15 seconds. It is a list check: a block without a registry entry (TSPU) is not seen. On "Traffic" a "does not open directly" problem has a "Blocked?" button. A device, a port and an entry can be given; sections only for certain devices are listed when no device is set. `.srs` lists are read by the core (`sing-box rule-set match`). Below are "Network commands" from the router itself, outside the sections: ping, traceroute (or tracepath), DNS (the router's resolver, sing-box DNS and 1.1.1.1 side by side) and a TCP port check; one command at a time, with timeouts, and the name is checked before running. Connection details on "Traffic" have a "Check the route" button. API: `GET /api/debug`, `POST /api/debug/route|ping|traceroute|dns|port|http|cheburcheck`.
 - **Clear the connection history** (Traffic → Connections): removes closed connections and errors, and "What is broken" starts over; optionally cuts the open connections too, so devices reconnect through the current sections. API: `POST /api/connlog/clear {"close_open": true}`.
 - **Version**: at the bottom of every page and in Settings → System → "About" (with what it was tested on, a link to releases and the diagnostic archive for a bug report).
+- **Telegram alerts** (Settings → System): a bot writes when a section's server stops or starts answering again, a subscription fails to download or runs out, the core's DNS stops answering, the service stops, the config is rolled back or a new version is out. Alerts only, no commands; quiet hours are silent. The token stays on the router and is never sent back to the panel. If Telegram is blocked, alerts go through a section or your own Bot API address.
+- **Screenshot mode** (the "For a screenshot" button at the top, or Alt+Shift+S): addresses, sites, MACs and device names on screen are swapped for stand-ins ("host3.com", "IP-2", "Device 1"), and fields are blurred. Handy for a picture in Issues; nothing changes on the router.
 - **History**: a 6-hour latency chart. The panel service takes a point once a minute and keeps a day in `run/history.json`.
 
 **Language**: Russian or English (Settings → "Language"). It switches at once, without applying: only `settings.language` in `config.json` changes, sing-box is not restarted. The panel, error messages, the `unikop` command and the card in Settings → VPN use this language (after switching, open "Clear cache" once). Over SSH: `unikop language en`. For one command set `UNIKOP_LANG=en`, for the installer `UNIKOP_LANG=en sh install.sh`.
