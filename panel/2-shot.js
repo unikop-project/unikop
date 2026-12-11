@@ -8,12 +8,15 @@ const SHOT_KEY = "unikop.shot";
 // is not a file's extension.
 const SHOT_IP4 = /\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?:\/\d{1,2})?\b/g;
 // 0.4.8: empty groups too, so 2001:db8::1 is one address and not «IPv6-1:1»
-const SHOT_IP6 = /(?<![0-9a-z:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}/gi;
+// Not after a digit and «.»: the tail of «203.0.113.9:443:» is no IPv6; after «-» or «addr.» it is.
+// An IPv4 tail (64:ff9b::1.2.3.4) is part of the address: masked before IPv4, as one.
+const SHOT_IP6 = /(?<![0-9a-z:])(?<!\d\.)(?:[0-9a-f]{0,4}:){2,7}(?:(?:\d{1,3}\.){3}\d{1,3}|[0-9a-f]{0,4})/gi;
+const SHOT_MAC = /\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/gi;
 const SHOT_HOST = /\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(xn--[a-z0-9-]{2,30}|[a-z]{2,24})\b/gi;
 const SHOT_NOT_TLD = new Set(["json", "sh", "js", "conf", "py", "gz", "tgz", "tar", "zip", "html", "css", "txt", "log", "md", "db", "srs", "yaml", "yml", "service", "timer", "png", "svg", "lst"]);
 // back: stand-in → original, so a copy the panel makes of masked text (a crumb, a menu item) is masked
 // from the original again and comes back right when the mode is off.
-const shot = { on: false, seen: new Map(), back: new Map(), kinds: {}, nodes: new Map(), obs: null, names: null, namesRe: null, unRe: null, unDev: "" };
+const shot = { on: false, seen: new Map(), back: new Map(), kinds: {}, nodes: new Map(), els: new Map(), obs: null, names: null, namesRe: null, unRe: null, unDev: "" };
 function shotToken(kind, value, make) {
   const key = kind + "\n" + value.toLowerCase();
   if (!shot.seen.has(key)) {
@@ -39,7 +42,7 @@ function shotUnmask(text) {
   const dev = shotEsc(T("Устройство "));
   if (!shot.unRe || shot.unDev !== dev) {
     shot.unDev = dev;
-    shot.unRe = new RegExp("\\bhost\\d+\\.[a-z0-9-]+\\b|\\bIP-\\d+(?:/\\d{1,2})?|\\bIPv6-\\d+|" + dev + "\\d+", "g");
+    shot.unRe = new RegExp("\\bhost\\d+\\.[a-z0-9-]+\\b|\\bIP-\\d+(?:/\\d{1,2})?|\\bIPv6-\\d+|\\bMAC-\\d+|" + dev + "\\d+", "g");
   }
   return text.replace(shot.unRe, (m) => shot.back.has(m) ? shot.back.get(m) : m);
 }
@@ -47,10 +50,10 @@ function shotMask(text) {
   let t = text;
   const re = shotNamesRe();
   if (re) t = t.replace(re, (n) => shotToken("dev", n, (i) => T("Устройство ") + i));
+  t = t.replace(SHOT_MAC, (m) => shotToken("mac", m, (i) => "MAC-" + i));
+  // an address has «::» or all eight groups: a time (22:24:05) or «host:port:» has neither
+  t = t.replace(SHOT_IP6, (m) => m.includes("::") || m.split(":").length === 8 ? shotToken("ip6", m, (i) => "IPv6-" + i) : m);
   t = t.replace(SHOT_IP4, (m) => shotToken("ip", m, (i) => "IP-" + i + (m.includes("/") ? m.slice(m.indexOf("/")) : "")));
-  // a time (22:24:05) has no hex letter, no «::» and no group longer than two digits
-  t = t.replace(SHOT_IP6, (m) => (/[a-f]/i.test(m) || m.includes("::") || m.split(":").some((g) => g.length > 2)) && m.split(":").length > 2
-    ? shotToken("ip6", m, (i) => "IPv6-" + i) : m);
   t = t.replace(SHOT_HOST, (m, tld) => SHOT_NOT_TLD.has(tld.toLowerCase()) || /^\d+(\.\d+)+$/.test(m) || shot.back.has(m) ? m
     : shotToken("host", m, (i) => "host" + i + "." + tld.toLowerCase()));
   return t;
@@ -61,6 +64,8 @@ function shotNode(n) {
   // 0.4.8: never a textarea's text — it is the field's value until edited, and a masked value would be
   // saved to the router. Fields are blurred instead.
   if (!p || p.closest("script,style,textarea,[data-no-mask]")) return;
+  const brk = p.closest("[data-shot]");
+  if (brk) { shotWhole(brk); return; }
   const known = shot.nodes.get(n);
   const orig = known && known.masked === n.nodeValue ? known.orig : shotUnmask(n.nodeValue);
   const masked = shotMask(orig);
@@ -68,15 +73,25 @@ function shotNode(n) {
   shot.nodes.set(n, { orig, masked });
   if (masked !== n.nodeValue) n.nodeValue = masked;
 }
-// Rows the panel redraws leave their old text nodes behind: forget them now and then.
+// A name drawn in pieces (breakable: «github.<wbr>com») is masked as one: its pieces give way to one text.
+function shotWhole(el) {
+  if (shot.els.has(el)) return;
+  const masked = shotMask(el.dataset.shot);
+  if (masked === el.dataset.shot) return;
+  shot.els.set(el, [...el.childNodes]);
+  el.replaceChildren(masked);
+}
+// Rows the panel redraws leave their old nodes behind: forget them now and then.
 function shotPrune() {
-  if (shot.nodes.size < 3000) return;
-  for (const n of shot.nodes.keys()) if (!n.isConnected) shot.nodes.delete(n);
+  if (shot.nodes.size > 3000) for (const n of shot.nodes.keys()) if (!n.isConnected) shot.nodes.delete(n);
+  if (shot.els.size > 1000) for (const n of shot.els.keys()) if (!n.isConnected) shot.els.delete(n);
 }
 function shotWalk(root) {
   if (root.nodeType === 3) { shotNode(root); return; }
-  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let n = w.nextNode(); n; n = w.nextNode()) shotNode(n);
+  // collected first: masking a whole name swaps nodes under the walker
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = [];
+  for (let n = w.nextNode(); n; n = w.nextNode()) list.push(n);
+  list.forEach(shotNode);
 }
 function shotSet(on) {
   shot.on = on;
@@ -96,15 +111,17 @@ function shotSet(on) {
   } else {
     if (shot.obs) shot.obs.disconnect();
     for (const [n, v] of shot.nodes) if (n.isConnected && n.nodeValue === v.masked) n.nodeValue = v.orig;
-    shot.nodes.clear();
+    for (const [el, kids] of shot.els) if (el.isConnected) el.replaceChildren(...kids);
+    shot.nodes.clear(); shot.els.clear();
   }
   if (typeof renderTop === "function" && S.cfg) renderTop();
 }
-const shotToggle = () => { shotSet(!shot.on); toast(shot.on ? T("Режим скриншота: адреса, сайты и устройства скрыты. Выключить — Alt+Shift+S.") : T("Режим скриншота выключен.")); };
+// 0.4.8: told to a screen reader, not in a toast: a toast would be in the screenshot itself
+const shotToggle = () => { shotSet(!shot.on); announce(shot.on ? T("Режим скриншота: адреса, сайты и устройства скрыты. Выключить — Alt+Shift+S.") : T("Режим скриншота выключен.")); };
 function shotButton() {
-  return h("button", { class: "btn small" + (shot.on ? " shot-on" : " ghost icon-only"), type: "button", "data-focus-key": "shot", "aria-pressed": String(shot.on),
+  return h("button", { class: "btn small" + (shot.on ? " shot-on" : " ghost shot-off"), type: "button", "data-focus-key": "shot", "aria-pressed": String(shot.on),
     title: T("Скрыть адреса, сайты и устройства для скриншота (Alt+Shift+S)"), "aria-label": T("Режим скриншота"), onclick: shotToggle },
-    icon("eye"), shot.on ? T("Скриншот") : null);
+    icon("eye"), shot.on ? T("Скриншот") : h("span", { class: "hide-sm-inline" }, T("Для скриншота")));
 }
 document.addEventListener("keydown", (e) => {
   if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === "KeyS") { e.preventDefault(); shotToggle(); }

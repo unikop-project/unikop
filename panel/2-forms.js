@@ -391,10 +391,11 @@ function secret(o, k, placeholder, key, after) {
 const note = (text, ...actions) => h("div", { class: "note", role: "note" }, h("div", {}, text), actions.length ? h("div", { class: "toolbar wrap" }, actions) : null);
 // «Сохранять IP устройств» is turned on only once the router shows it works: for 20 seconds the router
 // lets the devices' own addresses through and looks at what arrives. The SSH command stays for the curious.
-let srcipBusy = false;
+// 0.4.8: the switch stays on while the check runs; switching it off meanwhile (srcipOff) wins over the verdict.
+let srcipBusy = false, srcipOff = false;
 async function srcipRun(after) {
-  if (srcipBusy) { announce(T("Проверка уже идёт")); return; }
-  srcipBusy = true;
+  if (srcipBusy) { announce(T("Проверка уже идёт")); if (after) after(); return; }
+  srcipBusy = true; srcipOff = false;
   // The check takes 20 s while the owner goes to a device: the instruction and a countdown stay on
   // screen until it ends (not a toast that fades), and the pressed button says it is busy.
   const btn = document.activeElement && document.activeElement.tagName === "BUTTON" ? document.activeElement : null;
@@ -406,7 +407,8 @@ async function srcipRun(after) {
   const t0 = Date.now(), tick = setInterval(() => { left.textContent = Math.max(0, 20 - Math.round((Date.now() - t0) / 1000)); }, 1000);
   try {
     const r = await api("srcip/check", { method: "POST", body: { wait: 20 } });
-    if (r.verdict === "preserved") {
+    if (r.verdict === "preserved" && srcipOff) announce(T("Адреса устройств доходят, но переключатель выключен — оставляю выключенным."));
+    else if (r.verdict === "preserved") {
       ST().preserve_source_ip = true;
       toast(T("Адреса устройств доходят (") + r.sources.slice(0, 3).map((x) => x[0]).join(", ") + T("): «Сохранять IP устройств» включится после «Применить»."), "ok",
         { label: T("Применить"), run: () => { render(); focusKey("apply"); } });

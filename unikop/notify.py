@@ -63,7 +63,8 @@ def info():
     return {"set": bool(tok), "bot": tok.split(":", 1)[0] if tok else None, "chat_id": s.get("chat_id") or "",
             "events": s.get("events") if isinstance(s.get("events"), list) else list(EVENTS),
             "quiet": s.get("quiet") or "", "api": s.get("api") or "", "all_events": list(EVENTS),
-            "last_error": st.get("error"), "last_sent": st.get("sent_at")}
+            "last_error": st.get("error"), "last_sent": st.get("sent_at"),
+            "bot_name": s.get("bot_name") or "", "chat_name": s.get("chat_name") or ""}
 
 
 def _clean_api(v):
@@ -90,11 +91,20 @@ def save(token=None, chat_id=None, events=None, quiet=None, api=None):
             return info()
         if token != s.get("token"):
             s["token"] = token
+            s.pop("bot_name", None)
+            try:  # 0.4.8: the bot's @name, so the panel can say which bot to open; not a reason to refuse
+                me = _call("getMe", s=s)
+                if isinstance(me, dict) and re.match(r"^[A-Za-z0-9_]{5,32}$", str(me.get("username") or "")):
+                    s["bot_name"] = me["username"]
+            except UnikopError:
+                pass
             _write_state({})  # a new bot: the state is noted again, not sent
     if chat_id is not None:
         chat_id = str(chat_id).strip()
         if chat_id and not re.match(r"^(-?\d{1,20}|@[A-Za-z0-9_]{5,32})$", chat_id):
             raise UnikopError(tr("чат: число (id) или @имя канала"))
+        if chat_id != s.get("chat_id"):
+            s.pop("chat_name", None)
         s["chat_id"] = chat_id
     if events is not None:
         if not isinstance(events, list) or any(e not in EVENTS for e in events):
@@ -116,11 +126,18 @@ def save(token=None, chat_id=None, events=None, quiet=None, api=None):
     return info()
 
 
-def _retry_now():
-    """Settings changed or a test went through: the next run tries at once, not after the pause."""
+def _retry_now(sent=False, clear=False):
+    """Settings changed or a test went through: the next run tries at once, not after the pause.
+    A test that went through also clears the last error: the panel stops saying «не доходят»."""
     st = _read_state()
-    if st.pop("retry_at", None) is not None:
-        st.pop("fails", None)
+    changed = st.pop("retry_at", None) is not None
+    changed = st.pop("fails", None) is not None or changed
+    if sent or clear:
+        changed = st.pop("error", None) is not None or changed
+    if sent:
+        st["sent_at"] = int(time.time())
+        changed = True
+    if changed:
         _write_state(st)
 
 
@@ -208,16 +225,18 @@ def find_chat():
         chat = msg.get("chat") if isinstance(msg, dict) else None
         if isinstance(chat, dict) and chat.get("id") is not None:
             s = settings()
-            s["chat_id"] = str(chat["id"])
+            who = chat.get("title") or " ".join(str(x) for x in (chat.get("first_name"), chat.get("last_name")) if x) or chat.get("username")
+            s["chat_id"], s["chat_name"] = str(chat["id"]), str(who or "")[:64]
             core.write_atomic(path(), json.dumps(s, ensure_ascii=False) + "\n", 0o600)
-            who = chat.get("title") or " ".join(x for x in (chat.get("first_name"), chat.get("last_name")) if x) or chat.get("username")
-            return {"chat_id": s["chat_id"], "name": who or s["chat_id"]}
+            # 0.4.8: the panel suggests this button for «chat not found»: the old error and pause go with the old chat
+            _retry_now(clear=True)
+            return {"chat_id": s["chat_id"], "name": s["chat_name"] or s["chat_id"]}
     raise UnikopError(tr("бот не получал сообщений: напишите ему что-нибудь в Telegram и нажмите ещё раз"))
 
 
 def test():
     send(tr("проверка уведомлений — всё работает"))
-    _retry_now()
+    _retry_now(sent=True)
     return info()
 
 

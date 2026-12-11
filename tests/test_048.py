@@ -170,8 +170,19 @@ class Telegram(Root):
         self.saved_cached = update.cached
         update.cached = lambda: None
         self.sent = []
+        # no real Bot API in tests: getMe (asked when a token is saved) answers from here
+        self.real_call, self.me = self.n._call, None
+
+        def call(method, body=None, s=None, timeout=10):
+            if method == "getMe":
+                if self.me is None:
+                    raise core.UnikopError("нет связи с Telegram")
+                return self.me
+            return self.real_call(method, body, s, timeout)
+        self.n._call = call
 
     def tearDown(self):
+        self.n._call = self.real_call
         (core.service_state, core.failover_state, core.run_dns_port, core.dns_suspended,
          core.applied_revision, core.load_config, core.subscription_info) = self.saved_core
         from unikop import update
@@ -238,6 +249,43 @@ class Telegram(Root):
         self.assertEqual(self.n.tick(now=1, send_fn=boom), 0)
         self.assertTrue(self.n.info()["last_error"])
         self.assertEqual(self.tick(), 1)
+
+    def test_the_bot_and_the_chat_have_names(self):
+        self.me = {"id": 1, "username": "my_home_bot"}
+        info = self.n.save(token=self.TOKEN)
+        self.assertEqual(info["bot_name"], "my_home_bot")
+        self.me = None
+        self.assertEqual(self.n.save(token=self.TOKEN)["bot_name"], "my_home_bot")  # the same bot: kept
+        self.n._call = lambda method, *a, **kw: [{"message": {"chat": {"id": 42, "first_name": "Аня"}}}]
+        self.assertEqual(self.n.find_chat()["name"], "Аня")
+        self.assertEqual((self.n.info()["chat_id"], self.n.info()["chat_name"]), ("42", "Аня"))
+
+    def test_a_test_that_went_through_clears_the_error(self):
+        self.n.save(token=self.TOKEN, chat_id="42")
+        self.tick()
+        self.down = {"ut:A": {"mode": "direct"}}
+
+        def boom(*a):
+            raise core.UnikopError("Telegram ответил 403: Forbidden: bot was blocked by the user")
+        self.n.tick(now=1000, send_fn=boom)
+        self.assertTrue(self.n.info()["last_error"])
+        self.n._call = lambda *a, **kw: {}
+        self.assertIsNone(self.n.test()["last_error"])
+
+    def test_finding_the_chat_again_clears_the_error_and_the_pause(self):
+        # review of 0.4.8: the panel suggests «Найти чат заново» for «chat not found»
+        self.n.save(token=self.TOKEN, chat_id="42")
+        self.tick()
+        self.down = {"ut:A": {"mode": "direct"}}
+
+        def boom(*a):
+            raise core.UnikopError("Telegram ответил 400: Bad Request: chat not found")
+        self.n.tick(now=1000, send_fn=boom)
+        self.assertTrue(self.n.info()["last_error"])
+        self.n._call = lambda method, *a, **kw: [{"message": {"chat": {"id": 43, "first_name": "Аня"}}}]
+        self.n.find_chat()
+        self.assertIsNone(self.n.info()["last_error"])
+        self.assertEqual(self.tick(1001), 1)  # at once, not after the pause
 
     def test_after_a_partial_send_the_rest_comes_next_time(self):
         self.n.save(token=self.TOKEN, chat_id="42")

@@ -222,7 +222,8 @@ function persistWarn() {
   // 0.4.6: nothing to set up here, only to know: read once, it leaves «Обзор» (it stays in «О программе»),
   // so the orange of real problems is not the colour of every visit.
   if (persistSeen()) return null;
-  return h("div", { class: "svc-warn", "data-focus-key": "persist-warn", tabindex: "-1" },
+  // 0.4.8: a note, not a problem: grey, not orange, and not counted in «Работает · N проблем»
+  return h("div", { class: "svc-warn svc-note", "data-focus-key": "persist-warn", tabindex: "-1" },
     h("span", { class: "grow" }, T("На этой прошивке unikop не возвращается сам после её обновления. После обновления выполните по SSH:"), " ", cmd("/data/unikop/app/bin/unikop boot")),
     h("button", { class: "btn small", type: "button", onclick: () => { try { localStorage.setItem("unikop.persistSeen", "1"); } catch (_) { /* private mode */ } render(); focusKey("svc"); } }, T("Понятно")));
 }
@@ -274,6 +275,15 @@ const NTF_EVENTS = [["server", () => T("Сервер секции не отве�
   ["dns", () => T("DNS устройств через ядро перестал отвечать")], ["service", () => T("Служба unikop остановилась")],
   ["rollback", () => T("Конфигурация вернулась сама после «Применить»")], ["update", () => T("Вышла новая версия")]];
 const NTF_QUIET = [["", () => T("Нет")], ["23-8", () => T("23:00–8:00")], ["22-8", () => T("22:00–8:00")], ["0-8", () => T("0:00–8:00")], ["22-7", () => T("22:00–7:00")]];
+// Telegram's answers, said as the owner's next step (the text after «Telegram ответил 403: …» is English).
+function ntfError(e) {
+  if (/blocked by the user/i.test(e)) return T("Бот заблокирован в Telegram. Разблокируйте его (откройте бота → «Разблокировать») и нажмите «Отправить проверку».");
+  if (/chat not found|bot was kicked|not a member/i.test(e)) return T("Чат недоступен боту. Напишите боту снова и нажмите «Найти чат заново».");
+  if (/\b401\b|unauthorized/i.test(e)) return T("Telegram не принимает токен: бота удалили или токен сменили. Нажмите «Другой бот» и вставьте новый токен.");
+  if (/\b429\b|too many requests/i.test(e)) return T("Telegram просит подождать: сообщения уйдут чуть позже сами.");
+  if (/нет связи с Telegram|cannot reach Telegram/i.test(e)) return T("Нет связи с Telegram. Если он недоступен у провайдера, задайте «Скачивать через секцию» или свой адрес Bot API ниже.");
+  return T("Последнее не отправилось: ") + plainError(e).text;
+}
 async function ntfAction(path, body, busy) {
   const N = S.ntf;
   if (N.busy) return null;
@@ -307,7 +317,11 @@ function notifyCard() {
     return card(title, null, null, body);
   }
   if (!d.chat_id) {
-    body.append(h("p", {}, T("Бот сохранён. Теперь откройте его в Telegram и отправьте ему любое сообщение, например /start, — затем нажмите «Найти чат».")),
+    // 0.4.8: which bot, with the link to it
+    body.append(d.bot_name
+      ? h("p", {}, T("Бот сохранён. Откройте "), h("a", { href: "https://t.me/" + d.bot_name, target: "_blank", rel: "noopener" }, "@" + d.bot_name),
+        T(" в Telegram, отправьте ему любое сообщение, например /start, — затем нажмите «Найти чат»."))
+      : h("p", {}, T("Бот сохранён. Теперь откройте его в Telegram и отправьте ему любое сообщение, например /start, — затем нажмите «Найти чат».")),
       h("div", { class: "toolbar" }, btn(T("Найти чат"), async () => {
         const r = await ntfAction("find-chat", {}, "find");
         if (r && r.found) toast(T("Чат найден: ") + r.found.name, "ok");
@@ -315,11 +329,16 @@ function notifyCard() {
     return card(title, null, null, body);
   }
   const events = new Set(d.events || []);
-  const setEvents = (k, on) => { if (on) events.add(k); else events.delete(k); ntfAction("", { events: [...events] }, "events"); };
+  // a switch saves at once, as everywhere in Settings: said, so it is not taken for a draft
+  const setEvents = async (k, on) => { if (on) events.add(k); else events.delete(k); if (await ntfAction("", { events: [...events] }, "events")) toast(T("Сохранено"), "ok"); };
+  // 0.4.8: green only while messages go out; the reason in words, with the step that fixes it
+  const err = d.last_error ? ntfError(d.last_error) : null;
   body.append(...[
-    h("p", { class: "ntf-who" }, h("span", { class: "dot ok", "aria-hidden": "true" }), " ", T("Включено · чат "), h("code", {}, d.chat_id),
+    h("p", { class: "ntf-who" }, h("span", { class: "dot " + (err ? "warn" : "ok"), "aria-hidden": "true" }), " ",
+      err ? T("Сообщения не доходят") : T("Включено"), " · ", T("чат "), d.chat_name ? q(d.chat_name) : h("code", {}, d.chat_id),
+      d.bot_name ? [T(" · бот "), h("a", { href: "https://t.me/" + d.bot_name, target: "_blank", rel: "noopener" }, "@" + d.bot_name)] : null,
       d.last_sent ? h("span", { class: "muted" }, " · " + T("последнее сообщение ") + fmtAgo(d.last_sent)) : null),
-    d.last_error ? h("p", { class: "fail-text" }, T("Последнее не отправилось: ") + d.last_error) : null,
+    err ? h("div", { class: "svc-warn" }, h("span", { class: "grow" }, err)) : null,
     h("div", { class: "toolbar wrap" }, btn(T("Отправить проверку"), async () => { if (await ntfAction("test", {}, "test")) toast(T("Отправлено — проверьте Telegram"), "ok"); }, "", "ntf-test", "test"),
       btn(T("Найти чат заново"), async () => { const r = await ntfAction("find-chat", {}, "find"); if (r && r.found) toast(T("Чат найден: ") + r.found.name, "ok"); }, "", "ntf-refind", "find")),
     h("div", { class: "sub-h" }, T("О чём писать")),
@@ -435,9 +454,11 @@ function updChannelBlock(d) {
 }
 // 0.4.8: where GitHub is slow or blocked — a mirror for files whose hash is known, a proxy for all of it
 function updSourceBlock(d) {
-  const U = S.upd, src = d.download || {}, set = !!(src.mirror || src.proxy);
-  const mirror = h("input", { type: "url", value: src.mirror || "", placeholder: (src.examples || [])[0] || "https://…/", spellcheck: "false", autocomplete: "off", "data-focus-key": "upd-mirror" });
-  const proxy = h("input", { type: "text", value: src.proxy || "", placeholder: "http://192.168.1.10:3128", spellcheck: "false", autocomplete: "off", "data-focus-key": "upd-proxy" });
+  const U = S.upd, src = d.download || {}, set = !!(src.mirror || src.proxy), ex = src.examples || [];
+  // 0.4.8: «например, …» in the empty field, so an example is not taken for a set value; the examples are
+  // buttons that fill it in
+  const mirror = h("input", { type: "url", value: src.mirror || "", placeholder: ex[0] ? T("например, ") + ex[0] : "https://…/", spellcheck: "false", autocomplete: "off", "data-focus-key": "upd-mirror" });
+  const proxy = h("input", { type: "text", value: src.proxy || "", placeholder: T("например, ") + "http://192.168.1.10:3128", spellcheck: "false", autocomplete: "off", "data-focus-key": "upd-proxy" });
   const save = async () => {
     if (await updAction("source", { body: { mirror: mirror.value, proxy: proxy.value } }, "source")) {
       updRepaint(); toast(mirror.value || proxy.value ? T("Сохранено: обновления и ядро пойдут этим путём") : T("Убрано: всё снова напрямую с GitHub"), "ok");
@@ -445,12 +466,13 @@ function updSourceBlock(d) {
   };
   return h("details", { class: "upd-source", open: set ? true : null },
     h("summary", {}, T("Если GitHub недоступен"), set ? h("span", { class: "chip ml-8" }, src.mirror ? T("зеркало") : T("прокси")) : null),
-    field(T("Зеркало"), mirror, [T("Префикс, к которому дописывается адрес файла на GitHub, например "), h("code", {}, (src.examples || []).join(", ")),
-      T(". Берётся, только если GitHub не отдал файл, и только для файлов с известной контрольной суммой: архив релиза и ядро. Чужое зеркало не подсунет другой файл.")]),
+    h("p", { class: "hint" }, T("Обычно хватает зеркала. Прокси — если в вашей сети есть свой сервер, через который GitHub открывается.")),
+    field(T("Зеркало"), mirror, [ex.length ? [T("Подставить: "), ex.map((x) => h("button", { class: "chip", type: "button", onclick: () => { mirror.value = x; mirror.focus(); } }, x))] : null,
+      h("div", {}, T("Зеркала — сторонние сервисы, их держат не авторы unikop. Берутся, только если GitHub не отдал файл, и только для файлов с известной контрольной суммой (архив релиза и ядро): другой файл зеркало не подсунет."))]),
     field(T("Прокси"), proxy, T("HTTP-прокси для всех запросов к GitHub: проверка обновлений, архивы, ядро. Без логина и пароля.")),
     h("div", { class: "toolbar" },
       h("button", { class: "btn", type: "button", disabled: !!U.busy, "data-focus-key": "upd-source-save", onclick: save }, U.busy === "source" ? T("Сохраняю…") : T("Сохранить"))),
-    h("p", { class: "hint" }, T("Для установки по SSH: "), h("code", {}, "… | sh -s -- --mirror " + ((src.examples || [])[0] || "https://…/"))));
+    h("p", { class: "hint" }, T("Для установки по SSH: "), h("code", {}, "… | sh -s -- --mirror " + (ex[0] || "https://…/"))));
 }
 function updTokenBlock(d) {
   const U = S.upd, t = d.token || {};

@@ -308,7 +308,7 @@ function cmdCard() {
   const form = h("form", { class: "dbg-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); runCmd(); } },
     dbgInput(T("Сайт или IP-адрес"), "dbg-cmd-host", "cmdHost", { type: "text", placeholder: T("например, 1.1.1.1"), autocomplete: "off", spellcheck: "false", autocapitalize: "off", inputmode: "url" }),
     D.tool === "port" ? dbgInput(T("Порт"), "dbg-cmd-port", "cmdPort", { type: "text", inputmode: "numeric", class: "dbg-port" }) : null,
-    h("div", { class: "dbg-go" }, h("button", { class: "btn primary", type: "submit", "aria-disabled": D.cmdBusy ? "true" : null, "data-focus-key": "dbg-cmd-go" },
+    h("div", { class: "dbg-go" }, h("button", { class: "btn", type: "submit", "aria-disabled": D.cmdBusy ? "true" : null, "data-focus-key": "dbg-cmd-go" },
       D.cmdBusy ? (D.tool === "traceroute" ? T("Строю маршрут… до минуты") : T("Выполняется…")) : T("Выполнить"))));
   const about = { ping: T("Отвечает ли адрес роутеру и с какой задержкой."), traceroute: T("Через какие узлы идёт трафик самого роутера и где он теряется."),
     dns: T("Какие адреса возвращают разные DNS: резолвер роутера, DNS sing-box и 1.1.1.1 — расхождение подскажет подмену или блокировку."),

@@ -97,6 +97,7 @@ function serviceControlCard() {
   const since = up && st.since ? h("div", { class: "muted" }, T("работает ") + fmtDur(Math.max(0, Date.now() / 1000 - st.since)) + T(" · с ") + fmtTime(st.since)) : null;
   const lines = [h("div", { class: "svc-state" }, h("span", { class: "dot " + si.dot, "aria-hidden": "true" }), h("span", {}, si.label)), since];
   if (!up && si.detail && !st.stopped_by_user) lines.push(h("div", {}, si.detail, si.cmd ? [" ", cmd(si.cmd)] : null));
+  if (!up && si.logs) lines.push(logsButtons());
   const noRun = !st.applied_at;
   let actions;
   if (S.svcAsk) {
@@ -215,7 +216,7 @@ const SETUP_BODY = {
     const e = saved.find((x) => x.id === S.setupEntry);
     return h("div", { class: "setup-cols" },
       h("div", {},
-        h("p", {}, T("Точка входа — это WireGuard-сервер unikop на самом роутере (127.0.0.1). Её файл .conf UniFi загрузит как обычный VPN-провайдер.")),
+        h("p", {}, T("Точка входа — WireGuard-сервер unikop на самом роутере (127.0.0.1). В UniFi он подключается как VPN Client: файл .conf загружается как у обычного VPN-провайдера.")),
         saved.length > 1 ? field(T("Точка входа"), select(e.id, saved.map((x) => ({ v: x.id, t: entryName("in-" + x.id) + " · " + x.port })),
           { onchange: (ev) => { S.setupEntry = ev.target.value; render(); } })) : null,
         h("div", { class: "toolbar" }, h("a", { class: "btn primary", href: "api/entries/" + encodeURIComponent(e.id) + "/conf", download: "unikop-" + e.id + ".conf",
@@ -250,7 +251,7 @@ const SETUP_BODY = {
           h("li", {}, T("Вкладка Policy Table, Create New Policy.")),
           h("li", {}, T("Type — Route.")),
           h("li", {}, T("Source — устройства или сеть (VLAN), которые пойдут через unikop. Destination — Internet.")),
-          h("li", {}, T("Interface — VPN Client unikop из шага 2.")),
+          h("li", {}, T("Interface — VPN Client, созданный на прошлом шаге (например, unikop).")),
           h("li", {}, T("Kill Switch — выключите, чтобы при остановке unikop устройства выходили напрямую, а не теряли интернет. Включите, если трафик не должен уходить мимо прокси никогда."))),
         h("div", { class: "wz-dns" },
           h("p", {}, h("b", {}, T("Те же устройства — в unikop.")), " ", T("unikop сам ответит им на DNS: сайты из списков получат FakeIP и откроются через сервер по имени, даже если DNS провайдера подменяет адреса. Вступит в силу после «Применить».")),

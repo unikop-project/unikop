@@ -78,14 +78,25 @@ function serviceCard() {
     lines.push(persistWarn());
   } else {
     if (si.detail) lines.push(h("div", {}, si.detail, si.cmd ? [" ", cmd(si.cmd)] : null));
+    if (si.logs) lines.push(logsButtons());
     if (si.start) lines.push(h("div", {}, startServiceButton()));
     if (si.apply && st.applied_at) lines.push(h("div", {}, applyNowButton(T("Применить снова"))));
     if (!st.applied_at && S.cfg.sections.length && !si.start) lines.push(h("div", {}, applyNowButton(T("Применить"))));
     if (!S.cfg.sections.length) lines.push(h("div", {}, h("button", { class: "btn small primary", type: "button", onclick: () => go("sections") }, T("Создать секции"))));
     if (st.applied_at) lines.push(persistWarn());
   }
+  // 0.4.8: «Работает» in green over two warnings read as «всё хорошо»: the count goes into the headline
+  if (live && si.dot === "ok") {
+    const n = lines.filter((el) => el && el.classList && el.classList.contains("svc-warn") && !el.classList.contains("svc-note")).length
+      + (S.connlog && !S.connlog.error ? problems().length : 0);
+    if (n) head.replaceChildren(h("span", { class: "dot warn", "aria-hidden": "true" }), h("span", {}, si.label + " · " + plural(n, "проблема", "проблемы", "проблем")));
+  }
   return h("div", { class: "card svc" }, h("div", { class: "card-body", "data-focus-key": "svc", tabindex: "-1" }, head, lines));
 }
+// The service's own errors: the «Логи» page with them, and the command for SSH folded under it.
+const logsButtons = () => h("div", { class: "toolbar" },
+  h("button", { class: "btn small", type: "button", onclick: () => { S.logs.level = "error"; S.logs.source = ""; go("logs"); } }, icon("file"), T("Открыть логи")),
+  h("details", { class: "ssh-fold" }, h("summary", {}, T("По SSH")), cmd("journalctl -u unikop -n 50")));
 
 // «Служба работает» says nothing about whether traffic goes through: the last 15 minutes' failures
 // stand under it, the same count the «Трафик» menu item and its card show.
@@ -124,7 +135,7 @@ function flowCard() {
   const rt = S.runtime;
   const groupOf = (s) => rt && !rt.error ? (rt.groups || []).find((g) => g.section === s.name) : null;
   const where = (s, failing) => {
-    if (s.action !== "connection") return actionChip(s, T(ACTIONS[s.action]));
+    if (s.action !== "connection") return actionChip(s);
     const g = groupOf(s);
     const chip = (text) => { const c = actionChip(s, text); if (failing) c.classList.add("warn"); return c; };
     if (!g) return chip(routeSummary(s));
@@ -148,6 +159,23 @@ function flowCard() {
         h("span", { class: "grow" }, T("Сервер «") + tagLabel(bad[0].outbound) + T("»: ") + plural(errs, "ошибка", "ошибки", "ошибок") + T(" за 15 минут.")),
         toTraffic(T("Что случилось"), "monitor/conns?state=error&win=15&srv=" + encodeURIComponent(bad[0].outbound))) : null);
   };
+  // 0.4.8: the draft is drawn (its fixes and its editor are here), and what is not running yet says so:
+  // under «Работает · применено …» an unapplied change must not read as live.
+  let running = null;
+  try { running = JSON.parse(S.applied || S.saved || "null"); } catch (_) { /* nothing applied yet */ }
+  const runSecs = running && Array.isArray(running.sections) && (dirty() || S.applied !== S.saved) ? running.sections : null;
+  // key order is no change
+  const sameJson = (v) => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x);
+  // Moved = its place among the sections both lists share: deleting or adding one does not move the rest.
+  const kept = runSecs ? runSecs.filter((r) => S.cfg.sections.some((s) => s.name === r.name)).map((r) => r.name) : [];
+  const keptNow = runSecs ? S.cfg.sections.filter((s) => runSecs.some((r) => r.name === s.name)).map((s) => s.name) : [];
+  const pendingMark = (s) => {
+    if (!runSecs) return null;
+    const j = runSecs.findIndex((r) => r.name === s.name);
+    if (j < 0) return h("span", { class: "chip mark" }, T("новая · после «Применить»"));
+    return kept.indexOf(s.name) !== keptNow.indexOf(s.name) || sameJson(runSecs[j]) !== sameJson(s) ? h("span", { class: "chip mark" }, T("изменена · после «Применить»")) : null;
+  };
+  const gone = runSecs ? runSecs.filter((r) => !S.cfg.sections.some((s) => s.name === r.name)).map((r) => "«" + r.name + "»") : [];
   const off = S.cfg.sections.filter((s) => s.enabled === false).length;
   // Entry names only: the ports are the router's business and live on «Точки входа».
   const entries = S.cfg.entries.map((e) => e.name || e.id).join(", ");
@@ -157,11 +185,12 @@ function flowCard() {
     const isOff = s.enabled === false;
     steps.push(h("li", { class: isOff ? "off" : null }, h("button", { type: "button", class: "flow-step", "data-focus-key": "flow:" + i, onclick: () => { go("sections"); editSection(s); } },
       h("span", { class: "flow-n", style: isOff || i >= CAT_SLOTS ? null : "--sec:" + catInfo(s.name).color }, i + 1),
-      h("span", { class: "flow-what" }, h("span", { class: "flow-name" }, s.name), h("span", { class: "muted" }, isOff ? T("выключена — пропускается") : condSummary(s))),
+      h("span", { class: "flow-what" }, h("span", { class: "flow-name" }, s.name, pendingMark(s)), h("span", { class: "muted" }, isOff ? T("выключена — пропускается") : condSummary(s))),
       h("span", { class: "flow-to" }, isOff ? null : ["→ ", where(s, !!fails[s.name])])), isOff ? null : issues(s, i)));
   });
   steps.push(h("li", { class: "flow-rest" }, h("span", { class: "flow-what" }, h("span", { class: "flow-name" }, T("Всё остальное"))), h("span", { class: "flow-to" }, "→ ", h("span", { class: "chip" }, T("Напрямую")))));
-  const desc = T("Секции проверяются сверху вниз, первая подходящая забирает соединение.") + (off ? " " + T("Выключено: ") + off + "." : "");
+  const desc = T("Секции проверяются сверху вниз, первая подходящая забирает соединение.") + (off ? " " + T("Выключено: ") + off + "." : "")
+    + (gone.length ? " " + T("Удалены, работают до «Применить»: ") + gone.join(", ") + "." : "");
   return card(T("Как идёт трафик"), desc, null,
     h("ol", { class: "flow" }, steps), { help: helpLink("how", T("Как идёт трафик")) });
 }
@@ -278,12 +307,14 @@ function eventsCard() {
   }
   const row = (e, cur) => h("tr", { class: cur ? "ev-now" : null },
     h("td", { class: "muted" }, cur ? T("сейчас") : fmtTime(e.ts)), h("td", {}, tagSection(e.group) || tagLabel(e.group)),
-    h("td", {}, cur ? null : [tagLabel(e.from), h("span", { class: "muted" }, " → ")], tagLabel(e.to)),
+    // 0.4.8: on a phone the reason (why it switched) stays, as a second line under the switch
+    h("td", { class: "ev-switch" }, cur ? null : [tagLabel(e.from), h("span", { class: "muted" }, " → ")], tagLabel(e.to),
+      !cur && e.reason ? h("div", { class: "muted show-sm" }, e.reason) : null),
     h("td", { class: "muted hide-sm" }, cur ? T("текущий выбор") : e.reason));
   const body = ev.length ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Когда")), h("th", {}, T("Секция")), h("th", {}, T("Переключение")), h("th", { class: "hide-sm" }, T("Причина")))),
     h("tbody", {}, now.map((e) => row(e, true)), ev.slice(0, 20).map((e) => row(e, false))))
     : h("div", { class: "empty" }, T("Переключений пока нет. История пишется раз в минуту, пока работает панель."));
-  return card(T("Переключения серверов"), null, null, h("div", {}, body));
+  return card(T("Переключения серверов"), null, null, h("div", { class: "table-wrap" }, body));
 }
 
 // ------------------------------------------------------------------ sections
@@ -720,9 +751,10 @@ function routeStep(w, st, paint) {
   out.push(field(T("Действие"), seg, { connection: T("Трафик секции идёт через её серверы."), bypass: T("Трафик секции идёт мимо прокси, через провайдера."), block: T("Соединения секции сбрасываются (например, реклама).") }[w.action]));
   if (w.action === "bypass") {
     // 0.4.8: some sites the provider's DPI cuts open directly once the TLS handshake is split
-    const frag = select(w.tls_fragment || "", [{ v: "", t: T("Нет") }, { v: "record", t: T("Записи TLS (сначала попробуйте это)") }, { v: "tcp", t: T("TCP-сегменты") }],
+    const frag = select(w.tls_fragment || "", [{ v: "", t: T("Выключен") }, { v: "record", t: T("Включён (записи TLS)") }, { v: "tcp", t: T("Сильнее, если не помогло (TCP-сегменты)") }],
       { "data-focus-key": "tls-frag", onchange: (e) => { if (e.target.value) w.tls_fragment = e.target.value; else delete w.tls_fragment; paint(); focusKey("tls-frag"); } });
-    out.push(field(T("Обход DPI"), frag, T("Разбивает начало TLS-соединения, чтобы фильтр провайдера не узнал сайт по имени. Помогает против простых фильтров, а не против полной блокировки; заметно медленнее — включайте только в секции с нужными сайтами.")));
+    out.push(field(T("Обход DPI"), frag, h("span", {}, T("Разбивает начало TLS-соединения, чтобы фильтр провайдера не узнал сайт по имени. Против полной блокировки не поможет; соединения медленнее — включайте только в секции с нужными сайтами. Сработало ли — откройте сайт с устройства после «Применить»; куда он идёт, покажет "),
+      h("button", { class: "btn link-btn", type: "button", onclick: () => go("debug") }, T("Отладка")), ".")));
   }
   if (w.action !== "connection") return out;
 

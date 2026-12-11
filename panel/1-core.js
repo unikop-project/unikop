@@ -28,7 +28,8 @@ const T = (s) => { if (LANG !== "en") return s; const en = enStrings(); return O
 const errorTotal = (list) => Math.max(list.length, list.reduce((a, p) => a + (p.rows ? p.rows.length : 0), 0));
 const problemCount = (list) => plural(errorTotal(list), "ошибка", "ошибки", "ошибок");
 function plural(n, one, few, many) {
-  if (LANG === "en") return n + " " + (n === 1 ? T(one) : T(many));
+  // 0.4.8: English rules only for English words: without the dictionary (not loaded yet) the words are Russian
+  if (LANG === "en" && T(many) !== many) return n + " " + (n === 1 ? T(one) : T(many));
   const m10 = n % 10, m100 = n % 100;
   return n + " " + (m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many);
 }
@@ -987,7 +988,8 @@ function connSummary(s, c) {
 }
 const MODES = { urltest: "Самый быстрый", fallback: "По приоритету", selector: "Вручную" };
 function routeSummary(s) {
-  if (s.action !== "connection") return T(ACTIONS[s.action]);
+  // 0.4.8: the bypass that splits TLS says so wherever the section is named: it is slower, and looked for
+  if (s.action !== "connection") return T(ACTIONS[s.action]) + (s.action === "bypass" && s.tls_fragment ? " · " + T("обход DPI") : "");
   const names = (s.connections || []).map((c) => c.name);
   if (!names.length) return T("сервер не выбран");
   const mode = s.fallback && s.fallback.enabled ? T(MODES.fallback) : s.urltest && s.urltest.enabled ? T(MODES.urltest) : names.length > 1 ? T(MODES.selector) : "";
@@ -1155,7 +1157,8 @@ function serviceInfo() {
       const why = { "exit-code": T("Служба завершилась с ошибкой") + (u.exit && u.exit !== "0" ? T(" (код ") + u.exit + ")" : ""),
         signal: T("Служба остановлена сигналом"), "core-dump": T("Служба аварийно завершилась"), timeout: T("Служба не запустилась вовремя"),
         "start-limit-hit": T("слишком много перезапусков подряд") }[u.result] || u.result || "";
-      return { dot: "err", label: T("Служба упала"), detail: (why ? why + ". " : "") + T("Причина — в журнале:"), cmd: "journalctl -u unikop -n 50", apply: true };
+      // 0.4.8: the reason is on «Логи», a tap away; SSH only as the other way
+      return { dot: "err", label: T("Служба упала"), detail: (why ? why + ". " : "") + T("Пока служба не работает, секции не применяются: устройства из правила UniFi идут напрямую, а при включённом Kill Switch остаются без интернета. Причина — в логах."), logs: true, apply: true };
     }
     case "inactive":
       if (st.stopped_by_user) return { dot: "warn", label: T("Остановлена из панели"), start: true };

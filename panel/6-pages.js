@@ -510,7 +510,7 @@ VIEWS.entries = () => {
       h("td", { class: "actions" }, saved(e) ? h("a", { class: "btn small", href: "api/entries/" + encodeURIComponent(e.id) + "/conf", download: "unikop-" + e.id + ".conf", title: T("Скачать .conf"), "aria-label": T("Скачать .conf") + ": " + (e.name || e.id), onclick: (ev) => ev.stopPropagation() },
         icon("download"), h("span", { class: "hide-sm" }, ".conf")) : h("span", { class: "muted" }, T("сохраните, чтобы скачать")))))));
   return [
-    card(T("Все точки входа"), T("Точка входа — это VPN Client в UniFi: через него Policy Engine отправляет устройства в секции. Обычно хватает одной, до четырёх — если удобнее делить по сетям или VLAN."),
+    card(T("Все точки входа"), T("Точка входа — WireGuard-сервер unikop на самом роутере. В UniFi он подключён как VPN Client, и через него Policy Engine отправляет устройства в секции. Обычно хватает одной, до четырёх — если удобнее делить по сетям или VLAN."),
       h("div", { class: "toolbar" }, h("button", { class: "btn", type: "button", onclick: () => go("setup") }, icon("plug"), T("Подключение к UniFi")),
         S.cfg.entries.length < 4 ? h("button", { class: "btn primary", onclick: () => editEntry(null), "data-focus-key": "add-entry" }, icon("plus"), T("Добавить точку входа")) : null),
       body, { help: helpLink("setup", T("Точки входа")) }),
@@ -585,14 +585,15 @@ VIEWS.settings = () => {
       bCheck(st, "disable_quic", T("Отключить QUIC (HTTP/3) — сайты перейдут на TCP, это часто ускоряет YouTube через прокси"), rerender),
       bCheck(st, "bittorrent_direct", T("BitTorrent всегда напрямую"), rerender),
       bCheck(st, "private_direct", T("Локальные адреса (10.x, 192.168.x и т. п.) всегда напрямую"), rerender),
-      bCheck(st, "preserve_source_ip", T("Сохранять IP устройств — нужно для условий «Только для устройств» и «Весь трафик устройств»"), rerender),
-      // 0.4.6: one «Проверить и включить» here: when the exclusions note below shows, the button is there.
+      // 0.4.8: one control: switching it on runs the check, which turns it on when the addresses come through
+      h("label", { class: "checks mb-12", "aria-busy": srcipBusy && !srcipOff ? "true" : null }, toggle(!!st.preserve_source_ip || (srcipBusy && !srcipOff), (v) => { if (v) srcipRun(rerender); else { srcipOff = true; st.preserve_source_ip = false; rerender(); } }, { inLabel: true }),
+        T("Сохранять IP устройств — нужно для условий «Только для устройств» и «Весь трафик устройств»")),
       h("div", { class: "hint muted srcip-hint" }, T("Служба видит устройства под их адресами, а не под адресом туннеля: UniFi перестаёт подменять адреса (NAT) для своего VPN Client."),
-        st.preserve_source_ip || (st.excluded_devices || []).length ? null : [" ", h("button", { class: "btn link-btn", type: "button", onclick: () => srcipRun() }, T("Проверить и включить")), srcipSsh()]),
+        st.preserve_source_ip ? null : [" ", T("При включении панель сначала проверит, что адреса доходят (20 с)."), srcipSsh()]),
       devicesField(st, "excluded_devices", T("Исключённые устройства"), T("Их трафик всегда идёт напрямую, мимо всех секций.")),
       // filled in but silently idle: said where it is typed, with the fix
-      !st.preserve_source_ip && (st.excluded_devices || []).length ? note(T("Исключения сейчас не действуют: выключено «Сохранять IP устройств», и служба не отличает устройства."),
-        h("button", { class: "btn small", type: "button", onclick: () => srcipRun() }, T("Проверить и включить"))) : null), { help: helpLink("srcip", T("Поведение трафика")) }),
+      !st.preserve_source_ip && (st.excluded_devices || []).length ? note(T("Исключения сейчас не действуют: выключено «Сохранять IP устройств», и служба не отличает устройства.")) : null),
+      { help: helpLink("srcip", T("Поведение трафика")) }),
     card("DNS", T("Домены секций узнаются из самих соединений: по имени сайта в начале TLS- и HTTP-соединения (SNI, Host). DNS решает другое: кто видит, какие сайты открывают устройства, и какой адрес сайта получит прокси."), null, h("div", { class: "card-body" },
       field(T("DNS устройств"), bSelect(st, "dns_mode", [
         { v: "unifi", t: T("DNS UniFi — как без unikop") },
@@ -660,7 +661,8 @@ function snapDiffText(d) {
   }
   if (d.order && !d.back.length && !d.gone.length) out.push(T("другой порядок секций"));
   if (d.other.length) out.push(T("иначе: ") + d.other.map((k) => T(SNAP_OTHER[k])).join(", "));
-  return out.length ? out.join(" · ") : T("совпадает с текущей");
+  // 0.4.8: «уберёт: Реклама» beside the date read as a past event: what opening it would do, said as such
+  return out.length ? T("если открыть: ") + out.join(" · ") : T("совпадает с текущей");
 }
 // 0.4.6: the saved configuration as a file, and back: snapshots live on the router and go with it.
 function exportConfig() {
@@ -1760,11 +1762,13 @@ function devButton(ip, focusable) {
     name ? [h("span", {}, name), h("span", { class: "dev-ip mono" }, ip)] : h("span", { class: "mono" }, ip));
 }
 // A host name with break chances after its dots and dashes: «www.\u200bexample.\u200bcom».
-const breakable = (name) => String(name).split(/(?<=[.\-:])/).flatMap((part, i) => (i ? [h("wbr"), part] : [part]));
+// 0.4.8: one span with the whole name: screenshot mode masks the name, not its pieces between the <wbr>
+const breakable = (name) => h("span", { class: "brk", "data-shot": String(name) }, String(name).split(/(?<=[.\-:])/).flatMap((part, i) => (i ? [h("wbr"), part] : [part])));
 function destCell(c) {
   const addr = c.ip && c.ip !== c.host ? c.ip : "";
   // an IPv4 address and its port stay on one line (213.180.204.21:443); a long IPv6 may break at its colons
-  const where = addr ? addr + (c.port ? ":" + c.port : "") : c.port ? T("порт ") + c.port : "";
+  // 0.4.8: an IPv6 with its port in brackets ([2001:db8::1]:443): the port is not one more group of the address
+  const where = addr ? (c.port && addr.includes(":") ? "[" + addr + "]" : addr) + (c.port ? ":" + c.port : "") : c.port ? T("порт ") + c.port : "";
   return h("td", { class: "dest" }, h("div", { class: "host" }, c.host ? breakable(c.host) : h("span", { class: "muted" }, "—")),
     h("div", { class: "muted mono addr" }, where ? (addr.includes(":") ? breakable(where) : h("span", { class: "nowrap" }, where)) : null, where && c.network ? " · " : null, c.network || null));
 }
@@ -1873,7 +1877,7 @@ function journalKeys(e) {
   let j = -1;
   if (e.key === "ArrowDown") j = i + 1; else if (e.key === "ArrowUp") j = i - 1;
   else if (e.key === "Home") j = 0; else if (e.key === "End") j = all.length - 1;
-  else if (e.key === "e" || e.key === "E" || e.code === "KeyE") {
+  else if ((e.key === "e" || e.key === "E" || e.code === "KeyE") && singleKeys()) {  // 0.4.8: off with the other single keys
     const errs = all.map((b, k) => [b, k]).filter(([b]) => b.closest("tr").classList.contains("err-row"));
     const next = e.shiftKey ? errs.reverse().find(([, k]) => k < i) : errs.find(([, k]) => k > i);
     if (next) j = next[1];
@@ -2046,7 +2050,7 @@ function failuresCard() {
         h("div", { class: "muted p-cause" }, errDiagnosis(p.latest).cause)),
       h("div", { class: "toolbar" }, p.key === "direct" ? act(T("Через сервер…"), () => routeViaDrawer([...p.hosts]), "prob-via:" + p.key) : null,
         p.key === "direct" && p.hosts.size ? act(T("Заблокирован?"), () => debugHost([...p.hosts][0], null, true), "prob-rkn:" + p.key) : null,
-        p.outbound ? act(T("Сервер"), () => { const r = connRoute(p.latest); serverDrawer(r.sec ? r.sec.name : tagSection(p.outbound), p.outbound); }, "prob-srv:" + p.key) : null,
+        p.outbound ? act(T("Открыть сервер"), () => { const r = connRoute(p.latest); serverDrawer(r.sec ? r.sec.name : tagSection(p.outbound), p.outbound); }, "prob-srv:" + p.key) : null,
         p.host && !p.outbound ? act(T("Проверить"), () => (p.key === "dns" ? debugCmd(p.host, "dns") : debugHost(p.host)), "prob-dbg:" + p.key) : null,
         act(T("Показать"), show, "prob:" + p.key)));
   };
@@ -2420,13 +2424,16 @@ function shortcutsSheet() {
     [["Alt", "↓"], T("Переместить секцию ниже")],
     ["D", T("«Трафик»: устройства")],
     ["C", T("«Трафик»: соединения")],
+    [["↑", "↓"], T("«Трафик» → соединения: предыдущая и следующая строка")],
+    ["E", T("«Трафик» → соединения: следующая ошибка (Shift+E — предыдущая)")],
     ["/", T("Поиск на странице (Логи, Трафик, Секции)")],
+    [["Alt", "Shift", "S"], T("Режим скриншота: скрыть адреса, сайты и устройства")],
     ["?", T("Этот список")],
   ];
   const keysOf = (k) => [].concat(k).map((x, i) => [i ? " + " : "", h("kbd", {}, x)]);
   const toggle = h("label", { class: "checks keys-toggle" }, h("input", { type: "checkbox", checked: singleKeys(),
     onchange: (e) => { try { if (e.target.checked) localStorage.removeItem(KEYS_OFF); else localStorage.setItem(KEYS_OFF, "1"); } catch (_) { /* private mode */ } } }),
-    T("Клавиши без Ctrl и Alt (N, D, C, /, ?) — выключите, если пользуетесь голосовым управлением"));
+    T("Клавиши без Ctrl и Alt (N, D, C, E, /, ?) — выключите, если пользуетесь голосовым управлением"));
   drawer(T("Сочетания клавиш"), [h("table", { class: "fit keys-sheet" }, h("tbody", {}, rows.map(([k, what]) => h("tr", {}, h("td", { class: "keys" }, keysOf(k)), h("td", {}, what))))), toggle],
     { readOnly: true, level: (document.querySelectorAll(".drawer").length || 0) + 1 });
 }

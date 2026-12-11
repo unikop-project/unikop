@@ -59,6 +59,44 @@ async function open(browser, routes = {}) {
   });
   check(field[0] === "example.org\n10.1.2.3", "screenshot mode changed a field's value: " + JSON.stringify(field[0]));
   check(/^host\d+\.org$/.test(field[1]) && field[2] === "example.org", "screenshot mode: a copy of masked text: " + JSON.stringify(field));
+  // critique of 0.4.8: an address with its port is no IPv6; hosts drawn in pieces (<wbr>) on «Соединения»;
+  // no toast in the picture
+  const port = await page.evaluate(() => shotMask("dial tcp 203.0.113.9:443: i/o timeout"));
+  check(/^dial tcp IP-\d+:443: i\/o timeout$/.test(port), "screenshot mode: IPv4:port garbled: " + port);
+  // review: an IPv6 after «-» or «addr.»; one with an IPv4 tail is one address and comes back whole
+  const v6b = await page.evaluate(() => [shotMask("fe80::1-fe80::2"), shotMask("addr.2001:db8::1"), shotUnmask(shotMask("64:ff9b::1.2.3.4"))]);
+  check(/^IPv6-\d+-IPv6-\d+$/.test(v6b[0]) && /^addr\.IPv6-\d+$/.test(v6b[1]) && v6b[2] === "64:ff9b::1.2.3.4", "screenshot mode: IPv6 leaks: " + JSON.stringify(v6b));
+  const v6port = await page.evaluate(() => destCell({ host: "", ip: "2001:db8::7", port: 443 }).textContent.replace(/\s/g, ""));
+  check(v6port === "—[2001:db8::7]:443", "connections: an IPv6 and its port without brackets: " + v6port);
+  await page.goto(URL + "#monitor/conns"); await page.waitForTimeout(1800);
+  const connsBefore = await page.locator("#content").innerText();
+  await page.keyboard.press("Alt+Shift+KeyS"); await page.waitForTimeout(500);
+  const conns = await page.locator("#content").innerText();
+  check(/github\.com|ya\.ru|youtube\.com/.test(connsBefore), "connections: the demo shows no sites");
+  check(!/github\.com|ya\.ru|youtube\.com|googlevideo\.com/.test(conns), "screenshot mode: a site is still on «Соединения»");
+  check(!await page.locator(".toast", { hasText: "Режим скриншота" }).count(), "screenshot mode: a toast lands in the screenshot");
+  await page.keyboard.press("Alt+Shift+KeyS"); await page.waitForTimeout(400);
+  check(/github\.com|ya\.ru|youtube\.com/.test(await page.locator("#content").innerText()), "connections: sites not back after screenshot mode");
+  // the shortcuts sheet lists it; English plural rules only for English words
+  await page.evaluate(() => shortcutsSheet()); await page.waitForTimeout(300);
+  check(/Alt\s*\+\s*Shift\s*\+\s*S/.test(await page.locator(".drawer").last().innerText()), "shortcuts: no Alt+Shift+S");
+  const pl = await page.evaluate(() => { const was = LANG; LANG = "en"; try { return plural(5, "ошибка", "ошибки", "ошибок"); } finally { LANG = was; } });
+  check(pl === "5 ошибок", "plural: English rules on Russian words: " + pl);
+  await ctx.close();
+
+  // the overview: problems in the headline; a draft change marked as not running yet; DPI named
+  ({ ctx, page } = await open(browser));
+  await page.goto(URL + "#overview"); await page.waitForTimeout(2500);
+  const head = await page.locator(".card.svc .svc-state").first().innerText();
+  check(/Работает · \d+ пробл/.test(head), "overview: «Работает» says nothing of the problems: " + head);
+  await page.evaluate(() => { const s = S.cfg.sections.find((x) => x.action === "bypass"); s.tls_fragment = "record"; render(); });
+  await page.waitForTimeout(300);
+  const flow = await page.locator("ol.flow").innerText();
+  check(/обход DPI/.test(flow), "overview: DPI bypass not named in the flow");
+  check(/изменена · после «Применить»/.test(flow), "overview: a draft change is drawn as running");
+  // review: deleting the first section moves no other one
+  const marks = await page.evaluate(() => { S.cfg = JSON.parse(S.applied || S.saved); S.cfg.sections.shift(); render(); return document.querySelectorAll("ol.flow .chip.mark").length; });
+  check(marks === 0, "overview: deleting a section marks the others as changed (" + marks + ")");
   await ctx.close();
 
   // «Напрямую» can split the TLS handshake; the sentence says so
@@ -72,6 +110,36 @@ async function open(browser, routes = {}) {
     await frag.selectOption("record"); await page.waitForTimeout(200);
     check(/обходом DPI/.test(await page.locator(".sentence").first().innerText()), "section editor: the sentence does not say «с обходом DPI»");
   }
+  await ctx.close();
+
+  // optimize of 0.4.8: the header's buttons come with the state; the page under it must not jump (phone, slow CPU)
+  {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const p = await c.newPage();
+    await (await c.newCDPSession(p)).send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    await p.addInitScript(() => { window.__cls = 0; new PerformanceObserver((l) => l.getEntries().forEach((e) => { if (!e.hadRecentInput) window.__cls += e.value; })).observe({ type: "layout-shift", buffered: true }); });
+    await p.goto(URL + "#overview"); await p.waitForTimeout(2500);
+    const cls = await p.evaluate(() => window.__cls);
+    check(cls < 0.02, "overview on a phone: the layout jumps after load (CLS " + cls.toFixed(3) + ")");
+    await c.close();
+  }
+
+  // «Сохранять IP устройств»: one switch, and switching it on runs the check
+  ({ ctx, page } = await open(browser));
+  await page.goto(URL + "#settings"); await page.waitForTimeout(1500);
+  await page.evaluate(() => { ST().preserve_source_ip = false; render(); }); await page.waitForTimeout(300);
+  const sw = page.locator("label.checks", { hasText: "Сохранять IP устройств" });
+  check(await sw.count() === 1, "settings: «Сохранять IP устройств» is not one switch");
+  check(!await page.locator("#content button", { hasText: "Проверить и включить" }).count(), "settings: a second control beside the switch");
+  const asked = page.waitForRequest((r) => r.url().includes("/api/srcip/check"), { timeout: 3000 }).then(() => true, () => false);
+  await sw.locator(".switch").click();
+  check(await asked, "settings: switching «Сохранять IP» on does not run the check");
+  // review: on while it checks; switched off meanwhile, the verdict does not turn it back on
+  check(await sw.locator("input").isChecked(), "settings: the switch springs back off while it checks");
+  await sw.locator(".switch").click(); await page.waitForTimeout(300);
+  check(!await sw.locator("input").isChecked(), "settings: the switch did not go off during the check");
+  await page.waitForTimeout(4000);  // the demo answers in 3 s
+  check(await page.evaluate(() => !ST().preserve_source_ip), "settings: the check turned «Сохранять IP» back on after it was switched off");
   await ctx.close();
 
   // Updates: the mirror and proxy, folded while unset
@@ -107,6 +175,12 @@ async function open(browser, routes = {}) {
   check(!/\bnull\b|undefined/.test(await page.locator('[data-focus-key="notify"]').innerText()), "telegram: «null» on the card");
   await page.locator(".ntf-events label.checks").first().click(); await page.waitForTimeout(400);
   check(posts.some(([u, b]) => u === "notify" && Array.isArray(b.events) && !b.events.includes("server")), "telegram: an event switched off is not saved");
+  // failing delivery: not green, the reason in words
+  ntf = Object.assign({}, ntf, { last_error: "Telegram ответил 403: Forbidden: bot was blocked by the user", bot_name: "my_home_bot", chat_name: "Owner" });
+  await page.evaluate(() => { S.ntf.data = null; S.ntf.loading = false; render(); }); await page.waitForTimeout(800);
+  const card = await page.locator('[data-focus-key="notify"]').innerText();
+  check(/Сообщения не доходят/.test(card) && /Разблокируйте/.test(card) && !/Forbidden/.test(card), "telegram: a failing delivery reads as fine: " + card.slice(0, 200));
+  check(/@my_home_bot/.test(card) && /«Owner»/.test(card), "telegram: the bot and the chat are not named");
   await ctx.close();
 
   await browser.close();
