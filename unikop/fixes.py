@@ -13,7 +13,7 @@ import shutil
 import time
 
 from . import core
-from .core import P, UnikopError, run, write_atomic
+from .core import UnikopError, write_atomic
 from .i18n import tr
 
 DIRECT_MODE, RULE_MODE = "Direct", "Rule"
@@ -21,7 +21,7 @@ DIRECT_MINUTES = (15, 30, 60, 120)
 
 
 def direct_path():
-    return os.path.join(P.run, "direct-until")
+    return os.path.join(core.P.run, "direct-until")
 
 
 def direct_until():
@@ -56,7 +56,7 @@ def set_direct(minutes, now=None):
         # a config from before 0.4.7 would leave everything going through the sections, unsaid.
         if (core.clash("/configs") or {}).get("mode") != DIRECT_MODE:
             raise UnikopError(tr("ядро работает с конфигурацией прежней версии — нажмите «Применить» и повторите"))
-        os.makedirs(P.run, mode=0o700, exist_ok=True)
+        os.makedirs(core.P.run, mode=0o700, exist_ok=True)
         write_atomic(direct_path(), str(int((now or time.time()) + minutes * 60)))
     else:
         if os.path.exists(direct_path()):
@@ -89,12 +89,12 @@ def maint(now=None):
 def flush_conntrack():
     if not shutil.which("conntrack"):
         raise UnikopError(tr("на роутере нет программы conntrack"))
-    run("conntrack", "-F", check=False, timeout=15)
+    core.run("conntrack", "-F", check=False, timeout=15)
     return tr("Таблица соединений сброшена: устройства и туннели переподключатся сами за несколько секунд.")
 
 
 def flush_dns():
-    p = run("pkill", "-HUP", "-x", "dnsmasq", check=False, timeout=5)
+    p = core.run("pkill", "-HUP", "-x", "dnsmasq", check=False, timeout=5)
     if p.returncode != 0:
         raise UnikopError(tr("DNS UniFi (dnsmasq) не найден — очищать нечего"))
     return tr("Кэш DNS роутера очищен. У устройств свой кэш: если сайт не открылся, переподключите устройство к сети.")

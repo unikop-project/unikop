@@ -342,3 +342,9 @@ class ApplyCheck(unittest.TestCase):
         self.assertEqual(core.parse_userinfo("upload=1; download=inf; total=1e400; expire=5"),
                          {"used": 1, "total": 0, "expire": 5})
 
+    def test_files_follow_the_root(self):
+        # 0.4.7 CI: «from .core import P» kept the default root after set_root() and wrote to /data
+        from unikop import fixes
+        self.assertTrue(self.ac.state_path().startswith(self.tmp.name))
+        self.assertTrue(fixes.direct_path().startswith(self.tmp.name))
+

@@ -23,7 +23,7 @@ import time
 import urllib.request
 
 from . import core
-from .core import P, UnikopError, write_atomic
+from .core import UnikopError, write_atomic
 from .i18n import tr
 
 GRACE = 90          # seconds from a failed check to the rollback
@@ -35,7 +35,7 @@ CHECKS = ("core", "dns")
 
 
 def state_path():
-    return os.path.join(P.run, "applycheck.json")
+    return os.path.join(core.P.run, "applycheck.json")
 
 
 def read_state():
@@ -48,7 +48,7 @@ def read_state():
 
 
 def _write(st):
-    os.makedirs(P.run, mode=0o700, exist_ok=True)
+    os.makedirs(core.P.run, mode=0o700, exist_ok=True)
     write_atomic(state_path(), json.dumps(st, ensure_ascii=False))
     return st
 
