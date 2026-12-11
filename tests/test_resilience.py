@@ -283,7 +283,7 @@ class Pending(Root):
 
 class Health(Root):
     def setUp(self):
-        super().setUp()
+        Root.setUp(self)  # 0.4.9: test_049 borrows this fixture
         self.proxies = {"fo:auto": {"type": "Selector", "now": "auto", "all": ["auto", "direct"]},
                         "auto": {"type": "URLTest", "now": "nl", "all": ["nl"]},
                         "fo:nl": {"type": "Selector", "now": "nl", "all": ["nl", "direct"]},
@@ -308,7 +308,7 @@ class Health(Root):
 
     def tearDown(self):
         core.clash, core.select = self.saved
-        super().tearDown()
+        Root.tearDown(self)
 
     def tick(self, t):
         return core.health_tick(now=t, probe=self.probe, log=lambda *_: None)

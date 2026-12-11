@@ -8,6 +8,9 @@ read are added to its device (source IP), to where it went (the route target) an
 and summed into one point per minute. 6 h are kept per device. A connection that opens and
 closes between two reads is not seen: the numbers are a lower bound, as in any sampling.
 
+Days (0.4.9): the same bytes summed per local day, per device and per target, for 8 days: the
+weekly summary in Telegram reads them from run/history.json.
+
 Connection log: a connection that was open at one read and gone at the next is kept, with its
 start, end, addresses and bytes (the last 1000). Errors come from the core's log stream (warnings
 and errors, the last 300), with the device and the destination read out of the message.
@@ -31,6 +34,7 @@ IDLE_CHOICES = (30, 60, 180, 360)  # minutes
 IDLE_DEFAULT = 360
 ACTIVE_SECONDS = 600  # traffic in the last 10 minutes, or an open connection: the device is active
 KEEP_HOSTS = 100
+KEEP_DAYS = 8
 KEEP_EVENTS = 200
 KEEP_CLOSED = 1000
 KEEP_ERRORS = 300
@@ -51,6 +55,7 @@ class History:
         self.ticks = 0
         # ip -> {"series": [[minute, up, down, {target: bytes}]], "hosts": {host: [bytes, last_ts]}}
         self.clients = {}
+        self.days = {}     # 0.4.9: "YYYY-MM-DD" -> {"devices": {ip: [up, down]}, "targets": {target: bytes}}
         self.conn_seen = None  # connection id -> [up, down] at the last read; None before the first
         self.bucket, self.bucket_minute = {}, None
         self.live, self.last_read = {}, None  # ip -> {"up", "down" (bytes/s), "count"}, time of that read
@@ -72,10 +77,14 @@ class History:
             self.last_now = {g: pts[-1][1] for g, pts in self.series.items() if pts}
             clients = data.get("clients", {})
             self.clients = clients if isinstance(clients, dict) else {}
+            days = data.get("days", {})
+            # review: a day of another shape (a hand-edited or cut file) would stop _flush for good
+            self.days = {k: v for k, v in days.items() if isinstance(v, dict) and isinstance(v.get("devices"), dict)
+                         and isinstance(v.get("targets"), dict)} if isinstance(days, dict) else {}
             idle = data.get("idle_minutes", IDLE_DEFAULT)
             self.idle_minutes = idle if idle in IDLE_CHOICES else IDLE_DEFAULT
         except (OSError, ValueError, IndexError, TypeError, AttributeError):
-            self.series, self.events, self.last_now, self.clients = {}, [], {}, {}
+            self.series, self.events, self.last_now, self.clients, self.days = {}, [], {}, {}, {}
 
     def save(self):
         """Snapshot and write in one step for every caller: a background save that took its snapshot
@@ -85,7 +94,7 @@ class History:
         with self.save_lock:
             with self.lock:
                 data = json.dumps({"series": self.series, "events": self.events, "clients": self.clients,
-                                   "idle_minutes": self.idle_minutes}, ensure_ascii=False)
+                                   "days": self.days, "idle_minutes": self.idle_minutes}, ensure_ascii=False)
             core.write_atomic(self.path, data, 0o600)
 
     def record(self, proxies, now=None):
@@ -93,7 +102,7 @@ class History:
         ts = int(now if now is not None else time.time())
         with self.lock:
             for tag, p in proxies.items():
-                if p.get("type") not in ("URLTest", "Selector") or tag.startswith("fo:"):
+                if p.get("type") not in ("URLTest", "Selector") or tag.startswith("fo:") or tag == core.SPEED_TAG:
                     continue
                 current = p.get("now")
                 delay = self._delay(proxies, current)
@@ -142,6 +151,9 @@ class History:
                 seen[cid] = [up, down]
                 du, dd = max(0, up - before[0]), max(0, down - before[1])
                 meta = c.get("metadata") or {}
+                # review of 0.4.9: the router's own — a speed test, the lists through a section — is no device
+                if core.SPEED_TAG in (c.get("chains") or []) or str(meta.get("type") or "").endswith(("/speed-in", "/lists-in")):
+                    continue
                 ip = meta.get("sourceIP") or ""
                 if ip:
                     m = moved.setdefault(ip, [0, 0, 0])
@@ -173,7 +185,13 @@ class History:
     def _flush(self, minute):
         """The finished minute's bucket becomes one point per device; old points and hosts go."""
         keep_from = minute - KEEP_CLIENT_SECONDS
+        day = self.days.setdefault(time.strftime("%Y-%m-%d", time.localtime(minute)), {"devices": {}, "targets": {}})
         for ip, (up, down, targets, hosts) in self.bucket.items():
+            d = day["devices"].setdefault(ip, [0, 0])
+            d[0] += up
+            d[1] += down
+            for k, n in targets.items():
+                day["targets"][k] = day["targets"].get(k, 0) + n
             cl = self.clients.setdefault(ip, {"series": [], "hosts": {}})
             cl["series"].append([minute, up, down, targets])
             for host, n in hosts.items():
@@ -181,6 +199,8 @@ class History:
                 h[0] += n
                 h[1] = minute
         self.bucket = {}
+        for k in sorted(self.days)[:-KEEP_DAYS]:
+            del self.days[k]
         idle_from = minute - min(self.idle_minutes * 60, KEEP_CLIENT_SECONDS)
         for ip in list(self.clients):
             cl = self.clients[ip]
@@ -209,6 +229,9 @@ class History:
             for k in gone:
                 del self.clients[k]
                 self.bucket.pop(k, None)
+                if ip:  # 0.4.9: «Забыть» this one: out of the weekly totals too
+                    for day in self.days.values():
+                        (day.get("devices") or {}).pop(k, None)
         self.save()
         return gone
 

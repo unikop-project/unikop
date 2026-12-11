@@ -8,6 +8,8 @@ The maintenance timer (every 30 s) looks at what the router already knows and wr
     service     the core is not running and nobody stopped it; it runs again
     rollback    «Применить» took the internet away and the previous config came back
     update      a new unikop version
+    summary     0.4.9: once a week (Monday, 10:00 by the router's clock): traffic per device and per
+                section, server outages, what is left of the subscriptions
 
 The first look after alerts are turned on only notes the state: no flood of «новое» for what already was.
 Quiet hours: messages still come, without a sound.
@@ -26,17 +28,22 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import core
+from . import catalog, core
 from .core import UnikopError
 from .i18n import tr
 
-EVENTS = ("server", "subscription", "dns", "service", "rollback", "update")
+EVENTS = ("server", "subscription", "dns", "service", "rollback", "update", "summary")
 API = "https://api.telegram.org"
 TOKEN_RE = re.compile(r"^\d{5,12}:[A-Za-z0-9_-]{30,50}$")
 QUIET_RE = re.compile(r"^(\d{1,2})-(\d{1,2})$")
+CODE_RE = re.compile(r"^\d{6}$")
 SEND_BUDGET = 25  # after this many seconds of a timer run no new message is started (one may take ~20 s)
 MAX_PER_TICK = 6
 SERVICE_GRACE = 120  # a restart or an apply takes the core down for seconds: not an alert
+LOOP_WINDOW, LOOP_RESTARTS = 600, 3  # 0.4.9: restarted by systemd this many times in 10 minutes: a loop
+SUMMARY_WEEKDAY, SUMMARY_HOUR = 0, 10  # Monday, 10:00: after the night's quiet hours, at the week's start
+WEEK = 7 * 86400
+TOP = 5
 
 
 def path():
@@ -56,12 +63,25 @@ def settings():
         return {}
 
 
+def _new_code():
+    import secrets
+    return "%06d" % secrets.randbelow(10 ** 6)
+
+
 def info():
     """For the panel: never the token, only that there is one and its bot's id."""
     s = settings()
     tok = str(s.get("token") or "")
+    if tok and not CODE_RE.match(str(s.get("bind_code") or "")):
+        # 0.4.9: a bot saved before codes existed gets one the first time the panel asks
+        s["bind_code"] = _new_code()
+        try:
+            core.write_atomic(path(), json.dumps(s, ensure_ascii=False) + "\n", 0o600)
+        except OSError:
+            pass
     st = _read_state()
     return {"set": bool(tok), "bot": tok.split(":", 1)[0] if tok else None, "chat_id": s.get("chat_id") or "",
+            "code": s.get("bind_code") or "",
             "events": s.get("events") if isinstance(s.get("events"), list) else list(EVENTS),
             "quiet": s.get("quiet") or "", "api": s.get("api") or "", "all_events": list(EVENTS),
             "last_error": st.get("error"), "last_sent": st.get("sent_at"),
@@ -97,6 +117,7 @@ def save(token=None, chat_id=None, events=None, quiet=None, api=None):
                 s.pop("chat_id", None)
                 s.pop("chat_name", None)
             s["token"] = token
+            s["bind_code"] = _new_code()
             s.pop("bot_name", None)
             try:  # 0.4.8: the bot's @name, so the panel can say which bot to open; not a reason to refuse
                 me = _call("getMe", s=s)
@@ -225,21 +246,44 @@ def send(text, now=None, s=None):
                           "disable_notification": _quiet_now(s.get("quiet"), now or time.time())}, s)
 
 
+def _code_in(text, code):
+    """«/start 123456» (Telegram's «Запустить» from a t.me/bot?start= link), «/start@bot 123456» in a
+    group, or the code alone."""
+    t = str(text or "").strip()
+    return bool(re.match(r"^(/start(@[A-Za-z0-9_]+)?\s+)?%s$" % re.escape(code), t))
+
+
 def find_chat():
-    """The chat of the last message someone wrote to the bot: the owner writes «/start», then this."""
-    upd = _call("getUpdates", {"limit": 50, "timeout": 0})
+    """0.4.9: the chat that sent the bot this router's code. «The last chat that wrote» let anyone who
+    found the bot and wrote to it a moment earlier get the alerts."""
+    s = settings()
+    code = str(s.get("bind_code") or "")
+    if not CODE_RE.match(code):
+        info()  # makes one
+        raise UnikopError(tr("сначала отправьте боту код из панели и нажмите ещё раз"))
+    # review of 0.4.9: the newest 100, not the oldest unconfirmed ones (kept by Telegram for 24 h): a bot
+    # that got more than 100 messages, or was flooded on purpose, still finds the code just sent
+    try:
+        upd = _call("getUpdates", {"offset": -100, "limit": 100, "timeout": 0,
+                                   "allowed_updates": ["message", "channel_post"]})
+    except UnikopError as exc:
+        if "webhook" in str(exc).lower():
+            raise UnikopError(tr("у бота включён webhook — им пользуется другая программа; создайте для unikop отдельного бота"))
+        raise
     for u in reversed(upd if isinstance(upd, list) else []):
-        msg = (u.get("message") or u.get("channel_post") or u.get("my_chat_member")) if isinstance(u, dict) else None
+        msg = (u.get("message") or u.get("channel_post")) if isinstance(u, dict) else None
         chat = msg.get("chat") if isinstance(msg, dict) else None
-        if isinstance(chat, dict) and chat.get("id") is not None:
-            s = settings()
-            who = chat.get("title") or " ".join(str(x) for x in (chat.get("first_name"), chat.get("last_name")) if x) or chat.get("username")
-            s["chat_id"], s["chat_name"] = str(chat["id"]), str(who or "")[:64]
-            core.write_atomic(path(), json.dumps(s, ensure_ascii=False) + "\n", 0o600)
-            # 0.4.8: the panel suggests this button for «chat not found»: the old error and pause go with the old chat
-            _retry_now(clear=True)
-            return {"chat_id": s["chat_id"], "name": s["chat_name"] or s["chat_id"]}
-    raise UnikopError(tr("бот не получал сообщений: напишите ему что-нибудь в Telegram и нажмите ещё раз"))
+        if not (isinstance(chat, dict) and chat.get("id") is not None and _code_in(msg.get("text"), code)):
+            continue
+        s = settings()
+        who = chat.get("title") or " ".join(str(x) for x in (chat.get("first_name"), chat.get("last_name")) if x) or chat.get("username")
+        s["chat_id"], s["chat_name"] = str(chat["id"]), str(who or "")[:64]
+        s["bind_code"] = _new_code()  # used once: the next «Найти чат заново» asks for a new one
+        core.write_atomic(path(), json.dumps(s, ensure_ascii=False) + "\n", 0o600)
+        # 0.4.8: the panel suggests this button for «chat not found»: the old error and pause go with the old chat
+        _retry_now(clear=True)
+        return {"chat_id": s["chat_id"], "name": s["chat_name"] or s["chat_id"]}
+    raise UnikopError(tr("бот не получил код %s: отправьте его боту (или нажмите «Запустить» по ссылке) и нажмите ещё раз") % code)
 
 
 def test():
@@ -251,7 +295,7 @@ def test():
 # ---------------------------------------------------------------- what is worth telling
 
 def _target_name(tag):
-    return re.sub(r"^(ut|fb|sel):", "", str(tag))
+    return re.sub(r"^(ut|fb|sel|s):", "", str(tag))
 
 
 def facts(now=None):
@@ -261,13 +305,21 @@ def facts(now=None):
     state = core.service_state()
     if state == "active":
         # 0.4.8: "up" only from a check that went through; not checked yet = not here (see tick)
+        blocked = set(core.watched_targets())  # 0.4.9: «Блокировать»: no fo: selector, its traffic is dropped
         for tag, health in core.failover_health().items():
-            out["server:" + tag] = ("down", tr("сервер секции «%s» не отвечает — её трафик пошёл напрямую") % _target_name(tag)) \
+            out["server:" + tag] = ("down", (tr("сервер секции «%s» не отвечает — её трафик блокируется") if tag in blocked
+                                             else tr("сервер секции «%s» не отвечает — её трафик пошёл напрямую")) % _target_name(tag)) \
                 if health == "down" else ("up", None)
         dns = core.dns_health() if core.run_dns_port() else None
         if dns:
             out["dns"] = ("down", tr("DNS ядра для устройств перестал отвечать — устройства пока на DNS UniFi")) \
                 if dns == "down" else ("up", None)
+    # 0.4.9: a core that crashes and comes back every few seconds is «active» at most looks, and its
+    # «down since» starts again each time: the restarts systemd counted tell it (tick keeps the log)
+    log = _read_state().get("restart_log") or []
+    if len(log) >= 2 and log[-1][1] - log[0][1] >= LOOP_RESTARTS:
+        out["service:loop"] = ("down", tr("служба unikop перезапускается по кругу: %d раз за 10 минут — причина в «Логи»")
+                               % (log[-1][1] - log[0][1]))
     stopped = os.path.exists(core.stopped_path())
     if state != "active" and not stopped and core.applied_revision():
         # down for a while, not a restart in progress
@@ -313,7 +365,7 @@ KIND = {"server": "server", "dns": "dns", "service": "service", "sub": "subscrip
         "expire": "subscription", "rollback": "rollback", "update": "update"}
 BACK = {"server": lambda tag: tr("сервер секции «%s» снова отвечает") % _target_name(tag),
         "dns": lambda _: tr("DNS ядра для устройств снова отвечает"),
-        "service": lambda _: tr("служба unikop снова работает")}
+        "service": lambda tag: tr("служба unikop больше не перезапускается") if tag == "loop" else tr("служба unikop снова работает")}
 
 
 def tick(now=None, send_fn=None):
@@ -330,6 +382,13 @@ def tick(now=None, send_fn=None):
         st.setdefault("service_down_since", now)
     else:
         st.pop("service_down_since", None)
+    n = core.service_restarts()
+    if n is not None:
+        log = [x for x in st.get("restart_log") or [] if isinstance(x, list) and len(x) == 2 and now - x[0] <= LOOP_WINDOW]
+        if log and n < log[-1][1]:
+            log = []  # the counter starts again when the unit is reset
+        st["restart_log"] = (log + [[int(now), n]])[-40:]
+    _note_outages(st, now)
     _write_state(st)
     if now < (st.get("retry_at") or 0):
         return 0  # 0.4.8: Telegram did not answer a moment ago: not 20 s of waiting on every run
@@ -363,6 +422,15 @@ def tick(now=None, send_fn=None):
             new_seen[key] = value
     if first:
         msgs = []  # alerts just turned on: what is, is noted
+    week = _summary_due(st, now) if "summary" in wanted else None
+    if week and first:
+        _mark_summary(week)  # alerts just turned on, on a Monday: the summary starts next week
+    elif week:
+        text = summary(now)
+        if text:
+            msgs.insert(0, ("summary:" + week, text, False))  # first: never folded into «и ещё N»
+        else:
+            _mark_summary(week)  # nothing to tell this week: not asked again every 30 s
     sent, error, unsent = 0, None, []
     t0 = time.monotonic()
     for i, (key, text, _) in enumerate(msgs[:MAX_PER_TICK]):
@@ -372,6 +440,8 @@ def tick(now=None, send_fn=None):
         try:
             (send_fn or send)(text, now, s)
             sent += 1
+            if key.startswith("summary:"):
+                _mark_summary(key.split(":", 1)[1])
         except UnikopError as exc:
             error, unsent = str(exc), msgs[i:]
             break
@@ -382,6 +452,8 @@ def tick(now=None, send_fn=None):
             error, unsent = str(exc), msgs[MAX_PER_TICK:]
     # 0.4.8: what did not go out is news on the next try too, whether none or some went before it
     for key, _, recovery in unsent:
+        if key.startswith("summary:"):
+            continue  # not a state: _summary_due asks again
         if recovery or key in seen:
             new_seen[key] = seen[key]
         else:
@@ -398,3 +470,230 @@ def tick(now=None, send_fn=None):
         st["sent_at"] = int(now)
     _write_state(st)
     return sent
+
+
+# ---------------------------------------------------------------- 0.4.9: the weekly summary
+
+def names_path():
+    return os.path.join(core.P.run, "device-names.json")
+
+
+def save_names(names):
+    """Device names from UniFi's client list, as the panel got them (the router itself has only IPs)."""
+    if not isinstance(names, dict):
+        raise UnikopError(tr("names: нужен объект {ip: имя}"))
+    clean = {}
+    for ip, name in list(names.items())[:1000]:
+        ip, name = str(ip)[:45], " ".join(str(name or "").split())[:60]
+        if re.match(r"^[0-9A-Fa-f.:]+$", ip) and name:
+            clean[ip] = name
+    old = device_names()
+    if clean != {k: old.get(k) for k in clean}:
+        old.update(clean)
+        core.write_atomic(names_path(), json.dumps(dict(list(old.items())[-1000:]), ensure_ascii=False), 0o600)
+    return {"names": len(clean)}
+
+
+def device_names():
+    try:
+        with open(names_path(), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _note_outages(st, now):
+    """Server outages for the summary, whatever alerts are chosen: [[target, start, end or 0]], 8 days."""
+    out = [o for o in st.get("outages") or [] if isinstance(o, list) and len(o) == 3 and (not o[2] or now - o[2] <= WEEK + 86400)]
+    if core.service_state() == "active":
+        health = core.failover_health()
+        for tag, h in health.items():
+            open_ = [o for o in out if o[0] == tag and not o[2]]
+            if h == "down" and not open_:
+                out.append([tag, int(now), 0])
+            elif h == "up":
+                for o in open_:
+                    o[2] = int(now)
+        # A section gone or no longer watched: its outage ends here. One only not checked yet (an apply,
+        # a scheduled one too, forgets the checks) goes on (review: it was counted again on every apply).
+        watched = core.failover_targets()
+        for o in out:
+            if not o[2] and o[0] not in health and o[0] not in watched:
+                o[2] = int(now)
+    st["outages"] = out[-200:]
+
+
+def _week_key(now):
+    return time.strftime("%G-W%V", time.localtime(now))
+
+
+def _summary_due(st, now):
+    """The week's key once Monday 10:00 has come and this week's summary has not gone yet — on Monday or
+    later in the week (review: Telegram away, or the router off, for the rest of Monday lost it)."""
+    lt = time.localtime(now)
+    if lt.tm_wday < SUMMARY_WEEKDAY or (lt.tm_wday == SUMMARY_WEEKDAY and lt.tm_hour < SUMMARY_HOUR):
+        return None
+    week = _week_key(now)
+    # "2026-W51" keys sort as weeks do: a clock set back is no new week
+    return week if week > str(st.get("summary_week") or "") else None
+
+
+def _mark_summary(week):
+    st = _read_state()
+    st["summary_week"] = week
+    _write_state(st)
+
+
+def _gb(n):
+    n = float(n or 0)
+    if n >= 1024 ** 3:
+        return tr("%.1f ГБ") % (n / 1024 ** 3)
+    return tr("%d МБ") % round(n / 1024 ** 2)
+
+
+def _section_of(key, sections):
+    """A traffic target as the panel says it (ruleSection, tagSection in the panel): the section, or
+    «Напрямую, без секции» / «Блокировать»."""
+    m = re.match(r"^(direct|block)\|(.*)$", key, re.S)
+    if m:
+        rule = m.group(2)
+        if "=>" in rule:
+            for sec in sections:
+                if sec.get("enabled", True) is False or sec.get("action") == "connection":
+                    continue
+                # a list's rule sets: catalog.key(id), and key-ip for its addresses
+                if any(re.search(r"(?<![\w-])%s(-ip)?(?![\w-])" % re.escape(catalog.key(l)), rule)
+                       for l in sec.get("lists") or []):
+                    return sec["name"]
+                for line in str(sec.get("destinations") or "").splitlines():
+                    line = line.strip()
+                    if not line or line.startswith(("#", "//")):
+                        continue
+                    x = re.sub(r"^(full:|keyword:|regex:|domain:|\.)", "", line.split()[0].lower())
+                    if len(x) > 2 and x in rule.lower():
+                        return sec["name"]
+        return tr("Блокировать") if m.group(1) == "block" else tr("Напрямую, без секции")
+    t = re.sub(r"^(fo:|watch:)", "", key)
+    t = re.sub(r"^(ut|fb|sel|s):", "", t)
+    for sec in sections:
+        if t == sec["name"] or t.startswith(sec["name"] + "/"):
+            return sec["name"]
+    return tr("Другое")
+
+
+def _read_days(since_day, until_day):
+    """Days since_day ≤ day < until_day of run/history.json; whatever is malformed there is skipped."""
+    try:
+        with open(os.path.join(core.P.run, "history.json"), encoding="utf-8") as f:
+            days = json.load(f).get("days") or {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+    if not isinstance(days, dict):
+        return {}
+    return {k: v for k, v in days.items() if isinstance(v, dict) and since_day <= str(k) < until_day}
+
+
+def summary(now=None):
+    """The last 7 days in one message; None when there is nothing to tell."""
+    now = now or time.time()
+    # review of 0.4.9: the 7 whole days before today, midnight to midnight: Monday's summary is last
+    # Monday to Sunday, and no morning is counted in two summaries
+    lt = time.localtime(now)
+    until = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
+    since = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday - 7, 0, 0, 0, 0, 0, -1))
+    days = _read_days(time.strftime("%Y-%m-%d", time.localtime(since)), time.strftime("%Y-%m-%d", lt))
+    devices, targets = {}, {}
+    for day in days.values():
+        devs, tgts = day.get("devices"), day.get("targets")
+        for ip, ud in (devs.items() if isinstance(devs, dict) else ()):
+            if isinstance(ud, list) and len(ud) == 2 and all(isinstance(x, (int, float)) for x in ud):
+                d = devices.setdefault(ip, [0, 0])
+                d[0] += int(ud[0])
+                d[1] += int(ud[1])
+        for k, n in (tgts.items() if isinstance(tgts, dict) else ()):
+            if isinstance(n, (int, float)):
+                targets[k] = targets.get(k, 0) + int(n)
+    try:
+        cfg = core.load_config()
+    except (UnikopError, OSError, ValueError):
+        cfg = {"sections": []}
+    sections = cfg.get("sections") or []
+    lines = []
+    total = sum(u + d for u, d in devices.values())
+    if total:
+        lines.append(tr("Трафик за неделю: %s (загрузка %s, отдача %s)") % (
+            _gb(total), _gb(sum(d for _, d in devices.values())), _gb(sum(u for u, _ in devices.values()))))
+        names = device_names()
+        top = sorted(devices.items(), key=lambda kv: -(kv[1][0] + kv[1][1]))
+        lines.append("")
+        lines.append(tr("Устройства:"))
+        for ip, (u, d) in top[:TOP]:
+            lines.append("  %s — %s" % ("%s (%s)" % (names[ip], ip) if names.get(ip) else ip, _gb(u + d)))
+        if len(top) > TOP:
+            lines.append("  " + tr("ещё %d — %s") % (len(top) - TOP, _gb(sum(u + d for _, (u, d) in top[TOP:]))))
+        by_section = {}
+        for k, n in targets.items():
+            name = _section_of(k, sections)
+            by_section[name] = by_section.get(name, 0) + n
+        lines.append("")
+        lines.append(tr("Секции:"))
+        for name, n in sorted(by_section.items(), key=lambda kv: -kv[1])[:8]:
+            lines.append("  %s — %s" % (name, _gb(n)))
+    outages = {}
+    for tag, start, end in _read_state().get("outages") or []:
+        end = min(end or now, until)
+        if end <= since or start >= until:
+            continue
+        o = outages.setdefault(_target_name(tag), [0, 0])
+        o[0] += 1
+        o[1] += end - max(start, since)
+    lines.append("")
+    if outages:
+        lines.append(tr("Серверы не отвечали:"))
+        for name, (n, secs) in sorted(outages.items(), key=lambda kv: -kv[1][1]):
+            lines.append("  " + tr("«%s» — %d раз, всего %s") % (name, n, _duration(secs)))
+    elif sections and any(s.get("action") == "connection" for s in sections):
+        lines.append(tr("Серверы: отказов не было."))
+    try:
+        subs = core.subscription_info(cfg)
+    except (UnikopError, OSError, ValueError):
+        subs = {}
+    sub_lines = []
+    for key, i in subs.items():
+        ui = i.get("userinfo") or {}
+        total_q, used, expire = ui.get("total") or 0, ui.get("used") or 0, ui.get("expire") or 0
+        parts = []
+        if total_q:
+            parts.append(tr("осталось %s из %s") % (_gb(max(0, total_q - used)), _gb(total_q)))
+        if expire:
+            parts.append(tr("до %s") % time.strftime("%d.%m.%Y", time.localtime(expire)))
+        if parts:
+            sub_lines.append("  «%s» — %s" % (key.split("/", 1)[-1], ", ".join(parts)))
+    if sub_lines:
+        lines.append("")
+        lines.append(tr("Подписки:"))
+        lines += sub_lines
+    body = "\n".join(lines).strip()
+    if not total and not outages and not sub_lines:
+        return None
+    return tr("сводка за неделю") + "\n\n" + body
+
+
+def _duration(secs):
+    secs = int(secs)
+    if secs < 3600:
+        return tr("%d мин") % max(1, round(secs / 60))
+    if secs < 86400:
+        return tr("%.1f ч") % (secs / 3600)
+    return tr("%.1f дн") % (secs / 86400)
+
+
+def send_summary():
+    """«Прислать сводку сейчас» in the panel."""
+    text = summary()
+    if not text:
+        raise UnikopError(tr("за неделю нечего сообщить: трафика не было, серверы не отказывали, у подписок нет остатка"))
+    send(text)
+    _retry_now(sent=True)
+    return info()

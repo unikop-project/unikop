@@ -462,13 +462,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send(200, notify.info())
 
     def h_post_notify(self, rest):
-        """{"token"?, "chat_id"?, "events"?, "quiet"?, "api"?} | find-chat | test"""
+        """{"token"?, "chat_id"?, "events"?, "quiet"?, "api"?} | find-chat | test | summary | names {"names": {ip: name}}"""
         from . import notify
         if rest == ["find-chat"]:
             found = notify.find_chat()
             return self.send(200, dict(notify.info(), found=found))
         if rest == ["test"]:
             return self.send(200, notify.test())
+        if rest == ["summary"]:  # 0.4.9: the weekly summary, now
+            return self.send(200, notify.send_summary())
+        if rest == ["names"]:  # 0.4.9: device names from UniFi, for the summary
+            return self.send(200, notify.save_names(self.body().get("names")))
         if rest:
             return self.fail(404, tr("не найдено"))
         b = self.body()
@@ -614,9 +618,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def h_post_proxies(self, rest):
         # The tag goes in the body: server tags carry "/" ("Видео/NL"), which a proxy may unescape.
         tag = str(self.body().get("tag", ""))
-        if rest != ["test"] or not tag:
+        if rest not in (["test"], ["speed"]) or not tag:
             return self.fail(404, tr("не найдено"))
-        self.send(200, core.test_proxy(tag))
+        self.send(200, core.speed_test(tag) if rest == ["speed"] else core.test_proxy(tag))
 
     def h_post_parse_link(self, rest):
         body = self.body()

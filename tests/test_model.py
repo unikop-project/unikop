@@ -165,11 +165,17 @@ class Generate(unittest.TestCase):
     def test_rules_in_forkop_order(self):
         sb, warnings, items = self.gen()
         guard, rules = sb["route"]["rules"][:2], sb["route"]["rules"][2:]
-        self.assertEqual(guard[0], {"inbound": ["in-main", "in-tv"], "invert": True, "action": "reject"})
+        self.assertEqual(guard[0], {"inbound": ["in-main", "in-tv", "speed-in"], "invert": True, "action": "reject"})
         self.assertIn("127.0.0.0/8", guard[1]["ip_cidr"])
         self.assertEqual(rules[0], {"action": "sniff"})
         self.assertEqual(rules[1]["action"], "hijack-dns")
         self.assertEqual(rules[2], {"source_ip_cidr": ["192.168.0.250/32"], "action": "route", "outbound": "direct"})
+        # 0.4.9: «Замерить скорость»: its proxy goes out only through its own selector
+        self.assertEqual(rules.pop(3), {"inbound": ["speed-in"], "action": "route", "outbound": "speedtest"})
+        speed = [o for o in sb["outbounds"] if o["tag"] == "speedtest"][0]
+        self.assertEqual((speed["type"], speed["default"], speed["outbounds"][0]), ("selector", "direct", "direct"))
+        self.assertTrue(all(t in speed["outbounds"] for t in ("Заблокированное/NL", "Заблокированное/DE")), speed["outbounds"])
+        self.assertFalse([t for t in speed["outbounds"] if t.startswith(("ut:", "fo:", "s:"))])
         # 0.4.7: «Всё напрямую» (the core's Clash mode) before every section
         self.assertEqual(rules[3], {"clash_mode": "Direct", "action": "route", "outbound": "direct"})
         self.assertEqual(rules[4]["ip_is_private"], True)

@@ -270,15 +270,16 @@ function aboutCard() {
 }
 // Rare, so after the version and the updates: a bug report, archive first.
 // ------------------------------------------------------------------ Telegram alerts (0.4.8)
-S.ntf = { data: null, busy: null, ask: null, tokenEdit: false };
+S.ntf = { data: null, busy: null, ask: null, tokenEdit: false, rebind: false };
 const NTF_EVENTS = [["server", () => T("Сервер секции не отвечает")], ["subscription", () => T("Подписка: не скачалась, кончается трафик или срок")],
   ["dns", () => T("DNS устройств через ядро перестал отвечать")], ["service", () => T("Служба unikop остановилась")],
-  ["rollback", () => T("Конфигурация вернулась сама после «Применить»")], ["update", () => T("Вышла новая версия")]];
+  ["rollback", () => T("Конфигурация вернулась сама после «Применить»")], ["update", () => T("Вышла новая версия")],
+  ["summary", () => T("Сводка за неделю: трафик устройств и секций, отказы серверов, остаток подписок — по понедельникам в 10:00")]];
 const NTF_QUIET = [["", () => T("Нет")], ["23-8", () => T("23:00–8:00")], ["22-8", () => T("22:00–8:00")], ["0-8", () => T("0:00–8:00")], ["22-7", () => T("22:00–7:00")]];
 // Telegram's answers, said as the owner's next step (the text after «Telegram ответил 403: …» is English).
 function ntfError(e) {
   if (/blocked by the user/i.test(e)) return T("Бот заблокирован в Telegram. Разблокируйте его (откройте бота → «Разблокировать») и нажмите «Отправить проверку».");
-  if (/chat not found|bot was kicked|not a member|can.t initiate conversation/i.test(e)) return T("Чат недоступен боту. Напишите боту снова и нажмите «Найти чат заново».");
+  if (/chat not found|bot was kicked|not a member|can.t initiate conversation/i.test(e)) return T("Чат недоступен боту. Нажмите «Найти чат заново» и отправьте боту новый код.");
   if (/\b401\b|unauthorized/i.test(e)) return T("Telegram не принимает токен: бота удалили или токен сменили. Нажмите «Другой бот» и вставьте новый токен.");
   if (/\b429\b|too many requests/i.test(e)) return T("Telegram просит подождать: сообщения уйдут чуть позже сами.");
   if (/нет связи с Telegram|cannot reach Telegram/i.test(e)) return T("Нет связи с Telegram. Если он недоступен у провайдера, задайте «Скачивать через секцию» или свой адрес Bot API ниже.");
@@ -329,16 +330,28 @@ function notifyCard() {
         d.set ? btn(T("Отмена"), () => { N.tokenEdit = false; render(); }) : null));
     return card(title, null, null, body);
   }
-  if (!d.chat_id) {
-    // 0.4.8: which bot, with the link to it
-    body.append(d.bot_name
-      ? h("p", {}, T("Бот сохранён. Откройте "), h("a", { href: "https://t.me/" + d.bot_name, target: "_blank", rel: "noopener" }, "@" + d.bot_name),
-        T(" в Telegram, отправьте ему любое сообщение, например /start, — затем нажмите «Найти чат»."))
-      : h("p", {}, T("Бот сохранён. Теперь откройте его в Telegram и отправьте ему любое сообщение, например /start, — затем нажмите «Найти чат».")),
-      h("div", { class: "toolbar" }, btn(T("Найти чат"), async () => {
-        const r = await ntfAction("find-chat", {}, "find");
-        if (r && r.found) toast(T("Чат найден: ") + r.found.name, "ok");
-      }, "primary", "ntf-find", "find"), btn(T("Другой бот"), () => { N.tokenEdit = true; render(); focusKey("ntf-token"); })));
+  // 0.4.9: the chat is the one that sends this router's code: a stranger who found the bot cannot take the alerts
+  const bindStep = (again) => {
+    const link = d.bot_name ? "https://t.me/" + d.bot_name + "?start=" + d.code : null;
+    const find = async () => {
+      const r = await ntfAction("find-chat", {}, "find");
+      if (r && r.found) { N.rebind = false; toast(T("Чат найден: ") + r.found.name, "ok"); render(); focusKey("ntf-test"); }
+    };
+    return [
+      h("p", {}, again ? T("Чтобы сменить чат, отправьте боту код из этого роутера — так никто другой не подключится к уведомлениям.")
+        : T("Бот сохранён. Осталось связать его с вашим чатом: отправьте боту код — так никто другой не подключится к уведомлениям.")),
+      h("ol", { class: "ntf-steps" },
+        link ? h("li", {}, T("Откройте "), h("a", { href: link, target: "_blank", rel: "noopener", "data-focus-key": "ntf-link" }, "@" + d.bot_name),
+          T(" и нажмите «Запустить» — код уйдёт сам. Или отправьте его вручную: ")) : h("li", {}, T("Откройте бота в Telegram и отправьте ему код: ")),
+        h("li", {}, T("Код: "), h("b", { class: "mono ntf-code", "data-no-mask": "" }, d.code), " ",
+          h("button", { class: "btn small", type: "button", onclick: () => copyText(d.code) }, T("Копировать"))),
+        h("li", {}, T("Нажмите «Найти чат»."))),
+      h("div", { class: "toolbar" }, btn(T("Найти чат"), find, "primary", "ntf-find", "find"),
+        again ? btn(T("Отмена"), () => { N.rebind = false; render(); focusKey("ntf-refind"); })
+          : btn(T("Другой бот"), () => { N.tokenEdit = true; render(); focusKey("ntf-token"); }))];
+  };
+  if (!d.chat_id || N.rebind) {
+    body.append(...bindStep(!!d.chat_id));
     return card(title, null, null, body);
   }
   const events = new Set(d.events || []);
@@ -353,13 +366,11 @@ function notifyCard() {
       d.last_sent ? h("span", { class: "muted" }, " · " + T("последнее сообщение ") + fmtAgo(d.last_sent)) : null),
     err ? h("div", { class: "svc-warn" }, h("span", { class: "grow" }, err)) : null,
     h("div", { class: "toolbar wrap" }, btn(T("Отправить проверку"), async () => { if (await ntfAction("test", {}, "test")) toast(T("Отправлено — проверьте Telegram"), "ok"); }, "", "ntf-test", "test"),
-      btn(T("Найти чат заново"), async () => { const r = await ntfAction("find-chat", {}, "find"); if (r && r.found) toast(T("Чат найден: ") + r.found.name, "ok"); }, "", "ntf-refind", "find")),
+      events.has("summary") ? btn(T("Прислать сводку сейчас"), async () => { if (await ntfAction("summary", {}, "summary")) toast(T("Отправлено — проверьте Telegram"), "ok"); }, "", "ntf-summary", "summary") : null,
+      btn(T("Найти чат заново"), () => { N.rebind = true; render(); focusKey("ntf-find"); }, "", "ntf-refind")),
     h("div", { class: "sub-h" }, T("О чём писать")),
     h("div", { class: "ntf-events" }, NTF_EVENTS.map(([k, label]) => h("label", { class: "checks" },
       toggle(events.has(k), (v) => setEvents(k, v), { inLabel: true }), label()))),
-    // 0.4.8: with «Блокировать» there is no switch to direct, and nothing watches the servers
-    S.cfg && (S.cfg.settings || {}).on_failure === "block"
-      ? h("p", { class: "hint muted" }, T("«Сервер секции не отвечает»") + " " + T("не приходит: в «Поведение трафика» выбрано «Блокировать трафик секции»")) : null,
     field(T("Тихие часы"), select(d.quiet || "", NTF_QUIET.map(([v, t]) => ({ v, t: t() })), { "data-focus-key": "ntf-quiet", onchange: (e) => ntfAction("", { quiet: e.target.value }, "quiet") }),
       T("Сообщения приходят и ночью, но без звука.")),
     h("details", { class: "ntf-more" }, h("summary", {}, T("Если Telegram недоступен")),

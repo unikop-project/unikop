@@ -63,6 +63,22 @@ jobs:
       - name: Release files build
         run: python tools/release.py --out "$RUNNER_TEMP/release"
 
+  singbox:
+    name: sing-box check (pinned cores)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: qemu for the gateway's arm64 cores
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-user-static libc6-arm64-cross
+      - name: Generated configs pass `sing-box check`
+        run: python tools/singbox-check.py
+
   panel:
     name: Panel smoke (browser)
     runs-on: ubuntu-latest
@@ -87,6 +103,7 @@ jobs:
           node tests/e2e/ux.js http://127.0.0.1:8800/
           node tests/e2e/v047.js http://127.0.0.1:8800/
           node tests/e2e/v048.js http://127.0.0.1:8800/
+          node tests/e2e/v049.js http://127.0.0.1:8800/
       - name: Dev server log
         if: failure()
         run: cat dev_server.log

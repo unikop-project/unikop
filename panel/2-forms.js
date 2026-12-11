@@ -448,6 +448,10 @@ async function unifiClients() {
   const data = (await res.json()).data || [];
   clientsCache = data.filter((c) => c.ip).map((c) => ({ ip: c.ip, name: c.name || c.hostname || c.oui || c.mac, fixed: !!c.use_fixedip, mac: c.mac || "", vendor: c.oui || "" }))
     .sort((a, b) => a.name.localeCompare(b.name, locale()));
+  // 0.4.9: the router knows devices only by IP; the weekly summary in Telegram says their names
+  const names = {};
+  clientsCache.forEach((c) => { if (c.name) names[c.ip] = c.name; });
+  api("notify/names", { method: "POST", body: { names } }).catch(() => {});
   return clientsCache;
 }
 // A checklist in a drawer above: pick from what the router knows instead of typing it from memory.

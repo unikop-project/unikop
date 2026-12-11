@@ -22,7 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .generator import DNS_TWIN_TAG, NS_CORES, NS_IP, ConfigError, client_conf as _client_conf, generate, validate_entries
+from .generator import DNS_TWIN_TAG, NS_CORES, NS_IP, SPEED_PORT, SPEED_TAG, ConfigError, client_conf as _client_conf, generate, validate_entries
 from .links import parse_subscription
 from .formats import counts as format_counts, link_format, outbound_format
 from . import i18n
@@ -1039,7 +1039,7 @@ def run(*args, check=True, timeout=None):
     return p
 
 
-def build(cfg, force_subs=False, with_items=False, meta=None):
+def build(cfg, force_subs=False, with_items=False, meta=None, now=None):
     from .generator import generate_all
     keys = ensure_keys(cfg)
     subs, warnings, changed = refresh_subscriptions(cfg, force_subs, strict=True)
@@ -1050,7 +1050,8 @@ def build(cfg, force_subs=False, with_items=False, meta=None):
         # A running core keeps its config rather than lose a block for want of a list; before the
         # first start there is nothing to keep, and the warning says what does not work yet.
         sb, gen_warnings, items = generate_all(cfg, keys, subs, clash_secret(), os.path.join(P.run, "cache.db"),
-                                               None, rs_files, strict_lists=service_state() == "active", meta=meta)
+                                               None, rs_files, strict_lists=service_state() == "active", meta=meta,
+                                               now=now)
     except ConfigError as exc:
         raise UnikopError(str(exc))
     warnings, gen_warnings = merge_sub_warnings(cfg, subs, warnings, gen_warnings)
@@ -1720,6 +1721,65 @@ def config_pending(cfg=None):
     return _comparable(cfg) != _comparable(applied)
 
 
+def schedule_path():
+    return os.path.join(P.run, "schedule.json")
+
+
+def scheduled_on(cfg, now=None):
+    """0.4.9: the sections with a schedule that are on at this moment, by name."""
+    from .model import schedule_on
+    return sorted(s["name"] for s in cfg.get("sections") or []
+                  if s.get("enabled", True) and s.get("schedule") and schedule_on(s, now))
+
+
+SCHEDULE_RETRY = 600
+
+
+def schedule_tick(now=None):
+    """The timer's part: a section's window opened or closed since the last apply — rebuild what runs
+    (the core restarts: a few seconds without the tunnel, at those moments only)."""
+    if os.path.exists(stopped_path()) or service_state() != "active":
+        return None  # stopped from the panel, or down: its own path brings it back
+    cfg = applied_config()
+    if cfg is None or not any(s.get("schedule") and s.get("enabled", True) for s in cfg.get("sections") or []):
+        return None
+    want = scheduled_on(cfg, now)
+    try:
+        had = read_json(schedule_path(), None)
+    except UnikopError:
+        had = None
+    failed = os.path.join(P.run, "schedule-failed")
+    if had == want:
+        if os.path.exists(failed):
+            os.unlink(failed)  # review: the window came back to what runs — a later edge is tried afresh
+        return None
+    revision = applied_revision()
+    # a rebuild that failed (and rolled back) is not tried every 30 s, each try a restart: again after
+    # SCHEDULE_RETRY (a subscription or a list may download by then), or at once if what is applied changed
+    attempt = json.dumps([revision, want], ensure_ascii=False)
+    t = now if now is not None else time.time()
+    try:
+        last = read_json(failed, None)
+    except UnikopError:
+        last = None
+    if isinstance(last, dict) and last.get("key") == attempt and t - float(last.get("at") or 0) < SCHEDULE_RETRY:
+        return None
+    on = [n for n in want if n not in (had or [])]
+    off = [n for n in (had or []) if n not in want]
+    note = tr("расписание: %s — пересобираю конфиг") % "; ".join(
+        ([tr("включена «%s»") % n for n in on]) + ([tr("выключена «%s»") % n for n in off]) or [tr("проверка")])
+    try:
+        apply(cfg=cfg, if_revision=revision)
+    except Superseded:
+        return None
+    except UnikopError:
+        write_atomic(failed, json.dumps({"key": attempt, "at": t}, ensure_ascii=False))
+        raise
+    if os.path.exists(failed):
+        os.unlink(failed)
+    return note
+
+
 def applied_config():
     """The last successfully applied model config, or None (never applied by this version)."""
     from .model import ModelError, normalize
@@ -1758,7 +1818,8 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
                 raise Superseded(tr("ядро остановлено из панели — пересборка по таймеру отменена"))
         cfg = load_config() if cfg is None else cfg
         meta = {}
-        sb, warnings, _, items = build(cfg, force_subs, with_items=True, meta=meta)
+        now = time.time()  # 0.4.9: the sections on by their schedule, as built and as noted below
+        sb, warnings, _, items = build(cfg, force_subs, with_items=True, meta=meta, now=now)
         os.makedirs(P.run, mode=0o700, exist_ok=True)
         staged = P.run_config + ".new"
         write_atomic(staged, json.dumps(sb, ensure_ascii=False, indent=2))
@@ -1847,6 +1908,10 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
                 msg += tr(" Но и прежний конфиг не запустился: %s") % "; ".join(problems)
             raise UnikopError(msg)
         write_atomic(applied_path(), json.dumps(cfg, ensure_ascii=False))
+        try:
+            write_atomic(schedule_path(), json.dumps(scheduled_on(cfg, now), ensure_ascii=False))
+        except OSError:
+            pass  # the timer then rebuilds once more: no harm
         try:  # what the panel says about each server: a missing file only loses the labels
             write_atomic(formats_path(), json.dumps(meta.get("formats") or {}, ensure_ascii=False))
         except OSError:
@@ -1944,7 +2009,7 @@ def runtime():
 
     groups = []
     for tag, p in proxies.items():
-        if tag.startswith("fo:"):
+        if tag.startswith("fo:") or tag == SPEED_TAG:  # 0.4.9: the speed test's, not a section's
             continue
         if p.get("type") in ("URLTest", "Selector"):
             kind = "urltest" if p["type"] == "URLTest" else "fallback" if tag.startswith("fb:") else "selector"
@@ -2020,6 +2085,7 @@ def status():
     if state != "active":
         out["unit"] = service_detail()
     out["failover"] = failover_state()
+    out["blocked_down"] = watch_down()  # 0.4.9: «Блокировать»: sections whose server is down drop their traffic
     try:
         out["ipv6_lan"] = ipv6_lan()
     except Exception:  # no `ip` (tests): nothing to warn about
@@ -2098,6 +2164,17 @@ def service_detail():
             "exit": props.get("ExecMainStatus", ""), "restarts": int(restarts) if restarts.isdigit() else 0}
 
 
+def service_restarts():
+    """0.4.9: how many times systemd has restarted the core by itself (NRestarts); None if it cannot say.
+    A restart by unikop (apply) or by hand is not counted."""
+    try:
+        p = run("systemctl", "show", SERVICE + ".service", "-p", "NRestarts", check=False, timeout=5)
+    except Exception:  # no systemctl (tests, a broken box)
+        return None
+    v = dict(line.split("=", 1) for line in (p.stdout or "").splitlines() if "=" in line).get("NRestarts", "")
+    return int(v) if v.isdigit() else None
+
+
 # ---------------------------------------------------------------- cores
 
 # Pinned builds. "extended" is sing-box-extended (github.com/shtorm-7/sing-box-extended), the default:
@@ -2158,6 +2235,58 @@ def native_core():
 def ns_core(name=None):
     """Does the main core (the selected one, or `name`) run in the namespace?"""
     return (name or current_core()) in NS_CORES
+
+
+# 0.4.9: «Замерить скорость». Cloudflare's own test file: big enough for a fast line, served from nearby.
+SPEED_URL = "https://speed.cloudflare.com/__down?bytes=%d"
+SPEED_BYTES = 100 * 1000 * 1000
+SPEED_SECONDS = 8
+_speed_lock = threading.Lock()  # one test at a time: two would share the selector and the line
+
+
+def speed_test(tag, seconds=SPEED_SECONDS):
+    """Download through one server (or "direct") for a few seconds: {"tag", "mbps", "bytes", "seconds",
+    "ttfb_ms"}. The speed-in proxy goes out through SPEED_TAG, set to that server for the test only."""
+    if service_state() != "active":
+        raise UnikopError(tr("служба не работает — замерить скорость можно, когда она запустится"))
+    sel = clash("/proxies/" + urllib.parse.quote(SPEED_TAG, safe=""))
+    if tag != "direct" and tag not in (sel.get("all") or []):
+        raise UnikopError(tr("сервера %s нет в работающей конфигурации — нажмите «Применить» и попробуйте снова") % tag)
+    if not _speed_lock.acquire(blocking=False):
+        raise UnikopError(tr("уже идёт замер — дождитесь его"))
+    try:
+        clash("/proxies/" + urllib.parse.quote(SPEED_TAG, safe=""), "PUT", {"name": tag})
+        proxy = "http://%s:%d" % (core_host(), SPEED_PORT)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+        req = urllib.request.Request(SPEED_URL % SPEED_BYTES, headers={"User-Agent": "unikop"})
+        t0 = time.monotonic()
+        got, first = 0, None
+        try:
+            with opener.open(req, timeout=10) as resp:
+                end = None
+                while True:
+                    chunk = resp.read(64 * 1024)
+                    now = time.monotonic()
+                    if first is None:
+                        first, end = now, now + seconds
+                    if not chunk:
+                        break
+                    got += len(chunk)
+                    if now >= end:
+                        break
+        except Exception as exc:
+            if not got:
+                raise UnikopError(tr("файл для замера не скачался через %s: %s") % (
+                    tr("«напрямую»") if tag == "direct" else tag, str(getattr(exc, "reason", exc))[:200]))
+        took = max(1e-3, time.monotonic() - (first or t0))
+        return {"tag": tag, "bytes": got, "seconds": round(took, 2), "mbps": round(got * 8 / took / 1e6, 1),
+                "ttfb_ms": round(((first or t0) - t0) * 1000)}
+    finally:
+        try:
+            clash("/proxies/" + urllib.parse.quote(SPEED_TAG, safe=""), "PUT", {"name": "direct"})
+        except UnikopError:
+            pass
+        _speed_lock.release()
 
 
 def core_host():
@@ -2437,7 +2566,10 @@ def health_tick(now=None, probe=None, log=print, url=None):
             alive = probe(target)
         return alive
 
-    targets = _parallel(target_alive, [tag[3:] for tag in proxies if tag.startswith("fo:")])
+    # 0.4.9: with «Блокировать» the sections route to their servers with no fo: selector; nothing is
+    # switched for them, but they are watched the same way, so the alerts and «Обзор» know they are down
+    watched = [t for t in watched_targets() if t in proxies]
+    targets = _parallel(target_alive, [tag[3:] for tag in proxies if tag.startswith("fo:")] + watched)
     if (seen or targets) and not any(seen.values()) and not any(targets.values()) and not direct_ok():
         return []
     # Fallback groups first: keep each on its first working member, in the order the user set.
@@ -2498,8 +2630,20 @@ def health_tick(now=None, probe=None, log=print, url=None):
             if current != "direct" and st["fails"] >= FAILS_TO_SWITCH and _try_select(tag, "direct", events):
                 st.update(mode="direct", since=now)
                 events.append(tr("%s не отвечает — его секции временно идут напрямую") % target)
+    for target in watched:
+        st = state.setdefault(WATCH_PREFIX + target, {"fails": 0, "mode": "target", "since": now})
+        if targets[target]:
+            st["fails"], st["ok"] = 0, st.get("ok", 0) + 1
+            if st.get("mode") == "down" and st["ok"] >= OKS_TO_RETURN:
+                st.update(mode="target", since=now)
+                events.append(tr("%s снова доступен") % target)
+        else:
+            st["ok"], st["fails"] = 0, st.get("fails", 0) + 1
+            if st.get("mode") != "down" and st["fails"] >= FAILS_TO_SWITCH:
+                st.update(mode="down", since=now)
+                events.append(tr("%s не отвечает — трафик его секций блокируется («Блокировать трафик секции»)") % target)
     for tag in list(state):
-        if tag not in proxies:
+        if tag not in proxies and not (tag.startswith(WATCH_PREFIX) and tag[len(WATCH_PREFIX):] in watched):
             del state[tag]
     os.makedirs(P.run, exist_ok=True)
     write_atomic(health_path(), json.dumps(state), 0o600)
@@ -2522,6 +2666,8 @@ def reset_failover():
             if p.get("now") == "direct":
                 _try_select(tag, tag[3:], [])
             state.pop(tag, None)
+    for tag in [t for t in state if t.startswith(WATCH_PREFIX)]:
+        state.pop(tag, None)  # 0.4.9: a new config: its servers are checked afresh
     try:
         write_atomic(health_path(), json.dumps(state), 0o600)
     except OSError:
@@ -2549,11 +2695,43 @@ def failover_health():
         return {}
     out = {}
     for k, v in (state.items() if isinstance(state, dict) else ()):
-        if k.startswith("fo:") and isinstance(v, dict):
-            if v.get("mode") == "direct":
-                out[k[3:]] = "down"
+        name = k[3:] if k.startswith("fo:") else k[len(WATCH_PREFIX):] if k.startswith(WATCH_PREFIX) else None
+        if name and isinstance(v, dict):
+            if v.get("mode") in ("direct", "down"):
+                out[name] = "down"
             elif isinstance(v.get("ok"), int) and v["ok"] >= 1:
-                out[k[3:]] = "up"
+                out[name] = "up"
+    return out
+
+
+WATCH_PREFIX = "watch:"
+
+
+def watch_down():
+    """{target: {"since": ts}} of watched servers (on_failure: block) that are down now."""
+    try:
+        state = read_json(health_path(), {}) if os.path.exists(health_path()) else {}
+    except UnikopError:
+        return {}
+    return {k[len(WATCH_PREFIX):]: {"since": v.get("since")} for k, v in (state.items() if isinstance(state, dict) else ())
+            if k.startswith(WATCH_PREFIX) and isinstance(v, dict) and v.get("mode") == "down"}
+
+
+def watched_targets(sb=None):
+    """0.4.9: the sections' servers the running config routes to with no fo: selector (on_failure:
+    block): every route-rule outbound but direct, a fo: selector and the speed test's — a group (ut:,
+    fb:, s:) or, for a section with one server, that server itself (review: it was left out)."""
+    if sb is None:
+        try:
+            sb = read_json(P.run_config, {}) if os.path.exists(P.run_config) else {}
+        except UnikopError:
+            return []
+    rules = ((sb.get("route") or {}).get("rules") if isinstance(sb, dict) else None) or []
+    out = []
+    for r in rules if isinstance(rules, list) else ():
+        t = r.get("outbound") if isinstance(r, dict) else None
+        if isinstance(t, str) and t and t != "direct" and t != SPEED_TAG and not t.startswith("fo:") and t not in out:
+            out.append(t)
     return out
 
 
@@ -2566,7 +2744,7 @@ def failover_targets():
         return set()
     outs = sb.get("outbounds") if isinstance(sb, dict) else None
     return {o["tag"][3:] for o in (outs if isinstance(outs, list) else ())
-            if isinstance(o, dict) and isinstance(o.get("tag"), str) and o["tag"].startswith("fo:")}
+            if isinstance(o, dict) and isinstance(o.get("tag"), str) and o["tag"].startswith("fo:")} | set(watched_targets(sb))
 
 
 def dns_health():

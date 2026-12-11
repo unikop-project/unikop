@@ -30,6 +30,10 @@ ENTRY_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,15}$")
 WG_MTU = 1340
 WG_KEEPALIVE = 25
 LISTS_PROXY_PORT = 9091
+# 0.4.9: «Замерить скорость»: a proxy on the gateway whose only way out is the selector below, set to
+# one server for the length of a test (core.speed_test) and back to direct after it
+SPEED_PORT = 9097
+SPEED_TAG = "speedtest"
 DNS_PORT = 5399  # dns_mode "singbox": devices' port 53 to the gateway is redirected here
 # Names only the gateway's own resolver knows: DHCP hostnames, local zones, reverse lookups.
 # Reverse zones only of private ranges: a public address's name is no business of the ISP's resolver.
@@ -577,13 +581,21 @@ def failover_selectors(rules):
              "default": t[len(FAILOVER_PREFIX):], "interrupt_exist_connections": True} for t in used]
 
 
+def speed_selector(b):
+    """Every server of every section, and direct to compare with (see SPEED_TAG)."""
+    servers = [o["tag"] for o in b.outbounds if o.get("type") not in ("selector", "urltest")] + \
+        [e["tag"] for e in b.endpoints]
+    return {"type": "selector", "tag": SPEED_TAG, "outbounds": ["direct"] + [t for t in servers if t != "direct"],
+            "default": "direct"}
+
+
 # ---------------------------------------------------------------- the whole config
 
 def generate(cfg, keys, subscription_links=None, clash_secret="", cache_path="cache.db", log_level=None,
-             rule_set_files=None):
+             rule_set_files=None, now=None):
     """keys: {entry_id: {"server_private": str, "client_public": str}}. Returns (config, warnings)."""
     config, warnings, _ = generate_all(cfg, keys, subscription_links, clash_secret, cache_path, log_level,
-                                       rule_set_files)
+                                       rule_set_files, now=now)
     return config, warnings
 
 
@@ -596,7 +608,7 @@ def strip_notes(rules, meta):
 
 
 def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path="cache.db", log_level=None,
-                 rule_set_files=None, strict_lists=False, meta=None):
+                 rule_set_files=None, strict_lists=False, meta=None, now=None):
     """generate() plus the sidecar items: [(tag, "awg" | "link", endpoint | link)] in port order.
 
     rule_set_files: {key: path} of downloaded rule-sets (see wanted_rule_sets); None = all present
@@ -672,7 +684,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
     # server (or another client of that server) opens towards us must not leave through the gateway.
     dns_in = settings.get("dns_mode") == "singbox"
     own = [inbound_tag(e) for e in entry_ids] + (["lists-in"] if settings.get("lists_via_section") else []) + \
-        (["dns-in"] if dns_in else [])
+        (["dns-in"] if dns_in else []) + ["speed-in"]
     rules = [{"inbound": own, "invert": True, "action": "reject", "_note": {"kind": "foreign"}}]
     inbounds = []
     if dns_in:
@@ -703,6 +715,8 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             rules.append({"inbound": ["lists-in"], "action": "route", "outbound": "direct"})
             b.warnings.append(tr("Списки через секцию %r: секция выключена или без серверов — списки "
                                  "скачиваются напрямую (при сбое: напрямую)") % via)
+    inbounds.append({"type": "mixed", "tag": "speed-in", "listen": host, "listen_port": SPEED_PORT})
+    rules.append({"inbound": ["speed-in"], "action": "route", "outbound": SPEED_TAG, "_note": {"kind": "speedtest"}})
     # 0.4.7: «Всё напрямую» on «Отладка» switches the core's Clash mode to Direct for a while (fixes.py):
     # every section is passed by, the lists above keep their own way.
     rules.append({"clash_mode": "Direct", "action": "route", "outbound": "direct", "_note": {"kind": "direct-mode"}})
@@ -714,7 +728,10 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         rules.append({"protocol": "quic", "action": "reject", "_note": {"kind": "quic"}})
 
     fakeip_rules = []
-    for s in sections:
+    from .model import schedule_on
+    # 0.4.9: a section off by its schedule routes nothing now; its servers stay (DNS or the lists may go
+    # through it) and so do its lists. The timer rebuilds when that changes (core.schedule_tick).
+    for s in [s for s in sections if schedule_on(s, now)]:
         where = tr("секция %r") % s["name"]
         for e in s.get("entries") or []:
             if e not in entry_ids:
@@ -824,7 +841,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         "endpoints": endpoints + b.endpoints,
         # DNS servers can go through a section that no route rule uses (one with no conditions)
         "outbounds": [{"type": "direct", "tag": "direct"}] + b.outbounds + failover_selectors(
-            rules + [{"outbound": srv.get("detour", "")} for srv in dns["servers"]]),
+            rules + [{"outbound": srv.get("detour", "")} for srv in dns["servers"]]) + [speed_selector(b)],
         "route": {"rules": strip_notes(rules, meta), "final": "direct", "default_domain_resolver": route_resolver(settings, resolver, dns)},
         "experimental": {
             # store_fakeip: devices keep a fake address for its TTL, a restarted core must still know it

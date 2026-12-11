@@ -29,7 +29,8 @@ config's own "servers" list and the section points at the ones it uses.
         "devices": ["192.168.0.20"],           # «Только для устройств»
         "all_traffic_devices": [],             # «Весь трафик устройств»
         "entries": [],                         # UniFi: limit to these entries (empty = all)
-        "all_traffic": false                   # UniFi: everything that comes in through the entries
+        "all_traffic": false,                  # UniFi: everything that comes in through the entries
+        "schedule": {"days": [0, 1, 2, 3, 4], "from": "09:00", "to": "18:00"}  # 0.4.9: on only then
       }]
     }
 
@@ -420,6 +421,43 @@ def check_subscription(c, cname):
 
 # ---------------------------------------------------------------- normalize / validate
 
+# 0.4.9: a section's schedule. Days 0 (Monday) … 6; a window that ends before it starts runs past
+# midnight and belongs to the day it starts on; from == to is the whole day.
+TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+
+
+def _check_schedule(s, name):
+    sch = s.get("schedule")
+    if not sch:
+        s.pop("schedule", None)
+        return
+    _expect(sch, dict, tr("секция %r: расписание") % name)
+    days = sch.get("days")
+    if not isinstance(days, list) or not days or any(isinstance(d, bool) or d not in range(7) for d in days):
+        raise ModelError(tr("секция %r: дни расписания — числа от 0 (пн) до 6 (вс), хотя бы один") % name)
+    for key in ("from", "to"):
+        if not TIME_RE.match(str(sch.get(key) or "")):
+            raise ModelError(tr("секция %r: время расписания — ЧЧ:ММ, например 09:00") % name)
+    s["schedule"] = {"days": sorted(set(days)), "from": sch["from"], "to": sch["to"]}
+
+
+def schedule_on(s, now=None):
+    """Whether a section is on at this moment by its schedule (always, without one)."""
+    sch = s.get("schedule")
+    if not sch:
+        return True
+    import time
+    lt = time.localtime(now if now is not None else time.time())
+    t = lt.tm_hour * 60 + lt.tm_min
+    a, b = (int(x[:2]) * 60 + int(x[3:]) for x in (sch["from"], sch["to"]))
+    today, yesterday = lt.tm_wday, (lt.tm_wday - 1) % 7
+    if a == b:
+        return today in sch["days"]
+    if a < b:
+        return today in sch["days"] and a <= t < b
+    return (today in sch["days"] and t >= a) or (yesterday in sch["days"] and t < b)
+
+
 def normalize(cfg):
     """Fill defaults, migrate v1, validate. Returns a new dict; raises ModelError."""
     if not isinstance(cfg, dict):
@@ -477,6 +515,7 @@ def normalize(cfg):
             raise ModelError(tr("секция %r: tls_fragment — допустимо record, tcp или пусто") % name)
         if not s.get("tls_fragment") or s["action"] != "bypass":
             s.pop("tls_fragment", None)  # only a «Напрямую» section splits handshakes
+        _check_schedule(s, name)
         s.setdefault("connections", [])
         _expect(s["connections"], list, tr("секция %r: connections") % name)
         child = set()

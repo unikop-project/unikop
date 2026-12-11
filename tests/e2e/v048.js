@@ -203,10 +203,6 @@ async function open(browser, routes = {}) {
   const card = await page.locator('[data-focus-key="notify"]').innerText();
   check(/Сообщения не доходят/.test(card) && /Разблокируйте/.test(card) && !/Forbidden/.test(card), "telegram: a failing delivery reads as fine: " + card.slice(0, 200));
   check(/@my_home_bot/.test(card) && /«Owner»/.test(card), "telegram: the bot and the chat are not named");
-  // review: with «Блокировать» the server alert never comes, and the card says so
-  await page.evaluate(() => { ST().on_failure = "block"; render(); }); await page.waitForTimeout(300);
-  check(/«Сервер секции не отвечает» не приходит: в «Поведение трафика»/.test(await page.locator('[data-focus-key="notify"]').innerText()), "telegram: «Блокировать» and the server alert that never comes");
-  await page.evaluate(() => { ST().on_failure = "direct"; render(); }); await page.waitForTimeout(300);
   // review: «Другой бот» with an empty field asks for the token; it does not turn alerts off
   const postsBefore = posts.length;
   await page.locator('[data-focus-key="ntf-other"]').click(); await page.waitForTimeout(400);

@@ -186,6 +186,7 @@ def cmd_maint(args):
     if core.service_state() == "active":
         _maint_step(lambda: core.health_tick() and None)
         _maint_step(core.dns_health_tick)
+    _maint_step(core.schedule_tick)  # 0.4.9: a section's schedule opened or closed its window
     _maint_step(_notify_tick)  # 0.4.8: Telegram, on a change of what the steps above found
     if os.path.exists(core.stopped_path()):
         if core.service_state() == "active":

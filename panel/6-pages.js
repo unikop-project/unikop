@@ -666,21 +666,86 @@ function snapDiffText(d) {
   return out.length ? T("если открыть: ") + out.join(" · ") : T("совпадает с текущей");
 }
 // 0.4.6: the saved configuration as a file, and back: snapshots live on the router and go with it.
-function exportConfig() {
+// 0.4.9: the whole setup in one file — the configuration, what Telegram writes about (never the bot's
+// token or chat) and where updates come from. «Без серверов»: to share with someone, links, subscription
+// addresses and WireGuard keys left out; on import, a section without servers takes this router's.
+const SETUP_KIND = "unikop-setup";
+async function exportSetup(withServers) {
   const cfg = JSON.parse(S.saved || "{}");
-  const a = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(cfg, null, 2) + "\n"], { type: "application/json" })),
-    download: "unikop-config-" + new Date().toISOString().slice(0, 10) + ".json" });
+  if (!withServers) {
+    cfg.servers = [];
+    (cfg.sections || []).forEach((s) => { s.connections = []; });
+  }
+  const out = { kind: SETUP_KIND, format: 1, version: S.version || "", exported: new Date().toISOString(), servers: !!withServers, config: cfg };
+  // review of 0.4.9: a file for others carries no addresses: a Bot API or proxy of the sender's would get
+  // the receiver's bot token and every message. Only events and quiet hours go, and only with a bot.
+  try {
+    const n = S.ntf.data && !S.ntf.data.error ? S.ntf.data : await api("notify");
+    if (n.set) out.telegram = Object.assign({ events: n.events, quiet: n.quiet || "" }, withServers && n.api ? { api: n.api } : {});
+  } catch (_) { /* an older router: the file goes without it */ }
+  if (withServers) {
+    try {
+      const d = (S.upd.data || await api("update")).download || {};
+      if (d.mirror || d.proxy) out.download = { mirror: d.mirror || "", proxy: d.proxy || "" };
+    } catch (_) { /* the same */ }
+  }
+  const a = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(out, null, 2) + "\n"], { type: "application/json" })),
+    download: "unikop-" + (withServers ? "setup" : "setup-no-servers") + "-" + new Date().toISOString().slice(0, 10) + ".json" });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+// The settings beside the configuration: they take effect at once, so they are offered, not taken.
+async function importExtras(file) {
+  try {
+    const done = [];
+    let noBot = false;
+    if (file.telegram) {
+      // the router keeps alert settings only with a bot: the token is never in the file
+      if ((await api("notify")).set) {
+        await api("notify", { method: "POST", body: Object.assign({ events: file.telegram.events, quiet: file.telegram.quiet || "" }, file.telegram.api ? { api: file.telegram.api } : {}) });
+        done.push(T("уведомления"));
+      } else noBot = true;
+    }
+    if (file.download) {
+      await api("update/source", { method: "POST", body: { mirror: file.download.mirror || "", proxy: file.download.proxy || "" } });
+      done.push(T("загрузка обновлений"));
+    }
+    S.ntf.data = null; S.ntf.loading = false; S.upd.data = null;
+    toast((done.length ? T("Перенесено: ") + done.join(", ") + "." : "") +
+      (noBot ? (done.length ? " " : "") + T("Уведомления не перенесены: сначала подключите бота (Настройки → Система → Уведомления в Telegram).") : ""), done.length ? "ok" : "");
+    render();
+  } catch (e) { toast(plainError(e.message).text, "err"); }
 }
 function importConfig() {
   const inp = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: async () => {
     const f = inp.files && inp.files[0]; inp.remove();
     if (!f) return;
-    let cfg;
-    try { cfg = JSON.parse(await f.text()); } catch (e) { toast(T("Файл не JSON: ") + e.message, "err"); return; }
+    let file;
+    try { file = JSON.parse(await f.text()); } catch (e) { toast(T("Файл не JSON: ") + e.message, "err"); return; }
+    const setup = file && file.kind === SETUP_KIND;
+    const cfg = setup ? file.config : file;  // a configuration alone: the file of 0.4.6–0.4.8
     if (!cfg || typeof cfg !== "object" || !Array.isArray(cfg.sections)) { toast(T("Это не конфигурация unikop: в файле нет списка секций."), "err"); return; }
-    openConfig(cfg, T("Конфигурация из файла ") + q(f.name) + T(" открыта как черновик: проверьте изменения и нажмите «Применить»."));
+    let missing = [];
+    if (setup && !file.servers) {
+      // a section of the same name keeps this router's servers; the shared list comes along for them
+      const cur = JSON.parse(S.saved || "{}");
+      cfg.servers = clone(cur.servers || []);
+      cfg.sections.forEach((s) => {
+        if (s.action !== "connection" || (s.connections || []).length) return;
+        const mine = (cur.sections || []).find((x) => x.name === s.name && (x.connections || []).length);
+        if (mine) s.connections = clone(mine.connections); else missing.push(s.name);
+      });
+    }
+    openConfig(cfg, T("Конфигурация из файла ") + q(f.name) + T(" открыта как черновик: проверьте изменения и нажмите «Применить».") +
+      (missing.length ? " " + T("Без серверов: ") + firstN(missing.map(q), 3) + T(" — добавьте их в секциях.") : ""));
+    if (setup && (file.telegram || file.download)) {
+      // the addresses are named: through them go the bot token and the downloads
+      const tg = file.telegram || {}, dl = file.download || {};
+      const where = [tg.api ? T("адрес Bot API ") + tg.api : "", dl.mirror ? T("зеркало ") + dl.mirror : "", dl.proxy ? T("прокси ") + dl.proxy : ""].filter(Boolean);
+      setTimeout(() => toast(T("В файле ещё настройки уведомлений Telegram и загрузки обновлений. Они действуют сразу, без «Применить».") +
+        (where.length ? " " + T("Через эти адреса пойдут токен бота и загрузки — переносите, только если файл ваш: ") + where.join(", ") + "." : ""), "",
+        { label: T("Перенести"), run: () => importExtras(file) }), 400);
+    }
   } });
   document.body.append(inp); inp.click();
 }
@@ -697,9 +762,10 @@ function snapshotsCard() {
         h("td", { class: "act" }, h("button", { class: "btn small", type: "button", onclick: () => openSnapshot(x.id, x.at) }, T("Открыть как черновик")))))));
   const file = h("div", { class: "card-body snap-file" },
     h("div", { class: "toolbar wrap" },
-      h("button", { class: "btn small", type: "button", onclick: exportConfig }, icon("download"), T("Скачать текущую")),
-      h("button", { class: "btn small", type: "button", onclick: importConfig }, T("Загрузить из файла…"))),
-    h("p", { class: "hint muted" }, T("В файле ссылки серверов, адреса подписок и ключи: храните его как пароль. Загруженный файл откроется черновиком.")));
+      h("button", { class: "btn small", type: "button", "data-focus-key": "setup-export", onclick: () => exportSetup(true) }, icon("download"), T("Скачать настройку")),
+      h("button", { class: "btn small", type: "button", "data-focus-key": "setup-share", onclick: () => exportSetup(false) }, icon("download"), T("Без серверов — поделиться")),
+      h("button", { class: "btn small", type: "button", "data-focus-key": "setup-import", onclick: importConfig }, T("Загрузить из файла…"))),
+    h("p", { class: "hint muted" }, T("Настройка — секции, серверы, параметры, уведомления (без токена бота) и загрузка обновлений; ключей точек входа (VPN Client в UniFi) в ней нет. В полном файле ссылки серверов и адреса подписок: храните его как пароль. Файл «без серверов» можно отдать другому: у секций с теми же названиями останутся ваши серверы. Загруженное откроется черновиком.")));
   return card(T("Прежние конфигурации"), T("Перед каждым «Применить», которое что-то меняет, роутер сохраняет конфигурацию, работавшую до него. Последние 10."), null, [body.tagName === "TABLE" ? h("div", { class: "table-wrap" }, body) : body, file]);
 }
 
@@ -868,11 +934,13 @@ function coreCard() {
 // The rule and the chain in the panel's words: which section caught it and which server carries it.
 // sing-box's own text stays in the details. A direct or blocked connection is matched back to the
 // first section whose lists or own domains the rule names.
+const reEsc = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function ruleSection(rule) {
   const r = String(rule || "");
   const strip = (d) => d.toLowerCase().replace(/^(full:|keyword:|regex:|domain:|\.)/, "");
   return S.cfg.sections.find((s) => s.enabled !== false && s.action !== "connection" &&
-    ((s.lists || []).some((l) => new RegExp("\\blist-" + l.replace(/[^\w-]/g, "") + "\\b").test(r)) ||
+    // 0.4.9: a list's rule sets are list-<id with ":" as "-"> and that with -ip; list-ru is not list-ru-blocked
+    ((s.lists || []).some((l) => new RegExp("(^|[^\\w-])" + reEsc("list-" + l.replace(/:/g, "-")) + "(-ip)?(?![\\w-])").test(r)) ||
      condLines(s.destinations).some((d) => { const x = strip(d.split(/\s/)[0]); return x.length > 2 && r.toLowerCase().includes(x); }))) || null;
 }
 const routeTarget = (c) => (String(c.rule || "").match(/=>\s*route\(([^)]*)\)/) || [])[1] || (/=>\s*reject/.test(c.rule || "") ? "block" : "") || (c.chain || [])[0] || "";
@@ -974,6 +1042,8 @@ function routeViaDrawer(hosts) {
 function serverDrawer(secName, tag) {
   const body = h("div", {});
   let probe = null;  // the result of «Проверить сейчас»: {delay} or {busy} or {error}
+  // 0.4.9: «Замерить скорость»: {tag: {busy} | {error} | {bytes, seconds}} for this server and «direct»
+  const speed = {};
   const paint = () => {
     const rt = S.runtime && !S.runtime.error ? S.runtime : null;
     const groups = rt ? rt.groups.filter((g) => g.section === secName) : [];
@@ -1008,6 +1078,25 @@ function serverDrawer(secName, tag) {
       catch (er) { probe = { error: plainError(er.message).text }; }
       paint(); focusKey("srv-test");
     } }, T("Проверить сейчас")) : null;
+    const measure = async (t, key) => {
+      if (Object.values(speed).some((x) => x.busy)) return;
+      speed[t] = { busy: true }; paint(); focusKey(key);
+      try { speed[t] = await api("proxies/speed", { method: "POST", body: { tag: t } }); }
+      catch (er) { speed[t] = { error: plainError(er.message).text }; }
+      paint(); focusKey(key);
+    };
+    const said = (r) => r.busy ? T("замеряю…") : r.error ? r.error : r.seconds ? fmtRate(r.bytes / r.seconds) : "—";
+    const mine = speed[tag], direct = speed.direct, busy = Object.values(speed).some((x) => x.busy);
+    const speedRow = rt ? h("div", { class: "srv-speed" },
+      h("div", { class: "toolbar wrap" },
+        h("button", { class: "btn small", type: "button", "data-focus-key": "srv-speed", disabled: busy || null, onclick: () => measure(tag, "srv-speed") },
+          mine && mine.busy ? T("Замеряю…") : T("Замерить скорость")),
+        mine && mine.seconds ? h("button", { class: "btn small", type: "button", "data-focus-key": "srv-speed-direct", disabled: busy || null,
+          onclick: () => measure("direct", "srv-speed-direct") }, direct && direct.busy ? T("Замеряю…") : T("Сравнить с «напрямую»")) : null),
+      mine || direct ? h("p", { class: "srv-speed-out", role: "status" },
+        mine ? [T("Через сервер: "), h("b", { class: mine.error ? "st-error" : "" }, said(mine))] : null,
+        direct ? [mine ? " · " : "", T("напрямую: "), h("b", { class: direct.error ? "st-error" : "" }, said(direct))] : null) : null,
+      h("p", { class: "hint" }, T("Роутер скачивает тестовый файл Cloudflare через этот сервер около 8 секунд — на это время канал занят. Скорость устройства может отличаться: Wi-Fi и сам сервер тоже ограничивают."))) : null;
     const dl = [];
     const item = (k, v) => { if (v) dl.push(h("dt", {}, k), h("dd", {}, v)); };
     item(T("Секция"), sec ? h("span", {}, swatch(sec.name), h("button", { type: "button", class: "link-btn", onclick: () => openSectionRoute(sec) }, sec.name)) : secName || "—");
@@ -1020,6 +1109,7 @@ function serverDrawer(secName, tag) {
     const single = !groups.length;
     fill(body,
       h("div", { class: "srv-state" }, state, test),
+      speedRow,
       !rt ? h("p", { class: "muted" }, T("Служба не работает: проверить сервер можно, когда она запустится.")) : null,
       h("dl", { class: "conn-dl" }, dl),
       errs.length ? h("div", { class: "toolbar" }, h("button", { class: "btn small", type: "button", onclick: () => {

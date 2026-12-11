@@ -21,6 +21,10 @@ VIEWS.overview = () => {
   for (const [target, f] of Object.entries(st.failover || {})) {
     out.push(h("div", { class: "banner warn" }, h("span", {}, T("Секция "), h("b", {}, tagSection(target) || target), T(": сервер не отвечает с ") + fmtTime(f.since) + T(" — её трафик временно идёт напрямую. Вернётся сам, когда сервер ответит."))));
   }
+  // 0.4.9: «Блокировать трафик секции»: nothing switches, the section's traffic is dropped until its server answers
+  for (const [target, f] of Object.entries(st.blocked_down || {})) {
+    out.push(h("div", { class: "banner warn" }, h("span", {}, T("Секция "), h("b", {}, tagSection(target) || target), T(": сервер не отвечает с ") + fmtTime(f.since) + T(" — её трафик блокируется («Блокировать трафик секции»). Заработает сам, когда сервер ответит."))));
+  }
   if (st.dns_suspended) {
     out.push(h("div", { class: "banner warn" }, h("span", {}, T("DNS через sing-box не отвечает — устройства временно спрашивают DNS UniFi, FakeIP не выдаётся. Вернутся сами, когда DNS-сервер из настроек снова ответит. Если так подолгу — проверьте DNS-сервер или включите «DNS через секцию»."))));
   }
@@ -434,6 +438,7 @@ VIEWS.sections = () => {
           h("td", {}, h("div", { class: "cell-main" }, sectionIco(s), h("div", { class: "cell-text" }, rowLink(s.name, () => editSection(s), "sec:" + i, keys(i)),
             change ? h("span", { class: "chip mark" }, change === "new" ? T("новая") : T("изменена")) : null,
             s.enabled === false ? h("span", { class: "chip" }, T("выключена")) : null,
+            s.enabled !== false && s.schedule ? h("span", { class: "chip", title: schedText(s.schedule) }, T("по расписанию")) : null,
             h("div", { class: "show-sm muted" }, condSummary(s)),
             h("div", { class: "show-sm" }, actionChip(s), warningChips(s, i)),
             // 0.4.6: between phone and wide screen the conditions go under the name, so «Действие» and «Вкл.» stay in sight
@@ -492,6 +497,41 @@ const portsOk = (p) => !String(p || "").trim() || (PORTS_RE.test(p) && String(p)
 // where it sends, its place in the order. step: which one opens first (a new section: «Что попадает»;
 // one that already catches something, like a copy or the template: «Куда отправлять»).
 const STEPS = [["cond", "Что попадает"], ["route", "Куда отправлять"], ["place", "Место в списке"]];
+// 0.4.9: a section on only on some days and hours. The router switches it (a rebuild: the core restarts
+// for a few seconds at those moments); a window that ends before it starts runs past midnight.
+const TIME_OK = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ""));
+const DAY_NAMES = () => [T("Пн"), T("Вт"), T("Ср"), T("Чт"), T("Пт"), T("Сб"), T("Вс")];
+function schedText(sch) {
+  const d = [...(sch.days || [])].sort(), names = DAY_NAMES();
+  // consecutive days as a range: Пн–Пт
+  const runs = [];
+  d.forEach((x) => { const r = runs[runs.length - 1]; if (r && r[1] === x - 1) r[1] = x; else runs.push([x, x]); });
+  const days = d.length === 7 ? T("каждый день") : runs.map(([a, b]) => a === b ? names[a] : names[a] + (b === a + 1 ? ", " : "–") + names[b]).join(", ");
+  return days + " " + (sch.from === sch.to ? T("весь день") : sch.from + "–" + sch.to);
+}
+function scheduleField(w, paint) {
+  const on = !!w.schedule;
+  const tg = toggle(on, (v) => {
+    if (v) w.schedule = { days: [0, 1, 2, 3, 4], from: "09:00", to: "18:00" }; else delete w.schedule;
+    paint(); focusKey(v ? "sched-days" : "sched-on");
+  }, { inLabel: true });
+  tg.querySelector("input").dataset.focusKey = "sched-on";
+  const sw = h("label", { class: "checks" }, tg, T("Работает только по расписанию"));
+  if (!on) return field(T("Расписание"), sw, T("Например, игровые сервисы — только по выходным, рабочие — по будням днём."));
+  const sch = w.schedule, names = DAY_NAMES();
+  const days = h("div", { class: "checks sched-days", role: "group", "aria-label": T("Дни") }, names.map((n, i) => h("label", {},
+    h("input", { type: "checkbox", checked: sch.days.includes(i), "data-focus-key": i ? null : "sched-days", "data-field": i ? null : "sched-days",
+      onchange: (e) => { sch.days = sch.days.filter((x) => x !== i); if (e.target.checked) sch.days.push(i); sch.days.sort(); } }), n)));
+  // «с» alone would be the seconds' unit in English: each time gets its own word
+  const time = (k, label) => h("label", { class: "sched-at" }, label, " ", h("input", { type: "time", value: sch[k], step: 60, "data-field": "sched-" + k, "data-focus-key": "sched-" + k,
+    onchange: (e) => { sch[k] = e.target.value.slice(0, 5); paint(); focusKey("sched-" + k); } }));
+  const overnight = TIME_OK(sch.from) && TIME_OK(sch.to) && sch.to < sch.from;
+  return field(T("Расписание"), h("div", { class: "sched" }, sw, days,
+    h("div", { class: "sched-time" }, time("from", T("Начало")), time("to", T("Конец")))),
+    [overnight ? T("Окно заходит за полночь: до ") + sch.to + T(" следующего дня. ") : sch.from === sch.to ? T("Начало и конец совпадают — весь день. ") : "",
+      T("В другое время секции как будто нет. В момент переключения ядро перезапускается — связь прерывается на несколько секунд. Время — роутера.")]);
+}
+
 function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
   const isNew = !orig;
   const others = S.cfg.sections.filter((x) => x !== orig);
@@ -523,6 +563,8 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
     else if (/[\/:]/.test(name)) add(null, "name", T("В названии не может быть «/» и «:»"));
     else if (others.some((x) => x.name === name)) add(null, "name", T("Секция ") + q(name) + T(" уже есть"));
     if (!portsOk(w.ports)) add("cond", "ports", T("Порты от 1 до 65535 через запятую, диапазон через дефис: 443, 50000-65535"));
+    if (w.schedule && !(w.schedule.days || []).length) add("cond", "sched-days", T("Выберите хотя бы один день расписания"));
+    if (w.schedule && !(TIME_OK(w.schedule.from) && TIME_OK(w.schedule.to))) add("cond", "sched-from", T("Время — ЧЧ:ММ, например 09:00"));
     if (w.action === "connection") {
       // As in Forkop: a section «Через сервер» needs a server.
       if (!(w.connections || []).length) add("route", "add-conn", T("Добавьте сервер: ссылку, подписку, WireGuard или JSON sing-box"));
@@ -972,6 +1014,7 @@ function condStep(w, st, paint) {
 
   // Narrowing and device conditions: most sections need none of them, so they wait folded.
   const set = [];
+  if (w.schedule) set.push(schedText(w.schedule));
   if (String(w.ports || "").trim()) set.push(T("порты ") + w.ports);
   if ((w.devices || []).length) set.push(plural(w.devices.length, "устройство", "устройства", "устройств"));
   if ((w.all_traffic_devices || []).length) set.push(T("весь трафик ") + plural(w.all_traffic_devices.length, "устройства", "устройств", "устройств"));
@@ -982,6 +1025,7 @@ function condStep(w, st, paint) {
     srcipNote(paint, w),
     devicesField(w, "devices", T("Только для устройств"), T("Условия выше действуют только для этих устройств."), "devices"),
     devicesField(w, "all_traffic_devices", T("Весь трафик устройств"), T("Всё от этих устройств идёт по действию секции, без других условий."), "all-devices"),
+    scheduleField(w, paint),
   ];
   if (showEntries) {
     const box = h("div", { class: "checks mb-10" }, S.cfg.entries.map((e) => h("label", {},
@@ -989,7 +1033,7 @@ function condStep(w, st, paint) {
     inner.push(field(T("Только для точек входа"), box, T("Точка входа — VPN Client в UniFi. Пусто — для всех.")), bCheck(w, "all_traffic", T("Весь трафик этих точек входа (без условий)"), paint));
   }
   out.push(h("details", { class: "fold", open: st.foldMore || (st.foldMore === null && set.length) ? true : null, ontoggle: (e) => { st.foldMore = e.target.open; } },
-    h("summary", {}, showEntries ? T("Уточнить: порты, устройства, точки входа") : T("Уточнить: порты, устройства"), h("span", {}, set.length ? set.join(" · ") : T("не заданы — для всех"))),
+    h("summary", {}, showEntries ? T("Уточнить: порты, устройства, точки входа, расписание") : T("Уточнить: порты, устройства, расписание"), h("span", {}, set.length ? set.join(" · ") : T("не заданы — для всех"))),
     h("div", { class: "in" }, inner)));
   return out;
 }
