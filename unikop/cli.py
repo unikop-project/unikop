@@ -160,6 +160,17 @@ def _maint_step(fn):
         print(note)
 
 
+def _notify_tick():
+    """Alerts never stop the timer's other work: whatever goes wrong in them is a warning."""
+    from . import notify
+    try:
+        notify.tick()
+    except UnikopError:
+        raise
+    except Exception as exc:
+        raise UnikopError(tr("уведомления: %s") % type(exc).__name__)
+
+
 def cmd_maint(args):
     from . import sidecar, srcip, uipatch
     _maint_step(lambda: core.guard() and None)
@@ -175,6 +186,7 @@ def cmd_maint(args):
     if core.service_state() == "active":
         _maint_step(lambda: core.health_tick() and None)
         _maint_step(core.dns_health_tick)
+    _maint_step(_notify_tick)  # 0.4.8: Telegram, on a change of what the steps above found
     if os.path.exists(core.stopped_path()):
         if core.service_state() == "active":
             os.remove(core.stopped_path())  # started again (a reboot, systemctl start): a later crash is a crash
@@ -295,6 +307,16 @@ def cmd_language(args):
         if error:
             warn_all([error])
     print(core.configured_language())
+
+
+def cmd_source(args):
+    """0.4.8: the mirror and proxy for GitHub's files (install.sh --mirror/--proxy, Settings → «Обновления»)."""
+    from . import mirror
+    if args.mirror is not None or args.proxy is not None:
+        mirror.save(args.mirror, args.proxy)
+    cur = mirror.get()
+    print(tr("зеркало: %s") % (cur["mirror"] or "—"))
+    print(tr("прокси: %s") % (cur["proxy"] or "—"))
 
 
 def cmd_web(args):
@@ -418,6 +440,10 @@ def main(argv=None):
     p.add_argument("-o", "--output", help=tr("куда записать (по умолчанию /tmp)"))
     p.add_argument("--no-logs", action="store_true", help=tr("без журнала служб"))
     p.set_defaults(fn=cmd_diag)
+    p = sp.add_parser("source", help=tr("откуда скачивать файлы GitHub: зеркало и прокси (пусто — убрать)"))
+    p.add_argument("--mirror", help=tr("префикс зеркала, например https://gh-proxy.com/"))
+    p.add_argument("--proxy", help=tr("http://хост:порт"))
+    p.set_defaults(fn=cmd_source)
     p = sp.add_parser("language", help=tr("язык панели и сообщений: ru или en"))
     p.add_argument("lang", nargs="?", choices=["ru", "en"])
     p.set_defaults(fn=cmd_language)

@@ -61,6 +61,14 @@ class DemoClash(FakeClash):
         return FakeClash.do_GET(self)
 
 
+DEMO_UNIFI_CLIENTS = [
+    {"ip": "192.168.0.31", "name": "Apple TV в гостиной", "mac": "f0:b3:ec:00:00:31", "oui": "Apple", "use_fixedip": True},
+    {"ip": "192.168.0.20", "hostname": "MacBook-Pro", "mac": "3c:22:fb:00:00:20", "oui": "Apple"},
+    {"ip": "192.168.0.45", "name": "iPhone Ани", "mac": "a4:83:e7:00:00:45", "oui": "Apple"},
+    {"ip": "192.168.0.60", "name": "Телевизор LG", "mac": "64:95:6c:00:00:60", "oui": "LG Electronics"},
+]
+
+
 def demo_clients(hist, now):
     """Six hours of made-up traffic for a few devices, so the «Устройства» view has something to draw."""
     import math
@@ -389,6 +397,19 @@ def main(port):
         def end_headers(self):
             self.send_header("X-Csrf-Token", "dev")
             super().end_headers()
+
+        def do_GET(self):
+            # UniFi's client list, which the panel reads from the same origin: names for the demo's devices
+            # (UNIKOP_DEV_NO_CLIENTS=1 shows the panel as outside UniFi, with addresses only)
+            if self.path.startswith("/proxy/network/api/s/default/stat/sta") and not os.environ.get("UNIKOP_DEV_NO_CLIENTS"):
+                body = json.dumps({"data": DEMO_UNIFI_CLIENTS}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            super().do_GET()
 
     srv = TCP(("127.0.0.1", port), AsAdmin)
     srv.history = hist

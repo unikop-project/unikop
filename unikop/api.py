@@ -431,6 +431,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             update.set_token(self.body().get("token", ""))
             if update.token():
                 update.check()
+        elif action == "source":
+            # 0.4.8: {"mirror", "proxy"} — where GitHub's files come from when GitHub is slow or blocked
+            from . import mirror
+            body = self.body()
+            mirror.save(body.get("mirror"), body.get("proxy"))
         elif action == "download":
             update.download()
         elif action == "upload":
@@ -450,6 +455,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
         else:
             return self.fail(404, tr("не найдено"))
         self.send(200, update.status())
+
+    def h_get_notify(self, rest):
+        """0.4.8: Telegram alerts — the settings without the token."""
+        from . import notify
+        self.send(200, notify.info())
+
+    def h_post_notify(self, rest):
+        """{"token"?, "chat_id"?, "events"?, "quiet"?, "api"?} | find-chat | test"""
+        from . import notify
+        if rest == ["find-chat"]:
+            found = notify.find_chat()
+            return self.send(200, dict(notify.info(), found=found))
+        if rest == ["test"]:
+            return self.send(200, notify.test())
+        if rest:
+            return self.fail(404, tr("не найдено"))
+        b = self.body()
+        self.send(200, notify.save(b.get("token"), b.get("chat_id"), b.get("events"), b.get("quiet"), b.get("api")))
 
     def h_get_lists(self, rest):
         """The downloaded lists and rule sets of the running config: file, last attempt, next update."""

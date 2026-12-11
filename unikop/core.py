@@ -278,11 +278,13 @@ def _proxy_opener():
                                        _HttpsOnlyRedirects)
 
 
-def _open(req, timeout, via_proxy=False):
+def _open(req, timeout, via_proxy=False, opener=None):
     """via_proxy: the config being built wants its downloads through a section. With the core down there
     is no such path, and going direct would show the lists' sources the gateway's own address: the
     download waits (the previous copy stays in use) instead."""
-    if via_proxy:
+    if opener is not None:
+        pass  # 0.4.8: GitHub's own (mirror.opener: the proxy from «Обновления»)
+    elif via_proxy:
         opener = _proxy_opener()
         if opener is None:
             raise ValueError(tr("ядро не запущено, а списки скачиваются только через секцию — загрузка подождёт"))
@@ -291,13 +293,13 @@ def _open(req, timeout, via_proxy=False):
     return opener.open(req, timeout=timeout)
 
 
-def fetch_bytes(req, limit, timeout, deadline, via_proxy=False, headers=None):
+def fetch_bytes(req, limit, timeout, deadline, via_proxy=False, headers=None, opener=None):
     """Up to limit+1 bytes. urllib's timeout covers one socket read, so a server that trickles a byte
     now and then would keep read() going for ever: the whole download also gets a deadline.
     headers: a dict that gets the answer's headers (names in lower case)."""
     end = time.monotonic() + deadline
     chunks, size = [], 0
-    with _open(req, timeout, via_proxy) as resp:
+    with _open(req, timeout, via_proxy, opener) as resp:
         if headers is not None:
             headers.update((k.lower(), v) for k, v in (getattr(resp, "headers", None) or {}).items())
         while size <= limit:
@@ -2201,8 +2203,9 @@ def install_core(name, fetch=None, log=print):
     import hashlib
     spec = CORES[name]
     if fetch is None:
-        def fetch(url):
-            return fetch_bytes(url, CORE_MAX_BYTES, timeout=120, deadline=600)
+        def fetch(url):  # 0.4.8: through the proxy, and from the mirror when GitHub fails
+            from . import mirror
+            return mirror.fetch_pinned(url, CORE_MAX_BYTES, 120, 600, spec["sha256"])
     log(tr("скачиваю %s") % spec["title"])
     try:
         blob = fetch(spec["url"])

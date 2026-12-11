@@ -7,6 +7,9 @@
 #      curl -fsSL https://github.com/<owner>/<repo>/releases/download/v<version>/install.sh | sh)
 #   From a commit:                           UNIKOP_REPO=owner/repo UNIKOP_REF=<commit> UNIKOP_SHA256=<sha256 of the tar.gz>
 #   Messages in English:                     UNIKOP_LANG=en sh install.sh
+#   Where GitHub is slow or blocked:         ... | sh -s -- --mirror https://gh-proxy.com/ [--proxy http://host:port]
+#     (or UNIKOP_MIRROR=… UNIKOP_PROXY=…). The mirror is tried after GitHub, and only for files whose
+#     SHA-256 is known beforehand: the release archive and the core. Both are kept for the panel's updates.
 #
 # Installs into /data/unikop (survives reboots), downloads the pinned core (sing-box-extended),
 # verifies its SHA-256, writes systemd units and runs `unikop init`.
@@ -14,6 +17,25 @@ set -eu
 # Everything runs from main(), called on the last line: piped from curl, the shell has then read the
 # whole script before the first command, so a dropped download cannot run half of it.
 main() {
+
+# --mirror URL, --proxy URL (also --mirror=URL); the environment's UNIKOP_MIRROR / UNIKOP_PROXY otherwise
+SOURCE_GIVEN=0
+[ -n "${UNIKOP_MIRROR+x}${UNIKOP_PROXY+x}" ] && SOURCE_GIVEN=1
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --mirror|--proxy)
+            # 0.4.8: «shift 2» with one argument left is a fatal error in dash
+            [ $# -ge 2 ] || { printf '%s: a URL is needed after it\n' "$1" >&2; exit 2; }
+            if [ "$1" = --mirror ]; then UNIKOP_MIRROR="$2"; else UNIKOP_PROXY="$2"; fi
+            SOURCE_GIVEN=1; shift 2 ;;
+        --mirror=*) UNIKOP_MIRROR="${1#*=}"; SOURCE_GIVEN=1; shift ;;
+        --proxy=*) UNIKOP_PROXY="${1#*=}"; SOURCE_GIVEN=1; shift ;;
+        *) printf 'unknown option: %s\n' "$1" >&2; exit 2 ;;
+    esac
+done
+UNIKOP_MIRROR="${UNIKOP_MIRROR:-}"
+UNIKOP_PROXY="${UNIKOP_PROXY:-}"
+case "$UNIKOP_MIRROR" in ""|*/) ;; *) UNIKOP_MIRROR="$UNIKOP_MIRROR/" ;; esac
 
 ROOT="/data/unikop"
 APP="$ROOT/app"
@@ -74,6 +96,15 @@ TMP="$(mktemp -d /tmp/unikop-install.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT INT TERM
 
 sha256() { sha256sum "$1" | awk '{print $1}'; }
+# curl through the proxy, when one is given
+dl() { if [ -n "$UNIKOP_PROXY" ]; then curl -fsSL -x "$UNIKOP_PROXY" "$@"; else curl -fsSL "$@"; fi; }
+# A file whose SHA-256 is known: from GitHub, else from the mirror. dl_pinned URL OUT SHA256
+dl_pinned() {
+    if dl "$1" -o "$2" && [ "$(sha256 "$2")" = "$3" ]; then return 0; fi
+    [ -n "$UNIKOP_MIRROR" ] || return 1
+    say "$(t "GitHub не отдал файл — пробую зеркало" "GitHub did not give the file — trying the mirror") $UNIKOP_MIRROR"
+    dl "$UNIKOP_MIRROR$1" -o "$2" && [ "$(sha256 "$2")" = "$3" ]
+}
 
 # --- application code -------------------------------------------------------
 # A local copy only when this script is a file in one: piped from curl, $0 is the shell, and whatever
@@ -90,16 +121,22 @@ else
     if [ -n "$UNIKOP_VERSION" ]; then
         rel="https://github.com/$UNIKOP_REPO/releases/download/v$UNIKOP_VERSION"
         say "$(t "код: скачиваю релиз" "code: downloading release") $UNIKOP_REPO v$UNIKOP_VERSION"
-        curl -fsSL "$rel/unikop-$UNIKOP_VERSION.tar.gz" -o "$TMP/src.tgz" || \
-            die "$(t "нет такого релиза" "no such release"): $rel/unikop-$UNIKOP_VERSION.tar.gz"
         if [ -z "$UNIKOP_SHA256" ]; then
-            curl -fsSL "$rel/SHA256SUMS" -o "$TMP/SHA256SUMS" || die "$(t "в релизе нет" "not in the release:") SHA256SUMS"
+            # never from the mirror: the hash is what makes the mirror's archive safe to take
+            dl "$rel/SHA256SUMS" -o "$TMP/SHA256SUMS" || die "$(t "не скачался SHA256SUMS релиза (с GitHub, не с зеркала): возьмите install.sh этого релиза — в нём хеш уже записан" "the release's SHA256SUMS did not download (from GitHub, not the mirror): use this release's install.sh — it carries the hash")"
             UNIKOP_SHA256="$(awk -v f="unikop-$UNIKOP_VERSION.tar.gz" '$2 == f || $2 == "*" f {print $1}' "$TMP/SHA256SUMS")"
             [ -n "$UNIKOP_SHA256" ] || die "$(t "в SHA256SUMS нет" "not in SHA256SUMS:") unikop-$UNIKOP_VERSION.tar.gz"
         fi
+        dl_pinned "$rel/unikop-$UNIKOP_VERSION.tar.gz" "$TMP/src.tgz" "$UNIKOP_SHA256" || \
+            die "$(t "не скачался архив релиза или его SHA-256 не совпал" "the release archive did not download or its SHA-256 does not match"): $rel/unikop-$UNIKOP_VERSION.tar.gz"
     else
         say "$(t "код: скачиваю" "code: downloading") $UNIKOP_REPO@$UNIKOP_REF"
-        curl -fsSL "https://codeload.github.com/$UNIKOP_REPO/tar.gz/$UNIKOP_REF" -o "$TMP/src.tgz"
+        src="https://codeload.github.com/$UNIKOP_REPO/tar.gz/$UNIKOP_REF"
+        if [ -n "$UNIKOP_SHA256" ]; then
+            dl_pinned "$src" "$TMP/src.tgz" "$UNIKOP_SHA256" || true  # checked just below, with its message
+        else
+            dl "$src" -o "$TMP/src.tgz"
+        fi
     fi
     if [ -n "$UNIKOP_SHA256" ]; then
         [ "$(sha256 "$TMP/src.tgz")" = "$UNIKOP_SHA256" ] || \
@@ -126,6 +163,13 @@ chmod 755 "$APP.new/bin/unikop"
 rm -rf "$APP.prev"
 [ -d "$APP" ] && mv "$APP" "$APP.prev"
 mv "$APP.new" "$APP"
+
+# --- where GitHub's files come from (0.4.8) -----------------------------------
+# Kept for the panel's updates and the core; exported so the commands below use it already.
+if [ "$SOURCE_GIVEN" = 1 ]; then
+    export UNIKOP_MIRROR UNIKOP_PROXY
+    "$APP/bin/unikop" source --mirror "$UNIKOP_MIRROR" --proxy "$UNIKOP_PROXY" || die "$(t "неверное зеркало или прокси (см. выше)" "a wrong mirror or proxy (see above)")"
+fi
 
 # --- core ---------------------------------------------------------------------
 # sing-box-extended (1.14 with AmneziaWG and xhttp, in its own network namespace) is the core of a new

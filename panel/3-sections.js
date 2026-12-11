@@ -600,7 +600,7 @@ function sectionSentence(w, st) {
   if ((w.entries || []).length) limits.push(T("только из ") + w.entries.map(entryName).join(", "));
   const cond = what.length ? [T("Если "), join(what, T(" или ")), limits.length ? " (" + limits.join(", ") + ")" : null] : [st.fresh && st.fresh() ? bad(T("Добавьте условия: что попадает в секцию")) : bad(T("Условий нет: секция ничего не поймает"))];
   let act;
-  if (w.action === "bypass") act = b(T("напрямую"));
+  if (w.action === "bypass") act = w.tls_fragment ? [b(T("напрямую")), T(" с обходом DPI")] : b(T("напрямую"));
   else if (w.action === "block") act = b(T("блокировать"));
   else {
     // A subscription is many servers: it is named as one, so the choice among them reads right.
@@ -718,6 +718,12 @@ function routeStep(w, st, paint) {
   const seg = h("div", { class: "seg" }, Object.entries(ACTIONS).map(([k, t]) =>
     h("button", { type: "button", "aria-pressed": String(w.action === k), onclick: () => { w.action = k; paint(); focusKey("act:" + k); }, "data-focus-key": "act:" + k }, T(t))));
   out.push(field(T("Действие"), seg, { connection: T("Трафик секции идёт через её серверы."), bypass: T("Трафик секции идёт мимо прокси, через провайдера."), block: T("Соединения секции сбрасываются (например, реклама).") }[w.action]));
+  if (w.action === "bypass") {
+    // 0.4.8: some sites the provider's DPI cuts open directly once the TLS handshake is split
+    const frag = select(w.tls_fragment || "", [{ v: "", t: T("Нет") }, { v: "record", t: T("Записи TLS (сначала попробуйте это)") }, { v: "tcp", t: T("TCP-сегменты") }],
+      { "data-focus-key": "tls-frag", onchange: (e) => { if (e.target.value) w.tls_fragment = e.target.value; else delete w.tls_fragment; paint(); focusKey("tls-frag"); } });
+    out.push(field(T("Обход DPI"), frag, T("Разбивает начало TLS-соединения, чтобы фильтр провайдера не узнал сайт по имени. Помогает против простых фильтров, а не против полной блокировки; заметно медленнее — включайте только в секции с нужными сайтами.")));
+  }
   if (w.action !== "connection") return out;
 
   out.push(h("div", { class: "sub-h" }, T("Серверы")));

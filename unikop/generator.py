@@ -651,6 +651,11 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             return rule
         if s["action"] == "bypass":
             target = "direct"
+            # 0.4.8: the handshake split so that DPI matching the server name misses it
+            if s.get("tls_fragment") == "record":
+                rule["tls_record_fragment"] = True
+            elif s.get("tls_fragment") == "tcp":
+                rule["tls_fragment"] = True
         else:
             target = targets.get(s["name"])
             if target is None:

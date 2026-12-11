@@ -182,7 +182,8 @@ def _request(url, accept="application/vnd.github+json"):
 
 def _github(url, limit, deadline, accept="application/vnd.github+json"):
     try:
-        return core.fetch_bytes(_request(url, accept), limit, 20, deadline)
+        from . import mirror
+        return mirror.fetch(_request(url, accept), limit, 20, deadline)
     except urllib.error.HTTPError as exc:
         if exc.code == 401:
             raise UnikopError(tr("GitHub не принял токен: проверьте его или выпустите новый"))
@@ -210,7 +211,8 @@ def _release_of(rel):
     return {"version": v, "tag": rel.get("tag_name"), "prerelease": bool(rel.get("prerelease")),
             "published_at": rel.get("published_at"), "url": rel.get("html_url"),
             "notes": str(rel.get("body") or "")[:20000],
-            "tarball": {"name": tar["name"], "url": tar.get("url"), "size": tar.get("size")},
+            "tarball": {"name": tar["name"], "url": tar.get("url"), "size": tar.get("size"),
+                        "download_url": tar.get("browser_download_url")},
             "sums": {"url": sums.get("url")}}
 
 
@@ -441,7 +443,15 @@ def download():
             want = f[0].lower()
     if not want or not re.match(r"^[0-9a-f]{64}$", want):
         raise UnikopError(tr("в SHA256SUMS релиза нет %s") % rel["tarball"]["name"])
-    data = _github(rel["tarball"]["url"], MAX_ARCHIVE, 300, "application/octet-stream")
+    try:
+        data = _github(rel["tarball"]["url"], MAX_ARCHIVE, 300, "application/octet-stream")
+    except UnikopError:
+        # 0.4.8: the archive from the mirror when GitHub's file storage fails; SHA256SUMS above came
+        # from GitHub's API, so the mirror cannot slip in another file
+        from . import mirror
+        if not (mirror.get()["mirror"] and rel["tarball"].get("download_url")):
+            raise
+        data = mirror.fetch_pinned(rel["tarball"]["download_url"], MAX_ARCHIVE, 20, 300, want)
     if len(data) > MAX_ARCHIVE:
         raise UnikopError(tr("архив релиза больше %d МБ") % (MAX_ARCHIVE // 1024 // 1024))
     got = hashlib.sha256(data).hexdigest()
@@ -568,7 +578,12 @@ def status():
     b = build_info()
     return {"current": label(__version__, b), "version": __version__, "build": b, "channel": channel(),
             "repo": REPO, "branch": DEV_BRANCH, "token": token_info(), "check": cached(), "staged": staged(),
-            "job": job(), "previous": previous(), "persist": _persist()}
+            "job": job(), "previous": previous(), "persist": _persist(), "download": _download_info()}
+
+
+def _download_info():
+    from . import mirror
+    return mirror.info()
 
 
 def _persist():

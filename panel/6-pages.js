@@ -574,7 +574,7 @@ VIEWS.settings = () => {
     h("nav", { class: "settings-toc", id: "settings-toc", "aria-label": T("Разделы настроек") })];
   // 0.4.6: the cards are the selected tab's panel, so a screen reader knows what the tabs switch
   const panel = (cards) => h("div", { role: "tabpanel", id: "settab-panel", "aria-labelledby": "settab-" + (system ? "system" : "routing") }, cards);
-  if (system) return [...head, panel([serviceControlCard(), languageCard(), uiCard(), coreCard(), aboutCard(), updateCard(), diagCard()])];
+  if (system) return [...head, panel([serviceControlCard(), languageCard(), uiCard(), coreCard(), aboutCard(), updateCard(), notifyCard(), diagCard()])];
   return [...head, panel([
     card(T("Поведение трафика"), null, null, h("div", { class: "card-body" },
       field(T("Если сервер секции не отвечает"), bSelect(st, "on_failure", [

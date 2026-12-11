@@ -70,6 +70,7 @@ const ICONS = {
   chev: "M6 4l4 4-4 4",
   more: "M3.2 8h.01M8 8h.01M12.8 8h.01",
   help: "M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM6.2 6.3a1.9 1.9 0 1 1 2.7 1.7c-.6.3-.9.7-.9 1.3v.2M8 11.4v.1",
+  eye: "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8zM8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM2.5 13.5l11-11",
 };
 const chevIcon = (open) => { const i = icon("chev"); i.setAttribute("class", "icon chev-i" + (open ? " open" : "")); return i; };
 const caretIcon = (open) => { const i = icon("chev"); i.setAttribute("class", "icon caret-i" + (open ? " open" : "")); return i; };
@@ -765,7 +766,7 @@ function sectionChange(s) {
 }
 // What exactly changed in a section, in a few words: «выключена», «+ сервер Test», «− список Реклама».
 const SECTION_FIELDS = { destinations: "свои адреса", ports: "порты", devices: "устройства", all_traffic_devices: "весь трафик устройств",
-  urltest: "выбор серверов", entries: "точки входа", match_all: "весь трафик", rule_sets: "наборы правил", failover: "резерв" };
+  urltest: "выбор серверов", entries: "точки входа", match_all: "весь трафик", rule_sets: "наборы правил", failover: "резерв", tls_fragment: "обход DPI" };
 function sectionDiff(was, now) {
   const out = [], same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   if (was.name !== now.name) out.push(T("название: ") + was.name + " → " + now.name);
@@ -1340,10 +1341,13 @@ function renderTop() {
     // outshine the content.
     kids.push(applyButton("", S.page === "monitor" ? T("Применить сохранённое") : null, S.page === "monitor"));
   }
-  fill($("top-actions"), ...kids);
   // 0.4.6: inside UniFi below 900 px the header is a row of its own: holding only «● Работает», it is
   // left out (the menu above and the page say the rest); a problem or a button brings it back.
-  document.body.classList.toggle("top-quiet", si.dot === "ok" && kids.length <= 1 && !n);
+  // 0.4.8: the screenshot button does not count, unless the mode is on (then it says so).
+  const quiet = si.dot === "ok" && kids.length <= 1 && !n && !shot.on;
+  kids.push(shotButton());  // 0.4.8: hide addresses, sites and devices for a screenshot
+  fill($("top-actions"), ...kids);
+  document.body.classList.toggle("top-quiet", quiet);
   // The same actions at the bottom, where the header scrolled away (UniFi frame, phone).
   const bar = $("savebar");
   bar.hidden = !n;

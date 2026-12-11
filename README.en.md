@@ -116,6 +116,14 @@ curl -fsSL https://github.com/unikop-project/unikop/releases/download/v0.4.7/ins
 
 A release's `install.sh` knows its version and the archive's SHA-256: it downloads that release's `unikop-<version>.tar.gz` and checks the hash. Everything goes into `/data/unikop`. The core (sing-box-extended 1.14.6-extended-2.7.4) is downloaded from its author's GitHub and verified by SHA-256 as well (`unikop core ensure`). If the gateway already uses another core, an update keeps it.
 
+**If GitHub is unreachable or very slow from the router**, use a mirror and/or an HTTP proxy:
+
+```sh
+curl -fsSL https://gh-proxy.com/https://github.com/unikop-project/unikop/releases/download/v0.4.7/install.sh | UNIKOP_LANG=en sh -s -- --mirror https://gh-proxy.com/
+```
+
+The mirror is used only when GitHub does not give a file, and only for files whose SHA-256 is known beforehand: the release archive (its hash is written into `install.sh`) and the core (its hash is in unikop's code). `--proxy http://host:port` is for every request to GitHub. Both are kept for updates from the panel (Settings → System → "If GitHub is unreachable", or `unikop source`). An `install.sh` downloaded through a mirror cannot be checked itself — use a mirror you trust.
+
 **Updating** is the same command with the new release's address. WireGuard keys, sections and settings stay, the VPN Client in UniFi needs no changes. The installed version: `unikop --version` or the bottom of any panel page.
 
 **Updating from the panel**: Settings → "unikop updates":

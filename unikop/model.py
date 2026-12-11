@@ -15,6 +15,7 @@ config's own "servers" list and the section points at the ones it uses.
       "sections": [{
         "name": "Заблокированное", "enabled": true,
         "action": "connection" | "bypass" | "block",
+        "tls_fragment": "record" | "tcp",      # «Напрямую» only: split the TLS handshake (against DPI)
         "connections": [{"type": "server", "name": "NL"}, {"type": "server", "name": "Провайдер"}],
         "urltest":  {"enabled": false, "filter": {"mode": "all"}, "url": "", "interval": "3m",
                      "tolerance": 50, "idle_timeout": "30m", "interrupt": false},
@@ -42,6 +43,9 @@ from .i18n import tr
 
 VERSION = 3  # 3: DNS through sing-box (DoH) and FakeIP by default; older configs keep UniFi DNS
 ACTIONS = ("connection", "bypass", "block")
+# 0.4.8: a «Напрямую» section can split the TLS handshake (sing-box ≥ 1.12): "record" — into several TLS
+# records (cheap, tried first), "tcp" — into TCP segments. Against DPI that matches the server name.
+TLS_FRAGMENT = ("", "record", "tcp")
 CONNECTION_TYPES = ("link", "wireguard", "subscription", "json")
 SHARED = "server"  # a section's reference to a server in the config's own "servers" list
 FILTER_MODES = ("all", "except", "only")
@@ -469,6 +473,10 @@ def normalize(cfg):
             raise ModelError(tr("секция %r: цвет — число от 1 до 8") % name)
         if s["action"] not in ACTIONS:
             raise ModelError(tr("секция %r: действие %r — допустимо connection, bypass, block") % (name, s["action"]))
+        if s.get("tls_fragment", "") not in TLS_FRAGMENT:
+            raise ModelError(tr("секция %r: tls_fragment — допустимо record, tcp или пусто") % name)
+        if not s.get("tls_fragment") or s["action"] != "bypass":
+            s.pop("tls_fragment", None)  # only a «Напрямую» section splits handshakes
         s.setdefault("connections", [])
         _expect(s["connections"], list, tr("секция %r: connections") % name)
         child = set()

@@ -268,6 +268,80 @@ function aboutCard() {
       row(T("Тестировалось на"), TESTED_ON)))));
 }
 // Rare, so after the version and the updates: a bug report, archive first.
+// ------------------------------------------------------------------ Telegram alerts (0.4.8)
+S.ntf = { data: null, busy: null, ask: null, tokenEdit: false };
+const NTF_EVENTS = [["server", () => T("Сервер секции не отвечает")], ["subscription", () => T("Подписка: не скачалась, кончается трафик или срок")],
+  ["dns", () => T("DNS устройств через ядро перестал отвечать")], ["service", () => T("Служба unikop остановилась")],
+  ["rollback", () => T("Конфигурация вернулась сама после «Применить»")], ["update", () => T("Вышла новая версия")]];
+const NTF_QUIET = [["", () => T("Нет")], ["23-8", () => T("23:00–8:00")], ["22-8", () => T("22:00–8:00")], ["0-8", () => T("0:00–8:00")], ["22-7", () => T("22:00–7:00")]];
+async function ntfAction(path, body, busy) {
+  const N = S.ntf;
+  if (N.busy) return null;
+  N.busy = busy; render();
+  try { const r = await api("notify" + (path ? "/" + path : ""), { method: "POST", body: body || {} }); N.data = r; return r; }
+  catch (e) { toast(plainError(e.message).text, "err"); return null; }
+  finally { N.busy = null; render(); }
+}
+function notifyCard() {
+  const N = S.ntf, d = N.data;
+  const body = h("div", { class: "card-body ntf", "data-focus-key": "notify", tabindex: "-1" });
+  const title = T("Уведомления в Telegram");
+  if (!d) {
+    if (!N.loading) { N.loading = true; api("notify").then((r) => { N.data = r; render(); }).catch((e) => { N.data = { error: e.message }; render(); }); }
+    body.append(h("p", { class: "muted" }, T("Загрузка…")));
+    return card(title, null, null, body);
+  }
+  if (d.error) { body.append(h("p", { class: "field-error" }, plainError(d.error).text)); return card(title, null, null, body); }
+  const btn = (label, onclick, cls, key, busyKey) => h("button", { class: "btn" + (cls ? " " + cls : ""), type: "button", "data-focus-key": key, disabled: N.busy ? true : null, onclick }, N.busy === busyKey ? T("Подождите…") : label);
+  if (!d.set || N.tokenEdit) {
+    const input = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "123456789:AA…", "data-focus-key": "ntf-token" });
+    const save = async () => { if (await ntfAction("", { token: input.value }, "token")) { N.tokenEdit = false; focusKey("ntf-find"); } };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
+    body.append(h("p", {}, T("Роутер пишет, когда что-то сломалось: сервер секции не отвечает, подписка не скачалась или кончается, служба остановилась. Только оповещения — команд бот не принимает.")),
+      h("ol", { class: "ntf-steps" },
+        h("li", {}, T("В Telegram откройте "), h("a", { href: "https://t.me/BotFather", target: "_blank", rel: "noopener" }, "@BotFather"), T(", отправьте /newbot и придумайте боту имя.")),
+        h("li", {}, T("Скопируйте токен, который он пришлёт, сюда:"))),
+      field(T("Токен бота"), input, T("Хранится на роутере и в панель не возвращается.")),
+      h("div", { class: "toolbar" }, btn(T("Сохранить"), save, "primary", "ntf-token-save", "token"),
+        d.set ? btn(T("Отмена"), () => { N.tokenEdit = false; render(); }) : null));
+    return card(title, null, null, body);
+  }
+  if (!d.chat_id) {
+    body.append(h("p", {}, T("Бот сохранён. Теперь откройте его в Telegram и отправьте ему любое сообщение, например /start, — затем нажмите «Найти чат».")),
+      h("div", { class: "toolbar" }, btn(T("Найти чат"), async () => {
+        const r = await ntfAction("find-chat", {}, "find");
+        if (r && r.found) toast(T("Чат найден: ") + r.found.name, "ok");
+      }, "primary", "ntf-find", "find"), btn(T("Другой бот"), () => { N.tokenEdit = true; render(); focusKey("ntf-token"); })));
+    return card(title, null, null, body);
+  }
+  const events = new Set(d.events || []);
+  const setEvents = (k, on) => { if (on) events.add(k); else events.delete(k); ntfAction("", { events: [...events] }, "events"); };
+  body.append(...[
+    h("p", { class: "ntf-who" }, h("span", { class: "dot ok", "aria-hidden": "true" }), " ", T("Включено · чат "), h("code", {}, d.chat_id),
+      d.last_sent ? h("span", { class: "muted" }, " · " + T("последнее сообщение ") + fmtAgo(d.last_sent)) : null),
+    d.last_error ? h("p", { class: "fail-text" }, T("Последнее не отправилось: ") + d.last_error) : null,
+    h("div", { class: "toolbar wrap" }, btn(T("Отправить проверку"), async () => { if (await ntfAction("test", {}, "test")) toast(T("Отправлено — проверьте Telegram"), "ok"); }, "", "ntf-test", "test"),
+      btn(T("Найти чат заново"), async () => { const r = await ntfAction("find-chat", {}, "find"); if (r && r.found) toast(T("Чат найден: ") + r.found.name, "ok"); }, "", "ntf-refind", "find")),
+    h("div", { class: "sub-h" }, T("О чём писать")),
+    h("div", { class: "ntf-events" }, NTF_EVENTS.map(([k, label]) => h("label", { class: "checks" },
+      toggle(events.has(k), (v) => setEvents(k, v), { inLabel: true }), label()))),
+    field(T("Тихие часы"), select(d.quiet || "", NTF_QUIET.map(([v, t]) => ({ v, t: t() })), { "data-focus-key": "ntf-quiet", onchange: (e) => ntfAction("", { quiet: e.target.value }, "quiet") }),
+      T("Сообщения приходят и ночью, но без звука.")),
+    h("details", { class: "ntf-more" }, h("summary", {}, T("Если Telegram недоступен")),
+      h("p", { class: "hint" }, T("Сначала роутер пишет напрямую, затем — через секцию из «Скачивать через секцию» (Настройки → Маршрутизация), если она задана. Ещё можно указать свой адрес Bot API (прокси к api.telegram.org).")),
+      (() => {
+        const api = h("input", { type: "url", value: d.api || "", placeholder: "https://api.telegram.org", spellcheck: "false", "data-focus-key": "ntf-api" });
+        return [field(T("Адрес Bot API"), api), h("div", { class: "toolbar" }, btn(T("Сохранить"), () => ntfAction("", { api: api.value }, "api"), "", "ntf-api-save", "api"))];
+      })()),
+    N.ask === "off" ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Отключить уведомления?") },
+      h("p", {}, h("b", {}, T("Отключить уведомления?")), " ", T("Токен бота удалится с роутера.")),
+      h("div", { class: "toolbar" }, h("button", { class: "btn danger", type: "button", "data-focus-key": "ntf-off-yes", onclick: () => { N.ask = null; ntfAction("", { token: "" }, "off"); } }, T("Отключить")),
+        h("button", { class: "btn", type: "button", onclick: () => { N.ask = null; render(); focusKey("ntf-off"); } }, T("Отмена"))))
+      : h("div", { class: "toolbar" }, btn(T("Другой бот"), () => { N.tokenEdit = true; render(); focusKey("ntf-token"); }, "small", "ntf-other"),
+        h("button", { class: "btn small danger", type: "button", "data-focus-key": "ntf-off", onclick: () => { N.ask = "off"; render(); focusKey("ntf-off-yes"); } }, T("Отключить…")))]
+    .filter(Boolean));  // append() writes a null as the text «null»
+  return card(title, null, null, body);
+}
 const diagCard = () => card(T("Сообщить об ошибке"), null, null, h("div", { class: "card-body" }, diagBox()));
 
 // ------------------------------------------------------------------ updates
@@ -358,6 +432,25 @@ function updChannelBlock(d) {
     h("p", { class: "hint" }, d.channel === "dev"
       ? [T("Каждая правка из ветки "), h("code", {}, d.branch || "dev"), T(" — до выхода релиза. Может содержать ошибки; архив скачивается с GitHub по HTTPS, без файла SHA256SUMS. Вернуться на релизы можно в любой момент.")]
       : T("Только опубликованные релизы, архив сверяется с контрольной суммой. Если сейчас стоит бета, предложат и следующую бету.")));
+}
+// 0.4.8: where GitHub is slow or blocked — a mirror for files whose hash is known, a proxy for all of it
+function updSourceBlock(d) {
+  const U = S.upd, src = d.download || {}, set = !!(src.mirror || src.proxy);
+  const mirror = h("input", { type: "url", value: src.mirror || "", placeholder: (src.examples || [])[0] || "https://…/", spellcheck: "false", autocomplete: "off", "data-focus-key": "upd-mirror" });
+  const proxy = h("input", { type: "text", value: src.proxy || "", placeholder: "http://192.168.1.10:3128", spellcheck: "false", autocomplete: "off", "data-focus-key": "upd-proxy" });
+  const save = async () => {
+    if (await updAction("source", { body: { mirror: mirror.value, proxy: proxy.value } }, "source")) {
+      updRepaint(); toast(mirror.value || proxy.value ? T("Сохранено: обновления и ядро пойдут этим путём") : T("Убрано: всё снова напрямую с GitHub"), "ok");
+    }
+  };
+  return h("details", { class: "upd-source", open: set ? true : null },
+    h("summary", {}, T("Если GitHub недоступен"), set ? h("span", { class: "chip ml-8" }, src.mirror ? T("зеркало") : T("прокси")) : null),
+    field(T("Зеркало"), mirror, [T("Префикс, к которому дописывается адрес файла на GitHub, например "), h("code", {}, (src.examples || []).join(", ")),
+      T(". Берётся, только если GitHub не отдал файл, и только для файлов с известной контрольной суммой: архив релиза и ядро. Чужое зеркало не подсунет другой файл.")]),
+    field(T("Прокси"), proxy, T("HTTP-прокси для всех запросов к GitHub: проверка обновлений, архивы, ядро. Без логина и пароля.")),
+    h("div", { class: "toolbar" },
+      h("button", { class: "btn", type: "button", disabled: !!U.busy, "data-focus-key": "upd-source-save", onclick: save }, U.busy === "source" ? T("Сохраняю…") : T("Сохранить"))),
+    h("p", { class: "hint" }, T("Для установки по SSH: "), h("code", {}, "… | sh -s -- --mirror " + ((src.examples || [])[0] || "https://…/"))));
 }
 function updTokenBlock(d) {
   const U = S.upd, t = d.token || {};
@@ -461,5 +554,6 @@ function updateCard() {
         h("button", { class: "btn small", type: "button", "data-focus-key": "upd-rollback", disabled: !!busy, onclick: () => { U.ask = "rollback"; updRepaint(); focusKey("upd-rollback-yes"); } }, T("Вернуть"))));
   }
   body.append(updTokenBlock(d));
+  body.append(updSourceBlock(d));
   return card(T("Обновления unikop"), null, null, body);
 }
