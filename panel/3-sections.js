@@ -438,7 +438,7 @@ VIEWS.sections = () => {
           h("td", {}, h("div", { class: "cell-main" }, sectionIco(s), h("div", { class: "cell-text" }, rowLink(s.name, () => editSection(s), "sec:" + i, keys(i)),
             change ? h("span", { class: "chip mark" }, change === "new" ? T("новая") : T("изменена")) : null,
             s.enabled === false ? h("span", { class: "chip" }, T("выключена")) : null,
-            s.enabled !== false && s.schedule ? h("span", { class: "chip", title: schedText(s.schedule) }, T("по расписанию")) : null,
+            s.enabled !== false && s.schedule ? h("span", { class: "chip sched-chip" }, h("span", { class: "visually-hidden" }, T("по расписанию") + ": "), schedText(s.schedule)) : null,
             h("div", { class: "show-sm muted" }, condSummary(s)),
             h("div", { class: "show-sm" }, actionChip(s), warningChips(s, i)),
             // 0.4.6: between phone and wide screen the conditions go under the name, so «Действие» and «Вкл.» stay in sight
@@ -501,6 +501,8 @@ const STEPS = [["cond", "Что попадает"], ["route", "Куда отпр
 // for a few seconds at those moments); a window that ends before it starts runs past midnight.
 const TIME_OK = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ""));
 const DAY_NAMES = () => [T("Пн"), T("Вт"), T("Ср"), T("Чт"), T("Пт"), T("Сб"), T("Вс")];
+// what a screen reader says for each: «Пн» alone is read letter by letter
+const DAY_FULL = () => [T("понедельник"), T("вторник"), T("среда"), T("четверг"), T("пятница"), T("суббота"), T("воскресенье")];
 function schedText(sch) {
   const d = [...(sch.days || [])].sort(), names = DAY_NAMES();
   // consecutive days as a range: Пн–Пт
@@ -518,9 +520,9 @@ function scheduleField(w, paint) {
   tg.querySelector("input").dataset.focusKey = "sched-on";
   const sw = h("label", { class: "checks" }, tg, T("Работает только по расписанию"));
   if (!on) return field(T("Расписание"), sw, T("Например, игровые сервисы — только по выходным, рабочие — по будням днём."));
-  const sch = w.schedule, names = DAY_NAMES();
+  const sch = w.schedule, names = DAY_NAMES(), full = DAY_FULL();
   const days = h("div", { class: "checks sched-days", role: "group", "aria-label": T("Дни") }, names.map((n, i) => h("label", {},
-    h("input", { type: "checkbox", checked: sch.days.includes(i), "data-focus-key": i ? null : "sched-days", "data-field": i ? null : "sched-days",
+    h("input", { type: "checkbox", checked: sch.days.includes(i), "aria-label": full[i], "data-focus-key": i ? null : "sched-days", "data-field": i ? null : "sched-days",
       onchange: (e) => { sch.days = sch.days.filter((x) => x !== i); if (e.target.checked) sch.days.push(i); sch.days.sort(); } }), n)));
   // «с» alone would be the seconds' unit in English: each time gets its own word
   const time = (k, label) => h("label", { class: "sched-at" }, label, " ", h("input", { type: "time", value: sch[k], step: 60, "data-field": "sched-" + k, "data-focus-key": "sched-" + k,

@@ -1072,7 +1072,10 @@ function serverDrawer(secName, tag) {
       : delayNow === 0 || (probed && !delayNow) ? verdict("err", T("Не отвечает на проверку") + (errs.length ? T(", за 15 мин ") + nErr : ""), age)
       : errs.length ? verdict("warn", T("За 15 мин ") + nErr, h("span", { class: "muted" }, T(" · ещё не проверялся")))
       : h("span", { class: "muted" }, T("Ещё не проверялся"));
-    const test = rt ? h("button", { class: "btn small", type: "button", "data-focus-key": "srv-test", disabled: !!(probe && probe.busy), onclick: async () => {
+    // aria-busy, not disabled: in a drawer nothing gives the focus back to a button that was shut
+    const waiting = (on) => (on ? { "aria-disabled": "true", "aria-busy": "true" } : {});
+    const test = rt ? h("button", { class: "btn small", type: "button", "data-focus-key": "srv-test", ...waiting(probe && probe.busy), onclick: async () => {
+      if (probe && probe.busy) return;
       probe = { busy: true }; paint(); focusKey("srv-test");
       try { probe = await api("proxies/test", { method: "POST", body: { tag } }); }
       catch (er) { probe = { error: plainError(er.message).text }; }
@@ -1084,14 +1087,15 @@ function serverDrawer(secName, tag) {
       try { speed[t] = await api("proxies/speed", { method: "POST", body: { tag: t } }); }
       catch (er) { speed[t] = { error: plainError(er.message).text }; }
       paint(); focusKey(key);
+      announce((t === "direct" ? T("Напрямую: ") : T("Через сервер: ")) + said(speed[t]));
     };
     const said = (r) => r.busy ? T("замеряю…") : r.error ? r.error : r.seconds ? fmtRate(r.bytes / r.seconds) : "—";
     const mine = speed[tag], direct = speed.direct, busy = Object.values(speed).some((x) => x.busy);
     const speedRow = rt ? h("div", { class: "srv-speed" },
       h("div", { class: "toolbar wrap" },
-        h("button", { class: "btn small", type: "button", "data-focus-key": "srv-speed", disabled: busy || null, onclick: () => measure(tag, "srv-speed") },
+        h("button", { class: "btn small", type: "button", "data-focus-key": "srv-speed", ...waiting(busy), onclick: () => measure(tag, "srv-speed") },
           mine && mine.busy ? T("Замеряю…") : T("Замерить скорость")),
-        mine && mine.seconds ? h("button", { class: "btn small", type: "button", "data-focus-key": "srv-speed-direct", disabled: busy || null,
+        mine && mine.seconds ? h("button", { class: "btn small", type: "button", "data-focus-key": "srv-speed-direct", ...waiting(busy),
           onclick: () => measure("direct", "srv-speed-direct") }, direct && direct.busy ? T("Замеряю…") : T("Сравнить с «напрямую»")) : null),
       mine || direct ? h("p", { class: "srv-speed-out", role: "status" },
         mine ? [T("Через сервер: "), h("b", { class: mine.error ? "st-error" : "" }, said(mine))] : null,

@@ -46,8 +46,16 @@ const settingsSystem = async (page) => {
   let card = await page.locator('[data-focus-key="notify"]').innerText();
   check(/123456/.test(card) && /Найти чат/.test(card), "telegram: no code to send the bot: " + card.slice(0, 200));
   check(await page.locator('a[href="https://t.me/my_home_bot?start=123456"]').count() === 1, "telegram: no t.me link that sends the code");
-  await page.locator('[data-focus-key="ntf-find"]').click(); await page.waitForTimeout(500);
+  // back from Telegram after «Запустить»: the chat is looked for without a click
+  await ctx.route("https://t.me/**", (r) => r.fulfill({ body: "" }));
+  const [tab] = await Promise.all([ctx.waitForEvent("page"), page.locator('[data-focus-key="ntf-link"]').click()]);
+  await tab.close(); await page.evaluate(() => window.dispatchEvent(new Event("focus"))); await page.waitForTimeout(600);
+  check(posts.some(([u]) => u === "notify/find-chat"), "telegram: back from Telegram, the chat was not looked for");
   check(await page.locator('[data-focus-key="ntf-test"]').count() === 1, "telegram: not on after the chat was found");
+  // «Найти чат заново»: the code again, and «Найти чат» by hand
+  await page.locator('[data-focus-key="ntf-refind"]').click(); await page.waitForTimeout(300);
+  await page.locator('[data-focus-key="ntf-find"]').click(); await page.waitForTimeout(500);
+  check(await page.locator('[data-focus-key="ntf-test"]').count() === 1, "telegram: not on after «Найти чат»");
   card = await page.locator('[data-focus-key="notify"]').innerText();
   check(/Сводка за неделю/.test(card), "telegram: no weekly summary among the events");
   await page.locator('[data-focus-key="ntf-summary"]').click(); await page.waitForTimeout(400);
@@ -144,7 +152,7 @@ const settingsSystem = async (page) => {
   await page.locator(".drawer .btn.primary").last().click(); await page.waitForTimeout(600);
   const sch = await page.evaluate(() => S.cfg.sections.find((s) => s.name === "Заблокированное").schedule);
   check(sch && sch.from === "22:00" && sch.to === "07:00" && sch.days.join() === "0,1,2,3,4", "schedule: not in the draft: " + JSON.stringify(sch));
-  check(/по расписанию/.test(await page.locator("#content").innerText()), "schedule: the sections list does not say it");
+  check(await page.locator("#content .sched-chip", { hasText: "Пн–Пт 22:00–07:00" }).count() === 1, "schedule: the sections list does not say it");
   // no day: «Готово» stops on the days
   await page.evaluate(() => editSection(S.cfg.sections.find((s) => s.name === "Заблокированное"), undefined, undefined, "cond")); await page.waitForTimeout(500);
   const fold2 = page.locator(".drawer details.fold").last();

@@ -333,15 +333,21 @@ function notifyCard() {
   // 0.4.9: the chat is the one that sends this router's code: a stranger who found the bot cannot take the alerts
   const bindStep = (again) => {
     const link = d.bot_name ? "https://t.me/" + d.bot_name + "?start=" + d.code : null;
-    const find = async () => {
-      const r = await ntfAction("find-chat", {}, "find");
-      if (r && r.found) { N.rebind = false; toast(T("Чат найден: ") + r.found.name, "ok"); render(); focusKey("ntf-test"); }
+    const found = (r) => { N.rebind = false; toast(T("Чат найден: ") + r.found.name, "ok"); render(); focusKey("ntf-test"); };
+    const find = async () => { const r = await ntfAction("find-chat", {}, "find"); if (r && r.found) found(r); };
+    // 0.4.9: back from Telegram after «Запустить», the chat is looked for once without a click; quietly,
+    // since the code may not have been sent yet (then «Найти чат» says why)
+    const back = () => {
+      window.removeEventListener("focus", back);
+      if (N.busy || (N.data && N.data.chat_id && !N.rebind)) return;
+      api("notify/find-chat", { method: "POST", body: {} }).then((r) => { if (r && r.found) { N.data = r; found(r); } }).catch(() => {});
     };
     return [
       h("p", {}, again ? T("Чтобы сменить чат, отправьте боту код из этого роутера — так никто другой не подключится к уведомлениям.")
         : T("Бот сохранён. Осталось связать его с вашим чатом: отправьте боту код — так никто другой не подключится к уведомлениям.")),
       h("ol", { class: "ntf-steps" },
-        link ? h("li", {}, T("Откройте "), h("a", { href: link, target: "_blank", rel: "noopener", "data-focus-key": "ntf-link" }, "@" + d.bot_name),
+        link ? h("li", {}, T("Откройте "), h("a", { href: link, target: "_blank", rel: "noopener", "data-focus-key": "ntf-link",
+          onclick: () => { window.removeEventListener("focus", back); window.addEventListener("focus", back); } }, "@" + d.bot_name),
           T(" и нажмите «Запустить» — код уйдёт сам. Или отправьте его вручную: ")) : h("li", {}, T("Откройте бота в Telegram и отправьте ему код: ")),
         h("li", {}, T("Код: "), h("b", { class: "mono ntf-code", "data-no-mask": "" }, d.code), " ",
           h("button", { class: "btn small", type: "button", onclick: () => copyText(d.code) }, T("Копировать"))),

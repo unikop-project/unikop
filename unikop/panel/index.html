@@ -834,7 +834,11 @@ kbd{opacity:1}.btn.primary kbd{border-color:rgba(255,255,255,.55)}
 .skel-row{display:flex;gap:24px;padding:12px 0;border-bottom:1px solid var(--border)}
 /* cards */
 .srv-state{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:12px}
-.sched{display:grid;gap:10px}.sched-days{display:flex;flex-wrap:wrap;gap:6px 16px}.sched-time{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap}.sched-at{display:inline-flex;align-items:center;gap:8px}.sched-time input{width:auto;min-width:7.5em}
+.chip.sched-chip{white-space:nowrap}.sched{display:grid;gap:10px}.sched-days{display:flex;flex-wrap:wrap;gap:6px 16px}.sched-time{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap}.sched-at{display:inline-flex;align-items:center;gap:8px}.sched-time input{width:auto;min-width:7.5em}
+/* 0.4.9: seven days side by side under a thumb: each day a 40px row to hit */
+@media (pointer:coarse){.sched-days{gap:0 6px}.sched-days label{min-height:40px;padding:0 6px}
+  /* a 40px switch beside its words: the words in its middle, not at its top edge */
+  label.checks{align-items:center}label.checks>.switch{margin-top:0}}
 .srv-speed{margin-bottom:12px}.srv-speed .toolbar{margin:0}.srv-speed-out{margin:8px 0 0}.srv-speed .hint{margin:6px 0 0}
 .srv-help{margin-top:16px}
 .hb-sub{color:var(--faint)}
@@ -2631,9 +2635,11 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "возможно": "maybe",
 "возможно, ": "maybe ",
 "возможно: ": "possibly: ",
+"воскресенье": "Sunday",
 "вручную": "manual",
 "вся зона": "whole zone",
 "вся подсеть ": "the whole subnet ",
+"вторник": "Tuesday",
 "вход «": "entry \"",
 "выбор серверов": "server choice",
 "выбрано": "selected",
@@ -2792,6 +2798,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "подписка · ": "subscription · ",
 "подсети": "subnets",
 "получено ": "received ",
+"понедельник": "Monday",
 "порт ": "port ",
 "порт подходит под секцию ": "the port matches the section ",
 "порты": "ports",
@@ -2825,6 +2832,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "прокси в системе роутера не пропустил запрос": "the proxy set in the router's system refused the request",
 "пропал интернет через ядро": "the internet through the core was lost",
 "пропал интернет через ядро и перестал отвечать DNS устройств": "the internet through the core was lost and the devices' DNS stopped answering",
+"пятница": "Friday",
 "работает ": "running for ",
 "работала до ": "ran until ",
 "раз": "times",
@@ -2895,9 +2903,11 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "список": "list",
 "список ": "list ",
 "список не обновился": "list not updated",
+"среда": "Wednesday",
 "срок истёк ": "expired ",
 "ссылка": "link",
 "старейший обновлён ": "oldest updated ",
+"суббота": "Saturday",
 "текущий выбор": "current choice",
 "только ": "only ",
 "только для устройств": "only for devices",
@@ -2935,6 +2945,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "через первый отвечающий из:": "through the first answering of:",
 "через самый быстрый из:": "through the fastest of:",
 "через сервер": "via server",
+"четверг": "Thursday",
 "шаблон": "pattern",
 "↑ Отдано": "↑ Sent",
 "↓ Получено": "↓ Received"
@@ -5276,7 +5287,7 @@ VIEWS.sections = () => {
           h("td", {}, h("div", { class: "cell-main" }, sectionIco(s), h("div", { class: "cell-text" }, rowLink(s.name, () => editSection(s), "sec:" + i, keys(i)),
             change ? h("span", { class: "chip mark" }, change === "new" ? T("новая") : T("изменена")) : null,
             s.enabled === false ? h("span", { class: "chip" }, T("выключена")) : null,
-            s.enabled !== false && s.schedule ? h("span", { class: "chip", title: schedText(s.schedule) }, T("по расписанию")) : null,
+            s.enabled !== false && s.schedule ? h("span", { class: "chip sched-chip" }, h("span", { class: "visually-hidden" }, T("по расписанию") + ": "), schedText(s.schedule)) : null,
             h("div", { class: "show-sm muted" }, condSummary(s)),
             h("div", { class: "show-sm" }, actionChip(s), warningChips(s, i)),
             h("div", { class: "show-md muted" }, condSummary(s), warningChips(s, i))))),
@@ -5330,6 +5341,7 @@ const portsOk = (p) => !String(p || "").trim() || (PORTS_RE.test(p) && String(p)
 const STEPS = [["cond", "Что попадает"], ["route", "Куда отправлять"], ["place", "Место в списке"]];
 const TIME_OK = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ""));
 const DAY_NAMES = () => [T("Пн"), T("Вт"), T("Ср"), T("Чт"), T("Пт"), T("Сб"), T("Вс")];
+const DAY_FULL = () => [T("понедельник"), T("вторник"), T("среда"), T("четверг"), T("пятница"), T("суббота"), T("воскресенье")];
 function schedText(sch) {
   const d = [...(sch.days || [])].sort(), names = DAY_NAMES();
   const runs = [];
@@ -5346,9 +5358,9 @@ function scheduleField(w, paint) {
   tg.querySelector("input").dataset.focusKey = "sched-on";
   const sw = h("label", { class: "checks" }, tg, T("Работает только по расписанию"));
   if (!on) return field(T("Расписание"), sw, T("Например, игровые сервисы — только по выходным, рабочие — по будням днём."));
-  const sch = w.schedule, names = DAY_NAMES();
+  const sch = w.schedule, names = DAY_NAMES(), full = DAY_FULL();
   const days = h("div", { class: "checks sched-days", role: "group", "aria-label": T("Дни") }, names.map((n, i) => h("label", {},
-    h("input", { type: "checkbox", checked: sch.days.includes(i), "data-focus-key": i ? null : "sched-days", "data-field": i ? null : "sched-days",
+    h("input", { type: "checkbox", checked: sch.days.includes(i), "aria-label": full[i], "data-focus-key": i ? null : "sched-days", "data-field": i ? null : "sched-days",
       onchange: (e) => { sch.days = sch.days.filter((x) => x !== i); if (e.target.checked) sch.days.push(i); sch.days.sort(); } }), n)));
   const time = (k, label) => h("label", { class: "sched-at" }, label, " ", h("input", { type: "time", value: sch[k], step: 60, "data-field": "sched-" + k, "data-focus-key": "sched-" + k,
     onchange: (e) => { sch[k] = e.target.value.slice(0, 5); paint(); focusKey("sched-" + k); } }));
@@ -6849,15 +6861,19 @@ function notifyCard() {
   }
   const bindStep = (again) => {
     const link = d.bot_name ? "https://t.me/" + d.bot_name + "?start=" + d.code : null;
-    const find = async () => {
-      const r = await ntfAction("find-chat", {}, "find");
-      if (r && r.found) { N.rebind = false; toast(T("Чат найден: ") + r.found.name, "ok"); render(); focusKey("ntf-test"); }
+    const found = (r) => { N.rebind = false; toast(T("Чат найден: ") + r.found.name, "ok"); render(); focusKey("ntf-test"); };
+    const find = async () => { const r = await ntfAction("find-chat", {}, "find"); if (r && r.found) found(r); };
+    const back = () => {
+      window.removeEventListener("focus", back);
+      if (N.busy || (N.data && N.data.chat_id && !N.rebind)) return;
+      api("notify/find-chat", { method: "POST", body: {} }).then((r) => { if (r && r.found) { N.data = r; found(r); } }).catch(() => {});
     };
     return [
       h("p", {}, again ? T("Чтобы сменить чат, отправьте боту код из этого роутера — так никто другой не подключится к уведомлениям.")
         : T("Бот сохранён. Осталось связать его с вашим чатом: отправьте боту код — так никто другой не подключится к уведомлениям.")),
       h("ol", { class: "ntf-steps" },
-        link ? h("li", {}, T("Откройте "), h("a", { href: link, target: "_blank", rel: "noopener", "data-focus-key": "ntf-link" }, "@" + d.bot_name),
+        link ? h("li", {}, T("Откройте "), h("a", { href: link, target: "_blank", rel: "noopener", "data-focus-key": "ntf-link",
+          onclick: () => { window.removeEventListener("focus", back); window.addEventListener("focus", back); } }, "@" + d.bot_name),
           T(" и нажмите «Запустить» — код уйдёт сам. Или отправьте его вручную: ")) : h("li", {}, T("Откройте бота в Telegram и отправьте ему код: ")),
         h("li", {}, T("Код: "), h("b", { class: "mono ntf-code", "data-no-mask": "" }, d.code), " ",
           h("button", { class: "btn small", type: "button", onclick: () => copyText(d.code) }, T("Копировать"))),
@@ -8071,7 +8087,9 @@ function serverDrawer(secName, tag) {
       : delayNow === 0 || (probed && !delayNow) ? verdict("err", T("Не отвечает на проверку") + (errs.length ? T(", за 15 мин ") + nErr : ""), age)
       : errs.length ? verdict("warn", T("За 15 мин ") + nErr, h("span", { class: "muted" }, T(" · ещё не проверялся")))
       : h("span", { class: "muted" }, T("Ещё не проверялся"));
-    const test = rt ? h("button", { class: "btn small", type: "button", "data-focus-key": "srv-test", disabled: !!(probe && probe.busy), onclick: async () => {
+    const waiting = (on) => (on ? { "aria-disabled": "true", "aria-busy": "true" } : {});
+    const test = rt ? h("button", { class: "btn small", type: "button", "data-focus-key": "srv-test", ...waiting(probe && probe.busy), onclick: async () => {
+      if (probe && probe.busy) return;
       probe = { busy: true }; paint(); focusKey("srv-test");
       try { probe = await api("proxies/test", { method: "POST", body: { tag } }); }
       catch (er) { probe = { error: plainError(er.message).text }; }
@@ -8083,14 +8101,15 @@ function serverDrawer(secName, tag) {
       try { speed[t] = await api("proxies/speed", { method: "POST", body: { tag: t } }); }
       catch (er) { speed[t] = { error: plainError(er.message).text }; }
       paint(); focusKey(key);
+      announce((t === "direct" ? T("Напрямую: ") : T("Через сервер: ")) + said(speed[t]));
     };
     const said = (r) => r.busy ? T("замеряю…") : r.error ? r.error : r.seconds ? fmtRate(r.bytes / r.seconds) : "—";
     const mine = speed[tag], direct = speed.direct, busy = Object.values(speed).some((x) => x.busy);
     const speedRow = rt ? h("div", { class: "srv-speed" },
       h("div", { class: "toolbar wrap" },
-        h("button", { class: "btn small", type: "button", "data-focus-key": "srv-speed", disabled: busy || null, onclick: () => measure(tag, "srv-speed") },
+        h("button", { class: "btn small", type: "button", "data-focus-key": "srv-speed", ...waiting(busy), onclick: () => measure(tag, "srv-speed") },
           mine && mine.busy ? T("Замеряю…") : T("Замерить скорость")),
-        mine && mine.seconds ? h("button", { class: "btn small", type: "button", "data-focus-key": "srv-speed-direct", disabled: busy || null,
+        mine && mine.seconds ? h("button", { class: "btn small", type: "button", "data-focus-key": "srv-speed-direct", ...waiting(busy),
           onclick: () => measure("direct", "srv-speed-direct") }, direct && direct.busy ? T("Замеряю…") : T("Сравнить с «напрямую»")) : null),
       mine || direct ? h("p", { class: "srv-speed-out", role: "status" },
         mine ? [T("Через сервер: "), h("b", { class: mine.error ? "st-error" : "" }, said(mine))] : null,
