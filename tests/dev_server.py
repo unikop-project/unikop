@@ -19,6 +19,7 @@ sys.path.insert(0, HERE)
 
 from unikop import api, core  # noqa: E402
 from test_api import FakeClash  # noqa: E402
+from unikop.history import History  # noqa: E402
 
 
 class DemoClash(FakeClash):
@@ -133,6 +134,64 @@ def demo_clients(hist, now):
         {"ts": now - 120, "first": now - 120, "level": "error", "text": "inbound/tun[in-main]: process connection from 192.168.0.31:50012: dns: lookup googlevideo.com: no such host",
          "source": "192.168.0.31", "host": "googlevideo.com", "port": "", "outbound": ""}]
     hist.record_traffic = lambda conns, now=None: None  # keep the demo numbers
+
+
+class DemoHistory(History):
+    """История демо не стареет: данные созданы один раз при запуске, а на каждом чтении все их отметки
+    времени сдвигаются вперёд на время, прошедшее с запуска (целыми минутами — точки графика остаются
+    на границах минут). Иначе через 15 минут ошибки уходят из окна «за 15 минут», и на «Мониторе»
+    не остаётся ни сайтов, ни адресов, а график устройств и «замер» отстают от часов."""
+
+    def __init__(self):
+        super().__init__()
+        self.made = None  # время, к которому привязаны демо-данные; None — пока их нет
+
+    def catch_up(self, now=None):
+        if self.made is None:
+            return
+        shift = int((now if now is not None else _time.time()) - self.made) // 60 * 60
+        if shift <= 0:
+            return
+        with self.lock:
+            self.made += shift
+            for pts in self.series.values():
+                for p in pts:
+                    p[0] += shift
+            for e in self.events:
+                e["ts"] += shift
+            for cl in self.clients.values():
+                for p in cl["series"]:
+                    p[0] += shift
+                for h in cl["hosts"].values():
+                    h[1] += shift
+            for c in self.closed:
+                c["start"] += shift
+                c["end"] += shift
+            for e in self.errors:
+                e["ts"] += shift
+                e["first"] += shift
+            if self.last_read is not None:
+                self.last_read += shift
+
+    def snapshot(self, since=None):
+        self.catch_up()
+        return super().snapshot(since)
+
+    def clients_snapshot(self, since=None, now=None):
+        self.catch_up(now)
+        return super().clients_snapshot(since, now)
+
+    def forget_clients(self, ip=None, ips=None, now=None):
+        self.catch_up(now)
+        return super().forget_clients(ip, ips, now)
+
+    def live_total(self):
+        self.catch_up()
+        return super().live_total()
+
+    def connlog(self):
+        self.catch_up()
+        return super().connlog()
 
 
 def demo_journal(run):
@@ -363,8 +422,7 @@ def main(port):
     core.run = demo_updates(demo_journal(core.run))
     demo_debug()
     demo_cheburcheck()
-    from unikop.history import History
-    hist = History()
+    hist = DemoHistory()
     import random
     import time as _t
     now = int(_t.time())
@@ -377,6 +435,7 @@ def main(port):
                      nl: {"history": [{"delay": d1 or 0}]}, de: {"history": [{"delay": random.randint(100, 140)}]}},
                     now=now - i * 60)
     demo_clients(hist, now)
+    hist.made = now
     clash = http.server.HTTPServer(("127.0.0.1", 0), DemoClash)
     threading.Thread(target=clash.serve_forever, daemon=True).start()
     core.CLASH = "http://127.0.0.1:%d" % clash.server_address[1]
