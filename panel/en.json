@@ -212,6 +212,7 @@
  "«Применить» перезапустит службу unikop: соединения прервутся на пару секунд.": "\"Apply\" restarts the unikop service: connections drop for a couple of seconds.",
  "«Проверить» разберёт сохранённую ссылку снова.": "\"Check\" parses the saved link again.",
  "«Проверить» разберёт сохранённый конфиг снова.": "\"Check\" parses the saved config again.",
+ "«Сервер секции не отвечает»": "\"A section's server does not answer\"",
  "«Трафик» → соединения: предыдущая и следующая строка": "\"Traffic\" → connections: previous and next row",
  "«Трафик» → соединения: следующая ошибка (Shift+E — предыдущая)": "\"Traffic\" → connections: next error (Shift+E: previous)",
  "«Трафик»: соединения": "\"Traffic\": connections",

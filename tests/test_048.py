@@ -177,12 +177,15 @@ class InstallArgs(unittest.TestCase):
         self.assertEqual(self.run_args("--mirror", "https://gh-proxy.com"), (0, "https://gh-proxy.com/||1|0"))
         self.assertEqual(self.run_args("--proxy=192.168.1.5:3128"), (0, "|http://192.168.1.5:3128|0|1"))
         self.assertEqual(self.run_args("--proxy", "http://proxy.lan:8080/"), (0, "|http://proxy.lan:8080/|0|1"))
+        self.assertEqual(self.run_args("--proxy", "h:65535")[0], 0)
+        self.assertEqual(self.run_args("--proxy", "h:0080")[0], 0)  # Python reads it as 80 too
         self.assertEqual(self.run_args(env={"UNIKOP_MIRROR": ""}), (0, "||1|0"))  # an empty value clears it
 
     def test_values_unikop_would_refuse_stop_at_once(self):
         for args in (["--mirror", "http://gh-proxy.com/"], ["--mirror", "https://u:p@x.com/"], ["--mirror", "https://x.com/?a=1"],
                      ["--mirror", "-K/etc/passwd"], ["--proxy", "socks5://h:1080"], ["--proxy", "http://u:p@h:3128"],
-                     ["--proxy", "h"], ["--proxy", "h:"], ["--proxy", "h:80x"], ["--proxy", "http://h:3128/path"], ["--mirror"]):
+                     ["--proxy", "h"], ["--proxy", "h:"], ["--proxy", "h:80x"], ["--proxy", "http://h:3128/path"],
+                     ["--proxy", "h:0"], ["--proxy", "h:000"], ["--proxy", "h:65536"], ["--proxy", "h:99999999999"], ["--mirror"]):
             code, out = self.run_args(*args)
             self.assertEqual(code, 2, (args, out))
             if args != ["--mirror"]:
@@ -201,6 +204,11 @@ class Health(Root):
             "fo:ut:A": {"mode": "direct", "fails": 3}, "fo:ut:B": {"mode": "target", "ok": 2},
             "fo:ut:C": {"mode": "target", "fails": 1}, "fb:x": {"ok": {}, "fails": {}}}))
         self.assertEqual(core.failover_health(), {"ut:A": "down", "ut:B": "up"})
+        core.write_atomic(core.health_path(), json.dumps(["not", "a", "dict"]))
+        self.assertEqual(core.failover_health(), {})  # a broken file does not stop the alerts
+        self.assertEqual(core.failover_targets(), set())
+        core.write_atomic(core.P.run_config, json.dumps({"outbounds": [{"tag": "fo:ut:A", "type": "selector"}, {"tag": "ut:A"}, {"tag": "direct"}]}))
+        self.assertEqual(core.failover_targets(), {"ut:A"})
         core.write_atomic(os.path.join(core.P.run, "dns-health.json"), json.dumps({"oks": 0, "fails": 1}))
         self.assertIsNone(core.dns_health())
         core.write_atomic(os.path.join(core.P.run, "dns-health.json"), json.dumps({"down": True, "oks": 1}))
@@ -217,13 +225,17 @@ class Telegram(Root):
         from unikop import notify
         self.n = notify
         self.saved_core = (core.service_state, core.failover_health, core.run_dns_port, core.dns_health,
-                           core.applied_revision, core.load_config, core.subscription_info)
+                           core.applied_revision, core.load_config, core.subscription_info, core.failover_targets)
         # down: servers the health check found dead; up: checked and answering; neither: not checked yet
         self.svc, self.down, self.up, self.subs, self.dns = "active", {}, set(), {}, None
         core.service_state = lambda: self.svc
         core.failover_health = lambda: dict({t: "up" for t in self.up}, **{t: "down" for t in self.down})
-        core.run_dns_port = lambda: 53 if self.dns else None
+        self.dns_on = False  # DNS of the devices through the core
+        core.run_dns_port = lambda: 53 if self.dns_on else None
         core.dns_health = lambda: self.dns
+        # servers the running config watches: those checked, plus self.watched (not checked yet)
+        self.watched = set()
+        core.failover_targets = lambda: set(self.down) | set(self.up) | self.watched
         core.applied_revision = lambda: "r"
         core.load_config = lambda: {}
         core.subscription_info = lambda cfg: self.subs
@@ -245,7 +257,7 @@ class Telegram(Root):
     def tearDown(self):
         self.n._call = self.real_call
         (core.service_state, core.failover_health, core.run_dns_port, core.dns_health,
-         core.applied_revision, core.load_config, core.subscription_info) = self.saved_core
+         core.applied_revision, core.load_config, core.subscription_info, core.failover_targets) = self.saved_core
         from unikop import update
         update.cached = self.saved_cached
         super().tearDown()
@@ -268,6 +280,8 @@ class Telegram(Root):
     def test_another_bot_forgets_the_chat_and_quiet_hours_are_numbers(self):
         # review of 0.4.8: a new bot has never talked to the old chat; «08-8» is «8-8», not a whole-day mute
         self.n.save(token=self.TOKEN, chat_id="42")
+        same_bot = self.TOKEN.split(":")[0] + ":" + "C" * 35  # revoked and reissued: the same bot
+        self.assertEqual(self.n.save(token=same_bot)["chat_id"], "42")
         info = self.n.save(token="987654321:" + "B" * 35)
         self.assertEqual(info["chat_id"], "")
         self.assertEqual(self.n.save(token=self.TOKEN, chat_id="43")["chat_id"], "43")  # both at once: kept
@@ -291,14 +305,14 @@ class Telegram(Root):
     def test_back_only_from_a_check_that_went_through(self):
         # review of 0.4.8: a core crash or an apply wipes the health state; a dead server is not «снова отвечает»
         self.n.save(token=self.TOKEN, chat_id="42")
-        self.dns = "up"
+        self.dns, self.dns_on = "up", True
         self.tick(1000)
         self.down, self.dns = {"ut:VPN": {"mode": "direct"}}, "down"
         self.assertEqual(self.tick(1030), 2)
         self.svc = "failed"  # the core crashed: nothing is checked
         self.down, self.dns = {}, None
         self.tick(1060)
-        self.svc = "active"  # restarted (or applied): the health state is empty
+        self.svc, self.watched = "active", {"ut:VPN"}  # restarted (or applied): the health state is empty
         self.tick(1090)
         self.assertEqual(len(self.sent), 2, self.sent)
         self.down = {"ut:VPN": {"mode": "direct"}}  # checked again: still dead, and that is no news
@@ -307,6 +321,22 @@ class Telegram(Root):
         self.down, self.up, self.dns = {}, {"ut:VPN"}, "up"  # a check went through
         self.assertEqual(self.tick(1150), 2)
         self.assertIn("«VPN» снова отвечает", " ".join(self.sent[-2:]))
+
+    def test_a_server_nothing_watches_any_more_is_forgotten(self):
+        # review of 0.4.8: a section set to «Блокировать» (or deleted) while its server was down; back to
+        # «Напрямую» with the server still dead, the alert comes again — not «снова отвечает» weeks later
+        self.n.save(token=self.TOKEN, chat_id="42")
+        self.dns, self.dns_on = "up", True
+        self.tick(1000)
+        self.down, self.dns = {"ut:VPN": {"mode": "direct"}}, "down"
+        self.assertEqual(self.tick(1030), 2)
+        self.down, self.dns, self.dns_on = {}, None, False  # «Блокировать», and DNS on UniFi's: nothing watches them
+        self.tick(1060)
+        self.assertNotIn("server:ut:VPN", self.n._read_state()["seen"])
+        self.assertNotIn("dns", self.n._read_state()["seen"])
+        self.down, self.dns, self.dns_on = {"ut:VPN": {"mode": "direct"}}, "down", True  # back: still dead
+        self.assertEqual(self.tick(1090), 2)
+        self.assertIn("«VPN» не отвечает", " ".join(self.sent[-2:]))
 
     def test_subscriptions_and_events_filter(self):
         self.n.save(token=self.TOKEN, chat_id="42", events=["server"])

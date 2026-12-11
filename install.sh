@@ -54,7 +54,12 @@ case "${UNIKOP_PROXY%/}" in
         _hp="${UNIKOP_PROXY#http://}"; _hp="${_hp%/}"
         case "$_hp" in
             *[!A-Za-z0-9.:-]*|*:*:*|*:|*:*[!0-9]*) printf -- '--proxy: http://host:port without a login or password\n' >&2; exit 2 ;;
-        esac ;;
+        esac
+        _port="${_hp##*:}"
+        while [ "${#_port}" -gt 1 ] && [ "${_port#0}" != "$_port" ]; do _port="${_port#0}"; done
+        if [ "${#_port}" -gt 5 ] || [ "$_port" -lt 1 ] || [ "$_port" -gt 65535 ]; then
+            printf -- '--proxy: the port is 1-65535\n' >&2; exit 2
+        fi ;;
     *) printf -- '--proxy: http://host:port without a login or password\n' >&2; exit 2 ;;
 esac
 
@@ -183,11 +188,14 @@ chmod 755 "$APP.new/bin/unikop"
 # --- where GitHub's files come from (0.4.8) -----------------------------------
 # Kept for the panel's updates and the core; exported so the commands below use it already.
 # 0.4.8: saved by the new code before it replaces the old one: a refused value leaves the old version in place.
-if [ "$MIRROR_GIVEN" = 1 ]; then
+# One call: both are saved or neither.
+if [ "$MIRROR_GIVEN" = 1 ] && [ "$PROXY_GIVEN" = 1 ]; then
+    export UNIKOP_MIRROR UNIKOP_PROXY
+    "$APP.new/bin/unikop" source --mirror "$UNIKOP_MIRROR" --proxy "$UNIKOP_PROXY" || die "$(t "неверное зеркало или прокси (см. выше)" "a wrong mirror or proxy (see above)")"
+elif [ "$MIRROR_GIVEN" = 1 ]; then
     export UNIKOP_MIRROR
     "$APP.new/bin/unikop" source --mirror "$UNIKOP_MIRROR" || die "$(t "неверное зеркало (см. выше)" "a wrong mirror (see above)")"
-fi
-if [ "$PROXY_GIVEN" = 1 ]; then
+elif [ "$PROXY_GIVEN" = 1 ]; then
     export UNIKOP_PROXY
     "$APP.new/bin/unikop" source --proxy "$UNIKOP_PROXY" || die "$(t "неверный прокси (см. выше)" "a wrong proxy (see above)")"
 fi

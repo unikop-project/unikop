@@ -311,7 +311,7 @@ function notifyCard() {
         if (!input.dataset.errorId) {
           const id = "err" + (++fieldSeq), msg = h("div", { class: "field-error", id }, T("Вставьте токен от @BotFather."));
           (input.closest(".field") || input.parentNode).append(msg);
-          input.setAttribute("aria-invalid", "true"); input.dataset.errorId = id; input.setAttribute("aria-describedby", id);
+          input.setAttribute("aria-invalid", "true"); input.dataset.errorId = id; input.setAttribute("aria-describedby", [input.getAttribute("aria-describedby"), id].filter(Boolean).join(" "));
           input.addEventListener("input", () => unmarkError(input), { once: true });
         }
         input.focus();
@@ -356,10 +356,10 @@ function notifyCard() {
       btn(T("Найти чат заново"), async () => { const r = await ntfAction("find-chat", {}, "find"); if (r && r.found) toast(T("Чат найден: ") + r.found.name, "ok"); }, "", "ntf-refind", "find")),
     h("div", { class: "sub-h" }, T("О чём писать")),
     h("div", { class: "ntf-events" }, NTF_EVENTS.map(([k, label]) => h("label", { class: "checks" },
-      toggle(events.has(k), (v) => setEvents(k, v), { inLabel: true }), label(),
-      // 0.4.8: with «Блокировать» there is no switch to direct, and nothing watches the servers
-      k === "server" && S.cfg && (S.cfg.settings || {}).on_failure === "block"
-        ? h("span", { class: "muted" }, " — " + T("не приходит: в «Поведение трафика» выбрано «Блокировать трафик секции»")) : null))),
+      toggle(events.has(k), (v) => setEvents(k, v), { inLabel: true }), label()))),
+    // 0.4.8: with «Блокировать» there is no switch to direct, and nothing watches the servers
+    S.cfg && (S.cfg.settings || {}).on_failure === "block"
+      ? h("p", { class: "hint muted" }, T("«Сервер секции не отвечает»") + " " + T("не приходит: в «Поведение трафика» выбрано «Блокировать трафик секции»")) : null,
     field(T("Тихие часы"), select(d.quiet || "", NTF_QUIET.map(([v, t]) => ({ v, t: t() })), { "data-focus-key": "ntf-quiet", onchange: (e) => ntfAction("", { quiet: e.target.value }, "quiet") }),
       T("Сообщения приходят и ночью, но без звука.")),
     h("details", { class: "ntf-more" }, h("summary", {}, T("Если Telegram недоступен")),

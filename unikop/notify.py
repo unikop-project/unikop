@@ -34,7 +34,7 @@ EVENTS = ("server", "subscription", "dns", "service", "rollback", "update")
 API = "https://api.telegram.org"
 TOKEN_RE = re.compile(r"^\d{5,12}:[A-Za-z0-9_-]{30,50}$")
 QUIET_RE = re.compile(r"^(\d{1,2})-(\d{1,2})$")
-SEND_BUDGET = 25  # seconds of one timer run spent on sending
+SEND_BUDGET = 25  # after this many seconds of a timer run no new message is started (one may take ~20 s)
 MAX_PER_TICK = 6
 SERVICE_GRACE = 120  # a restart or an apply takes the core down for seconds: not an alert
 
@@ -91,8 +91,9 @@ def save(token=None, chat_id=None, events=None, quiet=None, api=None):
             _write_state({})
             return info()
         if token != s.get("token"):
-            # 0.4.8: another bot has never talked to the old chat: «Найти чат» comes back
-            if s.get("token") and chat_id is None:
+            # 0.4.8: another bot has never talked to the old chat: «Найти чат» comes back. A new token of
+            # the same bot (revoked in @BotFather) keeps it: the id before «:» is the bot's.
+            if s.get("token") and chat_id is None and token.split(":", 1)[0] != s["token"].split(":", 1)[0]:
                 s.pop("chat_id", None)
                 s.pop("chat_name", None)
             s["token"] = token
@@ -350,9 +351,15 @@ def tick(now=None, send_fn=None):
         if back:
             msgs.append((key, BACK[kind](key.split(":", 1)[-1]), True))
     new_seen = {k: v for k, (v, _) in cur.items() if v not in quiet_values}
-    # 0.4.8: a server or DNS not checked yet (the core is down or just restarted) keeps what was seen
+    # 0.4.8: a server or DNS not checked yet (the core is down or just restarted) keeps what was seen —
+    # while something still watches it: a section deleted or set to «Блокировать», DNS set to UniFi's,
+    # forget it, or its next «не отвечает» would never be said
+    active = core.service_state() == "active"
+    watched = core.failover_targets() if active else set()
     for key, value in seen.items():
-        if key.split(":", 1)[0] in ("server", "dns") and key not in cur:
+        kind, _, tag = key.partition(":")
+        if kind in ("server", "dns") and key not in cur and \
+                (not active or (tag in watched if kind == "server" else bool(core.run_dns_port()))):
             new_seen[key] = value
     if first:
         msgs = []  # alerts just turned on: what is, is noted

@@ -92,7 +92,7 @@ async function open(browser, routes = {}) {
       const b = document.querySelector('[data-focus-key="shot"]');
       return { label: b && b.getAttribute("aria-label"), text: b && b.textContent.trim(), empty: [...document.querySelectorAll("#content th")].filter((th) => !th.textContent.trim() && !th.querySelector("input,button")).length };
     });
-    check(!a.label && /Для скриншота/.test(a.text), page2 + " " + w + ": the screenshot button's name is not its word: " + JSON.stringify(a));
+    check(!a.label && await p.getByRole("button", { name: "Для скриншота", exact: true }).count() === 1, page2 + " " + w + ": the screenshot button's name is not its word: " + JSON.stringify(a));
     check(a.empty === 0, page2 + " " + w + ": " + a.empty + " table header(s) without text");
     await c.close();
   }
@@ -205,7 +205,7 @@ async function open(browser, routes = {}) {
   check(/@my_home_bot/.test(card) && /«Owner»/.test(card), "telegram: the bot and the chat are not named");
   // review: with «Блокировать» the server alert never comes, and the card says so
   await page.evaluate(() => { ST().on_failure = "block"; render(); }); await page.waitForTimeout(300);
-  check(/не приходит: в «Поведение трафика»/.test(await page.locator(".ntf-events").innerText()), "telegram: «Блокировать» and the server alert that never comes");
+  check(/«Сервер секции не отвечает» не приходит: в «Поведение трафика»/.test(await page.locator('[data-focus-key="notify"]').innerText()), "telegram: «Блокировать» and the server alert that never comes");
   await page.evaluate(() => { ST().on_failure = "direct"; render(); }); await page.waitForTimeout(300);
   // review: «Другой бот» with an empty field asks for the token; it does not turn alerts off
   const postsBefore = posts.length;

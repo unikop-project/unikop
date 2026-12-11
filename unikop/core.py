@@ -2548,13 +2548,25 @@ def failover_health():
     except UnikopError:
         return {}
     out = {}
-    for k, v in state.items():
+    for k, v in (state.items() if isinstance(state, dict) else ()):
         if k.startswith("fo:") and isinstance(v, dict):
             if v.get("mode") == "direct":
                 out[k[3:]] = "down"
-            elif v.get("ok", 0) >= 1:
+            elif isinstance(v.get("ok"), int) and v["ok"] >= 1:
                 out[k[3:]] = "up"
     return out
+
+
+def failover_targets():
+    """0.4.8: servers the running config watches (its fo: selectors). A section deleted or switched to
+    «Блокировать» has none: what alerts remembered of its server is forgotten."""
+    try:
+        sb = read_json(P.run_config, {}) if os.path.exists(P.run_config) else {}
+    except UnikopError:
+        return set()
+    outs = sb.get("outbounds") if isinstance(sb, dict) else None
+    return {o["tag"][3:] for o in (outs if isinstance(outs, list) else ())
+            if isinstance(o, dict) and isinstance(o.get("tag"), str) and o["tag"].startswith("fo:")}
 
 
 def dns_health():
