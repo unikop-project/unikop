@@ -233,6 +233,8 @@ async function testMember(g, tag, btn) {
   try {
     const r = await api("proxies/test", { method: "POST", body: { tag } });
     S.tested[tag] = { delay: r.delay || null, at: Date.now() };
+    // 0.4.9: the tile's number changes in place; the reader hears it
+    announce(memberLabel(g, tag) + ": " + (r.delay ? r.delay + T(" мс") : T("нет ответа")));
   } catch (er) { toast(plainError(er.message).text, "err"); }
   await loadRuntime(); render(); focusKey("srv-test:" + tag);
 }
@@ -243,6 +245,8 @@ async function testGroup(g, btn) {
     const r = await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} }) || {};
     const now = Date.now();
     g.members.forEach((m) => { if (!m.tag.includes(":") || m.tag.includes("/")) S.tested[m.tag] = { delay: r[m.tag] || null, at: now }; });
+    const ok = g.members.filter((m) => r[m.tag]).length;
+    announce(T("Задержка проверена: отвечают ") + ok + T(" из ") + g.members.length);
   } catch (er) { toast(plainError(er.message).text, "err"); }
   await loadRuntime(); render(); focusKey("grp-test:" + g.tag);
 }

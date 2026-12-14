@@ -69,6 +69,34 @@ function clearErrors(root) {
   root.querySelectorAll(".field-error,.form-error,.form-warn").forEach((e) => e.remove());
   root.querySelectorAll("[aria-invalid],[data-error-id]").forEach((el) => unmarkError(el));
 }
+// An error of the router under its field: aria-invalid, and the message the field's description.
+function markField(input, text) {
+  unmarkError(input);
+  const id = "err" + (++fieldSeq), msg = h("div", { class: "field-error", id }, text);
+  (input.closest(".field") || input.parentNode).append(msg);
+  input.setAttribute("aria-invalid", "true"); input.dataset.errorId = id;
+  input.setAttribute("aria-describedby", [input.getAttribute("aria-describedby"), id].filter(Boolean).join(" "));
+  input.addEventListener("input", () => unmarkError(input), { once: true });
+}
+// 0.4.9: a field of Settings that saves on its own button: what was typed stays through the redraws of
+// its card (a busy button, a failed save redrew it empty: a token from @BotFather copied again), and the
+// router's refusal of it stands under it, not only in a toast. Forgotten once saved (draftDone).
+const drafts = {}, draftErrs = {};
+function draftInput(key, saved, attrs) {
+  const el = h("input", Object.assign({}, attrs, { "data-focus-key": key, value: key in drafts ? drafts[key] : saved || "" }));
+  el.addEventListener("input", () => { drafts[key] = el.value; delete draftErrs[key]; });
+  if (draftErrs[key]) setTimeout(() => { if (el.isConnected) markField(el, draftErrs[key]); });
+  return el;
+}
+const draftDone = (...keys) => keys.forEach((k) => { delete drafts[k]; delete draftErrs[k]; });
+// another page: what was typed and not saved is dropped (back on Settings it would pass for the router's value)
+const draftsDrop = () => draftDone(...Object.keys(drafts), ...Object.keys(draftErrs));
+// the refusal of a save: under the field it names (or the first given), which takes the focus
+function draftFail(text, keys, pick) {
+  const k = (pick && keys.find(pick)) || keys[0];
+  draftErrs[k] = text;
+  focusKey(k);
+}
 function unmarkError(el) {
   el.removeAttribute("aria-invalid");
   const id = el.dataset.errorId;
@@ -403,7 +431,7 @@ async function srcipRun(after) {
   if (btn) hold(btn, T("Проверяю…"));
   const left = h("b", {}, "20");
   const live = h("div", { class: "toast", role: "status", "data-toast": "srcip" }, h("span", { class: "dot", "aria-hidden": "true" }),
-    h("span", {}, T("Проверяю адреса устройств, осталось "), left, T(" с. Откройте пару сайтов на устройстве из правила Policy Engine.")));
+    h("span", {}, T("Проверяю адреса устройств, осталось "), ...ticking(left), T(" с. Откройте пару сайтов на устройстве из правила Policy Engine.")));
   $("toasts").append(live);
   const t0 = Date.now(), tick = setInterval(() => { left.textContent = Math.max(0, 20 - Math.round((Date.now() - t0) / 1000)); }, 1000);
   try {

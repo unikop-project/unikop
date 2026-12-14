@@ -824,7 +824,7 @@ function listsStatus() {
         plural(items.length, "файл", "файла", "файлов"), " · ",
         none.length ? none.length + T(" не скачано") : T("старейший обновлён ") + fmtAgo(oldest),
         bad.length ? " · " + bad.length + T(" с ошибкой") : ""),
-      h("button", { class: "btn small", type: "button", "data-focus-key": "lists-now", disabled: L.busy, onclick: now }, icon("restart"), L.busy ? T("Обновляю…") : T("Обновить сейчас")),
+      h("button", { class: "btn small", type: "button", "data-focus-key": "lists-now", ...waitAttr(L.busy), onclick: now }, icon("restart"), L.busy ? T("Обновляю…") : T("Обновить сейчас")),
       h("button", { class: "btn small link-btn", type: "button", "aria-expanded": String(L.open), onclick: () => { L.open = !L.open; render(); } }, L.open ? T("Скрыть") : T("Подробнее"))),
     L.open ? h("div", { class: "table-wrap" }, h("table", { class: "ls-table" },
       h("thead", {}, h("tr", {}, h("th", {}, T("Список")), h("th", {}, T("Размер")), h("th", {}, T("Обновлён")))),
@@ -834,9 +834,11 @@ function listsStatus() {
 
 function languageCard() {
   // Saved on its own: nothing is rebuilt or restarted, and unsaved edits elsewhere stay as they are.
-  const pick = select(LANG, Object.entries(LANGS).map(([v, t]) => ({ v, t })), { onchange: async (e) => {
+  // 0.4.9: busy, not disabled, while it switches (the focus stayed on the page, not on the list)
+  const pick = select(LANG, Object.entries(LANGS).map(([v, t]) => ({ v, t })), { "data-focus-key": "lang", onchange: async (e) => {
     const lang = e.target.value;
-    e.target.disabled = true;
+    if (e.target.getAttribute("aria-busy") === "true") return;
+    e.target.setAttribute("aria-busy", "true"); e.target.setAttribute("aria-disabled", "true");
     try {
       // the dictionary first: saved English with no words for it would leave a Russian page under it
       if (!(await loadWords(lang))) throw new Error(T("не удалось загрузить перевод — проверьте связь с роутером"));
@@ -845,8 +847,9 @@ function languageCard() {
       const saved = JSON.parse(S.saved); saved.settings.language = lang; S.saved = JSON.stringify(saved);
       S.cfg.settings.language = lang;
       { const st2 = await api("state"); S.lists = st2.lists || S.lists; S.listSources = st2.list_sources || S.listSources; }  // list notes in the new language
+      S.historyAt = 0;  // the switch reasons in the history come in the language asked for: asked again
     } catch (er) { toast(plainError(er.message).text, "err"); }
-    render();
+    render(); focusKey("lang");
   } });
   return card(T("Язык"), null, null, h("div", { class: "card-body" },
     field(T("Язык интерфейса"), pick, T("Панель, сообщения об ошибках и карточка в Settings → VPN."))));
@@ -924,7 +927,7 @@ function coreCard() {
           c.name === "extended" && c.name !== cur ? h("span", { class: "chip ml-8" }, T("рекомендуется")) : null),
         h("div", { class: "fs-m mt-2" }, (notes[c.name] || [""])[0]),
         notes[c.name] ? h("div", { class: "muted fs-s mt-2" }, notes[c.name][1]) : null),
-      c.name === cur ? null : h("button", { class: "btn small", type: "button", "data-focus-key": "core-pick:" + c.name, disabled: S.busy,
+      c.name === cur ? null : h("button", { class: "btn small", type: "button", "data-focus-key": "core-pick:" + c.name, ...waitAttr(S.busy),
         onclick: () => { coreAsk = c.name; render(); focusKey("core-yes"); } }, T("Переключить…")))),
     askBox, others.length ? null : h("div", { class: "muted" }, T("Других ядер нет.")));
   return card(T("Ядро"), null, null, h("div", { class: "card-body core-body" }, state, more), { help: helpLink("cores", T("Ядро")) });
@@ -1002,22 +1005,27 @@ function routeViaDrawer(hosts) {
   const w = { section: (secs.find((s) => s.name === S.lastVia) || secs[0] || {}).name || "", apply: !others };
   const has = (sec, text) => condLines(sec.destinations).some((d) => d.split(/\s/)[0].toLowerCase() === text.toLowerCase());
   const body = h("div", {});
+  // 0.4.9: a toggle or a choice redraws the list: the focus comes back to that control (it fell out
+  // of the dialog to the page)
+  const keyed = (el, key) => { (el.querySelector("input,select") || el).dataset.focusKey = key; return el; };
   const paint = () => {
     const sec = secs.find((s) => s.name === w.section);
+    const key = body.contains(document.activeElement) && document.activeElement.dataset.focusKey;
     fill(body,
       secs.length ? null : h("p", { class: "banner warn" }, T("Нет включённой секции «Через сервер». Создайте её на странице «Секции».")),
       h("p", { class: "hint" }, T("Эти адреса не открываются напрямую — обычно их блокирует провайдер. Добавьте их в секцию, которая идёт через сервер: соединения с ними пойдут через VPN.")),
       h("div", { class: "via-list" }, pick.map((x, i) => {
         const text = line(x.host, x.mode), dup = sec && has(sec, text);
         return h("div", { class: "via-row" },
-          h("label", { class: "checks" }, toggle(x.on && !dup, (v) => { x.on = v; paint(); }, { inLabel: true, disabled: dup }), h("span", { class: "mono" }, x.host)),
+          h("label", { class: "checks" }, keyed(toggle(x.on && !dup, (v) => { x.on = v; paint(); }, { inLabel: true, disabled: dup }), "via-on:" + i), h("span", { class: "mono" }, x.host)),
           isV4(x.host) ? select(x.mode, [{ v: "one", t: T("только этот адрес") }, { v: "net", t: T("вся подсеть ") + line(x.host, "net") }], { "aria-label": T("Что добавить: ") + x.host, onchange: (e) => { x.mode = e.target.value; paint(); }, "data-focus-key": "via-mode:" + i })
             : h("span", { class: "muted small" }, isIp(x.host) ? T("адрес") : T("домен и поддомены")),
           dup ? h("span", { class: "muted small" }, T("уже в секции")) : null);
       })),
-      secs.length ? field(T("В секцию"), select(w.section, secs.map((s) => ({ v: s.name, t: s.name + " → " + routeSummary(s) })), { onchange: (e) => { w.section = e.target.value; paint(); } })) : null,
+      secs.length ? field(T("В секцию"), select(w.section, secs.map((s) => ({ v: s.name, t: s.name + " → " + routeSummary(s) })), { "data-focus-key": "via-sec", onchange: (e) => { w.section = e.target.value; paint(); } })) : null,
       !secs.length ? null : others ? h("p", { class: "hint" }, T("В черновике уже есть другие изменения (") + others + T("), поэтому адреса добавятся в черновик. Проверьте его и примените всё вместе."))
         : h("label", { class: "checks" }, toggle(w.apply, (v) => { w.apply = v; }, { inLabel: true }), T("Сразу применить (служба unikop перезапустится, соединения прервутся на пару секунд)")));
+    if (key) focusKey(key);
   };
   paint();
   drawer(T("Через сервер"), body, {
@@ -1044,7 +1052,13 @@ function serverDrawer(secName, tag) {
   let probe = null;  // the result of «Проверить сейчас»: {delay} or {busy} or {error}
   // 0.4.9: «Замерить скорость»: {tag: {busy} | {error} | {bytes, seconds}} for this server and «direct»
   const speed = {};
+  // 0.4.9: a redraw keeps the focus on the control that has a key (it fell to the page under the dialog)
   const paint = () => {
+    const key = body.contains(document.activeElement) && document.activeElement.dataset.focusKey;
+    draw();
+    if (key && !body.contains(document.activeElement)) focusKey(key);
+  };
+  const draw = () => {
     const rt = S.runtime && !S.runtime.error ? S.runtime : null;
     const groups = rt ? rt.groups.filter((g) => g.section === secName) : [];
     const now = Date.now() / 1000;
@@ -1080,6 +1094,7 @@ function serverDrawer(secName, tag) {
       try { probe = await api("proxies/test", { method: "POST", body: { tag } }); }
       catch (er) { probe = { error: plainError(er.message).text }; }
       paint(); focusKey("srv-test");
+      announce(probe.error || (probe.delay ? T("Работает") + " · " + probe.delay + T(" мс") : T("Не отвечает на проверку")));
     } }, T("Проверить сейчас")) : null;
     const measure = async (t, key) => {
       if (Object.values(speed).some((x) => x.busy)) return;
@@ -1119,7 +1134,7 @@ function serverDrawer(secName, tag) {
       errs.length ? h("div", { class: "toolbar" }, h("button", { class: "btn small", type: "button", onclick: () => {
         closeDrawer(true); Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connSrv: tag, connDev: "", filter: "" }); connAnnounce = true; render(); focusKey("conn-filter"); } }, T("Показать ошибки"))) : null,
       groups.map((g) => h("div", { class: "srv-group" },
-        h("div", { class: "sub-h" }, h("span", {}, T("Режим секции: ") + T(MODES[g.type]).toLowerCase()), h("button", { class: "btn small", type: "button", onclick: async (ev) => {
+        h("div", { class: "sub-h" }, h("span", {}, T("Режим секции: ") + T(MODES[g.type]).toLowerCase()), h("button", { class: "btn small", type: "button", "data-focus-key": "srv-group:" + g.tag, onclick: async (ev) => {
           const b = ev.currentTarget; if (!hold(b, T("Проверяю…"))) return;
           try { await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} }); await loadRuntime(); paint(); toast(T("Задержка проверена"), "ok"); }
           catch (er) { toast(plainError(er.message).text, "err"); release(b); } } }, T("Проверить все"))),
@@ -1128,7 +1143,8 @@ function serverDrawer(secName, tag) {
             h("td", {}, m.tag === tag ? h("b", {}, memberLabel(g, m.tag)) : memberLabel(g, m.tag), m.tag === g.now ? h("span", { class: "chip blue" }, T("сейчас")) : null),
             h("td", { class: "num" }, delayBadge(memberDelay(m).d, memberDelay(m).failed)),
             h("td", { class: "actions" }, g.type === "selector" && m.tag !== g.now ? h("button", { class: "btn small", type: "button", onclick: async () => {
-              try { await api("groups/" + encodeURIComponent(g.tag) + "/select", { method: "POST", body: { name: m.tag } }); await loadRuntime(); paint(); toast(T("Сервер переключён"), "ok"); }
+              try { await api("groups/" + encodeURIComponent(g.tag) + "/select", { method: "POST", body: { name: m.tag } }); await loadRuntime(); paint(); toast(T("Сервер переключён"), "ok");
+                focusKey("srv-group:" + g.tag); }  // the pressed button is gone: the group's own button
               catch (er) { toast(plainError(er.message).text, "err"); } } }, T("Переключить")) : null))))),
         g.type !== "selector" ? h("p", { class: "hint" }, g.type === "urltest" ? T("Сервер выбирается сам — самый быстрый из отвечающих. Чтобы выбирать вручную, смените режим в секции.") : T("Сервер выбирается по приоритету: следующий — когда предыдущий не отвечает.")) : null)),
       // What to do when it fails: a spare server, or the section direct for now (a draft edit, applied as usual).
@@ -1504,7 +1520,7 @@ function tipOn(el, content) {
   const move = (e) => { vizTip.style.left = Math.min(e.clientX + 12, innerWidth - vizTip.offsetWidth - 8) + "px"; vizTip.style.top = (e.clientY + 14) + "px"; };
   el.addEventListener("pointerenter", (e) => {
     if (!vizTip) { vizTip = h("div", { class: "viz-tip", role: "presentation" }); document.body.append(vizTip); }
-    fill(vizTip, content()); vizTip.hidden = false; move(e);
+    fill(vizTip, content()); vizTip.hidden = false; vizTip.anchor = el; move(e);
   });
   el.addEventListener("pointermove", move);
   el.addEventListener("pointerleave", () => { if (vizTip) vizTip.hidden = true; });
@@ -1565,7 +1581,7 @@ function devicesFoot(devs) {
   return h("div", { class: "card-body devices-foot", id: "devices-foot" }, keep, h("div", { class: "grow" }),
     ask ? h("div", { class: "toolbar", role: "group", "aria-label": T("Подтверждение") },
       h("span", {}, T("Убрать из списка: ") + plural(F.ips.length, "устройство", "устройства", "устройств") + T(" вместе с историей трафика?")),
-      h("button", { class: "btn small danger", type: "button", "data-focus-key": "dev-forget-yes", disabled: F.busy ? "" : null, onclick: () => forgetDevices({ ips: F.ips }) }, T("Забыть")),
+      h("button", { class: "btn small danger", type: "button", "data-focus-key": "dev-forget-yes", ...waitAttr(F.busy), onclick: () => forgetDevices({ ips: F.ips }) }, T("Забыть")),
       h("button", { class: "btn small", type: "button", "data-focus-key": "dev-forget-no", onclick: () => { F.ask = false; F.ips = null; refill("devices-foot", devicesFoot(deviceList())); focusKey("dev-forget"); } }, T("Отмена")))
     : h("button", { class: "btn small", type: "button", "data-focus-key": "dev-forget", disabled: idle ? null : "",
         title: idle ? null : T("Неактивных устройств нет"),
@@ -1636,9 +1652,9 @@ function devicesTable(devs) {
       h("th", { class: "hide-sm c-spark" }, T("Получено за 6 ч"), h("div", { class: "th-sub", title: T("Высота графиков одна для всех устройств: по самому загруженному из всех, не из показанных") }, T("одна шкала для всех"))), h("th", { class: "hide-sm" }, T("По секциям"))),
     ),
     h("tbody", {}, rows.map((d, i) => [
-      !d.active && (i === 0 ? S.devShow === "all" : rows[i - 1].active) ? h("tr", { class: "idle-head" }, h("td", { colspan: 6 },
+      !d.active && (i === 0 ? S.devShow === "all" : rows[i - 1].active) ? h("tr", { class: "idle-head", "data-row": "idle" }, h("td", { colspan: 6 },
         T("Неактивные"), h("span", { class: "muted" }, " · " + T("без трафика больше ") + Math.round(((S.clients && S.clients.active_seconds) || 600) / 60) + T(" мин")))) : null,
-      h("tr", { class: "clickable" + (d.active ? "" : " idle"), onclick: (e) => { if (!e.target.closest("button")) deviceDrawer(d.ip); } },
+      h("tr", { class: "clickable" + (d.active ? "" : " idle"), "data-row": d.ip, onclick: (e) => { if (!e.target.closest("button")) deviceDrawer(d.ip); } },
       h("td", {}, h("div", { class: "cell-main" }, rowIco(deviceIcon(d.name)), h("div", { class: "cell-text" },
         h("button", { type: "button", class: "row-link", "data-focus-key": "dev:" + d.ip, onclick: () => deviceDrawer(d.ip) }, d.name || d.ip),
         d.name ? h("div", { class: "dev-ip mono" }, d.ip) : null, errBadge(d.ip),
@@ -1667,18 +1683,23 @@ function skeleton(kind) {
   return h("div", { class: "card-body skel-rows", "aria-hidden": "true" }, [0, 1, 2].map(() => h("div", { class: "skel-row" }, bar("22%"), bar("14%"), bar("10%"), bar("30%"))));
 }
 // The router did not answer: what failed, a retry, and where to look next.
+// 0.4.9: redrawn every few seconds while the router stays silent, the same failure is an alert only
+// the first time (a screen reader read it out on every redraw); a new or a later one is said again.
+const failSeen = new Map();
 function loadFailed(what, err, retry) {
-  return h("div", { class: "banner err", role: "alert" }, h("div", { class: "grow" },
+  const k = what + "|" + err, now = Date.now(), seen = failSeen.get(k);
+  failSeen.set(k, now);
+  return h("div", { class: "banner err", role: seen && now - seen < 60000 ? null : "alert" }, h("div", { class: "grow" },
     h("div", { class: "title" }, what), h("div", {}, errorText(err)),
     h("div", { class: "hint" }, T("Если не проходит — журнал панели:"), " ", cmd("journalctl -u unikop-api -n 50"))),
-    h("button", { class: "btn small", type: "button", "data-focus-key": "retry", onclick: async (ev) => { if (!hold(ev.currentTarget)) return; await retry(); render(); focusKey("retry"); } }, T("Повторить")));
+    h("button", { class: "btn small", type: "button", "data-focus-key": "retry", onclick: async (ev) => { if (!hold(ev.currentTarget)) return; await retry(); failSeen.delete(k); render(); focusKey("retry"); } }, T("Повторить")));
 }
 const liveTotal = (devs) => devs.reduce((a, d) => ({ down: a.down + d.live.down, up: a.up + d.live.up }), { down: 0, up: 0 });
 function devicesView() {
   const c = S.clients;
   const help = { help: helpLink("traffic", T("Трафик через unikop")) };
   if (!c) return [card(T("Трафик через unikop"), T("Все устройства за 6 часов, шаг 5 минут"), null, skeleton("chart"), help), card(T("Устройства"), T("Загрузка…"), null, skeleton("rows"))];
-  if (c.error) return [serviceBanner(), loadFailed(T("Не удалось получить данные с роутера"), c.error, () => loadClients())];
+  if (c.error) return [serviceBanner(), h("div", { id: "monitor-failed", "data-err": c.error }, loadFailed(T("Не удалось получить данные с роутера"), c.error, () => loadClients()))];
   const devs = deviceList();
   if (!devs.length) return [serviceBanner(), card(T("Трафик через unikop"), null, null, h("div", { class: "empty" },
     h("p", {}, T("Пока нечего показать. Роутер смотрит активные соединения каждые 10 секунд и складывает их по устройствам — первые точки появятся через минуту.")),
@@ -2223,15 +2244,20 @@ function paintMonitor(force) {
   paintCounts();
   if (S.monView === "devices") {
     const body = $("devices-body");
+    // the same failure as on screen: nothing to redraw (the focus stays where it is)
+    if (S.clients && S.clients.error && !force && $("monitor-failed") && $("monitor-failed").dataset.err === S.clients.error) return;
     if (!body || !S.clients || S.clients.error) return render();
     if (!force && S.clients === paintedClients) { const t = $("devices-total"); if (t) t.textContent = devicesSummary(deviceList()); return; }
     paintedClients = S.clients;
     const devs = deviceList();
     if (!devs.length) return render();
     const key = body.contains(document.activeElement) && document.activeElement.dataset.focusKey;
-    if (vizTip) vizTip.hidden = true;
-    fill(body, devicesTable(devs));
-    if (key) focusKey(key);
+    // 0.4.9: the table is updated cell by cell, not rebuilt: every 9 s the rebuild took the focus off the row's
+    // button (a screen reader re-read it) and the hover off the chart
+    const nt = devicesTable(devs);
+    if (!(body.children.length === 1 && morphTable(body.firstElementChild, nt))) fill(body, nt);
+    if (vizTip && !(vizTip.anchor && vizTip.anchor.isConnected)) vizTip.hidden = true;
+    if (key && !body.contains(document.activeElement)) focusKey(key);
     refill("devices-show", devShowSeg(devs));
     if (!S.devForget.ask) refill("devices-foot", devicesFoot(devs));
     $("devices-total").textContent = devicesSummary(devs);
@@ -2274,6 +2300,27 @@ function morph(parent, kids) {
     }
     o.replaceWith(k);
   });
+}
+// Rows by their data-row, then cells by their markup: a row whose rate changed keeps its name cell (and the focus in it).
+function morphTable(ot, nt) {
+  if (!ot || ot.tagName !== "TABLE" || nt.tagName !== "TABLE" || ot.className !== nt.className
+    || !ot.tHead || !nt.tHead || ot.tHead.outerHTML !== nt.tHead.outerHTML || !ot.tBodies[0] || !nt.tBodies[0]) return false;
+  const ob = ot.tBodies[0], pool = new Map([...ob.children].map((r) => [r.dataset.row, r]));
+  const next = [...nt.tBodies[0].children].map((r) => {
+    const o = r.dataset.row && pool.get(r.dataset.row);
+    if (!o || o.className !== r.className || o.children.length !== r.children.length) return r;
+    pool.delete(r.dataset.row);
+    [...r.children].forEach((c, i) => { if (o.children[i].outerHTML !== c.outerHTML) o.children[i].replaceWith(c); });
+    return o;
+  });
+  const keep = new Set(next);
+  let ref = ob.firstChild;
+  for (const r of next) {
+    if (r === ref) { ref = ref.nextSibling; continue; }
+    ob.insertBefore(r, ref);
+  }
+  [...ob.children].forEach((r) => { if (!keep.has(r)) r.remove(); });
+  return true;
 }
 function morphRows(ob, nb) {
   if (!ob || !nb) return;
@@ -2340,14 +2387,14 @@ function connectionsView() {
     h("button", { class: "btn icon-only", type: "button", "aria-label": T("Ещё действия"), title: T("Ещё действия"), "aria-haspopup": "menu", "aria-expanded": String(!!C.menu), "data-focus-key": "conn-menu",
       onclick: () => { C.menu = !C.menu; render(); if (C.menu) focusKey("conn-clear"); } }, icon("more")),
     C.menu ? h("div", { class: "menu-pop", role: "menu", onkeydown: menuArrows },
-      h("button", { role: "menuitem", tabindex: "-1", type: "button", class: "danger", "data-focus-key": "conn-clear", disabled: C.busy,
+      h("button", { role: "menuitem", tabindex: "-1", type: "button", class: "danger", "data-focus-key": "conn-clear", ...waitAttr(C.busy),
         onclick: () => { C.menu = false; C.ask = true; render(); focusKey("conn-clear-yes"); } }, icon("trash"), T("Очистить историю…"))) : null);
   const ask = C.ask ? h("div", { class: "svc-ask conn-ask", role: "group", "aria-label": T("Очистить историю соединений?") },
     h("p", {}, h("b", {}, T("Очистить историю соединений?")), " ", T("Закрытые соединения и ошибки удалятся, сводка «Что не работает» начнётся заново. Открытые соединения останутся в списке и продолжат работать.")),
     h("label", { class: "checks" }, toggle(C.closeOpen, (v) => { C.closeOpen = v; }, { inLabel: true }),
       T("Также разорвать открытые соединения — устройства переподключатся, и новые соединения пойдут по текущим секциям")),
     h("div", { class: "toolbar" },
-      h("button", { class: "btn danger", type: "button", "data-focus-key": "conn-clear-yes", disabled: C.busy, onclick: clearConnlog }, C.busy ? T("Очищаю…") : T("Очистить")),
+      h("button", { class: "btn danger", type: "button", "data-focus-key": "conn-clear-yes", ...waitAttr(C.busy), onclick: clearConnlog }, C.busy ? T("Очищаю…") : T("Очистить")),
       h("button", { class: "btn", type: "button", onclick: () => { C.ask = false; render(); focusKey("conn-menu"); } }, T("Отмена")))) : null;
   return [serviceBanner(), card(T("Соединения"), h("span", { id: "monitor-total" }, monitorTotal(S.runtime)), h("div", { class: "mon-tools" }, filterInput, clearBtn),
     [ask, h("div", { id: "monitor-body" }, monitorRows())], { help: helpLink("journal", T("Соединения")) }),
@@ -2422,7 +2469,7 @@ window.addEventListener("popstate", (e) => {
 window.addEventListener("hashchange", () => { if (!popping) onHash(); });  // an address typed by hand
 function onHash() {
   const full = location.hash.slice(1), page = full.split(/[/?]/)[0];
-  if (!S.cfg || !page) return;
+  if (!S.cfg || !page || page === "content") return;  // the skip link's own anchor, not a page
   if (page !== S.page) return go(full, true);
   const sec = page === "sections" && !topDrawer() && /^sections\/(.+)$/.exec(full);
   if (sec) { const s = S.cfg.sections.find((x) => x.name === safeDecode(sec[1])); if (s) editSection(s); }

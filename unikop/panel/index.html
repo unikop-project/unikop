@@ -106,7 +106,8 @@ table.snaps td.act{text-align:right;width:1%;white-space:nowrap}
 .btn.small{height:26px;padding:0 10px;font-size:var(--fs-m)}
 .btn.icon-only{padding:0;width:26px;justify-content:center}
 .btn:disabled{opacity:.5;cursor:default;pointer-events:none}
-.btn[aria-disabled=true]{opacity:.6;cursor:default}.btn[aria-busy=true]{cursor:progress}
+.btn[aria-disabled=true]{opacity:.6;cursor:default}
+button[aria-disabled=true]:not(.btn){opacity:.5;cursor:default}.btn[aria-busy=true]{cursor:progress}
 .btn[aria-expanded=true]{border-color:var(--blue);color:var(--blue)}
 table{width:100%;border-collapse:collapse}
 th{font-weight:400;font-size:var(--fs-s);color:var(--faint);text-align:left;padding:10px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
@@ -213,6 +214,7 @@ span.order{display:inline-flex;gap:2px}
 .switch input:focus-visible+span{outline:2px solid var(--blue);outline-offset:2px}
 .skip-link{position:fixed;left:12px;top:-60px;z-index:100;padding:10px 14px;background:var(--surface);color:var(--text);border:1px solid var(--border-strong);border-radius:var(--radius);box-shadow:var(--shadow);font-weight:500;text-decoration:none}
 .skip-link:focus{top:12px}
+#title:focus{outline:none}  /* 0.4.9: a heading the focus is put on after a step: a place to read from, not a control */
 main.content:focus{outline:none}
 .drawer-shade{position:fixed;inset:0;background:rgba(10,12,16,.25)}
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100vw);background:var(--surface);border-left:1px solid var(--border);box-shadow:var(--shadow);display:flex;flex-direction:column}
@@ -1214,7 +1216,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
   </aside>
   <div class="main">
     <header class="top">
-      <h1 id="title">Обзор</h1>
+      <h1 id="title" tabindex="-1">Обзор</h1>
       <div class="top-actions" id="top-actions"></div>
     </header>
     <main class="content" id="content" tabindex="-1"><div class="loading">Загрузка…</div></main>
@@ -1298,6 +1300,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 " прервалась. Посмотрите журнал ниже или повторите.": " stopped halfway. See the log below or try again.",
 " при проверке · загрузятся при «Применить»": " when checked · they load on \"Apply\"",
 " при следующей проверке.": " at the next check.",
+" с": " s",
 " с ": " from ",
 " с вернётся прежняя, если не оставить новую.": " s the previous one comes back, unless you keep the new one.",
 " с обходом DPI": " with DPI bypass",
@@ -1714,6 +1717,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Загрузка…": "Loading…",
 "Задержка": "Latency",
 "Задержка проверена": "Latency checked",
+"Задержка проверена: отвечают ": "Delay checked: answering ",
 "Закрыто": "Closed",
 "Закрытые": "Closed",
 "Закрытые соединения и ошибки удалятся, сводка «Что не работает» начнётся заново. Открытые соединения останутся в списке и продолжат работать.": "Closed connections and errors are removed, and \"What is broken\" starts over. Open connections stay in the list and keep working.",
@@ -2138,6 +2142,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Предупреждения и ошибки": "Warnings and errors",
 "Предыдущая версия: ": "Previous version: ",
 "Прежние конфигурации": "Previous configurations",
+"Прежняя конфигурация вернётся через ": "The previous configuration comes back in ",
 "Прежняя конфигурация возвращена": "The previous configuration is back",
 "Прежняя конфигурация возвращена сама: после применения ": "The previous configuration came back by itself: after the apply, ",
 "Префикс имён": "Name prefix",
@@ -2985,6 +2990,11 @@ function setLang(lang) {
   document.getElementById("nav").setAttribute("aria-label", T("Разделы"));
 }
 setLang(LANG);
+document.querySelector(".skip-link").addEventListener("click", (e) => {
+  e.preventDefault();
+  const c = document.getElementById("content");
+  c.focus(); c.scrollIntoView({ block: "start" });
+});
 document.querySelector("#content .loading").textContent = T("Загрузка…");
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -3031,7 +3041,8 @@ const byFocusKey = (key) => {
   const all = [...document.querySelectorAll('[data-focus-key="' + CSS.escape(key) + '"]')].filter((el) => !el.closest("[inert]"));
   return all.find((el) => el.offsetParent || el.getClientRects().length) || null;
 };
-const focusKey = (key) => setTimeout(() => { const el = byFocusKey(key); if (el) el.focus(); });
+const focusTitle = () => { const a = document.activeElement; if ((!a || a === document.body) && !topDrawer()) $("title").focus({ preventScroll: true }); };
+const focusKey = (key) => setTimeout(() => { const el = byFocusKey(key); if (el) el.focus(); else focusTitle(); });
 function hold(b, label) {
   if (!b || b.getAttribute("aria-busy") === "true") return false;
   b.setAttribute("aria-disabled", "true"); b.setAttribute("aria-busy", "true");
@@ -3043,7 +3054,8 @@ function release(b) {
   b.removeAttribute("aria-disabled"); b.removeAttribute("aria-busy");
   if (b._was !== undefined) { const t = [...b.childNodes].reverse().find((n) => n.nodeType === 3); if (t) t.textContent = b._was; b._was = undefined; }
 }
-document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest('[aria-busy="true"]'); if (b) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest('[aria-busy="true"],button[aria-disabled="true"]'); if (b) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+const waitAttr = (on) => (on ? { "aria-disabled": "true" } : {});
 const selecting = () => !!String(window.getSelection() || "");
 const focusSoon = (key, n = 12) => setTimeout(() => { const el = byFocusKey(key); if (el) el.focus(); else if (n > 0) focusSoon(key, n - 1); }, 100);
 
@@ -3102,6 +3114,7 @@ function announce(text) {
   el.textContent = "";
   setTimeout(() => { el.textContent = text; }, 60);
 }
+const ticking = (b) => { b.setAttribute("aria-hidden", "true"); return [b, h("span", { class: "visually-hidden" }, b.textContent)]; };
 const TOAST_KINDS = { ok: "ok", warn: "warn", err: "err" };
 function toast(msg, kind = "", action = null) {
   const el = h("div", { class: "toast " + kind, role: kind === "err" ? "alert" : null, "data-toast": action && action.key || null },
@@ -3385,6 +3398,7 @@ async function saveAndApply(force) {
   const ahead = probeTargets();
   if (ahead.length) { ahead.forEach((r) => { r.delays = null; r.after = true; }); S.notice.probe = ahead; }
   render();
+  announce(T("Применяю…") + " " + S.notice.lines[0]);  // 0.4.9: the new banner alone was not read out
   ensureColors(S.cfg);  // 0.4.6: the colours sections had on screen are written down with the config
   const draft = S.cfg, base = S.saved, baseRev = S.revision;
   let res;
@@ -3552,9 +3566,9 @@ function probeLead(n) {
       h("span", { class: "grow" }, h("b", {}, r.section + ": "), a.g.type === "selector"
         ? label(a.now) + T(" выбран вручную и не отвечает. Отвечает ") + label(a.best.t) + " (" + a.best.d + T(" мс") + ")."
         : T("сейчас выбран ") + label(a.now) + T(", но он не отвечает. Секция сама перейдёт на ") + label(a.best.t) + T(" при следующей проверке.")),
-      h("button", { class: "btn small primary", type: "button", disabled: r.switching || undefined, onclick: () => switchNow(n, r, a.g, a.best.t) },
+      h("button", { class: "btn small primary", type: "button", ...waitAttr(r.switching), onclick: () => switchNow(n, r, a.g, a.best.t) },
         r.switching ? T("Переключаю…") : T("Переключить на ") + label(a.best.t)),
-      h("button", { class: "btn small", type: "button", disabled: r.switching || undefined, onclick: () => probeServers(n) }, T("Проверить снова")));
+      h("button", { class: "btn small", type: "button", ...waitAttr(r.switching), onclick: () => probeServers(n) }, T("Проверить снова")));
   });
 }
 function probeView(n) {
@@ -4116,7 +4130,7 @@ const applyButton = (cls, label, quiet) => coreMissing() && !S.busy
   ? h("button", { class: "btn " + (quiet ? "" : "primary ") + cls, type: "button", "data-focus-key": "apply",
     title: T("Файл ядра не установлен: сначала он скачается, затем правки применятся"),
     onclick: async (e) => { await installCore(e.currentTarget); if (!coreMissing()) saveAndApply(); } }, T("Установить ядро и применить"))
-  : h("button", { class: "btn " + (quiet ? "" : "primary ") + cls, type: "button", onclick: () => saveAndApply(), disabled: S.busy, "data-focus-key": "apply",
+  : h("button", { class: "btn " + (quiet ? "" : "primary ") + cls, type: "button", onclick: () => saveAndApply(), ...waitAttr(S.busy), "data-focus-key": "apply",
   title: T("Применить: служба unikop перезапустится"), "aria-keyshortcuts": "Control+S" },
   S.busy ? T("Применяю…") : label || T("Применить"), S.busy ? null : kbd(MAC ? "⌘S" : "Ctrl+S"));
 const changesButton = (cls, n) => h("span", { class: "changes " + cls }, h("button", { class: "btn draft-btn", type: "button", "data-focus-key": "changes", "aria-expanded": "false", "aria-controls": "changes-pop",
@@ -4209,7 +4223,7 @@ function noticeBanner() {
 }
 
 const AC_LIVE = new Set(["checking", "failed"]);
-let acTimer = null, acTick = null;
+let acTimer = null, acTick = null, acSaid = null;
 const acState = () => (S.status && S.status.apply_check) || null;
 function acSet(ac) {
   if (ac && ac.left != null) ac.until = Date.now() / 1000 + ac.left;
@@ -4218,10 +4232,15 @@ function acSet(ac) {
 const acLeft = (ac) => Math.max(0, Math.round((ac.until || ac.deadline || 0) - Date.now() / 1000));
 function acWatch() {
   const ac = acState();
-  if (!ac || !AC_LIVE.has(ac.state)) { clearInterval(acTimer); clearInterval(acTick); acTimer = acTick = null; return; }
+  if (!ac || !AC_LIVE.has(ac.state)) { clearInterval(acTimer); clearInterval(acTick); acTimer = acTick = null; acSaid = null; return; }
   if (!acTick) acTick = setInterval(() => {
     const el = $("ac-left"), a = acState();
-    if (el && a) el.textContent = acLeft(a);
+    if (!el || !a) return;
+    const left = acLeft(a);
+    el.textContent = left;
+    if (a.state === "failed" && [60, 30, 10].includes(left) && acSaid !== left) {
+      acSaid = left; announce(T("Прежняя конфигурация вернётся через ") + left + T(" с"));
+    }
   }, 1000);
   if (acTimer) return;
   acTimer = setInterval(async () => {
@@ -4232,6 +4251,7 @@ function acWatch() {
     if (!now || now.state !== was.state) {
       if (now && now.state === "rolled_back") { try { await load(); await loadRuntime(); } catch (_) { /* shown on the next refresh */ } }
       acWatch(); render();
+      if (now && now.state === "failed" && !(document.activeElement && document.activeElement.matches("input,textarea,select,[contenteditable]"))) focusKey("notice-ac");
     }
   }, 3000);
 }
@@ -4249,7 +4269,7 @@ function acWhat(ac) {
 function applyCheckBanner() {
   const ac = acState();
   if (!ac || S.acHide === ac.id || S.busy) return null;
-  const btn = (label, onclick, cls, key) => h("button", { class: "btn small" + (cls ? " " + cls : ""), type: "button", "data-focus-key": key || null, disabled: S.acBusy ? true : null, onclick }, label);
+  const btn = (label, onclick, cls, key) => h("button", { class: "btn small" + (cls ? " " + cls : ""), type: "button", "data-focus-key": key || null, ...waitAttr(S.acBusy), onclick }, label);
   const banner = (kind, title, ...body) => h("div", { class: "banner " + kind, role: kind === "err" ? "alert" : "status", tabindex: "-1", "data-focus-key": "notice-ac" },
     h("div", { class: "grow" }, h("div", { class: "title" }, title), body),
     AC_LIVE.has(ac.state) ? null : h("div", { class: "banner-acts" }, h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: () => { S.acHide = ac.id; render(); } }, icon("close"))));
@@ -4259,7 +4279,7 @@ function applyCheckBanner() {
   if (ac.state === "failed") {
     const left = acLeft(ac);
     return banner("err", T("После применения ") + acWhat(ac),
-      h("div", {}, T("Роутер сам в сети — значит, дело в новой конфигурации. Через "), h("b", { id: "ac-left" }, String(left)),
+      h("div", {}, T("Роутер сам в сети — значит, дело в новой конфигурации. Через "), ...ticking(h("b", { id: "ac-left" }, String(left))),
         T(" с вернётся прежняя, если не оставить новую.")),
       h("div", { class: "toolbar wrap" },
         btn(S.acBusy === "rollback" ? T("Возвращаю…") : T("Вернуть сейчас"), () => acAction("rollback"), "primary", "ac-rollback"),
@@ -4307,21 +4327,29 @@ function render() {
 let monitorTimer = null;
 const safeDecode = (x) => { try { return decodeURIComponent(x); } catch (_) { return x; } };
 function go(page, replace) {
+  const acted = document.activeElement && document.activeElement !== document.body;
   let full = String(page || "");
   page = full.split(/[/?]/)[0];
   if (!VIEWS[page]) { page = "overview"; full = "overview"; }  // #tunnels and other old or mistyped addresses
   if (page === "monitor") applyMonHash(full);
+  if (page !== S.page) draftsDrop();
   S.page = page; closeDrawer(true);
   if (monitorTimer) { clearInterval(monitorTimer); monitorTimer = null; }
   if (page === "monitor" || page === "overview") {
     if (page === "monitor") {
       Promise.all([loadRuntime(), loadClients(), loadConnlog()]).then(render);
-      let n = 0, inFlight = false;
+      let n = 0, inFlight = false, fails = 0, skip = 0;
       monitorTimer = setInterval(() => {
         if (document.hidden || S.monPaused || inFlight) return;
+        if (skip > 0) { skip--; return; }
         n++; inFlight = true;
-        Promise.all([loadRuntime(), n % 3 === 0 ? loadConnlog() : null, n % 3 === 0 && S.monView === "devices" ? loadClients() : null])
-          .then(() => S.page === "monitor" && !selecting() && paintMonitor()).finally(() => { inFlight = false; });
+        const third = n % 3 === 0;
+        Promise.all([loadRuntime(), third ? loadConnlog() : null, third && S.monView === "devices" ? loadClients() : null])
+          .then(() => {
+            const bad = (S.runtime && S.runtime.error) || (third && S.connlog && S.connlog.error);
+            fails = bad ? fails + 1 : 0; skip = bad ? Math.min(2 ** fails, 16) - 1 : 0;
+            if (S.page === "monitor" && !selecting()) paintMonitor();
+          }).finally(() => { inFlight = false; });
       }, 3000);
     } else {
       Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "overview" && render());
@@ -4341,6 +4369,7 @@ function go(page, replace) {
   render();
   const sec = page === "sections" && /^sections\/(.+)$/.exec(full);
   if (sec) { const s = S.cfg.sections.find((x) => x.name === safeDecode(sec[1])); if (s) editSection(s); }
+  if (acted) focusTitle();
 }
 
 function syncInert() {
@@ -4400,6 +4429,28 @@ class Question extends Error { constructor(message, actions) { super(message); t
 function clearErrors(root) {
   root.querySelectorAll(".field-error,.form-error,.form-warn").forEach((e) => e.remove());
   root.querySelectorAll("[aria-invalid],[data-error-id]").forEach((el) => unmarkError(el));
+}
+function markField(input, text) {
+  unmarkError(input);
+  const id = "err" + (++fieldSeq), msg = h("div", { class: "field-error", id }, text);
+  (input.closest(".field") || input.parentNode).append(msg);
+  input.setAttribute("aria-invalid", "true"); input.dataset.errorId = id;
+  input.setAttribute("aria-describedby", [input.getAttribute("aria-describedby"), id].filter(Boolean).join(" "));
+  input.addEventListener("input", () => unmarkError(input), { once: true });
+}
+const drafts = {}, draftErrs = {};
+function draftInput(key, saved, attrs) {
+  const el = h("input", Object.assign({}, attrs, { "data-focus-key": key, value: key in drafts ? drafts[key] : saved || "" }));
+  el.addEventListener("input", () => { drafts[key] = el.value; delete draftErrs[key]; });
+  if (draftErrs[key]) setTimeout(() => { if (el.isConnected) markField(el, draftErrs[key]); });
+  return el;
+}
+const draftDone = (...keys) => keys.forEach((k) => { delete drafts[k]; delete draftErrs[k]; });
+const draftsDrop = () => draftDone(...Object.keys(drafts), ...Object.keys(draftErrs));
+function draftFail(text, keys, pick) {
+  const k = (pick && keys.find(pick)) || keys[0];
+  draftErrs[k] = text;
+  focusKey(k);
 }
 function unmarkError(el) {
   el.removeAttribute("aria-invalid");
@@ -4710,7 +4761,7 @@ async function srcipRun(after) {
   if (btn) hold(btn, T("Проверяю…"));
   const left = h("b", {}, "20");
   const live = h("div", { class: "toast", role: "status", "data-toast": "srcip" }, h("span", { class: "dot", "aria-hidden": "true" }),
-    h("span", {}, T("Проверяю адреса устройств, осталось "), left, T(" с. Откройте пару сайтов на устройстве из правила Policy Engine.")));
+    h("span", {}, T("Проверяю адреса устройств, осталось "), ...ticking(left), T(" с. Откройте пару сайтов на устройстве из правила Policy Engine.")));
   $("toasts").append(live);
   const t0 = Date.now(), tick = setInterval(() => { left.textContent = Math.max(0, 20 - Math.round((Date.now() - t0) / 1000)); }, 1000);
   try {
@@ -5103,6 +5154,7 @@ async function testMember(g, tag, btn) {
   try {
     const r = await api("proxies/test", { method: "POST", body: { tag } });
     S.tested[tag] = { delay: r.delay || null, at: Date.now() };
+    announce(memberLabel(g, tag) + ": " + (r.delay ? r.delay + T(" мс") : T("нет ответа")));
   } catch (er) { toast(plainError(er.message).text, "err"); }
   await loadRuntime(); render(); focusKey("srv-test:" + tag);
 }
@@ -5112,6 +5164,8 @@ async function testGroup(g, btn) {
     const r = await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} }) || {};
     const now = Date.now();
     g.members.forEach((m) => { if (!m.tag.includes(":") || m.tag.includes("/")) S.tested[m.tag] = { delay: r[m.tag] || null, at: now }; });
+    const ok = g.members.filter((m) => r[m.tag]).length;
+    announce(T("Задержка проверена: отвечают ") + ok + T(" из ") + g.members.length);
   } catch (er) { toast(plainError(er.message).text, "err"); }
   await loadRuntime(); render(); focusKey("grp-test:" + g.tag);
 }
@@ -5922,7 +5976,7 @@ async function serviceAction(action) {
   render();
   focusKey(serviceUp() ? "svc-restart" : "svc-start");
 }
-const startServiceButton = (cls) => h("button", { class: "btn " + (cls || "small primary"), type: "button", disabled: !!S.svcBusy, "data-focus-key": "svc-start", onclick: () => serviceAction("start") },
+const startServiceButton = (cls) => h("button", { class: "btn " + (cls || "small primary"), type: "button", ...waitAttr(S.svcBusy), "data-focus-key": "svc-start", onclick: () => serviceAction("start") },
   icon("play"), S.svcBusy === "start" ? T("Запускаю…") : T("Запустить"));
 function serviceControlCard() {
   const st = S.status || {}, si = serviceInfo(), up = st.service === "active", busy = S.svcBusy;
@@ -5943,11 +5997,11 @@ function serviceControlCard() {
         h("button", { class: "btn", type: "button", onclick: () => { S.svcAsk = false; render(); focusKey("svc-stop"); } }, T("Отмена"))));
   } else if (up || st.service === "activating" || st.service === "reloading") {
     actions = h("div", { class: "toolbar wrap" },
-      h("button", { class: "btn", type: "button", disabled: !!busy, "data-focus-key": "svc-restart", onclick: () => serviceAction("restart") }, icon("restart"), busy === "restart" ? T("Перезапускаю…") : T("Перезапустить")),
-      h("button", { class: "btn danger", type: "button", disabled: !!busy, "data-focus-key": "svc-stop", onclick: () => { S.svcAsk = true; render(); focusKey("svc-stop-yes"); } },
+      h("button", { class: "btn", type: "button", ...waitAttr(busy), "data-focus-key": "svc-restart", onclick: () => serviceAction("restart") }, icon("restart"), busy === "restart" ? T("Перезапускаю…") : T("Перезапустить")),
+      h("button", { class: "btn danger", type: "button", ...waitAttr(busy), "data-focus-key": "svc-stop", onclick: () => { S.svcAsk = true; render(); focusKey("svc-stop-yes"); } },
         icon("stop"), busy === "stop" ? T("Останавливаю…") : T("Остановить")));
   } else {
-    actions = h("div", { class: "toolbar wrap" }, h("button", { class: "btn primary", type: "button", disabled: !!busy || noRun, "data-focus-key": "svc-start", onclick: () => serviceAction("start") },
+    actions = h("div", { class: "toolbar wrap" }, h("button", { class: "btn primary", type: "button", disabled: noRun || null, ...waitAttr(busy), "data-focus-key": "svc-start", onclick: () => serviceAction("start") },
       icon("play"), busy === "start" ? T("Запускаю…") : T("Запустить")), noRun ? h("span", { class: "muted" }, T("Сначала создайте секции и нажмите «Применить».")) : null);
   }
   return card(T("Служба"), T("Ведёт трафик секций"), null, h("div", { class: "card-body svc-ctl" }, lines, actions,
@@ -6526,18 +6580,18 @@ function directNote(withButton = true) {
   const until = S.status && S.status.direct_until;
   if (!until) return null;
   return h("div", { class: "svc-warn direct-on" }, T("Всё идёт напрямую, секции не действуют — до ") + fmtClock(until) + ". ",
-    withButton ? h("button", { class: "btn small", type: "button", "data-focus-key": "fix-direct-off", disabled: S.fix.busy ? true : null,
+    withButton ? h("button", { class: "btn small", type: "button", "data-focus-key": "fix-direct-off", ...waitAttr(S.fix.busy),
       onclick: () => runFix("direct", { minutes: 0 }) }, T("Вернуть секции")) : null);
 }
 function fixesCard() {
   const live = S.status && S.status.service === "active", busy = S.fix.busy;
   const row = ([k, label, about]) => h("div", { class: "fix-row" },
-    h("button", { class: "btn small", type: "button", "data-focus-key": "fix-" + k, disabled: busy || (!live && k === "connections") ? true : null,
+    h("button", { class: "btn small", type: "button", "data-focus-key": "fix-" + k, disabled: !live && k === "connections" ? true : null, ...waitAttr(busy),
       onclick: () => runFix(k) }, busy === k ? T("Выполняю…") : label()),
     h("span", { class: "muted small" }, about()));
   const direct = S.status && S.status.direct_until ? directNote() : h("div", { class: "fix-row" },
     h("div", { class: "toolbar wrap" }, h("span", {}, T("Всё напрямую на")), [15, 30, 60, 120].map((m) =>
-      h("button", { class: "btn small", type: "button", "data-focus-key": "fix-direct-" + m, disabled: busy || !live ? true : null,
+      h("button", { class: "btn small", type: "button", "data-focus-key": "fix-direct-" + m, disabled: !live ? true : null, ...waitAttr(busy),
         onclick: () => runFix("direct", { minutes: m }) }, m < 60 ? m + " " + T("мин") : m / 60 + " " + T("ч")))),
     h("span", { class: "muted small" }, T("Трафик идёт мимо секций, как без unikop: проверить, виноват ли сервер. Затем секции вернутся сами.")));
   return card(T("Быстрые исправления"), T("Что обычно делают по SSH, когда что-то застряло. Конфигурацию не меняют."), null,
@@ -6676,12 +6730,12 @@ VIEWS.logs = () => {
         onclick: () => { L.menu = !L.menu; render(); if (L.menu) focusKey("logs-clear"); } }, icon("more")),
       L.menu ? h("div", { class: "menu-pop", role: "menu", onkeydown: menuArrows },
         h("button", { role: "menuitem", tabindex: "-1", type: "button", class: "show-sm-flex", disabled: !(L.data && L.data.entries && L.data.entries.length), onclick: () => { L.menu = false; render(); downloadLogs(); } }, icon("download"), T("Скачать")),
-        h("button", { role: "menuitem", tabindex: "-1", type: "button", class: "danger", "data-focus-key": "logs-clear", disabled: L.busy,
+        h("button", { role: "menuitem", tabindex: "-1", type: "button", class: "danger", "data-focus-key": "logs-clear", ...waitAttr(L.busy),
           onclick: () => { L.menu = false; L.ask = true; render(); focusKey("logs-clear-yes"); } }, icon("trash"), T("Очистить логи…"))) : null));
   const ask = L.ask ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Очистить логи?") },
     h("p", {}, h("b", {}, T("Очистить логи?")), " ", T("Записи, что есть сейчас, перестанут показываться здесь — для всех, кто открывает панель. Системный журнал роутера не меняется: по SSH они видны, как прежде.")),
     h("div", { class: "toolbar" },
-      h("button", { class: "btn danger", type: "button", "data-focus-key": "logs-clear-yes", disabled: L.busy, onclick: clearLogs }, L.busy ? T("Очищаю…") : T("Очистить")),
+      h("button", { class: "btn danger", type: "button", "data-focus-key": "logs-clear-yes", ...waitAttr(L.busy), onclick: clearLogs }, L.busy ? T("Очищаю…") : T("Очистить")),
       h("button", { class: "btn", type: "button", onclick: () => { L.ask = false; render(); focusKey("logs-menu"); } }, T("Отмена")))) : null;
   const lvl = (S.cfg.settings || {}).log_level || "warn";
   const quiet = (L.level === "info" || L.level === "debug") && (lvl === "error" || lvl === "warn" || (L.level === "debug" && lvl !== "debug"))
@@ -6815,12 +6869,12 @@ function ntfError(e) {
   if (/нет связи с Telegram|cannot reach Telegram/i.test(e)) return T("Нет связи с Telegram. Если он недоступен у провайдера, задайте «Скачивать через секцию» или свой адрес Bot API ниже.");
   return T("Последнее не отправилось: ") + plainError(e).text;
 }
-async function ntfAction(path, body, busy) {
+async function ntfAction(path, body, busy, fields) {
   const N = S.ntf;
   if (N.busy) return null;
   N.busy = busy; render();
-  try { const r = await api("notify" + (path ? "/" + path : ""), { method: "POST", body: body || {} }); N.data = r; return r; }
-  catch (e) { toast(plainError(e.message).text, "err"); return null; }
+  try { const r = await api("notify" + (path ? "/" + path : ""), { method: "POST", body: body || {} }); N.data = r; if (fields) draftDone(...fields); return r; }
+  catch (e) { if (fields) draftFail(plainError(e.message).text, fields); else toast(plainError(e.message).text, "err"); return null; }
   finally { N.busy = null; render(); }
 }
 function notifyCard() {
@@ -6833,21 +6887,16 @@ function notifyCard() {
     return card(title, null, null, body);
   }
   if (d.error) { body.append(h("p", { class: "field-error" }, plainError(d.error).text)); return card(title, null, null, body); }
-  const btn = (label, onclick, cls, key, busyKey) => h("button", { class: "btn" + (cls ? " " + cls : ""), type: "button", "data-focus-key": key, disabled: N.busy ? true : null, onclick }, N.busy === busyKey ? T("Подождите…") : label);
+  const btn = (label, onclick, cls, key, busyKey) => h("button", { class: "btn" + (cls ? " " + cls : ""), type: "button", "data-focus-key": key, ...waitAttr(N.busy), onclick }, N.busy === busyKey ? T("Подождите…") : label);
   if (!d.set || N.tokenEdit) {
-    const input = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "123456789:AA…", "data-focus-key": "ntf-token" });
+    const input = draftInput("ntf-token", "", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "123456789:AA…" });
     const save = async () => {
       if (!input.value.trim()) {
-        if (!input.dataset.errorId) {
-          const id = "err" + (++fieldSeq), msg = h("div", { class: "field-error", id }, T("Вставьте токен от @BotFather."));
-          (input.closest(".field") || input.parentNode).append(msg);
-          input.setAttribute("aria-invalid", "true"); input.dataset.errorId = id; input.setAttribute("aria-describedby", [input.getAttribute("aria-describedby"), id].filter(Boolean).join(" "));
-          input.addEventListener("input", () => unmarkError(input), { once: true });
-        }
+        if (!input.dataset.errorId) markField(input, T("Вставьте токен от @BotFather."));
         input.focus();
         return;
       }
-      if (await ntfAction("", { token: input.value }, "token")) { N.tokenEdit = false; focusKey("ntf-find"); }
+      if (await ntfAction("", { token: input.value }, "token", ["ntf-token"])) { N.tokenEdit = false; focusKey("ntf-find"); }
     };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
     body.append(h("p", {}, T("Роутер пишет, когда что-то сломалось: сервер секции не отвечает, подписка не скачалась или кончается, служба остановилась. Только оповещения — команд бот не принимает.")),
@@ -6856,7 +6905,7 @@ function notifyCard() {
         h("li", {}, T("Скопируйте токен, который он пришлёт, сюда:"))),
       field(T("Токен бота"), input, T("Хранится на роутере и в панель не возвращается.")),
       h("div", { class: "toolbar" }, btn(T("Сохранить"), save, "primary", "ntf-token-save", "token"),
-        d.set ? btn(T("Отмена"), () => { N.tokenEdit = false; render(); }) : null));
+        d.set ? btn(T("Отмена"), () => { draftDone("ntf-token"); N.tokenEdit = false; render(); }) : null));
     return card(title, null, null, body);
   }
   const bindStep = (again) => {
@@ -6903,11 +6952,11 @@ function notifyCard() {
       toggle(events.has(k), (v) => setEvents(k, v), { inLabel: true }), label()))),
     field(T("Тихие часы"), select(d.quiet || "", NTF_QUIET.map(([v, t]) => ({ v, t: t() })), { "data-focus-key": "ntf-quiet", onchange: (e) => ntfAction("", { quiet: e.target.value }, "quiet") }),
       T("Сообщения приходят и ночью, но без звука.")),
-    h("details", { class: "ntf-more" }, h("summary", {}, T("Если Telegram недоступен")),
+    h("details", { class: "ntf-more", open: N.moreOpen || null, ontoggle: (e) => { N.moreOpen = e.currentTarget.open; } }, h("summary", {}, T("Если Telegram недоступен")),
       h("p", { class: "hint" }, T("Сначала роутер пишет напрямую, затем — через секцию из «Скачивать через секцию» (Настройки → Маршрутизация), если она задана. Ещё можно указать свой адрес Bot API (прокси к api.telegram.org).")),
       (() => {
-        const api = h("input", { type: "url", value: d.api || "", placeholder: "https://api.telegram.org", spellcheck: "false", "data-focus-key": "ntf-api" });
-        return [field(T("Адрес Bot API"), api), h("div", { class: "toolbar" }, btn(T("Сохранить"), () => ntfAction("", { api: api.value }, "api"), "", "ntf-api-save", "api"))];
+        const api = draftInput("ntf-api", d.api, { type: "url", placeholder: "https://api.telegram.org", spellcheck: "false" });
+        return [field(T("Адрес Bot API"), api), h("div", { class: "toolbar" }, btn(T("Сохранить"), () => ntfAction("", { api: api.value }, "api", ["ntf-api"]), "", "ntf-api-save", "api"))];
       })()),
     N.ask === "off" ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Отключить уведомления?") },
       h("p", {}, h("b", {}, T("Отключить уведомления?")), " ", T("Токен бота удалится с роутера.")),
@@ -6931,16 +6980,19 @@ async function loadUpdate() {
 }
 function updRepaint() { if (S.page === "settings" || S.page === "overview") render(); }
 async function updAction(action, opts = {}, busy = action) {
-  const U = S.upd;
+  const U = S.upd, { fields, pick, ...req } = opts;
   if (U.busy) return false;  // one request at a time: a second press while busy sends nothing
   U.busy = busy; updRepaint();
   try {
-    U.data = await api("update/" + action, Object.assign({ method: "POST", body: {} }, opts));
+    U.data = await api("update/" + action, Object.assign({ method: "POST", body: {} }, req));
     U.busy = null;
+    if (fields) draftDone(...fields);
     return true;
   } catch (e) {
+    const text = plainError(e.message).text;
+    if (fields) draftFail(text, fields, pick && ((k) => pick(k, e.message)));
     U.busy = null; updRepaint();
-    toast(plainError(e.message).text, "err");
+    if (!fields) toast(text, "err");
     return false;
   }
 }
@@ -6997,7 +7049,7 @@ function updChannelBlock(d) {
   return h("div", { class: "upd-channel" },
     h("div", { class: "upd-row" }, h("span", { id: "upd-ch-label" }, T("Канал обновлений")),
       h("div", { class: "seg small", role: "group", "aria-labelledby": "upd-ch-label" }, UPD_CHANNELS.map(([k, t]) =>
-        h("button", { type: "button", "aria-pressed": String(d.channel === k), "data-focus-key": "upd-ch:" + k, disabled: !!U.busy && U.busy !== "channel", onclick: () => pick(k) }, T(t)))),
+        h("button", { type: "button", "aria-pressed": String(d.channel === k), "data-focus-key": "upd-ch:" + k, ...waitAttr(U.busy && U.busy !== "channel"), onclick: () => pick(k) }, T(t)))),
       U.busy === "channel" ? h("span", { class: "muted" }, T("Проверяю…")) : null),
     h("p", { class: "hint" }, d.channel === "dev"
       ? [T("Каждая правка из ветки "), h("code", {}, d.branch || "dev"), T(" — до выхода релиза. Может содержать ошибки; архив скачивается с GitHub по HTTPS, без файла SHA256SUMS. Вернуться на релизы можно в любой момент.")]
@@ -7005,21 +7057,22 @@ function updChannelBlock(d) {
 }
 function updSourceBlock(d) {
   const U = S.upd, src = d.download || {}, set = !!(src.mirror || src.proxy), ex = src.examples || [];
-  const mirror = h("input", { type: "url", value: src.mirror || "", placeholder: ex[0] ? T("например, ") + ex[0] : "https://…/", spellcheck: "false", autocomplete: "off", "data-focus-key": "upd-mirror" });
-  const proxy = h("input", { type: "text", value: src.proxy || "", placeholder: T("например, ") + "http://192.168.1.10:3128", spellcheck: "false", autocomplete: "off", "data-focus-key": "upd-proxy" });
+  const mirror = draftInput("upd-mirror", src.mirror, { type: "url", placeholder: ex[0] ? T("например, ") + ex[0] : "https://…/", spellcheck: "false", autocomplete: "off" });
+  const proxy = draftInput("upd-proxy", src.proxy, { type: "text", placeholder: T("например, ") + "http://192.168.1.10:3128", spellcheck: "false", autocomplete: "off" });
   const save = async () => {
-    if (await updAction("source", { body: { mirror: mirror.value, proxy: proxy.value } }, "source")) {
+    if (await updAction("source", { body: { mirror: mirror.value, proxy: proxy.value }, fields: ["upd-mirror", "upd-proxy"],
+      pick: (k, msg) => (k === "upd-proxy") === /прокси|proxy/i.test(msg) }, "source")) {
       updRepaint(); toast(mirror.value || proxy.value ? T("Сохранено: обновления и ядро пойдут этим путём") : T("Убрано: всё снова напрямую с GitHub"), "ok");
     }
   };
-  return h("details", { class: "upd-source", open: set ? true : null },
+  return h("details", { class: "upd-source", open: (U.srcOpen === undefined ? set : U.srcOpen) || null, ontoggle: (e) => { U.srcOpen = e.currentTarget.open; } },
     h("summary", {}, T("Если GitHub недоступен"), set ? h("span", { class: "chip ml-8" }, src.mirror ? T("зеркало") : T("прокси")) : null),
     h("p", { class: "hint" }, T("Обычно хватает зеркала. Прокси — если в вашей сети есть свой сервер, через который GitHub открывается.")),
-    field(T("Зеркало"), mirror, [ex.length ? [T("Подставить: "), ex.map((x) => h("button", { class: "chip", type: "button", onclick: () => { mirror.value = x; mirror.focus(); } }, x))] : null,
+    field(T("Зеркало"), mirror, [ex.length ? [T("Подставить: "), ex.map((x) => h("button", { class: "chip", type: "button", onclick: () => { mirror.value = x; drafts["upd-mirror"] = x; mirror.focus(); } }, x))] : null,
       h("div", {}, T("Зеркала — сторонние сервисы, их держат не авторы unikop. Берутся, только если GitHub не отдал файл, и только для файлов с известной контрольной суммой (архив релиза и ядро): другой файл зеркало не подсунет."))]),
     field(T("Прокси"), proxy, T("HTTP-прокси для всех запросов к GitHub: проверка обновлений, архивы, ядро. Без логина и пароля.")),
     h("div", { class: "toolbar" },
-      h("button", { class: "btn", type: "button", disabled: !!U.busy, "data-focus-key": "upd-source-save", onclick: save }, U.busy === "source" ? T("Сохраняю…") : T("Сохранить"))),
+      h("button", { class: "btn", type: "button", ...waitAttr(U.busy), "data-focus-key": "upd-source-save", onclick: save }, U.busy === "source" ? T("Сохраняю…") : T("Сохранить"))),
     h("p", { class: "hint" }, T("Для установки по SSH: "), h("code", {}, "… | sh -s -- --mirror " + (ex[0] || "https://…/"))));
 }
 function updTokenBlock(d) {
@@ -7029,16 +7082,16 @@ function updTokenBlock(d) {
       return h("div", { class: "svc-ask", role: "group", "aria-label": T("Удалить токен GitHub?") },
         h("p", {}, h("b", {}, T("Удалить токен GitHub?")), " ", T("Без токена роутер спрашивает GitHub анонимно — для открытого репозитория этого достаточно. Токен нужен только для приватного форка.")),
         h("div", { class: "toolbar" },
-          h("button", { class: "btn danger", type: "button", "data-focus-key": "upd-token-yes", disabled: !!U.busy, onclick: () => { U.ask = null; updAction("token", { body: { token: "" } }, "token").then(updRepaint); } }, T("Удалить")),
+          h("button", { class: "btn danger", type: "button", "data-focus-key": "upd-token-yes", ...waitAttr(U.busy), onclick: () => { U.ask = null; updAction("token", { body: { token: "" } }, "token").then(updRepaint); } }, T("Удалить")),
           h("button", { class: "btn", type: "button", onclick: () => { U.ask = null; updRepaint(); focusKey("upd-token-del"); } }, T("Отмена"))));
     }
     return h("div", { class: "upd-row" }, h("span", {}, T("Токен GitHub: "), h("code", {}, t.hint)),
       h("button", { class: "btn small", type: "button", onclick: () => { U.tokenEdit = true; updRepaint(); focusKey("upd-token"); } }, T("Заменить")),
-      h("button", { class: "btn small danger", type: "button", "data-focus-key": "upd-token-del", disabled: !!U.busy, onclick: () => { U.ask = "token"; updRepaint(); focusKey("upd-token-yes"); } }, T("Удалить…")));
+      h("button", { class: "btn small danger", type: "button", "data-focus-key": "upd-token-del", ...waitAttr(U.busy), onclick: () => { U.ask = "token"; updRepaint(); focusKey("upd-token-yes"); } }, T("Удалить…")));
   }
-  const input = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "github_pat_…", "data-focus-key": "upd-token", "aria-label": T("Токен GitHub") });
+  const input = draftInput("upd-token", "", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "github_pat_…", "aria-label": T("Токен GitHub") });
   const save = async () => {
-    if (await updAction("token", { body: { token: input.value } }, "token")) {
+    if (await updAction("token", { body: { token: input.value }, fields: ["upd-token"] }, "token")) {
       U.tokenEdit = false; updRepaint();
       const c = U.data.check;
       toast(c && c.error ? c.error : T("Токен сохранён"), c && c.error ? "warn" : "ok");
@@ -7050,10 +7103,11 @@ function updTokenBlock(d) {
       h("a", { href: "https://github.com/settings/personal-access-tokens/new", target: "_blank", rel: "noopener" }, T("Fine-grained token")),
       T(" → Repository access: Only select repositories → "), h("code", {}, d.repo), T(" → Permissions: Contents — Read-only. Токен хранится на роутере, в панель не возвращается.")),
     h("div", { class: "upd-row" }, input,
-      h("button", { class: "btn primary", type: "button", disabled: !!U.busy, "data-focus-key": "upd-token-save", onclick: save }, U.busy === "token" ? T("Проверяю…") : T("Сохранить")),
-      t.set ? h("button", { class: "btn", type: "button", onclick: () => { U.tokenEdit = false; updRepaint(); } }, T("Отмена")) : null));
+      h("button", { class: "btn primary", type: "button", ...waitAttr(U.busy), "data-focus-key": "upd-token-save", onclick: save }, U.busy === "token" ? T("Проверяю…") : T("Сохранить")),
+      t.set ? h("button", { class: "btn", type: "button", onclick: () => { draftDone("upd-token"); U.tokenEdit = false; updRepaint(); } }, T("Отмена")) : null));
   if (t.set || U.tokenEdit || (d.check && d.check.error)) return form;
-  return h("details", { class: "upd-token-fold" }, h("summary", {}, T("Токен GitHub (для приватного форка)")), form);
+  const open = U.tokOpen || "upd-token" in drafts || !!draftErrs["upd-token"];
+  return h("details", { class: "upd-token-fold", open: open || null, ontoggle: (e) => { U.tokOpen = e.currentTarget.open; } }, h("summary", {}, T("Токен GitHub (для приватного форка)")), form);
 }
 function updateCard() {
   const U = S.upd, d = U.data;
@@ -7091,7 +7145,7 @@ function updateCard() {
         : h("details", { class: "upd-notes" }, h("summary", {}, T("Что нового")), h("div", { class: "upd-notes-body" }, rel.notes))) : null,
       U.ask === "update" ? updAsk("update", verb + nv + "?", toRelease ? T("Перейти") : T("Обновить"), updUpdate)
         : h("div", { class: "toolbar wrap" },
-          h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-update", disabled: !!busy || !!st, onclick: () => { U.ask = "update"; updRepaint(); focusKey("upd-update-yes"); } },
+          h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-update", disabled: !!st || null, ...waitAttr(busy), onclick: () => { U.ask = "update"; updRepaint(); focusKey("upd-update-yes"); } },
             busy === "download" ? T("Скачиваю…") : busy === "apply" ? T("Запускаю…") : verb + nv),
           rel.url ? h("a", { class: "btn", href: rel.url, target: "_blank", rel: "noopener" }, dev ? T("Коммит на GitHub") : T("Релиз на GitHub")) : null)));
   } else if (c && !c.error) {
@@ -7106,18 +7160,18 @@ function updateCard() {
       h("p", {}, T("Готово к установке: "), h("b", {}, "unikop " + (st.label || st.version)), " ", h("span", { class: "muted" }, T("из ") + st.name + T(" · сейчас ") + d.current)),
       U.ask === "apply" ? updAsk("apply", T("Установить unikop ") + (st.label || st.version) + "?", T("Установить"), updInstall)
         : h("div", { class: "toolbar" },
-          h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-apply", disabled: !!busy, onclick: () => { U.ask = "apply"; updRepaint(); focusKey("upd-apply-yes"); } }, busy === "apply" ? T("Запускаю…") : T("Установить")),
-          h("button", { class: "btn", type: "button", disabled: !!busy, "data-focus-key": "upd-discard", onclick: () => updAction("discard").then(updRepaint) }, T("Убрать")))));
+          h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-apply", ...waitAttr(busy), onclick: () => { U.ask = "apply"; updRepaint(); focusKey("upd-apply-yes"); } }, busy === "apply" ? T("Запускаю…") : T("Установить")),
+          h("button", { class: "btn", type: "button", ...waitAttr(busy), "data-focus-key": "upd-discard", onclick: () => updAction("discard").then(updRepaint) }, T("Убрать")))));
   }
   const file = h("input", { type: "file", accept: ".tar.gz,.tgz,.zip,application/gzip,application/zip", hidden: true, onchange: (e) => updUpload(e.target.files[0]) });
   body.append(h("div", { class: "toolbar wrap" },
-    h("button", { class: "btn", type: "button", disabled: !!busy, "data-focus-key": "upd-check", onclick: () => updAction("check").then(updRepaint) }, icon("restart"), busy === "check" ? T("Проверяю…") : T("Проверить обновления")),
-    h("button", { class: "btn", type: "button", disabled: !!busy, "data-focus-key": "upd-upload", onclick: () => file.click() }, icon("upload"), busy === "upload" ? T("Загружаю…") : T("Установить из файла…")), file),
+    h("button", { class: "btn", type: "button", ...waitAttr(busy), "data-focus-key": "upd-check", onclick: () => updAction("check").then(updRepaint) }, icon("restart"), busy === "check" ? T("Проверяю…") : T("Проверить обновления")),
+    h("button", { class: "btn", type: "button", ...waitAttr(busy), "data-focus-key": "upd-upload", onclick: () => file.click() }, icon("upload"), busy === "upload" ? T("Загружаю…") : T("Установить из файла…")), file),
     h("p", { class: "hint" }, T("Из файла — архив релиза (.tar.gz) или тестовая сборка (.zip). Ключи, секции и настройки при обновлении сохраняются.")));
   if (d.previous) {
     body.append(U.ask === "rollback" ? updAsk("rollback", T("Вернуть unikop ") + d.previous + "?", T("Вернуть"), async () => { U.ask = null; if (await updAction("rollback")) updWatch(); })
       : h("p", { class: "upd-row" }, h("span", { class: "muted" }, T("Предыдущая версия: ") + d.previous),
-        h("button", { class: "btn small", type: "button", "data-focus-key": "upd-rollback", disabled: !!busy, onclick: () => { U.ask = "rollback"; updRepaint(); focusKey("upd-rollback-yes"); } }, T("Вернуть"))));
+        h("button", { class: "btn small", type: "button", "data-focus-key": "upd-rollback", ...waitAttr(busy), onclick: () => { U.ask = "rollback"; updRepaint(); focusKey("upd-rollback-yes"); } }, T("Вернуть"))));
   }
   body.append(updTokenBlock(d));
   body.append(updSourceBlock(d));
@@ -7865,7 +7919,7 @@ function listsStatus() {
         plural(items.length, "файл", "файла", "файлов"), " · ",
         none.length ? none.length + T(" не скачано") : T("старейший обновлён ") + fmtAgo(oldest),
         bad.length ? " · " + bad.length + T(" с ошибкой") : ""),
-      h("button", { class: "btn small", type: "button", "data-focus-key": "lists-now", disabled: L.busy, onclick: now }, icon("restart"), L.busy ? T("Обновляю…") : T("Обновить сейчас")),
+      h("button", { class: "btn small", type: "button", "data-focus-key": "lists-now", ...waitAttr(L.busy), onclick: now }, icon("restart"), L.busy ? T("Обновляю…") : T("Обновить сейчас")),
       h("button", { class: "btn small link-btn", type: "button", "aria-expanded": String(L.open), onclick: () => { L.open = !L.open; render(); } }, L.open ? T("Скрыть") : T("Подробнее"))),
     L.open ? h("div", { class: "table-wrap" }, h("table", { class: "ls-table" },
       h("thead", {}, h("tr", {}, h("th", {}, T("Список")), h("th", {}, T("Размер")), h("th", {}, T("Обновлён")))),
@@ -7874,9 +7928,10 @@ function listsStatus() {
 }
 
 function languageCard() {
-  const pick = select(LANG, Object.entries(LANGS).map(([v, t]) => ({ v, t })), { onchange: async (e) => {
+  const pick = select(LANG, Object.entries(LANGS).map(([v, t]) => ({ v, t })), { "data-focus-key": "lang", onchange: async (e) => {
     const lang = e.target.value;
-    e.target.disabled = true;
+    if (e.target.getAttribute("aria-busy") === "true") return;
+    e.target.setAttribute("aria-busy", "true"); e.target.setAttribute("aria-disabled", "true");
     try {
       if (!(await loadWords(lang))) throw new Error(T("не удалось загрузить перевод — проверьте связь с роутером"));
       await api("language", { method: "PUT", body: { language: lang } });
@@ -7884,8 +7939,9 @@ function languageCard() {
       const saved = JSON.parse(S.saved); saved.settings.language = lang; S.saved = JSON.stringify(saved);
       S.cfg.settings.language = lang;
       { const st2 = await api("state"); S.lists = st2.lists || S.lists; S.listSources = st2.list_sources || S.listSources; }  // list notes in the new language
+      S.historyAt = 0;  // the switch reasons in the history come in the language asked for: asked again
     } catch (er) { toast(plainError(er.message).text, "err"); }
-    render();
+    render(); focusKey("lang");
   } });
   return card(T("Язык"), null, null, h("div", { class: "card-body" },
     field(T("Язык интерфейса"), pick, T("Панель, сообщения об ошибках и карточка в Settings → VPN."))));
@@ -7958,7 +8014,7 @@ function coreCard() {
           c.name === "extended" && c.name !== cur ? h("span", { class: "chip ml-8" }, T("рекомендуется")) : null),
         h("div", { class: "fs-m mt-2" }, (notes[c.name] || [""])[0]),
         notes[c.name] ? h("div", { class: "muted fs-s mt-2" }, notes[c.name][1]) : null),
-      c.name === cur ? null : h("button", { class: "btn small", type: "button", "data-focus-key": "core-pick:" + c.name, disabled: S.busy,
+      c.name === cur ? null : h("button", { class: "btn small", type: "button", "data-focus-key": "core-pick:" + c.name, ...waitAttr(S.busy),
         onclick: () => { coreAsk = c.name; render(); focusKey("core-yes"); } }, T("Переключить…")))),
     askBox, others.length ? null : h("div", { class: "muted" }, T("Других ядер нет.")));
   return card(T("Ядро"), null, null, h("div", { class: "card-body core-body" }, state, more), { help: helpLink("cores", T("Ядро")) });
@@ -8020,22 +8076,25 @@ function routeViaDrawer(hosts) {
   const w = { section: (secs.find((s) => s.name === S.lastVia) || secs[0] || {}).name || "", apply: !others };
   const has = (sec, text) => condLines(sec.destinations).some((d) => d.split(/\s/)[0].toLowerCase() === text.toLowerCase());
   const body = h("div", {});
+  const keyed = (el, key) => { (el.querySelector("input,select") || el).dataset.focusKey = key; return el; };
   const paint = () => {
     const sec = secs.find((s) => s.name === w.section);
+    const key = body.contains(document.activeElement) && document.activeElement.dataset.focusKey;
     fill(body,
       secs.length ? null : h("p", { class: "banner warn" }, T("Нет включённой секции «Через сервер». Создайте её на странице «Секции».")),
       h("p", { class: "hint" }, T("Эти адреса не открываются напрямую — обычно их блокирует провайдер. Добавьте их в секцию, которая идёт через сервер: соединения с ними пойдут через VPN.")),
       h("div", { class: "via-list" }, pick.map((x, i) => {
         const text = line(x.host, x.mode), dup = sec && has(sec, text);
         return h("div", { class: "via-row" },
-          h("label", { class: "checks" }, toggle(x.on && !dup, (v) => { x.on = v; paint(); }, { inLabel: true, disabled: dup }), h("span", { class: "mono" }, x.host)),
+          h("label", { class: "checks" }, keyed(toggle(x.on && !dup, (v) => { x.on = v; paint(); }, { inLabel: true, disabled: dup }), "via-on:" + i), h("span", { class: "mono" }, x.host)),
           isV4(x.host) ? select(x.mode, [{ v: "one", t: T("только этот адрес") }, { v: "net", t: T("вся подсеть ") + line(x.host, "net") }], { "aria-label": T("Что добавить: ") + x.host, onchange: (e) => { x.mode = e.target.value; paint(); }, "data-focus-key": "via-mode:" + i })
             : h("span", { class: "muted small" }, isIp(x.host) ? T("адрес") : T("домен и поддомены")),
           dup ? h("span", { class: "muted small" }, T("уже в секции")) : null);
       })),
-      secs.length ? field(T("В секцию"), select(w.section, secs.map((s) => ({ v: s.name, t: s.name + " → " + routeSummary(s) })), { onchange: (e) => { w.section = e.target.value; paint(); } })) : null,
+      secs.length ? field(T("В секцию"), select(w.section, secs.map((s) => ({ v: s.name, t: s.name + " → " + routeSummary(s) })), { "data-focus-key": "via-sec", onchange: (e) => { w.section = e.target.value; paint(); } })) : null,
       !secs.length ? null : others ? h("p", { class: "hint" }, T("В черновике уже есть другие изменения (") + others + T("), поэтому адреса добавятся в черновик. Проверьте его и примените всё вместе."))
         : h("label", { class: "checks" }, toggle(w.apply, (v) => { w.apply = v; }, { inLabel: true }), T("Сразу применить (служба unikop перезапустится, соединения прервутся на пару секунд)")));
+    if (key) focusKey(key);
   };
   paint();
   drawer(T("Через сервер"), body, {
@@ -8062,6 +8121,11 @@ function serverDrawer(secName, tag) {
   let probe = null;  // the result of «Проверить сейчас»: {delay} or {busy} or {error}
   const speed = {};
   const paint = () => {
+    const key = body.contains(document.activeElement) && document.activeElement.dataset.focusKey;
+    draw();
+    if (key && !body.contains(document.activeElement)) focusKey(key);
+  };
+  const draw = () => {
     const rt = S.runtime && !S.runtime.error ? S.runtime : null;
     const groups = rt ? rt.groups.filter((g) => g.section === secName) : [];
     const now = Date.now() / 1000;
@@ -8094,6 +8158,7 @@ function serverDrawer(secName, tag) {
       try { probe = await api("proxies/test", { method: "POST", body: { tag } }); }
       catch (er) { probe = { error: plainError(er.message).text }; }
       paint(); focusKey("srv-test");
+      announce(probe.error || (probe.delay ? T("Работает") + " · " + probe.delay + T(" мс") : T("Не отвечает на проверку")));
     } }, T("Проверить сейчас")) : null;
     const measure = async (t, key) => {
       if (Object.values(speed).some((x) => x.busy)) return;
@@ -8133,7 +8198,7 @@ function serverDrawer(secName, tag) {
       errs.length ? h("div", { class: "toolbar" }, h("button", { class: "btn small", type: "button", onclick: () => {
         closeDrawer(true); Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connSrv: tag, connDev: "", filter: "" }); connAnnounce = true; render(); focusKey("conn-filter"); } }, T("Показать ошибки"))) : null,
       groups.map((g) => h("div", { class: "srv-group" },
-        h("div", { class: "sub-h" }, h("span", {}, T("Режим секции: ") + T(MODES[g.type]).toLowerCase()), h("button", { class: "btn small", type: "button", onclick: async (ev) => {
+        h("div", { class: "sub-h" }, h("span", {}, T("Режим секции: ") + T(MODES[g.type]).toLowerCase()), h("button", { class: "btn small", type: "button", "data-focus-key": "srv-group:" + g.tag, onclick: async (ev) => {
           const b = ev.currentTarget; if (!hold(b, T("Проверяю…"))) return;
           try { await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} }); await loadRuntime(); paint(); toast(T("Задержка проверена"), "ok"); }
           catch (er) { toast(plainError(er.message).text, "err"); release(b); } } }, T("Проверить все"))),
@@ -8142,7 +8207,8 @@ function serverDrawer(secName, tag) {
             h("td", {}, m.tag === tag ? h("b", {}, memberLabel(g, m.tag)) : memberLabel(g, m.tag), m.tag === g.now ? h("span", { class: "chip blue" }, T("сейчас")) : null),
             h("td", { class: "num" }, delayBadge(memberDelay(m).d, memberDelay(m).failed)),
             h("td", { class: "actions" }, g.type === "selector" && m.tag !== g.now ? h("button", { class: "btn small", type: "button", onclick: async () => {
-              try { await api("groups/" + encodeURIComponent(g.tag) + "/select", { method: "POST", body: { name: m.tag } }); await loadRuntime(); paint(); toast(T("Сервер переключён"), "ok"); }
+              try { await api("groups/" + encodeURIComponent(g.tag) + "/select", { method: "POST", body: { name: m.tag } }); await loadRuntime(); paint(); toast(T("Сервер переключён"), "ok");
+                focusKey("srv-group:" + g.tag); }  // the pressed button is gone: the group's own button
               catch (er) { toast(plainError(er.message).text, "err"); } } }, T("Переключить")) : null))))),
         g.type !== "selector" ? h("p", { class: "hint" }, g.type === "urltest" ? T("Сервер выбирается сам — самый быстрый из отвечающих. Чтобы выбирать вручную, смените режим в секции.") : T("Сервер выбирается по приоритету: следующий — когда предыдущий не отвечает.")) : null)),
       sec && sec.action === "connection" ? h("div", { class: "srv-help" },
@@ -8474,7 +8540,7 @@ function tipOn(el, content) {
   const move = (e) => { vizTip.style.left = Math.min(e.clientX + 12, innerWidth - vizTip.offsetWidth - 8) + "px"; vizTip.style.top = (e.clientY + 14) + "px"; };
   el.addEventListener("pointerenter", (e) => {
     if (!vizTip) { vizTip = h("div", { class: "viz-tip", role: "presentation" }); document.body.append(vizTip); }
-    fill(vizTip, content()); vizTip.hidden = false; move(e);
+    fill(vizTip, content()); vizTip.hidden = false; vizTip.anchor = el; move(e);
   });
   el.addEventListener("pointermove", move);
   el.addEventListener("pointerleave", () => { if (vizTip) vizTip.hidden = true; });
@@ -8529,7 +8595,7 @@ function devicesFoot(devs) {
   return h("div", { class: "card-body devices-foot", id: "devices-foot" }, keep, h("div", { class: "grow" }),
     ask ? h("div", { class: "toolbar", role: "group", "aria-label": T("Подтверждение") },
       h("span", {}, T("Убрать из списка: ") + plural(F.ips.length, "устройство", "устройства", "устройств") + T(" вместе с историей трафика?")),
-      h("button", { class: "btn small danger", type: "button", "data-focus-key": "dev-forget-yes", disabled: F.busy ? "" : null, onclick: () => forgetDevices({ ips: F.ips }) }, T("Забыть")),
+      h("button", { class: "btn small danger", type: "button", "data-focus-key": "dev-forget-yes", ...waitAttr(F.busy), onclick: () => forgetDevices({ ips: F.ips }) }, T("Забыть")),
       h("button", { class: "btn small", type: "button", "data-focus-key": "dev-forget-no", onclick: () => { F.ask = false; F.ips = null; refill("devices-foot", devicesFoot(deviceList())); focusKey("dev-forget"); } }, T("Отмена")))
     : h("button", { class: "btn small", type: "button", "data-focus-key": "dev-forget", disabled: idle ? null : "",
         title: idle ? null : T("Неактивных устройств нет"),
@@ -8595,9 +8661,9 @@ function devicesTable(devs) {
       h("th", { class: "hide-sm c-spark" }, T("Получено за 6 ч"), h("div", { class: "th-sub", title: T("Высота графиков одна для всех устройств: по самому загруженному из всех, не из показанных") }, T("одна шкала для всех"))), h("th", { class: "hide-sm" }, T("По секциям"))),
     ),
     h("tbody", {}, rows.map((d, i) => [
-      !d.active && (i === 0 ? S.devShow === "all" : rows[i - 1].active) ? h("tr", { class: "idle-head" }, h("td", { colspan: 6 },
+      !d.active && (i === 0 ? S.devShow === "all" : rows[i - 1].active) ? h("tr", { class: "idle-head", "data-row": "idle" }, h("td", { colspan: 6 },
         T("Неактивные"), h("span", { class: "muted" }, " · " + T("без трафика больше ") + Math.round(((S.clients && S.clients.active_seconds) || 600) / 60) + T(" мин")))) : null,
-      h("tr", { class: "clickable" + (d.active ? "" : " idle"), onclick: (e) => { if (!e.target.closest("button")) deviceDrawer(d.ip); } },
+      h("tr", { class: "clickable" + (d.active ? "" : " idle"), "data-row": d.ip, onclick: (e) => { if (!e.target.closest("button")) deviceDrawer(d.ip); } },
       h("td", {}, h("div", { class: "cell-main" }, rowIco(deviceIcon(d.name)), h("div", { class: "cell-text" },
         h("button", { type: "button", class: "row-link", "data-focus-key": "dev:" + d.ip, onclick: () => deviceDrawer(d.ip) }, d.name || d.ip),
         d.name ? h("div", { class: "dev-ip mono" }, d.ip) : null, errBadge(d.ip),
@@ -8624,18 +8690,21 @@ function skeleton(kind) {
   if (kind === "chart") return h("div", { class: "card-body", "aria-hidden": "true" }, h("div", { class: "skel skel-chart" }));
   return h("div", { class: "card-body skel-rows", "aria-hidden": "true" }, [0, 1, 2].map(() => h("div", { class: "skel-row" }, bar("22%"), bar("14%"), bar("10%"), bar("30%"))));
 }
+const failSeen = new Map();
 function loadFailed(what, err, retry) {
-  return h("div", { class: "banner err", role: "alert" }, h("div", { class: "grow" },
+  const k = what + "|" + err, now = Date.now(), seen = failSeen.get(k);
+  failSeen.set(k, now);
+  return h("div", { class: "banner err", role: seen && now - seen < 60000 ? null : "alert" }, h("div", { class: "grow" },
     h("div", { class: "title" }, what), h("div", {}, errorText(err)),
     h("div", { class: "hint" }, T("Если не проходит — журнал панели:"), " ", cmd("journalctl -u unikop-api -n 50"))),
-    h("button", { class: "btn small", type: "button", "data-focus-key": "retry", onclick: async (ev) => { if (!hold(ev.currentTarget)) return; await retry(); render(); focusKey("retry"); } }, T("Повторить")));
+    h("button", { class: "btn small", type: "button", "data-focus-key": "retry", onclick: async (ev) => { if (!hold(ev.currentTarget)) return; await retry(); failSeen.delete(k); render(); focusKey("retry"); } }, T("Повторить")));
 }
 const liveTotal = (devs) => devs.reduce((a, d) => ({ down: a.down + d.live.down, up: a.up + d.live.up }), { down: 0, up: 0 });
 function devicesView() {
   const c = S.clients;
   const help = { help: helpLink("traffic", T("Трафик через unikop")) };
   if (!c) return [card(T("Трафик через unikop"), T("Все устройства за 6 часов, шаг 5 минут"), null, skeleton("chart"), help), card(T("Устройства"), T("Загрузка…"), null, skeleton("rows"))];
-  if (c.error) return [serviceBanner(), loadFailed(T("Не удалось получить данные с роутера"), c.error, () => loadClients())];
+  if (c.error) return [serviceBanner(), h("div", { id: "monitor-failed", "data-err": c.error }, loadFailed(T("Не удалось получить данные с роутера"), c.error, () => loadClients()))];
   const devs = deviceList();
   if (!devs.length) return [serviceBanner(), card(T("Трафик через unikop"), null, null, h("div", { class: "empty" },
     h("p", {}, T("Пока нечего показать. Роутер смотрит активные соединения каждые 10 секунд и складывает их по устройствам — первые точки появятся через минуту.")),
@@ -9128,15 +9197,17 @@ function paintMonitor(force) {
   paintCounts();
   if (S.monView === "devices") {
     const body = $("devices-body");
+    if (S.clients && S.clients.error && !force && $("monitor-failed") && $("monitor-failed").dataset.err === S.clients.error) return;
     if (!body || !S.clients || S.clients.error) return render();
     if (!force && S.clients === paintedClients) { const t = $("devices-total"); if (t) t.textContent = devicesSummary(deviceList()); return; }
     paintedClients = S.clients;
     const devs = deviceList();
     if (!devs.length) return render();
     const key = body.contains(document.activeElement) && document.activeElement.dataset.focusKey;
-    if (vizTip) vizTip.hidden = true;
-    fill(body, devicesTable(devs));
-    if (key) focusKey(key);
+    const nt = devicesTable(devs);
+    if (!(body.children.length === 1 && morphTable(body.firstElementChild, nt))) fill(body, nt);
+    if (vizTip && !(vizTip.anchor && vizTip.anchor.isConnected)) vizTip.hidden = true;
+    if (key && !body.contains(document.activeElement)) focusKey(key);
     refill("devices-show", devShowSeg(devs));
     if (!S.devForget.ask) refill("devices-foot", devicesFoot(devs));
     $("devices-total").textContent = devicesSummary(devs);
@@ -9174,6 +9245,26 @@ function morph(parent, kids) {
     }
     o.replaceWith(k);
   });
+}
+function morphTable(ot, nt) {
+  if (!ot || ot.tagName !== "TABLE" || nt.tagName !== "TABLE" || ot.className !== nt.className
+    || !ot.tHead || !nt.tHead || ot.tHead.outerHTML !== nt.tHead.outerHTML || !ot.tBodies[0] || !nt.tBodies[0]) return false;
+  const ob = ot.tBodies[0], pool = new Map([...ob.children].map((r) => [r.dataset.row, r]));
+  const next = [...nt.tBodies[0].children].map((r) => {
+    const o = r.dataset.row && pool.get(r.dataset.row);
+    if (!o || o.className !== r.className || o.children.length !== r.children.length) return r;
+    pool.delete(r.dataset.row);
+    [...r.children].forEach((c, i) => { if (o.children[i].outerHTML !== c.outerHTML) o.children[i].replaceWith(c); });
+    return o;
+  });
+  const keep = new Set(next);
+  let ref = ob.firstChild;
+  for (const r of next) {
+    if (r === ref) { ref = ref.nextSibling; continue; }
+    ob.insertBefore(r, ref);
+  }
+  [...ob.children].forEach((r) => { if (!keep.has(r)) r.remove(); });
+  return true;
 }
 function morphRows(ob, nb) {
   if (!ob || !nb) return;
@@ -9237,14 +9328,14 @@ function connectionsView() {
     h("button", { class: "btn icon-only", type: "button", "aria-label": T("Ещё действия"), title: T("Ещё действия"), "aria-haspopup": "menu", "aria-expanded": String(!!C.menu), "data-focus-key": "conn-menu",
       onclick: () => { C.menu = !C.menu; render(); if (C.menu) focusKey("conn-clear"); } }, icon("more")),
     C.menu ? h("div", { class: "menu-pop", role: "menu", onkeydown: menuArrows },
-      h("button", { role: "menuitem", tabindex: "-1", type: "button", class: "danger", "data-focus-key": "conn-clear", disabled: C.busy,
+      h("button", { role: "menuitem", tabindex: "-1", type: "button", class: "danger", "data-focus-key": "conn-clear", ...waitAttr(C.busy),
         onclick: () => { C.menu = false; C.ask = true; render(); focusKey("conn-clear-yes"); } }, icon("trash"), T("Очистить историю…"))) : null);
   const ask = C.ask ? h("div", { class: "svc-ask conn-ask", role: "group", "aria-label": T("Очистить историю соединений?") },
     h("p", {}, h("b", {}, T("Очистить историю соединений?")), " ", T("Закрытые соединения и ошибки удалятся, сводка «Что не работает» начнётся заново. Открытые соединения останутся в списке и продолжат работать.")),
     h("label", { class: "checks" }, toggle(C.closeOpen, (v) => { C.closeOpen = v; }, { inLabel: true }),
       T("Также разорвать открытые соединения — устройства переподключатся, и новые соединения пойдут по текущим секциям")),
     h("div", { class: "toolbar" },
-      h("button", { class: "btn danger", type: "button", "data-focus-key": "conn-clear-yes", disabled: C.busy, onclick: clearConnlog }, C.busy ? T("Очищаю…") : T("Очистить")),
+      h("button", { class: "btn danger", type: "button", "data-focus-key": "conn-clear-yes", ...waitAttr(C.busy), onclick: clearConnlog }, C.busy ? T("Очищаю…") : T("Очистить")),
       h("button", { class: "btn", type: "button", onclick: () => { C.ask = false; render(); focusKey("conn-menu"); } }, T("Отмена")))) : null;
   return [serviceBanner(), card(T("Соединения"), h("span", { id: "monitor-total" }, monitorTotal(S.runtime)), h("div", { class: "mon-tools" }, filterInput, clearBtn),
     [ask, h("div", { id: "monitor-body" }, monitorRows())], { help: helpLink("journal", T("Соединения")) }),
@@ -9307,7 +9398,7 @@ window.addEventListener("popstate", (e) => {
 window.addEventListener("hashchange", () => { if (!popping) onHash(); });  // an address typed by hand
 function onHash() {
   const full = location.hash.slice(1), page = full.split(/[/?]/)[0];
-  if (!S.cfg || !page) return;
+  if (!S.cfg || !page || page === "content") return;  // the skip link's own anchor, not a page
   if (page !== S.page) return go(full, true);
   const sec = page === "sections" && !topDrawer() && /^sections\/(.+)$/.exec(full);
   if (sec) { const s = S.cfg.sections.find((x) => x.name === safeDecode(sec[1])); if (s) editSection(s); }

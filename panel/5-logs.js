@@ -127,12 +127,12 @@ VIEWS.logs = () => {
         onclick: () => { L.menu = !L.menu; render(); if (L.menu) focusKey("logs-clear"); } }, icon("more")),
       L.menu ? h("div", { class: "menu-pop", role: "menu", onkeydown: menuArrows },
         h("button", { role: "menuitem", tabindex: "-1", type: "button", class: "show-sm-flex", disabled: !(L.data && L.data.entries && L.data.entries.length), onclick: () => { L.menu = false; render(); downloadLogs(); } }, icon("download"), T("Скачать")),
-        h("button", { role: "menuitem", tabindex: "-1", type: "button", class: "danger", "data-focus-key": "logs-clear", disabled: L.busy,
+        h("button", { role: "menuitem", tabindex: "-1", type: "button", class: "danger", "data-focus-key": "logs-clear", ...waitAttr(L.busy),
           onclick: () => { L.menu = false; L.ask = true; render(); focusKey("logs-clear-yes"); } }, icon("trash"), T("Очистить логи…"))) : null));
   const ask = L.ask ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Очистить логи?") },
     h("p", {}, h("b", {}, T("Очистить логи?")), " ", T("Записи, что есть сейчас, перестанут показываться здесь — для всех, кто открывает панель. Системный журнал роутера не меняется: по SSH они видны, как прежде.")),
     h("div", { class: "toolbar" },
-      h("button", { class: "btn danger", type: "button", "data-focus-key": "logs-clear-yes", disabled: L.busy, onclick: clearLogs }, L.busy ? T("Очищаю…") : T("Очистить")),
+      h("button", { class: "btn danger", type: "button", "data-focus-key": "logs-clear-yes", ...waitAttr(L.busy), onclick: clearLogs }, L.busy ? T("Очищаю…") : T("Очистить")),
       h("button", { class: "btn", type: "button", onclick: () => { L.ask = false; render(); focusKey("logs-menu"); } }, T("Отмена")))) : null;
   const lvl = (S.cfg.settings || {}).log_level || "warn";
   const quiet = (L.level === "info" || L.level === "debug") && (lvl === "error" || lvl === "warn" || (L.level === "debug" && lvl !== "debug"))
@@ -285,12 +285,13 @@ function ntfError(e) {
   if (/нет связи с Telegram|cannot reach Telegram/i.test(e)) return T("Нет связи с Telegram. Если он недоступен у провайдера, задайте «Скачивать через секцию» или свой адрес Bot API ниже.");
   return T("Последнее не отправилось: ") + plainError(e).text;
 }
-async function ntfAction(path, body, busy) {
+// fields: the drafts the request saves — its refusal goes under the first of them instead of a toast
+async function ntfAction(path, body, busy, fields) {
   const N = S.ntf;
   if (N.busy) return null;
   N.busy = busy; render();
-  try { const r = await api("notify" + (path ? "/" + path : ""), { method: "POST", body: body || {} }); N.data = r; return r; }
-  catch (e) { toast(plainError(e.message).text, "err"); return null; }
+  try { const r = await api("notify" + (path ? "/" + path : ""), { method: "POST", body: body || {} }); N.data = r; if (fields) draftDone(...fields); return r; }
+  catch (e) { if (fields) draftFail(plainError(e.message).text, fields); else toast(plainError(e.message).text, "err"); return null; }
   finally { N.busy = null; render(); }
 }
 function notifyCard() {
@@ -303,22 +304,17 @@ function notifyCard() {
     return card(title, null, null, body);
   }
   if (d.error) { body.append(h("p", { class: "field-error" }, plainError(d.error).text)); return card(title, null, null, body); }
-  const btn = (label, onclick, cls, key, busyKey) => h("button", { class: "btn" + (cls ? " " + cls : ""), type: "button", "data-focus-key": key, disabled: N.busy ? true : null, onclick }, N.busy === busyKey ? T("Подождите…") : label);
+  const btn = (label, onclick, cls, key, busyKey) => h("button", { class: "btn" + (cls ? " " + cls : ""), type: "button", "data-focus-key": key, ...waitAttr(N.busy), onclick }, N.busy === busyKey ? T("Подождите…") : label);
   if (!d.set || N.tokenEdit) {
-    const input = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "123456789:AA…", "data-focus-key": "ntf-token" });
+    const input = draftInput("ntf-token", "", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "123456789:AA…" });
     const save = async () => {
       // 0.4.8: an empty token means «off» to the router — that is «Отключить…», asked first, not this button
       if (!input.value.trim()) {
-        if (!input.dataset.errorId) {
-          const id = "err" + (++fieldSeq), msg = h("div", { class: "field-error", id }, T("Вставьте токен от @BotFather."));
-          (input.closest(".field") || input.parentNode).append(msg);
-          input.setAttribute("aria-invalid", "true"); input.dataset.errorId = id; input.setAttribute("aria-describedby", [input.getAttribute("aria-describedby"), id].filter(Boolean).join(" "));
-          input.addEventListener("input", () => unmarkError(input), { once: true });
-        }
+        if (!input.dataset.errorId) markField(input, T("Вставьте токен от @BotFather."));
         input.focus();
         return;
       }
-      if (await ntfAction("", { token: input.value }, "token")) { N.tokenEdit = false; focusKey("ntf-find"); }
+      if (await ntfAction("", { token: input.value }, "token", ["ntf-token"])) { N.tokenEdit = false; focusKey("ntf-find"); }
     };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
     body.append(h("p", {}, T("Роутер пишет, когда что-то сломалось: сервер секции не отвечает, подписка не скачалась или кончается, служба остановилась. Только оповещения — команд бот не принимает.")),
@@ -327,7 +323,7 @@ function notifyCard() {
         h("li", {}, T("Скопируйте токен, который он пришлёт, сюда:"))),
       field(T("Токен бота"), input, T("Хранится на роутере и в панель не возвращается.")),
       h("div", { class: "toolbar" }, btn(T("Сохранить"), save, "primary", "ntf-token-save", "token"),
-        d.set ? btn(T("Отмена"), () => { N.tokenEdit = false; render(); }) : null));
+        d.set ? btn(T("Отмена"), () => { draftDone("ntf-token"); N.tokenEdit = false; render(); }) : null));
     return card(title, null, null, body);
   }
   // 0.4.9: the chat is the one that sends this router's code: a stranger who found the bot cannot take the alerts
@@ -379,11 +375,11 @@ function notifyCard() {
       toggle(events.has(k), (v) => setEvents(k, v), { inLabel: true }), label()))),
     field(T("Тихие часы"), select(d.quiet || "", NTF_QUIET.map(([v, t]) => ({ v, t: t() })), { "data-focus-key": "ntf-quiet", onchange: (e) => ntfAction("", { quiet: e.target.value }, "quiet") }),
       T("Сообщения приходят и ночью, но без звука.")),
-    h("details", { class: "ntf-more" }, h("summary", {}, T("Если Telegram недоступен")),
+    h("details", { class: "ntf-more", open: N.moreOpen || null, ontoggle: (e) => { N.moreOpen = e.currentTarget.open; } }, h("summary", {}, T("Если Telegram недоступен")),
       h("p", { class: "hint" }, T("Сначала роутер пишет напрямую, затем — через секцию из «Скачивать через секцию» (Настройки → Маршрутизация), если она задана. Ещё можно указать свой адрес Bot API (прокси к api.telegram.org).")),
       (() => {
-        const api = h("input", { type: "url", value: d.api || "", placeholder: "https://api.telegram.org", spellcheck: "false", "data-focus-key": "ntf-api" });
-        return [field(T("Адрес Bot API"), api), h("div", { class: "toolbar" }, btn(T("Сохранить"), () => ntfAction("", { api: api.value }, "api"), "", "ntf-api-save", "api"))];
+        const api = draftInput("ntf-api", d.api, { type: "url", placeholder: "https://api.telegram.org", spellcheck: "false" });
+        return [field(T("Адрес Bot API"), api), h("div", { class: "toolbar" }, btn(T("Сохранить"), () => ntfAction("", { api: api.value }, "api", ["ntf-api"]), "", "ntf-api-save", "api"))];
       })()),
     N.ask === "off" ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Отключить уведомления?") },
       h("p", {}, h("b", {}, T("Отключить уведомления?")), " ", T("Токен бота удалится с роутера.")),
@@ -410,17 +406,21 @@ async function loadUpdate() {
   return true;
 }
 function updRepaint() { if (S.page === "settings" || S.page === "overview") render(); }
+// opts.fields: the drafts the request saves — its refusal goes under the one it names (opts.pick) or the first
 async function updAction(action, opts = {}, busy = action) {
-  const U = S.upd;
+  const U = S.upd, { fields, pick, ...req } = opts;
   if (U.busy) return false;  // one request at a time: a second press while busy sends nothing
   U.busy = busy; updRepaint();
   try {
-    U.data = await api("update/" + action, Object.assign({ method: "POST", body: {} }, opts));
+    U.data = await api("update/" + action, Object.assign({ method: "POST", body: {} }, req));
     U.busy = null;
+    if (fields) draftDone(...fields);
     return true;
   } catch (e) {
+    const text = plainError(e.message).text;
+    if (fields) draftFail(text, fields, pick && ((k) => pick(k, e.message)));
     U.busy = null; updRepaint();
-    toast(plainError(e.message).text, "err");
+    if (!fields) toast(text, "err");
     return false;
   }
 }
@@ -479,7 +479,7 @@ function updChannelBlock(d) {
   return h("div", { class: "upd-channel" },
     h("div", { class: "upd-row" }, h("span", { id: "upd-ch-label" }, T("Канал обновлений")),
       h("div", { class: "seg small", role: "group", "aria-labelledby": "upd-ch-label" }, UPD_CHANNELS.map(([k, t]) =>
-        h("button", { type: "button", "aria-pressed": String(d.channel === k), "data-focus-key": "upd-ch:" + k, disabled: !!U.busy && U.busy !== "channel", onclick: () => pick(k) }, T(t)))),
+        h("button", { type: "button", "aria-pressed": String(d.channel === k), "data-focus-key": "upd-ch:" + k, ...waitAttr(U.busy && U.busy !== "channel"), onclick: () => pick(k) }, T(t)))),
       U.busy === "channel" ? h("span", { class: "muted" }, T("Проверяю…")) : null),
     h("p", { class: "hint" }, d.channel === "dev"
       ? [T("Каждая правка из ветки "), h("code", {}, d.branch || "dev"), T(" — до выхода релиза. Может содержать ошибки; архив скачивается с GitHub по HTTPS, без файла SHA256SUMS. Вернуться на релизы можно в любой момент.")]
@@ -490,21 +490,23 @@ function updSourceBlock(d) {
   const U = S.upd, src = d.download || {}, set = !!(src.mirror || src.proxy), ex = src.examples || [];
   // 0.4.8: «например, …» in the empty field, so an example is not taken for a set value; the examples are
   // buttons that fill it in
-  const mirror = h("input", { type: "url", value: src.mirror || "", placeholder: ex[0] ? T("например, ") + ex[0] : "https://…/", spellcheck: "false", autocomplete: "off", "data-focus-key": "upd-mirror" });
-  const proxy = h("input", { type: "text", value: src.proxy || "", placeholder: T("например, ") + "http://192.168.1.10:3128", spellcheck: "false", autocomplete: "off", "data-focus-key": "upd-proxy" });
+  const mirror = draftInput("upd-mirror", src.mirror, { type: "url", placeholder: ex[0] ? T("например, ") + ex[0] : "https://…/", spellcheck: "false", autocomplete: "off" });
+  const proxy = draftInput("upd-proxy", src.proxy, { type: "text", placeholder: T("например, ") + "http://192.168.1.10:3128", spellcheck: "false", autocomplete: "off" });
   const save = async () => {
-    if (await updAction("source", { body: { mirror: mirror.value, proxy: proxy.value } }, "source")) {
+    // the router names the field it refused: «прокси: …» or «зеркало: …»
+    if (await updAction("source", { body: { mirror: mirror.value, proxy: proxy.value }, fields: ["upd-mirror", "upd-proxy"],
+      pick: (k, msg) => (k === "upd-proxy") === /прокси|proxy/i.test(msg) }, "source")) {
       updRepaint(); toast(mirror.value || proxy.value ? T("Сохранено: обновления и ядро пойдут этим путём") : T("Убрано: всё снова напрямую с GitHub"), "ok");
     }
   };
-  return h("details", { class: "upd-source", open: set ? true : null },
+  return h("details", { class: "upd-source", open: (U.srcOpen === undefined ? set : U.srcOpen) || null, ontoggle: (e) => { U.srcOpen = e.currentTarget.open; } },
     h("summary", {}, T("Если GitHub недоступен"), set ? h("span", { class: "chip ml-8" }, src.mirror ? T("зеркало") : T("прокси")) : null),
     h("p", { class: "hint" }, T("Обычно хватает зеркала. Прокси — если в вашей сети есть свой сервер, через который GitHub открывается.")),
-    field(T("Зеркало"), mirror, [ex.length ? [T("Подставить: "), ex.map((x) => h("button", { class: "chip", type: "button", onclick: () => { mirror.value = x; mirror.focus(); } }, x))] : null,
+    field(T("Зеркало"), mirror, [ex.length ? [T("Подставить: "), ex.map((x) => h("button", { class: "chip", type: "button", onclick: () => { mirror.value = x; drafts["upd-mirror"] = x; mirror.focus(); } }, x))] : null,
       h("div", {}, T("Зеркала — сторонние сервисы, их держат не авторы unikop. Берутся, только если GitHub не отдал файл, и только для файлов с известной контрольной суммой (архив релиза и ядро): другой файл зеркало не подсунет."))]),
     field(T("Прокси"), proxy, T("HTTP-прокси для всех запросов к GitHub: проверка обновлений, архивы, ядро. Без логина и пароля.")),
     h("div", { class: "toolbar" },
-      h("button", { class: "btn", type: "button", disabled: !!U.busy, "data-focus-key": "upd-source-save", onclick: save }, U.busy === "source" ? T("Сохраняю…") : T("Сохранить"))),
+      h("button", { class: "btn", type: "button", ...waitAttr(U.busy), "data-focus-key": "upd-source-save", onclick: save }, U.busy === "source" ? T("Сохраняю…") : T("Сохранить"))),
     h("p", { class: "hint" }, T("Для установки по SSH: "), h("code", {}, "… | sh -s -- --mirror " + (ex[0] || "https://…/"))));
 }
 function updTokenBlock(d) {
@@ -514,16 +516,16 @@ function updTokenBlock(d) {
       return h("div", { class: "svc-ask", role: "group", "aria-label": T("Удалить токен GitHub?") },
         h("p", {}, h("b", {}, T("Удалить токен GitHub?")), " ", T("Без токена роутер спрашивает GitHub анонимно — для открытого репозитория этого достаточно. Токен нужен только для приватного форка.")),
         h("div", { class: "toolbar" },
-          h("button", { class: "btn danger", type: "button", "data-focus-key": "upd-token-yes", disabled: !!U.busy, onclick: () => { U.ask = null; updAction("token", { body: { token: "" } }, "token").then(updRepaint); } }, T("Удалить")),
+          h("button", { class: "btn danger", type: "button", "data-focus-key": "upd-token-yes", ...waitAttr(U.busy), onclick: () => { U.ask = null; updAction("token", { body: { token: "" } }, "token").then(updRepaint); } }, T("Удалить")),
           h("button", { class: "btn", type: "button", onclick: () => { U.ask = null; updRepaint(); focusKey("upd-token-del"); } }, T("Отмена"))));
     }
     return h("div", { class: "upd-row" }, h("span", {}, T("Токен GitHub: "), h("code", {}, t.hint)),
       h("button", { class: "btn small", type: "button", onclick: () => { U.tokenEdit = true; updRepaint(); focusKey("upd-token"); } }, T("Заменить")),
-      h("button", { class: "btn small danger", type: "button", "data-focus-key": "upd-token-del", disabled: !!U.busy, onclick: () => { U.ask = "token"; updRepaint(); focusKey("upd-token-yes"); } }, T("Удалить…")));
+      h("button", { class: "btn small danger", type: "button", "data-focus-key": "upd-token-del", ...waitAttr(U.busy), onclick: () => { U.ask = "token"; updRepaint(); focusKey("upd-token-yes"); } }, T("Удалить…")));
   }
-  const input = h("input", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "github_pat_…", "data-focus-key": "upd-token", "aria-label": T("Токен GitHub") });
+  const input = draftInput("upd-token", "", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "github_pat_…", "aria-label": T("Токен GitHub") });
   const save = async () => {
-    if (await updAction("token", { body: { token: input.value } }, "token")) {
+    if (await updAction("token", { body: { token: input.value }, fields: ["upd-token"] }, "token")) {
       U.tokenEdit = false; updRepaint();
       const c = U.data.check;
       toast(c && c.error ? c.error : T("Токен сохранён"), c && c.error ? "warn" : "ok");
@@ -535,11 +537,13 @@ function updTokenBlock(d) {
       h("a", { href: "https://github.com/settings/personal-access-tokens/new", target: "_blank", rel: "noopener" }, T("Fine-grained token")),
       T(" → Repository access: Only select repositories → "), h("code", {}, d.repo), T(" → Permissions: Contents — Read-only. Токен хранится на роутере, в панель не возвращается.")),
     h("div", { class: "upd-row" }, input,
-      h("button", { class: "btn primary", type: "button", disabled: !!U.busy, "data-focus-key": "upd-token-save", onclick: save }, U.busy === "token" ? T("Проверяю…") : T("Сохранить")),
-      t.set ? h("button", { class: "btn", type: "button", onclick: () => { U.tokenEdit = false; updRepaint(); } }, T("Отмена")) : null));
+      h("button", { class: "btn primary", type: "button", ...waitAttr(U.busy), "data-focus-key": "upd-token-save", onclick: save }, U.busy === "token" ? T("Проверяю…") : T("Сохранить")),
+      t.set ? h("button", { class: "btn", type: "button", onclick: () => { draftDone("upd-token"); U.tokenEdit = false; updRepaint(); } }, T("Отмена")) : null));
   // Most routers never need it: shown open only when replacing one or when the check failed.
   if (t.set || U.tokenEdit || (d.check && d.check.error)) return form;
-  return h("details", { class: "upd-token-fold" }, h("summary", {}, T("Токен GitHub (для приватного форка)")), form);
+  // 0.4.9: stays open through the redraws of a save, and with a typed token or the router's refusal of it
+  const open = U.tokOpen || "upd-token" in drafts || !!draftErrs["upd-token"];
+  return h("details", { class: "upd-token-fold", open: open || null, ontoggle: (e) => { U.tokOpen = e.currentTarget.open; } }, h("summary", {}, T("Токен GitHub (для приватного форка)")), form);
 }
 function updateCard() {
   const U = S.upd, d = U.data;
@@ -579,7 +583,7 @@ function updateCard() {
         : h("details", { class: "upd-notes" }, h("summary", {}, T("Что нового")), h("div", { class: "upd-notes-body" }, rel.notes))) : null,
       U.ask === "update" ? updAsk("update", verb + nv + "?", toRelease ? T("Перейти") : T("Обновить"), updUpdate)
         : h("div", { class: "toolbar wrap" },
-          h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-update", disabled: !!busy || !!st, onclick: () => { U.ask = "update"; updRepaint(); focusKey("upd-update-yes"); } },
+          h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-update", disabled: !!st || null, ...waitAttr(busy), onclick: () => { U.ask = "update"; updRepaint(); focusKey("upd-update-yes"); } },
             busy === "download" ? T("Скачиваю…") : busy === "apply" ? T("Запускаю…") : verb + nv),
           rel.url ? h("a", { class: "btn", href: rel.url, target: "_blank", rel: "noopener" }, dev ? T("Коммит на GitHub") : T("Релиз на GitHub")) : null)));
   } else if (c && !c.error) {
@@ -595,18 +599,18 @@ function updateCard() {
       h("p", {}, T("Готово к установке: "), h("b", {}, "unikop " + (st.label || st.version)), " ", h("span", { class: "muted" }, T("из ") + st.name + T(" · сейчас ") + d.current)),
       U.ask === "apply" ? updAsk("apply", T("Установить unikop ") + (st.label || st.version) + "?", T("Установить"), updInstall)
         : h("div", { class: "toolbar" },
-          h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-apply", disabled: !!busy, onclick: () => { U.ask = "apply"; updRepaint(); focusKey("upd-apply-yes"); } }, busy === "apply" ? T("Запускаю…") : T("Установить")),
-          h("button", { class: "btn", type: "button", disabled: !!busy, "data-focus-key": "upd-discard", onclick: () => updAction("discard").then(updRepaint) }, T("Убрать")))));
+          h("button", { class: "btn primary", type: "button", "data-focus-key": "upd-apply", ...waitAttr(busy), onclick: () => { U.ask = "apply"; updRepaint(); focusKey("upd-apply-yes"); } }, busy === "apply" ? T("Запускаю…") : T("Установить")),
+          h("button", { class: "btn", type: "button", ...waitAttr(busy), "data-focus-key": "upd-discard", onclick: () => updAction("discard").then(updRepaint) }, T("Убрать")))));
   }
   const file = h("input", { type: "file", accept: ".tar.gz,.tgz,.zip,application/gzip,application/zip", hidden: true, onchange: (e) => updUpload(e.target.files[0]) });
   body.append(h("div", { class: "toolbar wrap" },
-    h("button", { class: "btn", type: "button", disabled: !!busy, "data-focus-key": "upd-check", onclick: () => updAction("check").then(updRepaint) }, icon("restart"), busy === "check" ? T("Проверяю…") : T("Проверить обновления")),
-    h("button", { class: "btn", type: "button", disabled: !!busy, "data-focus-key": "upd-upload", onclick: () => file.click() }, icon("upload"), busy === "upload" ? T("Загружаю…") : T("Установить из файла…")), file),
+    h("button", { class: "btn", type: "button", ...waitAttr(busy), "data-focus-key": "upd-check", onclick: () => updAction("check").then(updRepaint) }, icon("restart"), busy === "check" ? T("Проверяю…") : T("Проверить обновления")),
+    h("button", { class: "btn", type: "button", ...waitAttr(busy), "data-focus-key": "upd-upload", onclick: () => file.click() }, icon("upload"), busy === "upload" ? T("Загружаю…") : T("Установить из файла…")), file),
     h("p", { class: "hint" }, T("Из файла — архив релиза (.tar.gz) или тестовая сборка (.zip). Ключи, секции и настройки при обновлении сохраняются.")));
   if (d.previous) {
     body.append(U.ask === "rollback" ? updAsk("rollback", T("Вернуть unikop ") + d.previous + "?", T("Вернуть"), async () => { U.ask = null; if (await updAction("rollback")) updWatch(); })
       : h("p", { class: "upd-row" }, h("span", { class: "muted" }, T("Предыдущая версия: ") + d.previous),
-        h("button", { class: "btn small", type: "button", "data-focus-key": "upd-rollback", disabled: !!busy, onclick: () => { U.ask = "rollback"; updRepaint(); focusKey("upd-rollback-yes"); } }, T("Вернуть"))));
+        h("button", { class: "btn small", type: "button", "data-focus-key": "upd-rollback", ...waitAttr(busy), onclick: () => { U.ask = "rollback"; updRepaint(); focusKey("upd-rollback-yes"); } }, T("Вернуть"))));
   }
   body.append(updTokenBlock(d));
   body.append(updSourceBlock(d));

@@ -106,7 +106,8 @@ table.snaps td.act{text-align:right;width:1%;white-space:nowrap}
 .btn.small{height:26px;padding:0 10px;font-size:var(--fs-m)}
 .btn.icon-only{padding:0;width:26px;justify-content:center}
 .btn:disabled{opacity:.5;cursor:default;pointer-events:none}
-.btn[aria-disabled=true]{opacity:.6;cursor:default}.btn[aria-busy=true]{cursor:progress}
+.btn[aria-disabled=true]{opacity:.6;cursor:default}
+button[aria-disabled=true]:not(.btn){opacity:.5;cursor:default}.btn[aria-busy=true]{cursor:progress}
 .btn[aria-expanded=true]{border-color:var(--blue);color:var(--blue)}
 table{width:100%;border-collapse:collapse}
 th{font-weight:400;font-size:var(--fs-s);color:var(--faint);text-align:left;padding:10px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
@@ -213,6 +214,7 @@ span.order{display:inline-flex;gap:2px}
 .switch input:focus-visible+span{outline:2px solid var(--blue);outline-offset:2px}
 .skip-link{position:fixed;left:12px;top:-60px;z-index:100;padding:10px 14px;background:var(--surface);color:var(--text);border:1px solid var(--border-strong);border-radius:var(--radius);box-shadow:var(--shadow);font-weight:500;text-decoration:none}
 .skip-link:focus{top:12px}
+#title:focus{outline:none}  /* 0.4.9: a heading the focus is put on after a step: a place to read from, not a control */
 main.content:focus{outline:none}
 .drawer-shade{position:fixed;inset:0;background:rgba(10,12,16,.25)}
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100vw);background:var(--surface);border-left:1px solid var(--border);box-shadow:var(--shadow);display:flex;flex-direction:column}
@@ -1214,7 +1216,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
   </aside>
   <div class="main">
     <header class="top">
-      <h1 id="title">Обзор</h1>
+      <h1 id="title" tabindex="-1">Обзор</h1>
       <div class="top-actions" id="top-actions"></div>
     </header>
     <main class="content" id="content" tabindex="-1"><div class="loading">Загрузка…</div></main>

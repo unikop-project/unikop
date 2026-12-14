@@ -42,6 +42,13 @@ function setLang(lang) {
   document.getElementById("nav").setAttribute("aria-label", T("Разделы"));
 }
 setLang(LANG);
+// 0.4.9: the panel's pages live in the address (#servers): «#content» would be taken for a page and
+// lead to the overview. The link moves the focus instead, and the page stays.
+document.querySelector(".skip-link").addEventListener("click", (e) => {
+  e.preventDefault();
+  const c = document.getElementById("content");
+  c.focus(); c.scrollIntoView({ block: "start" });
+});
 document.querySelector("#content .loading").textContent = T("Загрузка…");
 // ------------------------------------------------------------------ tiny DOM helper (textContent only: no HTML injection)
 function h(tag, attrs, ...kids) {
@@ -91,7 +98,10 @@ const byFocusKey = (key) => {
   const all = [...document.querySelectorAll('[data-focus-key="' + CSS.escape(key) + '"]')].filter((el) => !el.closest("[inert]"));
   return all.find((el) => el.offsetParent || el.getClientRects().length) || null;
 };
-const focusKey = (key) => setTimeout(() => { const el = byFocusKey(key); if (el) el.focus(); });
+// 0.4.9: the control is gone (a discarded draft takes «Применить» with it) and the focus fell to the
+// page: it goes to the page's heading, not to the start of the document
+const focusTitle = () => { const a = document.activeElement; if ((!a || a === document.body) && !topDrawer()) $("title").focus({ preventScroll: true }); };
+const focusKey = (key) => setTimeout(() => { const el = byFocusKey(key); if (el) el.focus(); else focusTitle(); });
 // A button busy with its request: aria-disabled, not disabled, so the focus stays on it (a disabled
 // button drops the focus to <body>); a click on it while busy goes nowhere. hold() is false when it
 // already is busy; the label, when given, stands in while it runs (icons stay).
@@ -106,7 +116,10 @@ function release(b) {
   b.removeAttribute("aria-disabled"); b.removeAttribute("aria-busy");
   if (b._was !== undefined) { const t = [...b.childNodes].reverse().find((n) => n.nodeType === 3); if (t) t.textContent = b._was; b._was = undefined; }
 }
-document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest('[aria-busy="true"]'); if (b) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest('[aria-busy="true"],button[aria-disabled="true"]'); if (b) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+// 0.4.9: a button that waits on a request (its own or another's): aria-disabled, not disabled, so the one
+// just pressed keeps the focus; the click above goes nowhere meanwhile.
+const waitAttr = (on) => (on ? { "aria-disabled": "true" } : {});
 // Text selected on the page: a timer does not repaint under it (the reader is copying a name or a line).
 const selecting = () => !!String(window.getSelection() || "");
 // For a card that a later load paints (the update card waits for /api/update): asks again for a second.
@@ -175,6 +188,9 @@ function announce(text) {
   el.textContent = "";
   setTimeout(() => { el.textContent = text; }, 60);
 }
+// 0.4.9: a number ticking inside a live region is read out on every tick: shown to the eye only; the
+// reader hears the value it started at, and what announce() says at the steps that matter.
+const ticking = (b) => { b.setAttribute("aria-hidden", "true"); return [b, h("span", { class: "visually-hidden" }, b.textContent)]; };
 const TOAST_KINDS = { ok: "ok", warn: "warn", err: "err" };
 // action: {label, run}: the toast waits longer and offers to take the step back.
 function toast(msg, kind = "", action = null) {
@@ -496,6 +512,7 @@ async function saveAndApply(force) {
   const ahead = probeTargets();
   if (ahead.length) { ahead.forEach((r) => { r.delays = null; r.after = true; }); S.notice.probe = ahead; }
   render();
+  announce(T("Применяю…") + " " + S.notice.lines[0]);  // 0.4.9: the new banner alone was not read out
   ensureColors(S.cfg);  // 0.4.6: the colours sections had on screen are written down with the config
   const draft = S.cfg, base = S.saved, baseRev = S.revision;
   let res;
@@ -685,9 +702,9 @@ function probeLead(n) {
       h("span", { class: "grow" }, h("b", {}, r.section + ": "), a.g.type === "selector"
         ? label(a.now) + T(" выбран вручную и не отвечает. Отвечает ") + label(a.best.t) + " (" + a.best.d + T(" мс") + ")."
         : T("сейчас выбран ") + label(a.now) + T(", но он не отвечает. Секция сама перейдёт на ") + label(a.best.t) + T(" при следующей проверке.")),
-      h("button", { class: "btn small primary", type: "button", disabled: r.switching || undefined, onclick: () => switchNow(n, r, a.g, a.best.t) },
+      h("button", { class: "btn small primary", type: "button", ...waitAttr(r.switching), onclick: () => switchNow(n, r, a.g, a.best.t) },
         r.switching ? T("Переключаю…") : T("Переключить на ") + label(a.best.t)),
-      h("button", { class: "btn small", type: "button", disabled: r.switching || undefined, onclick: () => probeServers(n) }, T("Проверить снова")));
+      h("button", { class: "btn small", type: "button", ...waitAttr(r.switching), onclick: () => probeServers(n) }, T("Проверить снова")));
   });
 }
 function probeView(n) {
@@ -1312,7 +1329,7 @@ const applyButton = (cls, label, quiet) => coreMissing() && !S.busy
   ? h("button", { class: "btn " + (quiet ? "" : "primary ") + cls, type: "button", "data-focus-key": "apply",
     title: T("Файл ядра не установлен: сначала он скачается, затем правки применятся"),
     onclick: async (e) => { await installCore(e.currentTarget); if (!coreMissing()) saveAndApply(); } }, T("Установить ядро и применить"))
-  : h("button", { class: "btn " + (quiet ? "" : "primary ") + cls, type: "button", onclick: () => saveAndApply(), disabled: S.busy, "data-focus-key": "apply",
+  : h("button", { class: "btn " + (quiet ? "" : "primary ") + cls, type: "button", onclick: () => saveAndApply(), ...waitAttr(S.busy), "data-focus-key": "apply",
   title: T("Применить: служба unikop перезапустится"), "aria-keyshortcuts": "Control+S" },
   S.busy ? T("Применяю…") : label || T("Применить"), S.busy ? null : kbd(MAC ? "⌘S" : "Ctrl+S"));
 const changesButton = (cls, n) => h("span", { class: "changes " + cls }, h("button", { class: "btn draft-btn", type: "button", "data-focus-key": "changes", "aria-expanded": "false", "aria-controls": "changes-pop",
@@ -1424,7 +1441,7 @@ function noticeBanner() {
 // The router checks its way out after an apply; one that took it away goes back by itself after a
 // minute and a half unless the owner keeps it. The panel follows while the check runs.
 const AC_LIVE = new Set(["checking", "failed"]);
-let acTimer = null, acTick = null;
+let acTimer = null, acTick = null, acSaid = null;
 const acState = () => (S.status && S.status.apply_check) || null;
 // The router says how many seconds are left: a phone whose clock is off still counts the right time.
 function acSet(ac) {
@@ -1434,10 +1451,16 @@ function acSet(ac) {
 const acLeft = (ac) => Math.max(0, Math.round((ac.until || ac.deadline || 0) - Date.now() / 1000));
 function acWatch() {
   const ac = acState();
-  if (!ac || !AC_LIVE.has(ac.state)) { clearInterval(acTimer); clearInterval(acTick); acTimer = acTick = null; return; }
+  if (!ac || !AC_LIVE.has(ac.state)) { clearInterval(acTimer); clearInterval(acTick); acTimer = acTick = null; acSaid = null; return; }
   if (!acTick) acTick = setInterval(() => {
     const el = $("ac-left"), a = acState();
-    if (el && a) el.textContent = acLeft(a);
+    if (!el || !a) return;
+    const left = acLeft(a);
+    el.textContent = left;
+    // what is left is said at a few steps, not each second, in the minute and a half to choose
+    if (a.state === "failed" && [60, 30, 10].includes(left) && acSaid !== left) {
+      acSaid = left; announce(T("Прежняя конфигурация вернётся через ") + left + T(" с"));
+    }
   }, 1000);
   if (acTimer) return;
   acTimer = setInterval(async () => {
@@ -1448,6 +1471,9 @@ function acWatch() {
     if (!now || now.state !== was.state) {
       if (now && now.state === "rolled_back") { try { await load(); await loadRuntime(); } catch (_) { /* shown on the next refresh */ } }
       acWatch(); render();
+      // the choice to make: the banner takes the focus once, its buttons are a Tab away
+      // (not out of a field being typed in: the banner is an alert and is read out anyway)
+      if (now && now.state === "failed" && !(document.activeElement && document.activeElement.matches("input,textarea,select,[contenteditable]"))) focusKey("notice-ac");
     }
   }, 3000);
 }
@@ -1465,7 +1491,7 @@ function acWhat(ac) {
 function applyCheckBanner() {
   const ac = acState();
   if (!ac || S.acHide === ac.id || S.busy) return null;
-  const btn = (label, onclick, cls, key) => h("button", { class: "btn small" + (cls ? " " + cls : ""), type: "button", "data-focus-key": key || null, disabled: S.acBusy ? true : null, onclick }, label);
+  const btn = (label, onclick, cls, key) => h("button", { class: "btn small" + (cls ? " " + cls : ""), type: "button", "data-focus-key": key || null, ...waitAttr(S.acBusy), onclick }, label);
   const banner = (kind, title, ...body) => h("div", { class: "banner " + kind, role: kind === "err" ? "alert" : "status", tabindex: "-1", "data-focus-key": "notice-ac" },
     h("div", { class: "grow" }, h("div", { class: "title" }, title), body),
     AC_LIVE.has(ac.state) ? null : h("div", { class: "banner-acts" }, h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: () => { S.acHide = ac.id; render(); } }, icon("close"))));
@@ -1475,7 +1501,7 @@ function applyCheckBanner() {
   if (ac.state === "failed") {
     const left = acLeft(ac);
     return banner("err", T("После применения ") + acWhat(ac),
-      h("div", {}, T("Роутер сам в сети — значит, дело в новой конфигурации. Через "), h("b", { id: "ac-left" }, String(left)),
+      h("div", {}, T("Роутер сам в сети — значит, дело в новой конфигурации. Через "), ...ticking(h("b", { id: "ac-left" }, String(left))),
         T(" с вернётся прежняя, если не оставить новую.")),
       h("div", { class: "toolbar wrap" },
         btn(S.acBusy === "rollback" ? T("Возвращаю…") : T("Вернуть сейчас"), () => acAction("rollback"), "primary", "ac-rollback"),
@@ -1528,24 +1554,35 @@ const safeDecode = (x) => { try { return decodeURIComponent(x); } catch (_) { re
 // Every page, settings tab and card is a step in the browser's history, so «Назад» (and the phone's back
 // gesture) steps back inside the panel. replace: the step came from the history itself, or from boot.
 function go(page, replace) {
+  // a step the reader took (a menu link, a link on the page): the focus goes to the new page's heading
+  const acted = document.activeElement && document.activeElement !== document.body;
   let full = String(page || "");
   page = full.split(/[/?]/)[0];
   if (!VIEWS[page]) { page = "overview"; full = "overview"; }  // #tunnels and other old or mistyped addresses
   if (page === "monitor") applyMonHash(full);
+  if (page !== S.page) draftsDrop();
   S.page = page; closeDrawer(true);
   if (monitorTimer) { clearInterval(monitorTimer); monitorTimer = null; }
   if (page === "monitor" || page === "overview") {
     if (page === "monitor") {
       Promise.all([loadRuntime(), loadClients(), loadConnlog()]).then(render);
       // Connections every 3 s; the per-device numbers change every 10 s on the router, so every third tick.
-      let n = 0, inFlight = false;
+      let n = 0, inFlight = false, fails = 0, skip = 0;
       monitorTimer = setInterval(() => {
         // a slow router: the next tick waits for the last one instead of piling requests up
         if (document.hidden || S.monPaused || inFlight) return;
+        // 0.4.9: the router not answering: asked again after 6, 12, 24, then every 48 s, not every 3
+        if (skip > 0) { skip--; return; }
         n++; inFlight = true;
         // The journal on both views: the summary of failures stands above either.
-        Promise.all([loadRuntime(), n % 3 === 0 ? loadConnlog() : null, n % 3 === 0 && S.monView === "devices" ? loadClients() : null])
-          .then(() => S.page === "monitor" && !selecting() && paintMonitor()).finally(() => { inFlight = false; });
+        const third = n % 3 === 0;
+        Promise.all([loadRuntime(), third ? loadConnlog() : null, third && S.monView === "devices" ? loadClients() : null])
+          .then(() => {
+            // the journal's failure counts only on the tick that asked it: an old one does not hold the live list back
+            const bad = (S.runtime && S.runtime.error) || (third && S.connlog && S.connlog.error);
+            fails = bad ? fails + 1 : 0; skip = bad ? Math.min(2 ** fails, 16) - 1 : 0;
+            if (S.page === "monitor" && !selecting()) paintMonitor();
+          }).finally(() => { inFlight = false; });
       }, 3000);
     } else {
       // The overview's «Сбоев за 15 минут нет» is a claim: checked on open and every 30 s, and not
@@ -1570,4 +1607,5 @@ function go(page, replace) {
   // #sections/<name> opens that section's card.
   const sec = page === "sections" && /^sections\/(.+)$/.exec(full);
   if (sec) { const s = S.cfg.sections.find((x) => x.name === safeDecode(sec[1])); if (s) editSection(s); }
+  if (acted) focusTitle();
 }

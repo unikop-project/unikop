@@ -90,7 +90,7 @@ async function serviceAction(action) {
   render();
   focusKey(serviceUp() ? "svc-restart" : "svc-start");
 }
-const startServiceButton = (cls) => h("button", { class: "btn " + (cls || "small primary"), type: "button", disabled: !!S.svcBusy, "data-focus-key": "svc-start", onclick: () => serviceAction("start") },
+const startServiceButton = (cls) => h("button", { class: "btn " + (cls || "small primary"), type: "button", ...waitAttr(S.svcBusy), "data-focus-key": "svc-start", onclick: () => serviceAction("start") },
   icon("play"), S.svcBusy === "start" ? T("Запускаю…") : T("Запустить"));
 function serviceControlCard() {
   const st = S.status || {}, si = serviceInfo(), up = st.service === "active", busy = S.svcBusy;
@@ -111,11 +111,11 @@ function serviceControlCard() {
         h("button", { class: "btn", type: "button", onclick: () => { S.svcAsk = false; render(); focusKey("svc-stop"); } }, T("Отмена"))));
   } else if (up || st.service === "activating" || st.service === "reloading") {
     actions = h("div", { class: "toolbar wrap" },
-      h("button", { class: "btn", type: "button", disabled: !!busy, "data-focus-key": "svc-restart", onclick: () => serviceAction("restart") }, icon("restart"), busy === "restart" ? T("Перезапускаю…") : T("Перезапустить")),
-      h("button", { class: "btn danger", type: "button", disabled: !!busy, "data-focus-key": "svc-stop", onclick: () => { S.svcAsk = true; render(); focusKey("svc-stop-yes"); } },
+      h("button", { class: "btn", type: "button", ...waitAttr(busy), "data-focus-key": "svc-restart", onclick: () => serviceAction("restart") }, icon("restart"), busy === "restart" ? T("Перезапускаю…") : T("Перезапустить")),
+      h("button", { class: "btn danger", type: "button", ...waitAttr(busy), "data-focus-key": "svc-stop", onclick: () => { S.svcAsk = true; render(); focusKey("svc-stop-yes"); } },
         icon("stop"), busy === "stop" ? T("Останавливаю…") : T("Остановить")));
   } else {
-    actions = h("div", { class: "toolbar wrap" }, h("button", { class: "btn primary", type: "button", disabled: !!busy || noRun, "data-focus-key": "svc-start", onclick: () => serviceAction("start") },
+    actions = h("div", { class: "toolbar wrap" }, h("button", { class: "btn primary", type: "button", disabled: noRun || null, ...waitAttr(busy), "data-focus-key": "svc-start", onclick: () => serviceAction("start") },
       icon("play"), busy === "start" ? T("Запускаю…") : T("Запустить")), noRun ? h("span", { class: "muted" }, T("Сначала создайте секции и нажмите «Применить».")) : null);
   }
   return card(T("Служба"), T("Ведёт трафик секций"), null, h("div", { class: "card-body svc-ctl" }, lines, actions,

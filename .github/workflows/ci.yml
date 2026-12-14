@@ -106,6 +106,7 @@ jobs:
           node tests/e2e/v047.js http://127.0.0.1:8800/
           node tests/e2e/v048.js http://127.0.0.1:8800/
           node tests/e2e/v049.js http://127.0.0.1:8800/
+          node tests/e2e/a11y.js http://127.0.0.1:8800/
       - name: Dev server log
         if: failure()
         run: cat dev_server.log

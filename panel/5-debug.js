@@ -340,18 +340,18 @@ function directNote(withButton = true) {
   const until = S.status && S.status.direct_until;
   if (!until) return null;
   return h("div", { class: "svc-warn direct-on" }, T("Всё идёт напрямую, секции не действуют — до ") + fmtClock(until) + ". ",
-    withButton ? h("button", { class: "btn small", type: "button", "data-focus-key": "fix-direct-off", disabled: S.fix.busy ? true : null,
+    withButton ? h("button", { class: "btn small", type: "button", "data-focus-key": "fix-direct-off", ...waitAttr(S.fix.busy),
       onclick: () => runFix("direct", { minutes: 0 }) }, T("Вернуть секции")) : null);
 }
 function fixesCard() {
   const live = S.status && S.status.service === "active", busy = S.fix.busy;
   const row = ([k, label, about]) => h("div", { class: "fix-row" },
-    h("button", { class: "btn small", type: "button", "data-focus-key": "fix-" + k, disabled: busy || (!live && k === "connections") ? true : null,
+    h("button", { class: "btn small", type: "button", "data-focus-key": "fix-" + k, disabled: !live && k === "connections" ? true : null, ...waitAttr(busy),
       onclick: () => runFix(k) }, busy === k ? T("Выполняю…") : label()),
     h("span", { class: "muted small" }, about()));
   const direct = S.status && S.status.direct_until ? directNote() : h("div", { class: "fix-row" },
     h("div", { class: "toolbar wrap" }, h("span", {}, T("Всё напрямую на")), [15, 30, 60, 120].map((m) =>
-      h("button", { class: "btn small", type: "button", "data-focus-key": "fix-direct-" + m, disabled: busy || !live ? true : null,
+      h("button", { class: "btn small", type: "button", "data-focus-key": "fix-direct-" + m, disabled: !live ? true : null, ...waitAttr(busy),
         onclick: () => runFix("direct", { minutes: m }) }, m < 60 ? m + " " + T("мин") : m / 60 + " " + T("ч")))),
     h("span", { class: "muted small" }, T("Трафик идёт мимо секций, как без unikop: проверить, виноват ли сервер. Затем секции вернутся сами.")));
   return card(T("Быстрые исправления"), T("Что обычно делают по SSH, когда что-то застряло. Конфигурацию не меняют."), null,
