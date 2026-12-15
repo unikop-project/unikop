@@ -1,4 +1,4 @@
-"""0.4.9: the chat bound by a code, a service that restarts in a loop, servers watched in «Блокировать»,
+"""0.5.0: the chat bound by a code, a service that restarts in a loop, servers watched in «Блокировать»,
 the weekly summary, a speed test through a server, section schedules, export and import."""
 import json
 import os
@@ -44,7 +44,7 @@ class ChatCode(Telegram):
         self.assertEqual(self.n.info()["chat_id"], "")
 
     def test_the_newest_messages_are_read(self):
-        # review of 0.4.9: without an offset Telegram gives the oldest 100 of the last 24 h
+        # review of 0.5.0: without an offset Telegram gives the oldest 100 of the last 24 h
         self.n.save(token=self.TOKEN)
         code, asked = self.n.info()["code"], []
 
@@ -134,7 +134,7 @@ class BlockModeWatch(tres.Root):
             {"action": "route", "outbound": "direct"}]}}))
 
     def test_a_section_with_one_server_is_watched_too(self):
-        # review of 0.4.9: one server is routed to by its own tag, not ut:/fb:/s: — the usual setup
+        # review of 0.5.0: one server is routed to by its own tag, not ut:/fb:/s: — the usual setup
         from unikop.generator import generate
         from tests.test_model import example, keys_for
         cfg = example()
@@ -254,7 +254,7 @@ class WeeklySummary(Telegram):
         self.assertEqual(self.n._section_of("s:Удалённая", secs), "Другое")
 
     def test_a_list_is_found_by_its_rule_set_name(self):
-        # 0.4.9: a list id with ":" is list-v2fly-google in the rules, and list-ru is not list-ru-blocked
+        # 0.5.0: a list id with ":" is list-v2fly-google in the rules, and list-ru is not list-ru-blocked
         secs = [{"name": "Гугл", "action": "bypass", "lists": ["v2fly:google"]},
                 {"name": "Свои", "action": "bypass", "lists": ["ru"]},
                 {"name": "Обход", "action": "block", "lists": ["ru-blocked"]}]
@@ -320,7 +320,7 @@ class WeeklySummary(Telegram):
         self.assertEqual(len(self.sent), 1)
 
     def test_a_monday_without_telegram_is_caught_up(self):
-        # review of 0.4.9: due for the rest of the week, not only on Monday
+        # review of 0.5.0: due for the rest of the week, not only on Monday
         G = 1024 ** 3
         self.history({"2026-12-13": {"devices": {"192.168.0.5": [0, G]}, "targets": {}}})
         self.n.save(token=self.TOKEN, chat_id="42")
@@ -337,7 +337,7 @@ class WeeklySummary(Telegram):
         self.assertIn("сводка за неделю", self.sent[0])
 
     def test_the_week_is_last_monday_to_sunday(self):
-        # review of 0.4.9: today (Monday morning) was counted, and again next week
+        # review of 0.5.0: today (Monday morning) was counted, and again next week
         G = 1024 ** 3
         self.history({"2026-12-14": {"devices": {"192.168.0.5": [0, 5 * G]}, "targets": {}},
                       "2026-12-07": {"devices": {"192.168.0.5": [0, G]}, "targets": {}},
@@ -358,7 +358,7 @@ class WeeklySummary(Telegram):
         self.assertEqual(self.n._read_state()["outages"], [["ut:Заблокированное", 1030, 1630]])
 
     def test_an_apply_does_not_split_an_outage(self):
-        # review of 0.4.9: an apply (one by the schedule too) forgets the checks; the server is still watched
+        # review of 0.5.0: an apply (one by the schedule too) forgets the checks; the server is still watched
         self.n.save(token=self.TOKEN, chat_id="42")
         self.tick(1000)
         self.down = {"ut:Заблокированное": {"mode": "direct"}}
@@ -561,7 +561,7 @@ class ScheduleTimer(t048.Root):
         self.assertEqual(self.applied, ["r2"])
 
     def test_a_failure_is_retried_later_and_never_freezes_the_schedule(self):
-        # review of 0.4.9: the marker outlived the window, and the same edge next week was never tried
+        # review of 0.5.0: the marker outlived the window, and the same edge next week was never tried
         core.write_atomic(core.schedule_path(), "[]")
         self.fail_with = "подписка не скачалась"
         with self.assertRaises(core.UnikopError):

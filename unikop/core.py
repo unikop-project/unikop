@@ -1726,7 +1726,7 @@ def schedule_path():
 
 
 def scheduled_on(cfg, now=None):
-    """0.4.9: the sections with a schedule that are on at this moment, by name."""
+    """0.5.0: the sections with a schedule that are on at this moment, by name."""
     from .model import schedule_on
     return sorted(s["name"] for s in cfg.get("sections") or []
                   if s.get("enabled", True) and s.get("schedule") and schedule_on(s, now))
@@ -1818,7 +1818,7 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
                 raise Superseded(tr("ядро остановлено из панели — пересборка по таймеру отменена"))
         cfg = load_config() if cfg is None else cfg
         meta = {}
-        now = time.time()  # 0.4.9: the sections on by their schedule, as built and as noted below
+        now = time.time()  # 0.5.0: the sections on by their schedule, as built and as noted below
         sb, warnings, _, items = build(cfg, force_subs, with_items=True, meta=meta, now=now)
         os.makedirs(P.run, mode=0o700, exist_ok=True)
         staged = P.run_config + ".new"
@@ -2009,7 +2009,7 @@ def runtime():
 
     groups = []
     for tag, p in proxies.items():
-        if tag.startswith("fo:") or tag == SPEED_TAG:  # 0.4.9: the speed test's, not a section's
+        if tag.startswith("fo:") or tag == SPEED_TAG:  # 0.5.0: the speed test's, not a section's
             continue
         if p.get("type") in ("URLTest", "Selector"):
             kind = "urltest" if p["type"] == "URLTest" else "fallback" if tag.startswith("fb:") else "selector"
@@ -2085,7 +2085,7 @@ def status():
     if state != "active":
         out["unit"] = service_detail()
     out["failover"] = failover_state()
-    out["blocked_down"] = watch_down()  # 0.4.9: «Блокировать»: sections whose server is down drop their traffic
+    out["blocked_down"] = watch_down()  # 0.5.0: «Блокировать»: sections whose server is down drop their traffic
     try:
         out["ipv6_lan"] = ipv6_lan()
     except Exception:  # no `ip` (tests): nothing to warn about
@@ -2165,7 +2165,7 @@ def service_detail():
 
 
 def service_restarts():
-    """0.4.9: how many times systemd has restarted the core by itself (NRestarts); None if it cannot say.
+    """0.5.0: how many times systemd has restarted the core by itself (NRestarts); None if it cannot say.
     A restart by unikop (apply) or by hand is not counted."""
     try:
         p = run("systemctl", "show", SERVICE + ".service", "-p", "NRestarts", check=False, timeout=5)
@@ -2237,7 +2237,7 @@ def ns_core(name=None):
     return (name or current_core()) in NS_CORES
 
 
-# 0.4.9: «Замерить скорость». Cloudflare's own test file: big enough for a fast line, served from nearby.
+# 0.5.0: «Замерить скорость». Cloudflare's own test file: big enough for a fast line, served from nearby.
 SPEED_URL = "https://speed.cloudflare.com/__down?bytes=%d"
 SPEED_BYTES = 100 * 1000 * 1000
 SPEED_SECONDS = 8
@@ -2566,7 +2566,7 @@ def health_tick(now=None, probe=None, log=print, url=None):
             alive = probe(target)
         return alive
 
-    # 0.4.9: with «Блокировать» the sections route to their servers with no fo: selector; nothing is
+    # 0.5.0: with «Блокировать» the sections route to their servers with no fo: selector; nothing is
     # switched for them, but they are watched the same way, so the alerts and «Обзор» know they are down
     watched = [t for t in watched_targets() if t in proxies]
     targets = _parallel(target_alive, [tag[3:] for tag in proxies if tag.startswith("fo:")] + watched)
@@ -2667,7 +2667,7 @@ def reset_failover():
                 _try_select(tag, tag[3:], [])
             state.pop(tag, None)
     for tag in [t for t in state if t.startswith(WATCH_PREFIX)]:
-        state.pop(tag, None)  # 0.4.9: a new config: its servers are checked afresh
+        state.pop(tag, None)  # 0.5.0: a new config: its servers are checked afresh
     try:
         write_atomic(health_path(), json.dumps(state), 0o600)
     except OSError:
@@ -2718,7 +2718,7 @@ def watch_down():
 
 
 def watched_targets(sb=None):
-    """0.4.9: the sections' servers the running config routes to with no fo: selector (on_failure:
+    """0.5.0: the sections' servers the running config routes to with no fo: selector (on_failure:
     block): every route-rule outbound but direct, a fo: selector and the speed test's — a group (ut:,
     fb:, s:) or, for a section with one server, that server itself (review: it was left out)."""
     if sb is None:

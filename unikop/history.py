@@ -8,7 +8,7 @@ read are added to its device (source IP), to where it went (the route target) an
 and summed into one point per minute. 6 h are kept per device. A connection that opens and
 closes between two reads is not seen: the numbers are a lower bound, as in any sampling.
 
-Days (0.4.9): the same bytes summed per local day, per device and per target, for 8 days: the
+Days (0.5.0): the same bytes summed per local day, per device and per target, for 8 days: the
 weekly summary in Telegram reads them from run/history.json.
 
 Connection log: a connection that was open at one read and gone at the next is kept, with its
@@ -55,7 +55,7 @@ class History:
         self.ticks = 0
         # ip -> {"series": [[minute, up, down, {target: bytes}]], "hosts": {host: [bytes, last_ts]}}
         self.clients = {}
-        self.days = {}     # 0.4.9: "YYYY-MM-DD" -> {"devices": {ip: [up, down]}, "targets": {target: bytes}}
+        self.days = {}     # 0.5.0: "YYYY-MM-DD" -> {"devices": {ip: [up, down]}, "targets": {target: bytes}}
         self.conn_seen = None  # connection id -> [up, down] at the last read; None before the first
         self.bucket, self.bucket_minute = {}, None
         self.live, self.last_read = {}, None  # ip -> {"up", "down" (bytes/s), "count"}, time of that read
@@ -151,7 +151,7 @@ class History:
                 seen[cid] = [up, down]
                 du, dd = max(0, up - before[0]), max(0, down - before[1])
                 meta = c.get("metadata") or {}
-                # review of 0.4.9: the router's own — a speed test, the lists through a section — is no device
+                # review of 0.5.0: the router's own — a speed test, the lists through a section — is no device
                 if core.SPEED_TAG in (c.get("chains") or []) or str(meta.get("type") or "").endswith(("/speed-in", "/lists-in")):
                     continue
                 ip = meta.get("sourceIP") or ""
@@ -229,7 +229,7 @@ class History:
             for k in gone:
                 del self.clients[k]
                 self.bucket.pop(k, None)
-                if ip:  # 0.4.9: «Забыть» this one: out of the weekly totals too
+                if ip:  # 0.5.0: «Забыть» this one: out of the weekly totals too
                     for day in self.days.values():
                         (day.get("devices") or {}).pop(k, None)
         self.save()

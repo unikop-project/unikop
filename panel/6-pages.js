@@ -303,6 +303,8 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       if (isNew && st.onAdd) st.onAdd(c);
       // The sections follow a renamed shared server.
       if (renamed) users.forEach((x) => x.connections.forEach((y) => { if (y.type === "server" && y.name === orig.name) y.name = c.name; }));
+      // 0.5.0: so does a section editor open underneath: it works on a copy that still held the old name.
+      if (renamed && st.onRename) st.onRename(orig.name, c.name);
       paint();
     },
   });
@@ -332,12 +334,12 @@ function hwidRow(c, after) {
 // ------------------------------------------------------------------ servers (the shared list)
 // A server kept once and chosen in any section: a provider's subscription is added and downloaded once.
 // onAdd: a section that asked for a new server gets it too.
-function editSharedServer(orig, paint, type, onAdd) {
+function editSharedServer(orig, paint, type, onAdd, onRename) {
   if (orig) dropToasts("server:" + orig.name);
   S.cfg.servers = S.cfg.servers || [];
   // most owners start from a provider's subscription: a new server opens on it until there is one
   const first = S.cfg.servers.some((x) => x.type === "subscription") ? "link" : "subscription";
-  editConnection({ name: "", connections: S.cfg.servers }, orig || null, orig ? orig.type : type || first, paint || render, { shared: true, savedName: null, onAdd });
+  editConnection({ name: "", connections: S.cfg.servers }, orig || null, orig ? orig.type : type || first, paint || render, { shared: true, savedName: null, onAdd, onRename });
 }
 // A shared server's state from its copies in the sections that use it (the core probes each as «Section/name»).
 // «подписка «X» не скачалась: сервер ответил 404 — …» under a label that already says it: the reason alone.
@@ -485,14 +487,17 @@ VIEWS.servers = () => {
     render(); focusKey("srv-test-all");
     if (bad.length) toast(plainError(bad[0].reason.message).text, "err"); else toast(T("Задержка проверена"), "ok");
   } }, icon("refresh"), T("Проверить все")) : null;
-  const tools = list.length > 5 || unused.length > 1 || testAll ? h("div", { class: "card-body toolbar wrap srv-tools" }, testAll,
-    list.length > 5 ? h("input", { type: "search", value: S.srvQ || "", placeholder: T("Найти: имя, адрес, формат"), "aria-label": T("Найти сервер"), "data-focus-key": "srv-q",
+  // 0.5.0: the search stays while it holds text: once the list fell to five the box went and the rows stayed hidden
+  const tools = list.length > 5 || S.srvQ || unused.length > 1 || testAll ? h("div", { class: "card-body toolbar wrap srv-tools" }, testAll,
+    list.length > 5 || S.srvQ ? h("input", { type: "search", value: S.srvQ || "", placeholder: T("Найти: имя, адрес, формат"), "aria-label": T("Найти сервер"), "data-focus-key": "srv-q",
       oninput: (e) => { S.srvQ = e.target.value; filter(S.srvQ); } }) : null,
     unused.length > 1 ? h("button", { class: "btn small", type: "button", onclick: () => {
       const was = S.cfg.servers.slice();
       S.cfg.servers = S.cfg.servers.filter((c) => serverUsers(c.name).length);
       render();
-      toast(T("Убрано серверов, которые не используются: ") + unused.length + ".", "", { label: T("Вернуть"), run: () => { S.cfg.servers = was; render(); } });
+      toast(T("Убрано серверов, которые не используются: ") + unused.length + ".", "", { label: T("Вернуть"), draft: true,
+        // 0.5.0: only the removed ones come back, each to its place: the old list as a whole undid a rename made since.
+        run: () => { const cur = S.cfg.servers; unused.forEach((c) => { if (!cur.some((x) => x.name === c.name)) cur.splice(Math.min(was.indexOf(c), cur.length), 0, c); }); render(); } });
     } }, T("Убрать неиспользуемые") + " (" + unused.length + ")") : null) : null;
   if (S.srvQ) filter(S.srvQ);
   return [card(T("Все серверы"), [plural(list.length, "сервер", "сервера", "серверов"), T(" · секции выбирают их в шаге «Куда отправлять»")], add, [tools, h("div", { class: "table-wrap" }, body)])];
@@ -526,7 +531,9 @@ function editEntry(e) {
   drawer(isNew ? T("Новая точка входа") : T("Точка входа ") + q(e.name || e.id), [
     field("ID", bText(w, "id", { placeholder: "tv", disabled: isNew ? null : true, "data-field": "id", maxlength: 16, autocapitalize: "off", spellcheck: "false" }), isNew ? T("Латиница, цифры и «-». Потом не меняется: ключи WireGuard привязаны к нему.") : T("ID не меняется: к нему привязаны ключи WireGuard.")),
     field(T("Название"), bText(w, "name", { placeholder: T("ТВ-приставки") })),
-    field(T("Порт на 127.0.0.1"), bText(w, "port", { type: "number", inputmode: "numeric", min: 1024, max: 65535, "data-field": "port" }), T("Не занимайте порты VPN-сервера и Teleport UniFi.")),
+    field(T("Порт на 127.0.0.1"), bText(w, "port", { type: "number", inputmode: "numeric", min: 1024, max: 65535, "data-field": "port",
+      // 0.5.0: kept as a number, the way it is stored: the same port typed again made the card «изменена»
+      oninput: (ev) => { w.port = ev.target.value !== "" && Number.isFinite(+ev.target.value) ? +ev.target.value : ev.target.value; } }), T("Не занимайте порты VPN-сервера и Teleport UniFi.")),
   ], {
     isDirty: () => JSON.stringify(w) !== initial,
     onDelete: isNew || S.cfg.entries.length === 1 ? null : () => {
@@ -535,7 +542,13 @@ function editEntry(e) {
       const refs = S.cfg.sections.filter((s) => (s.entries || []).includes(e.id));
       refs.forEach((s) => { s.entries = s.entries.filter((x) => x !== e.id); });
       toast(T("Точка входа ") + q(e.name || e.id) + T(" удалена.") + (refs.length ? " " + T("Убрана из секций: ") + refs.map((s) => s.name).join(", ") : ""), "", {
-        label: T("Вернуть"), run: () => { S.cfg.entries.splice(Math.min(i, S.cfg.entries.length), 0, e); refs.forEach((s) => s.entries.push(e.id)); render(); } });
+        label: T("Вернуть"), draft: true, run: () => {
+          if (S.cfg.entries.some((x) => x.id === e.id)) return;
+          S.cfg.entries.splice(Math.min(i, S.cfg.entries.length), 0, e);
+          // the sections as they are now: one edited since is a new object with the same id
+          S.cfg.sections.forEach((s) => { if (refs.some((r) => r === s || r._uid === s._uid) && !(s.entries || []).includes(e.id)) (s.entries = s.entries || []).push(e.id); });
+          render();
+        } });
     },
     onSave: () => {
       const v = String(w.id).trim();
@@ -666,7 +679,7 @@ function snapDiffText(d) {
   return out.length ? T("если открыть: ") + out.join(" · ") : T("совпадает с текущей");
 }
 // 0.4.6: the saved configuration as a file, and back: snapshots live on the router and go with it.
-// 0.4.9: the whole setup in one file — the configuration, what Telegram writes about (never the bot's
+// 0.5.0: the whole setup in one file — the configuration, what Telegram writes about (never the bot's
 // token or chat) and where updates come from. «Без серверов»: to share with someone, links, subscription
 // addresses and WireGuard keys left out; on import, a section without servers takes this router's.
 const SETUP_KIND = "unikop-setup";
@@ -677,7 +690,7 @@ async function exportSetup(withServers) {
     (cfg.sections || []).forEach((s) => { s.connections = []; });
   }
   const out = { kind: SETUP_KIND, format: 1, version: S.version || "", exported: new Date().toISOString(), servers: !!withServers, config: cfg };
-  // review of 0.4.9: a file for others carries no addresses: a Bot API or proxy of the sender's would get
+  // review of 0.5.0: a file for others carries no addresses: a Bot API or proxy of the sender's would get
   // the receiver's bot token and every message. Only events and quiet hours go, and only with a bot.
   try {
     const n = S.ntf.data && !S.ntf.data.error ? S.ntf.data : await api("notify");
@@ -834,7 +847,7 @@ function listsStatus() {
 
 function languageCard() {
   // Saved on its own: nothing is rebuilt or restarted, and unsaved edits elsewhere stay as they are.
-  // 0.4.9: busy, not disabled, while it switches (the focus stayed on the page, not on the list)
+  // 0.5.0: busy, not disabled, while it switches (the focus stayed on the page, not on the list)
   const pick = select(LANG, Object.entries(LANGS).map(([v, t]) => ({ v, t })), { "data-focus-key": "lang", onchange: async (e) => {
     const lang = e.target.value;
     if (e.target.getAttribute("aria-busy") === "true") return;
@@ -846,7 +859,10 @@ function languageCard() {
       setLang(lang);
       const saved = JSON.parse(S.saved); saved.settings.language = lang; S.saved = JSON.stringify(saved);
       S.cfg.settings.language = lang;
-      { const st2 = await api("state"); S.lists = st2.lists || S.lists; S.listSources = st2.list_sources || S.listSources; }  // list notes in the new language
+      { const st2 = await api("state"); S.lists = st2.lists || S.lists; S.listSources = st2.list_sources || S.listSources;  // list notes in the new language
+        // 0.5.0: the language is written into config.json, so its revision moves: with the old one the next
+        // «Применить» was refused as «изменили в другом месте». Taken only if nothing else changed there.
+        if (st2.revision && JSON.stringify(st2.config) === S.saved) S.revision = st2.revision; }
       S.historyAt = 0;  // the switch reasons in the history come in the language asked for: asked again
     } catch (er) { toast(plainError(er.message).text, "err"); }
     render(); focusKey("lang");
@@ -942,7 +958,7 @@ function ruleSection(rule) {
   const r = String(rule || "");
   const strip = (d) => d.toLowerCase().replace(/^(full:|keyword:|regex:|domain:|\.)/, "");
   return S.cfg.sections.find((s) => s.enabled !== false && s.action !== "connection" &&
-    // 0.4.9: a list's rule sets are list-<id with ":" as "-"> and that with -ip; list-ru is not list-ru-blocked
+    // 0.5.0: a list's rule sets are list-<id with ":" as "-"> and that with -ip; list-ru is not list-ru-blocked
     ((s.lists || []).some((l) => new RegExp("(^|[^\\w-])" + reEsc("list-" + l.replace(/:/g, "-")) + "(-ip)?(?![\\w-])").test(r)) ||
      condLines(s.destinations).some((d) => { const x = strip(d.split(/\s/)[0]); return x.length > 2 && r.toLowerCase().includes(x); }))) || null;
 }
@@ -1005,7 +1021,7 @@ function routeViaDrawer(hosts) {
   const w = { section: (secs.find((s) => s.name === S.lastVia) || secs[0] || {}).name || "", apply: !others };
   const has = (sec, text) => condLines(sec.destinations).some((d) => d.split(/\s/)[0].toLowerCase() === text.toLowerCase());
   const body = h("div", {});
-  // 0.4.9: a toggle or a choice redraws the list: the focus comes back to that control (it fell out
+  // 0.5.0: a toggle or a choice redraws the list: the focus comes back to that control (it fell out
   // of the dialog to the page)
   const keyed = (el, key) => { (el.querySelector("input,select") || el).dataset.focusKey = key; return el; };
   const paint = () => {
@@ -1050,9 +1066,9 @@ function routeViaDrawer(hosts) {
 function serverDrawer(secName, tag) {
   const body = h("div", {});
   let probe = null;  // the result of «Проверить сейчас»: {delay} or {busy} or {error}
-  // 0.4.9: «Замерить скорость»: {tag: {busy} | {error} | {bytes, seconds}} for this server and «direct»
+  // 0.5.0: «Замерить скорость»: {tag: {busy} | {error} | {bytes, seconds}} for this server and «direct»
   const speed = {};
-  // 0.4.9: a redraw keeps the focus on the control that has a key (it fell to the page under the dialog)
+  // 0.5.0: a redraw keeps the focus on the control that has a key (it fell to the page under the dialog)
   const paint = () => {
     const key = body.contains(document.activeElement) && document.activeElement.dataset.focusKey;
     draw();
@@ -1132,7 +1148,7 @@ function serverDrawer(secName, tag) {
       !rt ? h("p", { class: "muted" }, T("Служба не работает: проверить сервер можно, когда она запустится.")) : null,
       h("dl", { class: "conn-dl" }, dl),
       errs.length ? h("div", { class: "toolbar" }, h("button", { class: "btn small", type: "button", onclick: () => {
-        closeDrawer(true); Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connSrv: tag, connDev: "", filter: "" }); connAnnounce = true; render(); focusKey("conn-filter"); } }, T("Показать ошибки"))) : null,
+        closeDrawer(true); Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connSrv: tag, connDev: "", connOnly: "", filter: "" }); connAnnounce = true; render(); focusKey("conn-filter"); } }, T("Показать ошибки"))) : null,
       groups.map((g) => h("div", { class: "srv-group" },
         h("div", { class: "sub-h" }, h("span", {}, T("Режим секции: ") + T(MODES[g.type]).toLowerCase()), h("button", { class: "btn small", type: "button", "data-focus-key": "srv-group:" + g.tag, onclick: async (ev) => {
           const b = ev.currentTarget; if (!hold(b, T("Проверяю…"))) return;
@@ -1580,7 +1596,8 @@ function devicesFoot(devs) {
   const ask = F.ask && F.ips && F.ips.length;
   return h("div", { class: "card-body devices-foot", id: "devices-foot" }, keep, h("div", { class: "grow" }),
     ask ? h("div", { class: "toolbar", role: "group", "aria-label": T("Подтверждение") },
-      h("span", {}, T("Убрать из списка: ") + plural(F.ips.length, "устройство", "устройства", "устройств") + T(" вместе с историей трафика?")),
+      // 0.5.0: by name: under a search or «Активные» the count alone covered devices that were not in sight
+      h("span", {}, T("Убрать из списка: ") + plural(F.ips.length, "устройство", "устройства", "устройств") + " (" + firstN(F.ips.map((ip) => deviceName(ip) || ip), 3) + ")" + T(" вместе с историей трафика?")),
       h("button", { class: "btn small danger", type: "button", "data-focus-key": "dev-forget-yes", ...waitAttr(F.busy), onclick: () => forgetDevices({ ips: F.ips }) }, T("Забыть")),
       h("button", { class: "btn small", type: "button", "data-focus-key": "dev-forget-no", onclick: () => { F.ask = false; F.ips = null; refill("devices-foot", devicesFoot(deviceList())); focusKey("dev-forget"); } }, T("Отмена")))
     : h("button", { class: "btn small", type: "button", "data-focus-key": "dev-forget", disabled: idle ? null : "",
@@ -1643,7 +1660,7 @@ function devicesTable(devs) {
     const full = (sure ? plural(sure, "ошибка", "ошибки", "ошибок") + T(" за 15 мин") + (maybe ? T(", ещё ") + maybe + T(" — возможно, этого устройства") : "")
       : T("возможно, ") + plural(maybe, "ошибка", "ошибки", "ошибок") + T(" за 15 мин: устройство определено предположительно"));
     return h("button", { type: "button", class: "err-badge" + (sure ? "" : " maybe"), "data-focus-key": "deverr:" + ip, title: full + ". " + T("Показать ошибки устройства"), "aria-label": full,
-      onclick: (ev) => { ev.stopPropagation(); Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connDev: ip, connSrv: "", filter: "", connWindow: "15" }); connAnnounce = true; render(); focusKey("conn-filter"); } },
+      onclick: (ev) => { ev.stopPropagation(); Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connDev: ip, connSrv: "", connOnly: "", filter: "", connWindow: "15" }); connAnnounce = true; render(); focusKey("conn-filter"); } },
       // one text beside the dot: as two flex items «за 15 мин» stood apart as a column in a narrow table
       h("span", {}, sure ? plural(sure, "ошибка", "ошибки", "ошибок") : T("возможно, ") + plural(maybe, "ошибка", "ошибки", "ошибок"), h("span", { class: "hide-sm" }, T(" за 15 мин"))));
   };
@@ -1683,7 +1700,7 @@ function skeleton(kind) {
   return h("div", { class: "card-body skel-rows", "aria-hidden": "true" }, [0, 1, 2].map(() => h("div", { class: "skel-row" }, bar("22%"), bar("14%"), bar("10%"), bar("30%"))));
 }
 // The router did not answer: what failed, a retry, and where to look next.
-// 0.4.9: redrawn every few seconds while the router stays silent, the same failure is an alert only
+// 0.5.0: redrawn every few seconds while the router stays silent, the same failure is an alert only
 // the first time (a screen reader read it out on every redraw); a new or a later one is said again.
 const failSeen = new Map();
 function loadFailed(what, err, retry) {
@@ -1763,7 +1780,7 @@ function deviceDrawer(ip) {
   const chartBox = h("div", {}), legend = h("div", { class: "chart-tools" });
   const paintChart = () => { const tl = timeline([d.series]); fill(chartBox, rateChart(tl, { height: 140, label: d.name || ip, now: up ? d.live : null })); fill(legend, chartLegend(tl), chartModeSeg(paintChart)); };
   paintChart();
-  const showAll = (state) => { closeDrawer(true); Object.assign(S, { monView: "conns", connState: state, connGroup: "none", connDev: ip, connSrv: "", filter: "" }); connAnnounce = true; loadConnlog().then(render); render(); focusKey("conn-filter"); };
+  const showAll = (state) => { closeDrawer(true); Object.assign(S, { monView: "conns", connState: state, connGroup: "none", connDev: ip, connSrv: "", connOnly: "", filter: "" }); connAnnounce = true; loadConnlog().then(render); render(); focusKey("conn-filter"); };
   const body = [
     info && (info.mac || info.vendor) ? h("p", { class: "muted dev-meta" }, [info.vendor, info.mac ? "MAC " + info.mac : ""].filter(Boolean).join(" · ")) : null,
     // Red only for what repeats or spreads; a one-off failure is amber, as on «Что не работает».
@@ -1830,7 +1847,8 @@ function connEntries() {
   for (const c of log.closed) { const end = Math.min(c.end, Math.max(seen, c.start || 0)); out.push(Object.assign({}, c, { key: "c" + c.id, state: "closed", end, dur: c.start != null ? end - c.start : null })); }
   for (const e of log.errors) {
     const isIp = /^[\d.]+$|:/.test(e.host || "");
-    out.push({ key: "e" + (e.first || e.ts) + e.host + e.level, state: "error", level: e.level, text: e.text, repeat: e.repeat || 1, start: e.ts, first: e.first || e.ts, dur: null,
+    // 0.5.0: the route and the text are in the key: two errors of one moment to one address opened and closed together
+    out.push({ key: "e" + (e.first || e.ts) + e.host + e.level + "|" + (e.outbound || "") + "|" + hashText(e.text || ""), state: "error", level: e.level, text: e.text, repeat: e.repeat || 1, start: e.ts, first: e.first || e.ts, dur: null,
       source: e.source, guess: !!e.guess, maybe: e.maybe || [], host: e.host, ip: isIp ? e.host : "", port: e.port, outbound: e.outbound,
       chain: e.chain || (e.outbound ? [e.outbound] : []), rule: e.rule || "", up: 0, down: 0, network: "" });
   }
@@ -1855,13 +1873,32 @@ function connMatches(c, qs) {
 }
 // Filters that are not text: a device or a server picked elsewhere (a card, the summary), shown as chips.
 const viaServer = (c, tag) => c.outbound === tag || (c.chain || []).includes(tag);
-function connFiltered(all) {
-  const qs = S.filter.trim().toLowerCase(), since = S.connWindow === "all" ? 0 : Date.now() / 1000 - (+S.connWindow) * 60;
-  return all.filter((c) => connMatches(c, qs) && (!S.connDev || touches(c, S.connDev)) && (!S.connSrv || viaServer(c, S.connSrv)) &&
+// 0.5.0: S.connOnly, «kind:key» — exactly the rows a group or a problem counted: its address (host:),
+// its device (dev:) or the problem itself (prob:). A text search for the same words found other rows too.
+// One term of each kind, a line each: a device, then an address inside it, narrow together.
+const onlyTerms = () => (S.connOnly ? S.connOnly.split("\n") : []);
+const onlyKind = (t) => t.slice(0, t.indexOf(":"));
+const onlyValid = (t) => /^(host|dev):./.test(t) || /^prob:(dns|direct|srv:.+|host:.*)$/.test(t);
+function addOnly(term) { S.connOnly = onlyTerms().filter((t) => onlyKind(t) !== onlyKind(term)).concat([term]).join("\n"); }
+function matchesOnly(c, only) {
+  const i = only.indexOf(":"), kind = only.slice(0, i), key = only.slice(i + 1);
+  if (kind === "host") return (c.host || c.ip || "") === key;
+  if (kind === "dev") return (c.source || "") === key;
+  return kind === "prob" && c.state === "error" && problemKey(c) === key;
+}
+function onlyLabel(only) {
+  const i = only.indexOf(":"), kind = only.slice(0, i), key = only.slice(i + 1);
+  if (kind === "host") return T("Адрес: ") + key;
+  if (kind === "dev") return T("Устройство: ") + (deviceName(key) || key);
+  return T("Проблема: ") + (key === "dns" ? T("DNS не отвечает") : key === "direct" ? T("не открывается напрямую") : key.startsWith("srv:") ? T("сервер ") + tagLabel(key.slice(4)) : key.slice(5) || T("адрес не определён"));
+}
+function connFiltered(all, anyTime) {
+  const qs = S.filter.trim().toLowerCase(), since = anyTime || S.connWindow === "all" ? 0 : Date.now() / 1000 - (+S.connWindow) * 60;
+  return all.filter((c) => connMatches(c, qs) && (!S.connDev || touches(c, S.connDev)) && (!S.connSrv || viaServer(c, S.connSrv)) && onlyTerms().every((t) => matchesOnly(c, t)) &&
     (!since || c.state === "open" || (c.start || 0) >= since || (c.end || 0) >= since));
 }
-const filtersOn = () => !!(S.filter.trim() || S.connDev || S.connSrv || S.connState !== "all" || S.connWindow !== "15");
-function resetFilters() { Object.assign(S, { filter: "", connDev: "", connSrv: "", connState: "all", connWindow: "15" }); connLimit = 200; }
+const filtersOn = () => !!(S.filter.trim() || S.connDev || S.connSrv || S.connOnly || S.connState !== "all" || S.connWindow !== "15");
+function resetFilters() { Object.assign(S, { filter: "", connDev: "", connSrv: "", connOnly: "", connState: "all", connWindow: "15" }); connLimit = 200; }
 const monitorTotal = (rt) => (rt && !rt.error ? T("Открыто сейчас: ") + rt.total.count + T(" · с их начала ↓ ") + fmtBytes(rt.total.down) + " · ↑\u00a0" + fmtBytes(rt.total.up) + " · " : "") + updatedText();
 let connLimit = 200, connAnnounce = false, connFiltersOpen = false;
 const connOpen = new Set();
@@ -1927,7 +1964,7 @@ function detailRow(c) {
     c.rule ? [h("dt", {}, T("Правило sing-box")), h("dd", {}, h("code", { class: "raw" }, c.rule))] : null)) : null;
   const copy = (label, text) => text ? h("button", { class: "btn small", type: "button", onclick: () => copyText(text) }, label) : null;
   const hostIsIp = /^[\d.]+$|:/.test(c.host || "");
-  return h("tr", { class: "detail" }, h("td", { colspan: compactJournal() ? "6" : "7" }, h("dl", { class: "conn-dl" }, dl), debug,
+  return h("tr", { class: "detail" }, h("td", { colspan: journalCols() }, h("dl", { class: "conn-dl" }, dl), debug,
     h("div", { class: "toolbar" },
       c.source ? h("button", { class: "btn small", type: "button", onclick: () => deviceDrawer(c.source) }, T("Устройство: ") + (deviceName(c.source) || c.source)) : null,
       r.sec ? h("button", { class: "btn small", type: "button", onclick: () => openSectionRoute(r.sec) }, T("Секция: ") + r.sec.name) : null,
@@ -1941,27 +1978,39 @@ function detailRow(c) {
 // table, so the number columns keep their grid.
 // Between the phone cards and a wide table the journal drops its duration column (it stays in the
 // row's details): seven fixed columns would leave the address a few pixels.
-const MID_JOURNAL = matchMedia("(min-width:601px) and (max-width:1100px)");
-const compactJournal = () => MID_JOURNAL.matches;
-MID_JOURNAL.addEventListener("change", () => { if (S.page === "monitor") paintMonitor(true); });
+// 0.5.0: by the width the table really has (beside the menu, inside UniFi), not the window's: at 900 px the
+// address was left 62 px. Wide: all six columns; mid: no duration; narrow: no volume either (both are in
+// the row's details). A phone draws cards from the same cells, so it keeps them all.
+const PHONE = matchMedia("(max-width:600px)");
+function journalMode() {
+  if (PHONE.matches) return "full";
+  const c = $("content");
+  if (!c) return "full";
+  const cs = getComputedStyle(c), w = c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  return w < 660 ? "narrow" : w < 900 ? "mid" : "full";
+}
+let journalWas = null;
+addEventListener("resize", () => { const m = journalMode(); if (m !== journalWas && S.page === "monitor" && S.monView === "conns") paintMonitor(true); });
+const journalCols = () => ({ full: 6, mid: 5, narrow: 4 })[journalMode()];
+const bytesCell = (down, up) => h("td", { class: "num muted bytes" }, h("span", {}, "↓\u00a0" + fmtBytes(down)), " ", h("span", { class: "b-up" }, "↑\u00a0" + fmtBytes(up)));
 // 0.4.6: what a row shows, as one string: the 3-second repaint keeps a row whose signature is the same
 // instead of serialising both tables row by row (outerHTML was most of a tick with a few hundred rows).
 // Everything a row draws comes from the connection, the config, device names, the language and the day.
 let savedSeen = null, savedGen = 0;
 const cfgGen = () => { if (S.saved !== savedSeen) { savedSeen = S.saved; savedGen++; } return savedGen; };
-const rowSig = (c, sev) => [JSON.stringify(c), connOpen.has(c.key), compactJournal(), sev, c.source ? deviceName(c.source) : "", c.maybe && c.maybe.length ? deviceName(c.maybe[0]) : "",
+const rowSig = (c, sev) => [JSON.stringify(c), connOpen.has(c.key), journalMode(), sev, c.source ? deviceName(c.source) : "", c.maybe && c.maybe.length ? deviceName(c.maybe[0]) : "",
   LANG, new Date().toDateString(), savedGen].join("\u0001");
 function connRow(c, recent) {
   const toggle = (e) => { if (!e.target.closest("button,a,code,select,summary")) toggleRow(c.key); };
   if (c.state === "error") {
     const dg = errDiagnosis(c), sev = errSeverity(c, recent), sig = rowSig(c, sev);
     return [h("tr", { class: "err-row clickable sev-" + sev, onclick: toggle, "data-sig": sig }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
-      h("td", { colspan: compactJournal() ? "2" : "3", class: "num muted rep" }, c.repeat > 1 ? "×" + c.repeat + T(" с ") + fmtStamp(c.first) : "")),
-      h("tr", { class: "err-diag sev-" + sev, onclick: toggle, "data-sig": "d" + sig }, h("td", {}), h("td", { colspan: compactJournal() ? "5" : "6" }, h("span", { class: "err-title" }, dg.title), h("span", { class: "muted" }, " — " + dg.cause)))];
+      journalCols() > 4 ? h("td", { colspan: journalCols() - 4, class: "num muted rep" }, c.repeat > 1 ? "×" + c.repeat + T(" с ") + fmtStamp(c.first) : "") : null),
+      h("tr", { class: "err-diag sev-" + sev, onclick: toggle, "data-sig": "d" + sig }, h("td", {}), h("td", { colspan: journalCols() - 1 }, h("span", { class: "err-title" }, dg.title), h("span", { class: "muted" }, " — " + dg.cause)))];
   }
   return h("tr", { class: (c.state === "closed" ? "closed " : "") + "clickable", onclick: toggle, "data-sig": rowSig(c, "") }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
-    compactJournal() ? null : h("td", { class: "num muted dur" }, c.dur == null ? "—" : fmtDur(c.dur)),
-    h("td", { class: "num muted bytes" }, "↓\u00a0" + fmtBytes(c.down)), h("td", { class: "num muted bytes" }, "↑\u00a0" + fmtBytes(c.up)));
+    journalCols() > 5 ? h("td", { class: "num muted dur" }, c.dur == null ? "—" : fmtDur(c.dur)) : null,
+    journalCols() > 4 ? bytesCell(c.down, c.up) : null);
 }
 // Grouped: rows are counted as rows everywhere (an error that repeated is one row with ×N).
 function groupRows(rows) {
@@ -1975,15 +2024,22 @@ function groupRows(rows) {
     by.set(key, g);
   }
   const groups = [...by.values()].sort((a, b) => b.err - a.err || b.n - a.n);
-  const pick = (g) => { if (S.connGroup === "device") { S.connDev = g.key; S.filter = ""; } else S.filter = g.key; S.connGroup = "none"; connAnnounce = true; render(); focusKey("conn-filter"); };
+  // 0.5.0: the group's own rows: a search for «googlevideo.com» also found rr4.googlevideo.com, and a device
+  // filter added the errors where the device is a guess.
+  const pick = (g) => { addOnly((S.connGroup === "device" ? "dev:" : "host:") + g.key); S.connGroup = "none"; connAnnounce = true; render(); focusKey("conn-filter"); };
   const label = (g) => !g.key ? T("Не определено") : S.connGroup === "device" ? deviceName(g.key) || g.key : g.key;
-  return h("table", { class: "connlog grouped" }, h("thead", {}, h("tr", {}, h("th", {}, S.connGroup === "host" ? T("Адрес") : T("Устройство")),
-      h("th", { class: "num" }, T("Соединений")), h("th", { class: "num" }, T("Ошибок")), h("th", { class: "num" }, T("Получено")), h("th", { class: "num" }, T("Отдано")), h("th", {}, T("Последнее")))),
+  return h("table", { class: "connlog grouped fit" }, h("thead", {}, h("tr", {}, h("th", {}, S.connGroup === "host" ? T("Адрес") : T("Устройство")),
+      h("th", { class: "num hide-sm" }, T("Соединений")), h("th", { class: "num hide-sm" }, T("Ошибок")), h("th", { class: "num" }, T("Объём")), h("th", { class: "num hide-sm" }, T("Последнее")))),
     h("tbody", {}, groups.map((g) => h("tr", { class: "clickable" + (g.err ? " has-err" : ""), onclick: () => g.key && pick(g) },
       h("td", {}, g.key ? h("button", { type: "button", class: "row-link", "data-focus-key": "grp:" + g.key, onclick: (e) => { e.stopPropagation(); pick(g); } }, label(g)) : h("span", { class: "muted" }, label(g)),
-        h("div", { class: "muted fs-s" }, S.connGroup === "host" ? plural(g.devs.size, "устройство", "устройства", "устройств") : plural(g.hosts.size, "адрес", "адреса", "адресов"))),
-      h("td", { class: "num" }, g.n), h("td", { class: "num" }, g.err ? h("span", { class: "st st-error sev-high" }, g.err) : h("span", { class: "muted" }, "—")),
-      h("td", { class: "num muted" }, "↓\u00a0" + fmtBytes(g.down)), h("td", { class: "num muted" }, "↑\u00a0" + fmtBytes(g.up)), h("td", { class: "mono muted" }, g.last ? fmtStamp(g.last) : "—")))));
+        // 0.5.0: an error whose device is a guess counted as «0 устройств»
+        h("div", { class: "muted fs-s" }, S.connGroup === "host" ? (g.devs.size ? plural(g.devs.size, "устройство", "устройства", "устройств") : T("устройство не определено"))
+          : (g.hosts.size ? plural(g.hosts.size, "адрес", "адреса", "адресов") : T("адрес не определён"))),
+        // a phone has room for two columns: the counts go under the name
+        h("div", { class: "show-sm fs-s" + (g.err ? "" : " muted") }, plural(g.n, "соединение", "соединения", "соединений"),
+          g.err ? [" · ", h("span", { class: "st st-error sev-high" }, plural(g.err, "ошибка", "ошибки", "ошибок"))] : null)),
+      h("td", { class: "num hide-sm" }, g.n), h("td", { class: "num hide-sm" }, g.err ? h("span", { class: "st st-error sev-high" }, g.err) : h("span", { class: "muted" }, "—")),
+      bytesCell(g.down, g.up), h("td", { class: "num mono muted hide-sm" }, g.last ? fmtStamp(g.last) : "—")))));
 }
 // Up/Down walk the rows (one Tab stop per row), E jumps to the next error, Shift+E to the previous.
 function journalKeys(e) {
@@ -2006,6 +2062,7 @@ function chipsRow() {
   const out = [];
   if (S.connDev) out.push(chip(T("Устройство: ") + (deviceName(S.connDev) || S.connDev), () => { S.connDev = ""; }));
   if (S.connSrv) out.push(chip(T("Сервер: ") + tagLabel(S.connSrv), () => { S.connSrv = ""; }));
+  onlyTerms().forEach((t) => out.push(chip(onlyLabel(t), () => { S.connOnly = onlyTerms().filter((x) => x !== t).join("\n"); })));
   return out.length ? h("div", { class: "chips-row" }, out) : null;
 }
 let connViewOpen = false;
@@ -2016,8 +2073,10 @@ function monitorRows() {
   const counts = { all: all.length, open: 0, closed: 0, error: 0 };
   all.forEach((c) => counts[c.state]++);
   let rows = all.filter((c) => S.connState === "all" || c.state === S.connState);
-  const { k, dir } = S.connSort;
-  const val = (c) => (k === "start" ? c.start : k === "dur" ? c.dur : k === "dev" ? (deviceName(c.source) || "￿" + ipKey(c.source || "")) : k === "dest" ? (c.host || c.ip || "") : k === "route" ? connSection(c) : c[k]);
+  // 0.5.0: a column the width has no room for does not order the rows: nothing on the screen said why
+  const sortNow = (S.connSort.k === "bytes" && journalCols() < 5) || (S.connSort.k === "dur" && journalCols() < 6) ? { k: "start", dir: -1 } : S.connSort;
+  const { k, dir } = sortNow;
+  const val = (c) => (k === "start" ? c.start : k === "dur" ? c.dur : k === "dev" ? (deviceName(c.source) || "￿" + ipKey(c.source || "")) : k === "dest" ? (c.host || c.ip || "") : k === "route" ? connSection(c) : k === "bytes" ? (c.down || 0) + (c.up || 0) : c[k]);
   rows.sort((a, b) => {
     const x = val(a), y = val(b);
     if (x == null || y == null) return (x == null) - (y == null);  // unknown values go last either way
@@ -2030,7 +2089,8 @@ function monitorRows() {
       T(t), extra ? extra(v) : null)));
   // Until the journal answers, closed and errors are unknown, not zero.
   const countOf = (v) => (!ready && (v === "closed" || v === "error" || v === "all") ? "…" : counts[v]);
-  const n15 = ready ? recentErrors().length : 0;
+  // 0.5.0: of the rows the filters leave: it counted the whole journal beside a filtered «Ошибки»
+  const since15 = Date.now() / 1000 - RECENT, n15 = ready ? connFiltered(connEntries(), true).filter((c) => c.state === "error" && (c.start || 0) >= since15).length : 0;
   const stateSeg = seg(STATES, S.connState, "cstate", T("Показать"), (v) => { S.connState = v; }, (v) => [h("span", { class: "count" + (v === "error" && counts.error ? " bad" : ""), title: S.connWindow === "all" ? T("За всё, что хранит журнал") : T("За ") + T(WINDOWS[S.connWindow]) }, countOf(v)),
     // the tab and the menu count 15 minutes: here the same number stands beside the window's own
     v === "error" && ready && S.connWindow !== "15" && n15 !== counts.error ? h("span", { class: "count-sub" }, T("за 15 мин: ") + n15) : null], "states");
@@ -2038,7 +2098,7 @@ function monitorRows() {
   const groupSeg = h("label", { class: "inline-field" }, T("Группировать"), select(S.connGroup, Object.entries(GROUPS).map(([v, t]) => ({ v, t: T(t) })), {
     "data-focus-key": "cgroup", onchange: (e) => { S.connGroup = e.target.value; paintMonitor(true); syncMonHash(); focusKey("cgroup"); } }));
   // On a phone the sort is a short list: the key, then the direction.
-  const SORTS = { start: T("Время"), dur: T("Длительность"), down: T("Получено"), up: T("Отдано"), dev: T("Устройство"), dest: T("Назначение"), route: T("Секция") };
+  const SORTS = { start: T("Время"), dur: T("Длительность"), bytes: T("Объём"), dev: T("Устройство"), dest: T("Назначение"), route: T("Секция") };
   const sortSel = h("span", { class: "inline-field show-sm-flex sort-pair" }, h("label", { class: "inline-field" }, T("Сортировать"), select(S.connSort.k, Object.entries(SORTS).map(([v, t]) => ({ v, t })), {
       "data-focus-key": "csort", onchange: (e) => { const kk = e.target.value; S.connSort = { k: kk, dir: kk === "dev" || kk === "dest" || kk === "route" ? 1 : -1 }; paintMonitor(true); focusKey("csort"); } })),
     h("button", { type: "button", class: "btn small", "data-focus-key": "csort-dir", "aria-label": S.connSort.dir < 0 ? T("По убыванию, сменить") : T("По возрастанию, сменить"),
@@ -2055,19 +2115,20 @@ function monitorRows() {
   const failed = log && log.error ? loadFailed(T("История соединений не загрузилась"), log.error, () => loadConnlog()) : null;
   const chips = chipsRow();
   const nothing = () => h("div", { class: "empty" }, filtersOn() ? [h("p", {}, T("Ничего не найдено")),
-      h("p", { class: "muted" }, T("Фильтры: ") + [S.filter.trim() ? "«" + S.filter.trim() + "»" : "", S.connDev ? deviceName(S.connDev) || S.connDev : "", S.connSrv ? T("сервер ") + tagLabel(S.connSrv) : "",
+      h("p", { class: "muted" }, T("Фильтры: ") + [S.filter.trim() ? "«" + S.filter.trim() + "»" : "", S.connDev ? deviceName(S.connDev) || S.connDev : "", S.connSrv ? T("сервер ") + tagLabel(S.connSrv) : "", ...onlyTerms().map(onlyLabel),
         S.connState !== "all" ? T(STATES[S.connState]).toLowerCase() : "", S.connWindow !== "all" ? T("за ") + T(WINDOWS[S.connWindow]) : ""].filter(Boolean).join(", ")),
       h("button", { class: "btn small", type: "button", "data-focus-key": "reset-filters", onclick: () => { resetFilters(); render(); focusKey("conn-filter"); } }, T("Сбросить фильтры"))]
     : !ready && !(log && log.error) ? T("Загрузка…") : T("Соединений пока нет"));
   if (S.connGroup !== "none") return [failed, chips, bar, rows.length ? h("div", { class: "table-wrap conn-scroll" }, groupRows(rows)) : nothing()];
   const shown = rows.slice(0, connLimit);
   const onSort = (s) => { S.connSort = s; paintMonitor(true); focusKey("sort:" + s.k); };
-  const mid = compactJournal();
-  const table = shown.length ? h("table", { class: "connlog", onkeydown: journalKeys },
-    h("colgroup", {}, h("col", { class: "c-when" }), h("col", { class: "c-who" }), h("col", {}), h("col", { class: "c-route" }), mid ? null : h("col", { class: "c-dur" }), h("col", { class: "c-bytes" }), h("col", { class: "c-bytes" })),
-    h("thead", {}, h("tr", {}, sortHead(S.connSort, "start", T("Начало"), "", -1, onSort), sortHead(S.connSort, "dev", T("Устройство"), "", 1, onSort), sortHead(S.connSort, "dest", T("Назначение"), "", 1, onSort),
-      sortHead(S.connSort, "route", T("Секция → сервер"), "", 1, onSort), mid ? null : sortHead(S.connSort, "dur", T("Длительность"), "num", -1, onSort),
-      sortHead(S.connSort, "down", T("Получено"), "num", -1, onSort), sortHead(S.connSort, "up", T("Отдано"), "num", -1, onSort))),
+  const cols = journalCols();
+  journalWas = journalMode();
+  const table = shown.length ? h("table", { class: "connlog fit m-" + journalWas, onkeydown: journalKeys },
+    h("colgroup", {}, h("col", { class: "c-when" }), h("col", { class: "c-who" }), h("col", {}), h("col", { class: "c-route" }), cols > 5 ? h("col", { class: "c-dur" }) : null, cols > 4 ? h("col", { class: "c-bytes" }) : null),
+    h("thead", {}, h("tr", {}, sortHead(sortNow, "start", T("Начало"), "", -1, onSort), sortHead(sortNow, "dev", T("Устройство"), "", 1, onSort), sortHead(sortNow, "dest", T("Назначение"), "", 1, onSort),
+      sortHead(sortNow, "route", T("Секция → сервер"), "", 1, onSort), cols > 5 ? sortHead(sortNow, "dur", T("Длительность"), "num", -1, onSort) : null,
+      cols > 4 ? sortHead(sortNow, "bytes", T("Объём"), "num", -1, onSort) : null)),
     h("tbody", {}, shown.map((c) => connOpen.has(c.key) ? [connRow(c, recent), detailRow(c)] : connRow(c, recent))))
     : nothing();
   const more = rows.length > shown.length ? h("div", { class: "more-row" }, h("button", { class: "btn small", type: "button", "data-focus-key": "conn-more",
@@ -2084,17 +2145,22 @@ function journalCoverage() {
 }
 
 // ------------------------------------------------------------------ what is broken now
+// Which problem an error is part of. Straight-out failures are one problem: the provider's blocks,
+// however many addresses they hit. 0.5.0: a name that did not resolve on the way out directly is a DNS
+// problem (it was titled «Сервер «Напрямую»: DNS не ответил»).
+function problemKey(c) {
+  const dns = errDiagnosis(c).kind === "dns";
+  if (c.outbound === "direct") return dns ? "dns" : "direct";
+  return c.outbound ? "srv:" + c.outbound : dns ? "dns" : "host:" + (c.host || "");
+}
 // The page opens on this: the problems of the last 15 minutes, each with who it hit and a way to
 // act. A server's errors are one problem; DNS failures are one; the rest group by address.
 function problems() {
   const recent = recentErrors(), by = new Map();
   for (const c of recent) {
-    const dg = errDiagnosis(c);
-    // Straight-out failures are one problem: the provider's blocks, however many addresses they hit.
-    const direct = c.outbound === "direct" && dg.kind !== "dns";
-    const key = direct ? "direct" : c.outbound ? "srv:" + c.outbound : dg.kind === "dns" ? "dns" : "host:" + (c.host || "");
+    const dg = errDiagnosis(c), key = problemKey(c);
     const p = by.get(key) || { key, rows: [], hosts: new Set(), devs: new Set(), maybe: new Set(), last: 0, first: Infinity,
-      outbound: direct ? "" : c.outbound, kind: dg.kind, host: c.host };
+      outbound: key.startsWith("srv:") ? c.outbound : "", kind: dg.kind, host: c.host };
     p.rows.push(c); if (c.host) p.hosts.add(c.host);
     if (c.source && !c.guess) p.devs.add(c.source); else (c.source ? [c.source] : c.maybe || []).forEach((ip) => p.maybe.add(ip));
     p.last = Math.max(p.last, c.start || 0); p.first = Math.min(p.first, c.first || c.start || 0);
@@ -2135,7 +2201,6 @@ function problemTitle(p) {
   return p.host ? title + ": " + p.host : title;
 }
 let showAllProblems = false, failOpen = false;
-const PHONE = matchMedia("(max-width:600px)");
 function failuresCard() {
   const log = S.connlog;
   if (log && log.error) return h("div", { id: "fail-summary" }, loadFailed(T("Не удалось проверить сбои: история соединений не загрузилась"), log.error, () => loadConnlog()));
@@ -2158,7 +2223,8 @@ function failuresCard() {
     const who = sure.length ? T("устройства: ") + sure.join(", ") + (maybe.length ? T("; возможно: ") + maybe.join(", ") : "")
       : maybe.length ? T("возможно: ") + maybe.join(", ") : T("устройство не определено");
     const act = (label, fn, key) => h("button", { class: "btn small", type: "button", "data-focus-key": key, onclick: fn }, label);
-    const show = () => { Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connWindow: "15", connDev: "", connSrv: p.key === "direct" ? "direct" : p.outbound || "", filter: p.outbound || p.key === "direct" ? "" : p.key === "dns" ? T("DNS не ответил").toLowerCase() : p.host || "" }); connAnnounce = true; render(); focusKey("conn-filter"); };
+    // 0.5.0: the rows of this problem and no others: a search by its title found a different number than the card counts
+    const show = () => { Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connWindow: "15", connDev: "", connSrv: "", filter: "", connOnly: "prob:" + p.key }); connAnnounce = true; render(); focusKey("conn-filter"); };
     return h("li", { class: "problem sev-" + p.sev },
       h("div", { class: "grow" }, h("div", { class: "p-title" }, problemTitle(p), p.fading ? h("span", { class: "chip fading", title: T("Новых серьёзных ошибок нет уже несколько минут; проблема уйдёт из списка, когда её ошибки выйдут из окна 15 минут.") }, T("затихает")) : null),
         h("div", { class: "muted p-meta" }, [plural(p.rows.length, "ошибка", "ошибки", "ошибок") + (p.last - p.first < 1 ? T(" в ") + fmtStamp(p.last) : T(" с ") + fmtStamp(p.first) + T(" по ") + fmtStamp(p.last)),
@@ -2189,6 +2255,7 @@ function monHash() {
   if (S.filter.trim()) q.set("q", S.filter.trim());
   if (S.connDev) q.set("dev", S.connDev);
   if (S.connSrv) q.set("srv", S.connSrv);
+  onlyTerms().forEach((t) => q.append("only", t));
   const qs = q.toString();
   return "#monitor/conns" + (qs ? "?" + qs : "");
 }
@@ -2207,6 +2274,7 @@ function applyMonHash(hash) {
     S.connWindow = WINDOWS[q.get("win")] ? q.get("win") : "15";
     S.connGroup = GROUPS[q.get("group")] ? q.get("group") : "none";
     S.filter = q.get("q") || ""; S.connDev = q.get("dev") || ""; S.connSrv = q.get("srv") || "";
+    S.connOnly = ""; q.getAll("only").filter(onlyValid).forEach(addOnly);
   } else S.devFilter = q.get("q") || "";
 }
 // The refresh and the filters repaint only the tables: the filter keeps focus and caret, the chart
@@ -2222,7 +2290,8 @@ function refill(id, node) {
 // The tab's count says its window; the menu's counts problems (errors grouped by cause) over the same 15 minutes.
 const errCountText = (n) => [h("span", { class: "hide-sm-inline" }, plural(n, "ошибка", "ошибки", "ошибок") + T(" за 15 мин")), h("span", { class: "show-sm-inline" }, n + T(" ош. · 15 мин"))];
 function paintCounts() {
-  const n = recentErrors().length, np = problems().length;
+  // 0.5.0: the menu counts errors, as it does on every other page: here it fell to the number of problems
+  const n = recentErrors().length, np = S.connlog && !S.connlog.error ? errorTotal(problems()) : 0;
   // Every copy of the tab (phone and desktop layouts), without asking which is visible: that would
   // force a layout in the middle of the repaint.
   document.querySelectorAll('[data-focus-key="mview:conns"] .count').forEach((c) => { fill(c, n ? errCountText(n) : ""); c.hidden = !n; });
@@ -2252,7 +2321,7 @@ function paintMonitor(force) {
     const devs = deviceList();
     if (!devs.length) return render();
     const key = body.contains(document.activeElement) && document.activeElement.dataset.focusKey;
-    // 0.4.9: the table is updated cell by cell, not rebuilt: every 9 s the rebuild took the focus off the row's
+    // 0.5.0: the table is updated cell by cell, not rebuilt: every 9 s the rebuild took the focus off the row's
     // button (a screen reader re-read it) and the hover off the chart
     const nt = devicesTable(devs);
     if (!(body.children.length === 1 && morphTable(body.firstElementChild, nt))) fill(body, nt);

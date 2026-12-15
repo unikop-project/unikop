@@ -182,13 +182,14 @@ span.order{display:inline-flex;gap:2px}
 .row-link:hover,tr.clickable:hover .row-link{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
 .table-wrap{overflow-x:auto;overscroll-behavior-x:contain}
 .show-sm{display:none}.show-sm-inline{display:none}
-@media (max-width:600px){.hide-sm-inline{display:none}.show-sm-inline{display:inline}.sec-table:not(.selecting) .tick,.sec-table:not(.ordering) .order{display:none}.sec-table td.idx{padding-left:14px}.sec-table.ordering .order button{min-width:44px;min-height:44px}.sec-table.ordering td.actions,.sec-table.ordering thead th:last-child{display:none}}
+@media (max-width:600px){.hide-sm-inline{display:none}.show-sm-inline{display:inline}.sec-table:not(.selecting) .tick,.sec-table:not(.ordering) .order,.sec-table.filtered .order{display:none}.sec-table td.idx{padding-left:14px}.sec-table.ordering .order button{min-width:44px;min-height:44px}.sec-table.ordering:not(.filtered) td.actions,.sec-table.ordering:not(.filtered) thead th:last-child{display:none}}
 @media (max-width:600px){.top h1{font-size:var(--fs-2xl)}}
 @media (max-width:600px){.hide-sm{display:none}.show-sm{display:block;margin-top:4px}td .chip{white-space:normal}}
 .settings-toc,.log-tools .seg,.table-wrap{scroll-padding-inline:40px}
 .show-md{display:none}
 /* a count right after a word: screen readers heard «Все4» */
 .count::before{content:""/" "}
+.sec-table.filtered td.order .order{visibility:hidden}
 @media (min-width:601px) and (max-width:1180px){.sec-table .md-cond{display:none}.sec-table .show-md{display:block;margin-top:2px}}
 /* 0.4.6: a table fits the width it is given (beside the menu, inside UniFi), not the window's: it wraps
    its headings and chips, then shrinks the charts, then gives up the columns the device card repeats */
@@ -214,7 +215,7 @@ span.order{display:inline-flex;gap:2px}
 .switch input:focus-visible+span{outline:2px solid var(--blue);outline-offset:2px}
 .skip-link{position:fixed;left:12px;top:-60px;z-index:100;padding:10px 14px;background:var(--surface);color:var(--text);border:1px solid var(--border-strong);border-radius:var(--radius);box-shadow:var(--shadow);font-weight:500;text-decoration:none}
 .skip-link:focus{top:12px}
-#title:focus{outline:none}  /* 0.4.9: a heading the focus is put on after a step: a place to read from, not a control */
+#title:focus{outline:none}  /* 0.5.0: a heading the focus is put on after a step: a place to read from, not a control */
 main.content:focus{outline:none}
 .drawer-shade{position:fixed;inset:0;background:rgba(10,12,16,.25)}
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100vw);background:var(--surface);border-left:1px solid var(--border);box-shadow:var(--shadow);display:flex;flex-direction:column}
@@ -247,6 +248,8 @@ details.raw.inline{display:inline;margin-top:0}
 details.raw.inline summary{display:inline;width:auto}
 details.raw.inline[open] summary{display:block}
 .field{margin-bottom:16px}
+/* 0.5.0: the card's own padding is its edge: a last field or a first paragraph added theirs to it */
+.card-body>.field:last-child,.card-body>details:last-child{margin-bottom:0}.card-body>p:first-child{margin-top:0}
 /* Settings pages are wide; a short value does not need a 1100px box. Fields in a row keep their cell. */
 .card-body>.field>:is(input,select,textarea,.unit,.secret),.card-body>details>.field>:is(input,select,textarea),.card-body>.field>.url-preset,.card-body>.field>.devices{max-width:560px}
 .card-body>.field>.hint,.card-body>details>.field>.hint{max-width:72ch}
@@ -299,6 +302,7 @@ label.checks{flex-wrap:nowrap;align-items:flex-start;gap:0}label.checks>.switch{
 .fixes .fix-row:last-of-type{border-bottom:0}
 .fixes .fix-row>.btn{flex:none}
 .fixes .fix-row>span{flex:1 1 260px}
+@media (max-width:600px){.fixes .fix-row .toolbar>span{flex:1 0 100%}}
 .fixes .direct-on{margin:10px 0 0}
 .fix-note{margin:10px 0 0}
 .preview.idle{background:none;border:1px dashed var(--border-strong);color:var(--muted)}
@@ -371,10 +375,10 @@ body.drawer-open .toasts{bottom:84px}
 .flow{list-style:none;margin:0;padding:12px 18px 16px;position:relative;max-width:900px}
 .flow:before{content:"";position:absolute;left:30px;top:24px;bottom:28px;border-left:1px dashed var(--border-strong)}
 .flow li{position:relative;margin:0}
-.flow-src{padding:4px 0 10px 32px;font-size:var(--fs-m)}
-.flow-src:before,.flow-rest:before{content:"";position:absolute;left:6px;top:8px;width:9px;height:9px;border-radius:50%;background:var(--surface);border:2px solid var(--border-strong)}
+.flow-src{padding:4px 0 10px 40px;font-size:var(--fs-m)}
+.flow-src:before,.flow-rest:before{content:"";position:absolute;left:8px;top:8px;width:9px;height:9px;border-radius:50%;background:var(--surface);border:2px solid var(--border-strong)}
 .flow-step,.flow-rest{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:4px 12px;align-items:center;width:100%;padding:8px 8px 8px 0;border:0;background:none;text-align:left;color:inherit;border-radius:var(--radius);font:inherit}
-.flow-rest{padding-left:28px;grid-template-columns:minmax(0,1fr) auto}
+.flow-rest{padding-left:40px;grid-template-columns:minmax(0,1fr) auto}
 .flow-rest:before{top:12px}
 .flow-step{cursor:pointer}
 .flow-step:hover{background:var(--surface-2)}
@@ -402,7 +406,7 @@ body.drawer-open .toasts{bottom:84px}
 .list .item .grow{flex:1;min-width:0}
 .list .item .grow div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* phone: the buttons go under the text, so the name, formats and address keep the row's width */
-@media (max-width:600px){.list .item:has(>.grow+.toolbar){flex-wrap:wrap}.list .item>.grow:has(+.toolbar){flex-basis:calc(100% - 64px)}.list .item>.grow+.toolbar{margin-left:auto}}
+@media (max-width:600px){.list .item:has(>.grow+.toolbar){flex-wrap:wrap}.list .item>.grow:has(+.toolbar){flex-basis:calc(100% - 64px)}.list .item>.order+.grow:has(+.toolbar){flex-basis:calc(100% - 92px)}.list .item>.grow+.toolbar{margin-left:auto}}
 .list .empty{padding:16px}
 .box{border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px;background:var(--surface-2)}
 .lists{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}
@@ -554,6 +558,8 @@ button.chip.warn{display:inline-flex;align-items:center;min-height:24px;box-sizi
 /* sections filter */
 .sec-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .sec-tools input[type=search]{width:200px}
+/* 0.5.0: on a wide screen the search stands beside «Добавить секцию»: the long hint took the room and it went above */
+@media (min-width:1100px){.sec-tools{flex-shrink:0}}
 @media (max-width:600px){.sec-tools [data-focus-key=add-section]{flex:1 1 100%;justify-content:center}.sec-tools>.btn:not([data-focus-key=add-section]){flex:1 1 0;justify-content:center}}
 tr.hidden-row{display:none}
 /* traffic */
@@ -760,20 +766,24 @@ code.raw{font-family:var(--mono);font-size:var(--fs-s);white-space:pre-wrap;over
 .conn-scroll thead th{position:sticky;top:0;background:var(--surface);z-index:1}
 table.connlog{table-layout:fixed}
 table.connlog.grouped{table-layout:auto}
-table.connlog col.c-when{width:136px}
-td.when .st{display:block;margin:2px 0 0 16px}
+table.connlog col.c-when{width:128px}
+td.when .st{display:block;margin:2px 0 0 16px;white-space:normal}
 table.connlog col.c-who{width:150px}
 table.connlog col.c-route{width:21%}
-table.connlog col.c-dur{width:104px}
-table.connlog col.c-bytes{width:96px}
+/* 0.5.0: received over sent in one cell, as in «Устройства»: the address gets the column the second number took */
+table.connlog td.bytes span{display:block;white-space:nowrap}
+table.connlog td.bytes .b-up{font-size:var(--fs-s)}
+table.connlog.m-mid col.c-when,table.connlog.m-narrow col.c-when{width:122px}
+table.connlog.m-mid col.c-who,table.connlog.m-narrow col.c-who{width:128px}
+table.connlog.m-narrow col.c-route{width:27%}
 table.connlog td{overflow-wrap:anywhere}
 tr.has-err td{background:var(--red-soft)}
 th .sort-ind{color:var(--faint)}
 th .sort.on .sort-ind{color:inherit}
-.srv-group{margin-bottom:16px}
+.srv-group{margin:20px 0 16px}
 .srv-group tr.now td{background:var(--blue-soft)}
 tr.err-mini.warnlvl .st-error{color:var(--text)}
-@media (pointer:coarse){th button.sort,.row-toggle{min-height:44px}.link-btn{min-height:32px}summary:not(.btn){min-height:44px;display:flex;align-items:center}}
+@media (pointer:coarse){th button.sort,.row-toggle{min-height:44px}.row-toggle{align-items:center}.link-btn{min-height:32px}summary:not(.btn){min-height:44px;display:flex;align-items:center}}
 @media (max-width:600px){
   .show-sm-flex{display:inline-flex}
   .conn-scroll{max-height:none;overflow:visible}
@@ -783,9 +793,10 @@ tr.err-mini.warnlvl .st-error{color:var(--text)}
   table.connlog:not(.grouped) td{display:block;padding:0;border:0;background:none!important}
   table.connlog:not(.grouped) tr.err-row{background:var(--red-soft)}
   table.connlog:not(.grouped) tr.err-row.warnlvl{background:var(--warn-soft)}
-  table.connlog:not(.grouped) td.when{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline}
+  table.connlog:not(.grouped) td.when{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}
   /* a compact card: the time and state, the address, then the device beside the numbers, then the route */
-  table.connlog:not(.grouped) tr:not(.detail){grid-template-columns:minmax(0,1fr) auto auto auto;gap:2px 12px;padding:10px 14px}
+  table.connlog:not(.grouped) tr:not(.detail){grid-template-columns:minmax(0,1fr) auto auto;gap:2px 12px;padding:10px 14px}
+  table.connlog:not(.grouped) td.bytes span{display:inline}table.connlog:not(.grouped) td.bytes .b-up{font-size:inherit;margin-left:8px}
   table.connlog:not(.grouped) td.dest,table.connlog:not(.grouped) td.route,table.connlog:not(.grouped) td.err-text{grid-column:1/-1}
   table.connlog:not(.grouped) td.dest{order:1}table.connlog:not(.grouped) td.who{order:2;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   table.connlog:not(.grouped) td.num{order:3;text-align:right;font-size:var(--fs-mono);white-space:nowrap}
@@ -837,7 +848,7 @@ kbd{opacity:1}.btn.primary kbd{border-color:rgba(255,255,255,.55)}
 /* cards */
 .srv-state{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:12px}
 .chip.sched-chip{white-space:nowrap}.sched{display:grid;gap:10px}.sched-days{display:flex;flex-wrap:wrap;gap:6px 16px}.sched-time{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap}.sched-at{display:inline-flex;align-items:center;gap:8px}.sched-time input{width:auto;min-width:7.5em}
-/* 0.4.9: seven days side by side under a thumb: each day a 40px row to hit */
+/* 0.5.0: seven days side by side under a thumb: each day a 40px row to hit */
 @media (pointer:coarse){.sched-days{gap:0 6px}.sched-days label{min-height:40px;padding:0 6px}
   /* a 40px switch beside its words: the words in its middle, not at its top edge */
   label.checks{align-items:center}label.checks>.switch{margin-top:0}}
@@ -856,7 +867,7 @@ tr.err-row td{border-bottom:0}
 tr.err-row.sev-high td,tr.err-diag.sev-high td{background:var(--red-soft)}
 tr.err-diag td{padding-top:0;font-size:var(--fs-m);cursor:pointer}
 tr.err-diag .muted{font-size:var(--fs-s)}
-td.rep{font-size:var(--fs-s);white-space:nowrap}
+td.rep{font-size:var(--fs-s)}
 .route-line{overflow-wrap:anywhere}
 .debug{margin:0 0 10px;font-size:var(--fs-m)}
 .debug summary{cursor:pointer;color:var(--muted);font-size:var(--fs-s);width:max-content}
@@ -873,7 +884,7 @@ tr.detail .toolbar{flex-wrap:wrap}
 .conn-scroll thead th{top:var(--top-h,0)}
 th button.sort{white-space:nowrap}
 table.connlog col.c-dur{width:124px}
-table.connlog col.c-bytes{width:112px}
+table.connlog col.c-bytes{width:108px}
 table.connlog col.c-route{width:22%}
 @media (pointer:coarse){
   .seg button,.seg.small button{min-height:44px}
@@ -888,7 +899,11 @@ table.connlog col.c-route{width:22%}
   /* 16px: iOS Safari does not zoom the page into a field it focuses */
   input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:var(--fs-l)}
   /* a link inside running text stays in the line (WCAG 2.5.8 inline exception); its padding widens the hit */
-  p>.btn.link-btn,p>.nowrap>.btn.link-btn{display:inline;min-height:0;min-width:0;padding:10px 2px;margin:-10px 0}
+  p>.btn.link-btn,p>.nowrap>.btn.link-btn{display:inline;min-height:0;min-width:0;padding:10px 0;margin:-10px 0}
+  /* 0.5.0: links inside a line of a card's facts: a finger-sized box made each its own tall line */
+  .conn-dl dd .link-btn{display:inline;min-height:0;padding:8px 0;margin:-8px 0}
+  /* «Трафик →» at the end of a sentence: in the line, not a 44px box that pushed the lines apart */
+  .link-btn.go{display:inline;min-height:0;min-width:0;padding:10px 0;margin:-10px 0}
   /* 0.4.8: a link in a table cell or a step list is a target of its own: a finger's height */
   td>a,.ntf-steps a{display:inline-block;padding:8px 0;margin:-8px 0}
 }
@@ -1113,12 +1128,11 @@ ol.marks li:before{content:counter(m);display:inline-grid;place-items:center;fle
 .sch-chip{fill:var(--surface-2);stroke:var(--border)}
 .sch-chip.sch-red{fill:var(--red-soft);stroke:none}.sch-chip.sch-blue{fill:var(--blue-soft);stroke:none}
 @media (max-width:900px){.setup-cols{grid-template-columns:minmax(0,1fr)}.wz-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:480px){.setup-head{flex-direction:column;gap:8px}.wz-step{padding:6px 10px;font-size:var(--fs-m)}.sch{overflow-x:auto;overscroll-behavior-x:contain}.sch-svg{min-width:0}.sch figcaption{position:sticky;left:0}}
+@media (max-width:480px){.setup-head{flex-direction:column;gap:8px}.setup-head>.btn.ghost{margin-left:-10px}.wz-step{padding:6px 10px;font-size:var(--fs-m)}.sch{overflow-x:auto;overscroll-behavior-x:contain}.sch-svg{min-width:0}.sch figcaption{position:sticky;left:0}}
 .sch-svg{max-width:560px}.sch-svg.narrow{max-width:400px}
 @media (max-width:900px){body.embed.top-quiet .top{display:none}body.embed .app{grid-template-columns:minmax(0,1fr)}body.embed .side{grid-column:1;grid-row:1}body.embed .top{grid-column:1;grid-row:2;padding:6px 0}body.embed .content{grid-row:3}body.embed .nav{gap:0}body.embed .nav .nav-i{padding:7px 6px;gap:5px}}
 @media (max-width:600px){.banner{gap:6px}td.tunnel{white-space:normal}.cell-main{gap:8px}.row-ico{width:26px;height:26px}}
 
-@media (min-width:601px) and (max-width:1100px){table.connlog col.c-when{width:112px}table.connlog col.c-who{width:124px}table.connlog col.c-route{width:20%}table.connlog col.c-bytes{width:100px}}
 html:has(body.embed){scrollbar-gutter:stable}
 /* logs page */
 .log-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
@@ -1202,7 +1216,7 @@ table.about:focus{outline:none}
 .fs-s{font-size:var(--fs-s)!important}.fs-m{font-size:var(--fs-m)!important}
 .checks.col.tall{max-height:min(60vh,520px)}.shrink{width:1%}.bulk-bar{padding:10px 18px;border-bottom:1px solid var(--border)}
 .tight-list{margin:6px 0 0!important;padding-left:18px}.hint-sub{font-size:var(--fs-s)!important;margin:-6px 0 14px 40px!important}
-.srv-health{display:flex;flex-direction:column;align-items:flex-start;gap:2px}.srv-errs{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-s)}
+.srv-health{display:flex;flex-direction:column;align-items:flex-start;gap:2px}.srv-errs{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-s)}.srv-errs .dot{margin:0}
 .dest-syntax code{white-space:nowrap;font-size:var(--fs-s)}
 textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-height:76px}textarea.ta-xl{min-height:220px}
 </style>
@@ -1467,7 +1481,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "», поднимите её выше.": "\", move it higher.",
 "». Изменить — ": "\". Change it in ",
 "». Сайты, которые подходят под обе, уходят в «": "\". Sites that match both go to \"",
-"»: ": "”: ",
+"»: ": "\": ",
 "»: секции проверяются сверху вниз. Чтобы они шли через «": "\": sections are checked top to bottom. To send them through \"",
 "А секции отправляют его напрямую — скорее всего, не откроется. ": "Yet the sections send it directly — it will most likely not open. ",
 "Адрес": "Address",
@@ -1485,6 +1499,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Адрес проверки": "Test URL",
 "Адрес проверки задержки": "Latency test URL",
 "Адрес уйдёт на ": "The address will be sent to ",
+"Адрес: ": "Address: ",
 "Адреса": "Addresses",
 "Адреса разные. У крупных сайтов (CDN) так бывает; если сайт при этом не открывается напрямую, вероятна подмена DNS провайдером.": "The addresses differ. That's normal for big sites (CDN); if the site also doesn't open directly, the ISP is probably spoofing DNS.",
 "Адреса сайтов: IPv4 или IPv6": "Site addresses: IPv4 or IPv6",
@@ -1591,7 +1606,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Встроить в интерфейс UniFi": "Embed in UniFi UI",
 "Вступает в силу после «Применить», вместе с секциями.": "Takes effect after \"Apply\", together with sections.",
 "Всё": "All",
-"Всё и отладка": "Everything with debug",
+"Всё и отладка": "Everything and debug",
 "Всё идёт напрямую, секции не действуют — до ": "Everything goes direct, the sections are off — until ",
 "Всё напрямую на": "Everything direct for",
 "Всё остальное": "Everything else",
@@ -2160,6 +2175,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Прислать сводку сейчас": "Send the summary now",
 "Причина": "Reason",
 "Проблема": "Problem",
+"Проблема: ": "Problem: ",
 "Проверить": "Test",
 "Проверить все": "Check all",
 "Проверить задержку": "Test latency",
@@ -2610,6 +2626,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "адрес есть ": "the address is ",
 "адрес или подсеть": "address or subnet",
 "адрес локальной сети — всегда напрямую": "a local network address: always direct",
+"адрес не определён": "address unknown",
 "адрес самого роутера — через туннель не ходит": "the router's own address: it never goes through the tunnel",
 "адреса": "addresses",
 "адреса добавлены": "addresses added",
@@ -2739,6 +2756,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "не ответил ни на один из ": "answered none of ",
 "не отвечает": "not answering",
 "не отвечает на проверку": "doesn't answer the probe",
+"не открывается напрямую": "does not open directly",
 "не подошла": "didn't match",
 "не подошло ни в одну секцию": "matched no section",
 "не позже ": "no later than ",
@@ -3122,6 +3140,7 @@ function toast(msg, kind = "", action = null) {
     action ? h("button", { class: "btn small", type: "button", onclick: () => { el.remove(); action.run(); } }, action.label) : null,
     kind === "err" ? h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: () => el.remove() }, icon("close")) : null);
   const box = $("toasts");
+  if (action && action.draft) el._cfg = S.cfg;
   while (box.children.length >= 2) box.firstElementChild.remove();
   box.append(el);
   if (kind === "err") return;
@@ -3131,6 +3150,7 @@ function toast(msg, kind = "", action = null) {
   el.addEventListener("pointerenter", pause); el.addEventListener("focusin", pause);
   el.addEventListener("pointerleave", resume); el.addEventListener("focusout", () => setTimeout(resume, 0));
 }
+function dropStaleUndo() { [...$("toasts").children].forEach((t) => { if (t._cfg && t._cfg !== S.cfg) t.remove(); }); }
 function dropToasts(key) { document.querySelectorAll("#toasts [data-toast]").forEach((t) => { if (t.dataset.toast === key) t.remove(); }); }
 function cmd(text) {
   const btn = h("button", { class: "btn small ghost icon-only", type: "button", title: T("Скопировать"), "aria-label": T("Скопировать команду") + ": " + text,
@@ -3229,7 +3249,7 @@ function noteView(msg) {
   return p.raw ? [p.lead, " ", h("details", { class: "raw inline" }, h("summary", {}, T("Подробности")), h("code", {}, p.raw))] : p.lead;
 }
 
-const S = { saved: null, cfg: null, status: null, runtime: null, lists: [], page: "overview", busy: false, filter: "", secFilter: "", notice: null, connSort: { k: "start", dir: -1 }, connState: "all", connWindow: "15", connGroup: "none", connDev: "", connSrv: "", chartMode: "dir", connlog: null, monPaused: false, monView: "devices", devSort: { k: "total", dir: -1 }, devFilter: "", devShow: "all", devForget: { ask: false, busy: false }, clients: null, subErr: {} };
+const S = { saved: null, cfg: null, status: null, runtime: null, lists: [], page: "overview", busy: false, filter: "", secFilter: "", notice: null, connSort: { k: "start", dir: -1 }, connState: "all", connWindow: "15", connGroup: "none", connDev: "", connSrv: "", connOnly: "", chartMode: "dir", connlog: null, monPaused: false, monView: "devices", devSort: { k: "total", dir: -1 }, devFilter: "", devShow: "all", devForget: { ask: false, busy: false }, clients: null, subErr: {} };
 const dirty = () => S.cfg && JSON.stringify(S.cfg) !== S.saved;
 const ST = () => S.cfg.settings;
 let uidSeq = 0;
@@ -3398,7 +3418,7 @@ async function saveAndApply(force) {
   const ahead = probeTargets();
   if (ahead.length) { ahead.forEach((r) => { r.delays = null; r.after = true; }); S.notice.probe = ahead; }
   render();
-  announce(T("Применяю…") + " " + S.notice.lines[0]);  // 0.4.9: the new banner alone was not read out
+  announce(T("Применяю…") + " " + S.notice.lines[0]);  // 0.5.0: the new banner alone was not read out
   ensureColors(S.cfg);  // 0.4.6: the colours sections had on screen are written down with the config
   const draft = S.cfg, base = S.saved, baseRev = S.revision;
   let res;
@@ -4304,6 +4324,7 @@ function render() {
   let key = null, nth = -1;
   if (root) { key = act.dataset.focusKey || null; if (!key && root.id === "content") nth = [...root.querySelectorAll(FOCUSABLE)].indexOf(act); }
   renderNav(); renderTop();
+  dropStaleUndo();
   if (!VIEWS[S.page]) S.page = "overview";
   const bannerH = () => { const f = $("content").firstElementChild; return f && f.classList.contains("banner") ? f.offsetHeight : 0; };
   const samePage = render.page === S.page, wasH = bannerH();
@@ -5231,7 +5252,7 @@ function eventsCard() {
     h("td", { class: "ev-switch" }, cur ? null : [tagLabel(e.from), h("span", { class: "muted" }, " → ")], tagLabel(e.to),
       !cur && e.reason ? h("div", { class: "muted show-sm" }, e.reason) : null),
     h("td", { class: "muted hide-sm" }, cur ? T("текущий выбор") : e.reason));
-  const body = ev.length ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Когда")), h("th", {}, T("Секция")), h("th", {}, T("Переключение")), h("th", { class: "hide-sm" }, T("Причина")))),
+  const body = ev.length ? h("table", { class: "fit" }, h("thead", {}, h("tr", {}, h("th", {}, T("Когда")), h("th", {}, T("Секция")), h("th", {}, T("Переключение")), h("th", { class: "hide-sm" }, T("Причина")))),
     h("tbody", {}, now.map((e) => row(e, true)), ev.slice(0, 20).map((e) => row(e, false))))
     : h("div", { class: "empty" }, T("Переключений пока нет. История пишется раз в минуту, пока работает панель."));
   return card(T("Переключения серверов"), null, null, h("div", { class: "table-wrap" }, body));
@@ -5315,6 +5336,7 @@ VIEWS.sections = () => {
   const keys = (i) => (e) => {
     if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
     e.preventDefault();
+    if (S.secFilter.trim()) return;
     const d = e.key === "ArrowUp" ? -1 : 1;
     if (i + d < 0 || i + d >= list.length) return;
     move(list, i, d); focusKey("sec:" + (i + d));
@@ -5323,10 +5345,12 @@ VIEWS.sections = () => {
   [...sel].forEach((u) => { if (!list.some((x) => x._uid === u)) sel.delete(u); });
   const tick = (s) => h("input", { type: "checkbox", class: "sec-tick", checked: sel.has(s._uid) || null, "aria-label": T("Выбрать: ") + s.name, "data-focus-key": "tick:" + s._uid,
     onclick: (e) => e.stopPropagation(), onchange: (e) => { if (e.target.checked) sel.add(s._uid); else sel.delete(s._uid); render(); focusKey("tick:" + s._uid); } });
-  const allOn = list.length && list.every((x) => sel.has(x._uid));
-  const tickAll = h("input", { type: "checkbox", class: "sec-tick", checked: allOn || null, "aria-label": T("Выбрать все секции"), "data-focus-key": "tick:all",
-    onchange: (e) => { list.forEach((x) => (e.target.checked ? sel.add(x._uid) : sel.delete(x._uid))); render(); focusKey("tick:all"); } });
-  if (sel.size && !allOn) tickAll.indeterminate = true;
+  const rowQ = (s) => (s.name + " " + condSummary(s) + " " + routeSummary(s)).toLowerCase();
+  const shown = () => { const qs = S.secFilter.trim().toLowerCase(); return qs ? list.filter((s) => rowQ(s).includes(qs)) : list; };
+  const tickAll = h("input", { type: "checkbox", class: "sec-tick", "aria-label": T("Выбрать все секции"), "data-focus-key": "tick:all",
+    onchange: (e) => { shown().forEach((x) => (e.target.checked ? sel.add(x._uid) : sel.delete(x._uid))); render(); focusKey("tick:all"); } });
+  const tickAllState = () => { const vis = shown(), on = vis.filter((x) => sel.has(x._uid)).length; tickAll.checked = !!vis.length && on === vis.length; tickAll.indeterminate = sel.size > 0 && !tickAll.checked; };
+  tickAllState();
   const selecting = sel.size > 0 || S.secSelMode;
   const body = h("table", { class: "fit sec-table" + (selecting ? " selecting" : "") + (S.secOrderMode ? " ordering" : "") },
     h("thead", {}, h("tr", {}, h("th", { class: "tick" }, tickAll), h("th", { class: "num" }, h("span", { class: "visually-hidden" }, T("Порядок"))), h("th", { class: "order" }, h("span", { class: "visually-hidden" }, T("Переместить"))),
@@ -5334,7 +5358,7 @@ VIEWS.sections = () => {
     h("tbody", {},
       list.map((s, i) => {
         const change = sectionChange(s);
-        return h("tr", { class: "clickable" + (s.enabled === false ? " off" : "") + (sel.has(s._uid) ? " is-selected" : ""), onclick: () => editSection(s), "data-q": (s.name + " " + condSummary(s) + " " + routeSummary(s)).toLowerCase(), "data-i": i },
+        return h("tr", { class: "clickable" + (s.enabled === false ? " off" : "") + (sel.has(s._uid) ? " is-selected" : ""), onclick: () => editSection(s), "data-q": rowQ(s), "data-i": i },
           h("td", { class: "tick", onclick: (e) => { e.stopPropagation(); if (e.target === e.currentTarget) e.currentTarget.querySelector("input").click(); } }, tick(s)),
           h("td", { class: "idx" }, i < CAT_SLOTS ? h("i", { class: "key sec-key " + catInfo(s.name).cls, style: "background-color:" + catInfo(s.name).color, "aria-hidden": "true" }) : null, i + 1),
           h("td", { class: "order shrink" }, orderButtons(list, i, null, s.name)),
@@ -5361,6 +5385,8 @@ VIEWS.sections = () => {
     const hit = [];
     body.querySelectorAll("tbody tr[data-q]").forEach((tr) => { const ok = !qs || tr.dataset.q.includes(qs); tr.classList.toggle("hidden-row", !ok); if (ok) hit.push(list[+tr.dataset.i]); });
     bulk.style.display = qs ? "" : "none";
+    body.classList.toggle("filtered", !!qs);
+    tickAllState();
     if (!qs) return;
     const set = (v) => () => { hit.forEach((s) => { s.enabled = v; }); render(); };
     fill(bulk, h("span", { class: "muted" }, T("Найдено: ") + hit.length),
@@ -5425,6 +5451,16 @@ function scheduleField(w, paint) {
       T("В другое время секции как будто нет. В момент переключения ядро перезапускается — связь прерывается на несколько секунд. Время — роутера.")]);
 }
 
+const blankVal = (v) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
+const plainFilter = (f) => !f || f.mode === "all";
+function settle(w, orig) {
+  for (const k of Object.keys(w)) {
+    const a = w[k], b = orig[k];
+    if ((blankVal(a) && blankVal(b)) || (k === "filter" && plainFilter(a) && plainFilter(b))) { if (b !== undefined) w[k] = clone(b); else delete w[k]; }
+    else if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) settle(a, b);
+  }
+  return w;
+}
 function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
   const isNew = !orig;
   const others = S.cfg.sections.filter((x) => x !== orig);
@@ -5441,8 +5477,14 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
     return p;
   };
   let bodyEl, initial;
-  st.fresh = () => st.isNew && (initial === undefined || JSON.stringify(w) === initial);
+  const sig = () => JSON.stringify(isNew ? w : settle(clone(w), orig));
+  st.fresh = () => st.isNew && (initial === undefined || sig() === initial);
   st.setStep = (k, focus) => { st.open = k; paint(); if (focus) focusKey("step:" + k); };
+  st.onRename = (was, now) => {
+    const fix = (o) => (o.connections || []).forEach((y) => { if (y.type === "server" && y.name === was) y.name = now; });
+    fix(w);
+    if (initial !== undefined) { const o = JSON.parse(initial); fix(o); initial = JSON.stringify(o); }
+  };
   const paint = () => fill(bodyEl, ...sectionBody(w, st, paint));
   st.refresh = () => { const el = bodyEl.querySelector(".sentence"); if (el) el.replaceWith(sectionSentence(w, st)); };
   const problems = () => {
@@ -5478,17 +5520,20 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
   bodyEl = drawer(isNew ? T("Новая секция") : T("Секция ") + q(orig.name), [], {
     draft: true,
     wide: true, onCancel, hash: isNew ? null : "sections/" + encodeURIComponent(orig.name),
-    isDirty: () => (isNew && preset) || JSON.stringify(w) !== initial || st.place() !== idx,
+    isDirty: () => (isNew && preset) || sig() !== initial || st.place() !== idx,
     onDelete: isNew ? null : () => {
       const i = S.cfg.sections.indexOf(orig);
       S.cfg.sections.splice(i, 1);
       const reset = ["dns_detour_section", "lists_via_section"].filter((k) => ST()[k] === orig.name);
       reset.forEach((k) => { ST()[k] = ""; });
       toast(T("Секция ") + q(orig.name) + T(" удалена.") + (reset.length ? " " + reset.map((k) => q(T(SETTING_LABELS[k]))).join(", ") + T(" теперь «Напрямую».") : ""), "", {
-        label: T("Вернуть"), run: () => { S.cfg.sections.splice(Math.min(i, S.cfg.sections.length), 0, orig); reset.forEach((k) => { ST()[k] = orig.name; }); render(); focusKey("sec:" + i); } });
+        label: T("Вернуть"), draft: true, run: () => {
+          if (S.cfg.sections.some((x) => x === orig || (x._uid === orig._uid && x.name === orig.name))) return;
+          S.cfg.sections.splice(Math.min(i, S.cfg.sections.length), 0, orig); reset.forEach((k) => { if (!ST()[k]) ST()[k] = orig.name; }); render(); focusKey("sec:" + i);
+        } });
     },
     onDuplicate: isNew ? null : () => {
-      if (JSON.stringify(w) !== initial) return showError(topDrawer(), new Error(T("Сначала нажмите «Готово»: дублируется сохранённая секция.")));
+      if (sig() !== initial) return showError(topDrawer(), new Error(T("Сначала нажмите «Готово»: дублируется сохранённая секция.")));
       closeDrawer();
       editSection(null, Object.assign(clone(orig), { name: uniqueName(orig.name + T(" (копия)")), color: undefined }), S.cfg.sections.indexOf(orig) + 1);
     },
@@ -5517,6 +5562,7 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
           [T("Оставить как есть"), () => { st.posTouched = true; st.placeOk = true; topDrawer()._save(); }]]);
       }
       if (!isNew && orig.name !== w.name) for (const k of ["dns_detour_section", "lists_via_section"]) if (ST()[k] === orig.name) ST()[k] = w.name;
+      if (!isNew) settle(w, orig);
       tagUid(w, isNew ? undefined : orig._uid);
       const pos = st.place();
       const list = S.cfg.sections.filter((x) => x !== orig);
@@ -5526,7 +5572,7 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
     },
   });
   paint();
-  initial = JSON.stringify(w);
+  initial = sig();
   if (focus) focusKey(focus);
 }
 
@@ -5633,11 +5679,10 @@ function namesField(o, k, label, source, key) {
   return field(label, h("div", {}, ta, h("button", { class: "btn small mt-6", type: "button", onclick: pick }, T("Выбрать из серверов"))));
 }
 function filterBox(o, k, title, source) {
-  o[k] = o[k] || { mode: "all" };
-  const f = o[k];
+  const f = o[k] || { mode: "all" };
   const box = h("div", {});
   const paint = () => fill(box,
-    field(title, bSelect(f, "mode", [{ v: "all", t: T("Все") }, { v: "except", t: T("Все, кроме") }, { v: "only", t: T("Только") }], paint)),
+    field(title, bSelect(f, "mode", [{ v: "all", t: T("Все") }, { v: "except", t: T("Все, кроме") }, { v: "only", t: T("Только") }], () => { o[k] = f; paint(); })),
     f.mode === "all" ? null : h("div", { class: "row" },
       namesField(f, f.mode === "only" ? "include" : "exclude", T("Имена серверов"), source),
       field(T("или регулярное выражение"), bText(f, f.mode === "only" ? "include_regex" : "exclude_regex", { placeholder: "(?i)russia|🇷🇺" }))));
@@ -5687,7 +5732,7 @@ function routeStep(w, st, paint) {
           c.type === "link" || c.type === "wireguard" ? hostPort(connSummary(w, c)) : h("div", { class: "muted conn-addr" }, connSummary(w, c)),
           others.length ? h("div", { class: "muted small" }, T("Ещё в секциях: ") + others.join(", ")) : null]),
       h("div", { class: "toolbar" },
-        c.type === "missing" ? null : h("button", { class: "btn small", type: "button", "aria-label": T("Изменить") + ": " + c.name, "data-focus-key": "conn:" + i, onclick: () => editSharedServer(sharedServer(ref.name), paint) }, T("Изменить")),
+        c.type === "missing" ? null : h("button", { class: "btn small", type: "button", "aria-label": T("Изменить") + ": " + c.name, "data-focus-key": "conn:" + i, onclick: () => editSharedServer(sharedServer(ref.name), paint, undefined, undefined, st.onRename) }, T("Изменить")),
         h("button", { class: "btn small", type: "button", "aria-label": T("Убрать из секции") + ": " + c.name, "data-focus-key": "unref:" + i, onclick: () => {
           w.connections.splice(i, 1); paint(); focusKey("add-conn");
           toast(T("Сервер ") + q(c.name) + T(" убран из секции; в «Серверах» он остался."), "", { label: T("Вернуть"), run: () => { w.connections.splice(Math.min(i, w.connections.length), 0, ref); paint(); } });
@@ -6602,7 +6647,7 @@ VIEWS.debug = () => {
   if (!S.dbg.tools) { S.dbg.tools = {}; api("debug").then((d) => { S.dbg.tools = d.tools || {}; if (S.page === "debug") render(); }).catch(() => {}); }
   return [routeCard(), cmdCard(), fixesCard(),
     h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("span", { class: "nowrap" }, h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ","),
-      " ", h("span", { class: "nowrap" }, T("записи служб — в "), h("button", { class: "btn link-btn", type: "button", onclick: () => go("logs") }, T("Логах")), "."))];
+      " ", T("записи служб — в "), h("span", { class: "nowrap" }, h("button", { class: "btn link-btn", type: "button", onclick: () => go("logs") }, T("Логах")), "."))];
 };
 function debugHost(host, device, rkn) {
   Object.assign(S.dbg, { host: host || "", device: device || "", route: null, check: {}, err: {}, rkn: null });
@@ -6622,16 +6667,21 @@ const LOG_LEVELS = [["error", "Ошибки"], ["warning", "Предупрежд
 const LOG_LEVEL_WORD = { error: "Ошибка", warning: "Предупреждение" };
 if (!S.logs) S.logs = { data: null, source: "", level: "info", q: "", paused: false, ask: false, busy: false };
 
+let logsSeq = 0, logsPending = 0;
 async function loadLogs() {
-  const L = S.logs;
+  const L = S.logs, seq = ++logsSeq;
   const qs = "level=" + L.level + "&lines=500" + (L.source ? "&source=" + L.source : "");
-  try { L.data = await api("logs?" + qs); } catch (e) { L.data = { error: e.message, entries: [] }; }
+  let data;
+  logsPending++;
+  try { data = await api("logs?" + qs); } catch (e) { data = { error: e.message, entries: [] }; }
+  logsPending--;
+  if (seq === logsSeq) L.data = data;
 }
 const logsKey = (d) => d ? JSON.stringify([d.error, d.cleared_at, (d.entries || []).length, ((d.entries || [])[0] || {}).ts, ((d.entries || []).slice(-1)[0] || {}).ts]) : "";
 function logsPoll() {
   let inFlight = false;
   return setInterval(() => {
-    if (document.hidden || S.logs.paused || S.logs.ask || inFlight || selecting()) return;
+    if (document.hidden || S.logs.paused || S.logs.ask || inFlight || logsPending || selecting()) return;
     inFlight = true;
     const was = logsKey(S.logs.data);
     loadLogs().then(() => {
@@ -6658,13 +6708,17 @@ function mergeContinuations(entries) {
   }
   return out;
 }
+function logRows(all) {
+  const needle = all ? "" : S.logs.q.trim().toLowerCase();
+  return mergeContinuations((S.logs.data && S.logs.data.entries) || []).filter((e) => !needle || e.text.toLowerCase().includes(needle));
+}
 function logLines() {
   const L = S.logs, d = L.data;
   if (!d) return [h("div", { class: "loading" }, T("Загрузка…"))];
   if (d.error) return [h("div", { class: "empty" }, h("div", {}, T("Логи не загрузились: ") + plainError(d.error).text),
     h("div", { class: "hint" }, T("По SSH:"), " ", cmd("journalctl -u unikop -u unikop-api -n 100")))];
   const needle = L.q.trim().toLowerCase();
-  const rows = mergeContinuations(d.entries || []).filter((e) => !needle || e.text.toLowerCase().includes(needle)).reverse();
+  const rows = logRows().reverse();
   if (!rows.length) {
     const why = needle ? T("Ничего не найдено.") : d.cleared_at ? T("Новых записей нет с ") + logTime(d.cleared_at) + T(" — тогда логи очищали.") : T("Записей нет.");
     return [h("div", { class: "empty" }, why)];
@@ -6689,7 +6743,9 @@ function paintLogs() {
 function logCount() {
   const d = S.logs.data;
   if (!d || d.error) return "";
-  return plural((d.entries || []).length, "запись", "записи", "записей") + (S.logs.paused ? T(" · пауза") : T(" · обновлено ") + clock(new Date()));
+  const total = logRows(true).length, found = S.logs.q.trim() ? logRows().length : total;
+  const of = LANG === "en" ? plural(total, "запись", "записи", "записей") : plural(total, "записи", "записей", "записей");
+  return (found === total ? plural(total, "запись", "записи", "записей") : found + T(" из ") + of) + (S.logs.paused ? T(" · пауза") : T(" · обновлено ") + clock(new Date()));
 }
 function downloadLogs() {
   const d = S.logs.data;
@@ -7452,6 +7508,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       if (isNew) w.connections.push(c); else w.connections[w.connections.indexOf(orig)] = c;
       if (isNew && st.onAdd) st.onAdd(c);
       if (renamed) users.forEach((x) => x.connections.forEach((y) => { if (y.type === "server" && y.name === orig.name) y.name = c.name; }));
+      if (renamed && st.onRename) st.onRename(orig.name, c.name);
       paint();
     },
   });
@@ -7476,11 +7533,11 @@ function hwidRow(c, after) {
   } }, c.hwid ? T("Создать новый") : T("Создать"));
   return h("div", { class: "hwid-row" }, input, btn);
 }
-function editSharedServer(orig, paint, type, onAdd) {
+function editSharedServer(orig, paint, type, onAdd, onRename) {
   if (orig) dropToasts("server:" + orig.name);
   S.cfg.servers = S.cfg.servers || [];
   const first = S.cfg.servers.some((x) => x.type === "subscription") ? "link" : "subscription";
-  editConnection({ name: "", connections: S.cfg.servers }, orig || null, orig ? orig.type : type || first, paint || render, { shared: true, savedName: null, onAdd });
+  editConnection({ name: "", connections: S.cfg.servers }, orig || null, orig ? orig.type : type || first, paint || render, { shared: true, savedName: null, onAdd, onRename });
 }
 const subReason = (msg) => String(msg).replace(/^[^:]*?(не скачалась|не обновлена|not updated|did not download)[^:]*:\s*/, "");
 function quotaOf(ui, now = Date.now() / 1000) {
@@ -7610,14 +7667,15 @@ VIEWS.servers = () => {
     render(); focusKey("srv-test-all");
     if (bad.length) toast(plainError(bad[0].reason.message).text, "err"); else toast(T("Задержка проверена"), "ok");
   } }, icon("refresh"), T("Проверить все")) : null;
-  const tools = list.length > 5 || unused.length > 1 || testAll ? h("div", { class: "card-body toolbar wrap srv-tools" }, testAll,
-    list.length > 5 ? h("input", { type: "search", value: S.srvQ || "", placeholder: T("Найти: имя, адрес, формат"), "aria-label": T("Найти сервер"), "data-focus-key": "srv-q",
+  const tools = list.length > 5 || S.srvQ || unused.length > 1 || testAll ? h("div", { class: "card-body toolbar wrap srv-tools" }, testAll,
+    list.length > 5 || S.srvQ ? h("input", { type: "search", value: S.srvQ || "", placeholder: T("Найти: имя, адрес, формат"), "aria-label": T("Найти сервер"), "data-focus-key": "srv-q",
       oninput: (e) => { S.srvQ = e.target.value; filter(S.srvQ); } }) : null,
     unused.length > 1 ? h("button", { class: "btn small", type: "button", onclick: () => {
       const was = S.cfg.servers.slice();
       S.cfg.servers = S.cfg.servers.filter((c) => serverUsers(c.name).length);
       render();
-      toast(T("Убрано серверов, которые не используются: ") + unused.length + ".", "", { label: T("Вернуть"), run: () => { S.cfg.servers = was; render(); } });
+      toast(T("Убрано серверов, которые не используются: ") + unused.length + ".", "", { label: T("Вернуть"), draft: true,
+        run: () => { const cur = S.cfg.servers; unused.forEach((c) => { if (!cur.some((x) => x.name === c.name)) cur.splice(Math.min(was.indexOf(c), cur.length), 0, c); }); render(); } });
     } }, T("Убрать неиспользуемые") + " (" + unused.length + ")") : null) : null;
   if (S.srvQ) filter(S.srvQ);
   return [card(T("Все серверы"), [plural(list.length, "сервер", "сервера", "серверов"), T(" · секции выбирают их в шаге «Куда отправлять»")], add, [tools, h("div", { class: "table-wrap" }, body)])];
@@ -7650,7 +7708,8 @@ function editEntry(e) {
   drawer(isNew ? T("Новая точка входа") : T("Точка входа ") + q(e.name || e.id), [
     field("ID", bText(w, "id", { placeholder: "tv", disabled: isNew ? null : true, "data-field": "id", maxlength: 16, autocapitalize: "off", spellcheck: "false" }), isNew ? T("Латиница, цифры и «-». Потом не меняется: ключи WireGuard привязаны к нему.") : T("ID не меняется: к нему привязаны ключи WireGuard.")),
     field(T("Название"), bText(w, "name", { placeholder: T("ТВ-приставки") })),
-    field(T("Порт на 127.0.0.1"), bText(w, "port", { type: "number", inputmode: "numeric", min: 1024, max: 65535, "data-field": "port" }), T("Не занимайте порты VPN-сервера и Teleport UniFi.")),
+    field(T("Порт на 127.0.0.1"), bText(w, "port", { type: "number", inputmode: "numeric", min: 1024, max: 65535, "data-field": "port",
+      oninput: (ev) => { w.port = ev.target.value !== "" && Number.isFinite(+ev.target.value) ? +ev.target.value : ev.target.value; } }), T("Не занимайте порты VPN-сервера и Teleport UniFi.")),
   ], {
     isDirty: () => JSON.stringify(w) !== initial,
     onDelete: isNew || S.cfg.entries.length === 1 ? null : () => {
@@ -7659,7 +7718,12 @@ function editEntry(e) {
       const refs = S.cfg.sections.filter((s) => (s.entries || []).includes(e.id));
       refs.forEach((s) => { s.entries = s.entries.filter((x) => x !== e.id); });
       toast(T("Точка входа ") + q(e.name || e.id) + T(" удалена.") + (refs.length ? " " + T("Убрана из секций: ") + refs.map((s) => s.name).join(", ") : ""), "", {
-        label: T("Вернуть"), run: () => { S.cfg.entries.splice(Math.min(i, S.cfg.entries.length), 0, e); refs.forEach((s) => s.entries.push(e.id)); render(); } });
+        label: T("Вернуть"), draft: true, run: () => {
+          if (S.cfg.entries.some((x) => x.id === e.id)) return;
+          S.cfg.entries.splice(Math.min(i, S.cfg.entries.length), 0, e);
+          S.cfg.sections.forEach((s) => { if (refs.some((r) => r === s || r._uid === s._uid) && !(s.entries || []).includes(e.id)) (s.entries = s.entries || []).push(e.id); });
+          render();
+        } });
     },
     onSave: () => {
       const v = String(w.id).trim();
@@ -7938,7 +8002,8 @@ function languageCard() {
       setLang(lang);
       const saved = JSON.parse(S.saved); saved.settings.language = lang; S.saved = JSON.stringify(saved);
       S.cfg.settings.language = lang;
-      { const st2 = await api("state"); S.lists = st2.lists || S.lists; S.listSources = st2.list_sources || S.listSources; }  // list notes in the new language
+      { const st2 = await api("state"); S.lists = st2.lists || S.lists; S.listSources = st2.list_sources || S.listSources;  // list notes in the new language
+        if (st2.revision && JSON.stringify(st2.config) === S.saved) S.revision = st2.revision; }
       S.historyAt = 0;  // the switch reasons in the history come in the language asked for: asked again
     } catch (er) { toast(plainError(er.message).text, "err"); }
     render(); focusKey("lang");
@@ -8196,7 +8261,7 @@ function serverDrawer(secName, tag) {
       !rt ? h("p", { class: "muted" }, T("Служба не работает: проверить сервер можно, когда она запустится.")) : null,
       h("dl", { class: "conn-dl" }, dl),
       errs.length ? h("div", { class: "toolbar" }, h("button", { class: "btn small", type: "button", onclick: () => {
-        closeDrawer(true); Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connSrv: tag, connDev: "", filter: "" }); connAnnounce = true; render(); focusKey("conn-filter"); } }, T("Показать ошибки"))) : null,
+        closeDrawer(true); Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connSrv: tag, connDev: "", connOnly: "", filter: "" }); connAnnounce = true; render(); focusKey("conn-filter"); } }, T("Показать ошибки"))) : null,
       groups.map((g) => h("div", { class: "srv-group" },
         h("div", { class: "sub-h" }, h("span", {}, T("Режим секции: ") + T(MODES[g.type]).toLowerCase()), h("button", { class: "btn small", type: "button", "data-focus-key": "srv-group:" + g.tag, onclick: async (ev) => {
           const b = ev.currentTarget; if (!hold(b, T("Проверяю…"))) return;
@@ -8594,7 +8659,7 @@ function devicesFoot(devs) {
   const ask = F.ask && F.ips && F.ips.length;
   return h("div", { class: "card-body devices-foot", id: "devices-foot" }, keep, h("div", { class: "grow" }),
     ask ? h("div", { class: "toolbar", role: "group", "aria-label": T("Подтверждение") },
-      h("span", {}, T("Убрать из списка: ") + plural(F.ips.length, "устройство", "устройства", "устройств") + T(" вместе с историей трафика?")),
+      h("span", {}, T("Убрать из списка: ") + plural(F.ips.length, "устройство", "устройства", "устройств") + " (" + firstN(F.ips.map((ip) => deviceName(ip) || ip), 3) + ")" + T(" вместе с историей трафика?")),
       h("button", { class: "btn small danger", type: "button", "data-focus-key": "dev-forget-yes", ...waitAttr(F.busy), onclick: () => forgetDevices({ ips: F.ips }) }, T("Забыть")),
       h("button", { class: "btn small", type: "button", "data-focus-key": "dev-forget-no", onclick: () => { F.ask = false; F.ips = null; refill("devices-foot", devicesFoot(deviceList())); focusKey("dev-forget"); } }, T("Отмена")))
     : h("button", { class: "btn small", type: "button", "data-focus-key": "dev-forget", disabled: idle ? null : "",
@@ -8653,7 +8718,7 @@ function devicesTable(devs) {
     const full = (sure ? plural(sure, "ошибка", "ошибки", "ошибок") + T(" за 15 мин") + (maybe ? T(", ещё ") + maybe + T(" — возможно, этого устройства") : "")
       : T("возможно, ") + plural(maybe, "ошибка", "ошибки", "ошибок") + T(" за 15 мин: устройство определено предположительно"));
     return h("button", { type: "button", class: "err-badge" + (sure ? "" : " maybe"), "data-focus-key": "deverr:" + ip, title: full + ". " + T("Показать ошибки устройства"), "aria-label": full,
-      onclick: (ev) => { ev.stopPropagation(); Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connDev: ip, connSrv: "", filter: "", connWindow: "15" }); connAnnounce = true; render(); focusKey("conn-filter"); } },
+      onclick: (ev) => { ev.stopPropagation(); Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connDev: ip, connSrv: "", connOnly: "", filter: "", connWindow: "15" }); connAnnounce = true; render(); focusKey("conn-filter"); } },
       h("span", {}, sure ? plural(sure, "ошибка", "ошибки", "ошибок") : T("возможно, ") + plural(maybe, "ошибка", "ошибки", "ошибок"), h("span", { class: "hide-sm" }, T(" за 15 мин"))));
   };
   return h("table", { class: "devices fit" }, h("thead", {}, h("tr", {}, sortHead(S.devSort, "name", T("Устройство"), "", 1, onSort),
@@ -8764,7 +8829,7 @@ function deviceDrawer(ip) {
   const chartBox = h("div", {}), legend = h("div", { class: "chart-tools" });
   const paintChart = () => { const tl = timeline([d.series]); fill(chartBox, rateChart(tl, { height: 140, label: d.name || ip, now: up ? d.live : null })); fill(legend, chartLegend(tl), chartModeSeg(paintChart)); };
   paintChart();
-  const showAll = (state) => { closeDrawer(true); Object.assign(S, { monView: "conns", connState: state, connGroup: "none", connDev: ip, connSrv: "", filter: "" }); connAnnounce = true; loadConnlog().then(render); render(); focusKey("conn-filter"); };
+  const showAll = (state) => { closeDrawer(true); Object.assign(S, { monView: "conns", connState: state, connGroup: "none", connDev: ip, connSrv: "", connOnly: "", filter: "" }); connAnnounce = true; loadConnlog().then(render); render(); focusKey("conn-filter"); };
   const body = [
     info && (info.mac || info.vendor) ? h("p", { class: "muted dev-meta" }, [info.vendor, info.mac ? "MAC " + info.mac : ""].filter(Boolean).join(" · ")) : null,
     errs.length ? h("div", { class: "banner dev-errs " + (errs.some((c) => errSeverity(c, recentErrors()) === "high") ? "err" : "warn") }, h("div", { class: "grow" },
@@ -8824,7 +8889,7 @@ function connEntries() {
   for (const c of log.closed) { const end = Math.min(c.end, Math.max(seen, c.start || 0)); out.push(Object.assign({}, c, { key: "c" + c.id, state: "closed", end, dur: c.start != null ? end - c.start : null })); }
   for (const e of log.errors) {
     const isIp = /^[\d.]+$|:/.test(e.host || "");
-    out.push({ key: "e" + (e.first || e.ts) + e.host + e.level, state: "error", level: e.level, text: e.text, repeat: e.repeat || 1, start: e.ts, first: e.first || e.ts, dur: null,
+    out.push({ key: "e" + (e.first || e.ts) + e.host + e.level + "|" + (e.outbound || "") + "|" + hashText(e.text || ""), state: "error", level: e.level, text: e.text, repeat: e.repeat || 1, start: e.ts, first: e.first || e.ts, dur: null,
       source: e.source, guess: !!e.guess, maybe: e.maybe || [], host: e.host, ip: isIp ? e.host : "", port: e.port, outbound: e.outbound,
       chain: e.chain || (e.outbound ? [e.outbound] : []), rule: e.rule || "", up: 0, down: 0, network: "" });
   }
@@ -8847,13 +8912,29 @@ function connMatches(c, qs) {
   return !!alias && alias.some((a) => String(c.host || "").toLowerCase().includes(a));
 }
 const viaServer = (c, tag) => c.outbound === tag || (c.chain || []).includes(tag);
-function connFiltered(all) {
-  const qs = S.filter.trim().toLowerCase(), since = S.connWindow === "all" ? 0 : Date.now() / 1000 - (+S.connWindow) * 60;
-  return all.filter((c) => connMatches(c, qs) && (!S.connDev || touches(c, S.connDev)) && (!S.connSrv || viaServer(c, S.connSrv)) &&
+const onlyTerms = () => (S.connOnly ? S.connOnly.split("\n") : []);
+const onlyKind = (t) => t.slice(0, t.indexOf(":"));
+const onlyValid = (t) => /^(host|dev):./.test(t) || /^prob:(dns|direct|srv:.+|host:.*)$/.test(t);
+function addOnly(term) { S.connOnly = onlyTerms().filter((t) => onlyKind(t) !== onlyKind(term)).concat([term]).join("\n"); }
+function matchesOnly(c, only) {
+  const i = only.indexOf(":"), kind = only.slice(0, i), key = only.slice(i + 1);
+  if (kind === "host") return (c.host || c.ip || "") === key;
+  if (kind === "dev") return (c.source || "") === key;
+  return kind === "prob" && c.state === "error" && problemKey(c) === key;
+}
+function onlyLabel(only) {
+  const i = only.indexOf(":"), kind = only.slice(0, i), key = only.slice(i + 1);
+  if (kind === "host") return T("Адрес: ") + key;
+  if (kind === "dev") return T("Устройство: ") + (deviceName(key) || key);
+  return T("Проблема: ") + (key === "dns" ? T("DNS не отвечает") : key === "direct" ? T("не открывается напрямую") : key.startsWith("srv:") ? T("сервер ") + tagLabel(key.slice(4)) : key.slice(5) || T("адрес не определён"));
+}
+function connFiltered(all, anyTime) {
+  const qs = S.filter.trim().toLowerCase(), since = anyTime || S.connWindow === "all" ? 0 : Date.now() / 1000 - (+S.connWindow) * 60;
+  return all.filter((c) => connMatches(c, qs) && (!S.connDev || touches(c, S.connDev)) && (!S.connSrv || viaServer(c, S.connSrv)) && onlyTerms().every((t) => matchesOnly(c, t)) &&
     (!since || c.state === "open" || (c.start || 0) >= since || (c.end || 0) >= since));
 }
-const filtersOn = () => !!(S.filter.trim() || S.connDev || S.connSrv || S.connState !== "all" || S.connWindow !== "15");
-function resetFilters() { Object.assign(S, { filter: "", connDev: "", connSrv: "", connState: "all", connWindow: "15" }); connLimit = 200; }
+const filtersOn = () => !!(S.filter.trim() || S.connDev || S.connSrv || S.connOnly || S.connState !== "all" || S.connWindow !== "15");
+function resetFilters() { Object.assign(S, { filter: "", connDev: "", connSrv: "", connOnly: "", connState: "all", connWindow: "15" }); connLimit = 200; }
 const monitorTotal = (rt) => (rt && !rt.error ? T("Открыто сейчас: ") + rt.total.count + T(" · с их начала ↓ ") + fmtBytes(rt.total.down) + " · ↑\u00a0" + fmtBytes(rt.total.up) + " · " : "") + updatedText();
 let connLimit = 200, connAnnounce = false, connFiltersOpen = false;
 const connOpen = new Set();
@@ -8911,7 +8992,7 @@ function detailRow(c) {
     c.rule ? [h("dt", {}, T("Правило sing-box")), h("dd", {}, h("code", { class: "raw" }, c.rule))] : null)) : null;
   const copy = (label, text) => text ? h("button", { class: "btn small", type: "button", onclick: () => copyText(text) }, label) : null;
   const hostIsIp = /^[\d.]+$|:/.test(c.host || "");
-  return h("tr", { class: "detail" }, h("td", { colspan: compactJournal() ? "6" : "7" }, h("dl", { class: "conn-dl" }, dl), debug,
+  return h("tr", { class: "detail" }, h("td", { colspan: journalCols() }, h("dl", { class: "conn-dl" }, dl), debug,
     h("div", { class: "toolbar" },
       c.source ? h("button", { class: "btn small", type: "button", onclick: () => deviceDrawer(c.source) }, T("Устройство: ") + (deviceName(c.source) || c.source)) : null,
       r.sec ? h("button", { class: "btn small", type: "button", onclick: () => openSectionRoute(r.sec) }, T("Секция: ") + r.sec.name) : null,
@@ -8921,24 +9002,33 @@ function detailRow(c) {
       copy(hostIsIp ? T("Скопировать адрес") : T("Скопировать домен"), c.host), copy(T("Скопировать IP"), c.ip && c.ip !== c.host ? c.ip : ""),
       c.state === "error" ? copy(T("Скопировать сообщение"), c.text) : null)));
 }
-const MID_JOURNAL = matchMedia("(min-width:601px) and (max-width:1100px)");
-const compactJournal = () => MID_JOURNAL.matches;
-MID_JOURNAL.addEventListener("change", () => { if (S.page === "monitor") paintMonitor(true); });
+const PHONE = matchMedia("(max-width:600px)");
+function journalMode() {
+  if (PHONE.matches) return "full";
+  const c = $("content");
+  if (!c) return "full";
+  const cs = getComputedStyle(c), w = c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  return w < 660 ? "narrow" : w < 900 ? "mid" : "full";
+}
+let journalWas = null;
+addEventListener("resize", () => { const m = journalMode(); if (m !== journalWas && S.page === "monitor" && S.monView === "conns") paintMonitor(true); });
+const journalCols = () => ({ full: 6, mid: 5, narrow: 4 })[journalMode()];
+const bytesCell = (down, up) => h("td", { class: "num muted bytes" }, h("span", {}, "↓\u00a0" + fmtBytes(down)), " ", h("span", { class: "b-up" }, "↑\u00a0" + fmtBytes(up)));
 let savedSeen = null, savedGen = 0;
 const cfgGen = () => { if (S.saved !== savedSeen) { savedSeen = S.saved; savedGen++; } return savedGen; };
-const rowSig = (c, sev) => [JSON.stringify(c), connOpen.has(c.key), compactJournal(), sev, c.source ? deviceName(c.source) : "", c.maybe && c.maybe.length ? deviceName(c.maybe[0]) : "",
+const rowSig = (c, sev) => [JSON.stringify(c), connOpen.has(c.key), journalMode(), sev, c.source ? deviceName(c.source) : "", c.maybe && c.maybe.length ? deviceName(c.maybe[0]) : "",
   LANG, new Date().toDateString(), savedGen].join("\u0001");
 function connRow(c, recent) {
   const toggle = (e) => { if (!e.target.closest("button,a,code,select,summary")) toggleRow(c.key); };
   if (c.state === "error") {
     const dg = errDiagnosis(c), sev = errSeverity(c, recent), sig = rowSig(c, sev);
     return [h("tr", { class: "err-row clickable sev-" + sev, onclick: toggle, "data-sig": sig }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
-      h("td", { colspan: compactJournal() ? "2" : "3", class: "num muted rep" }, c.repeat > 1 ? "×" + c.repeat + T(" с ") + fmtStamp(c.first) : "")),
-      h("tr", { class: "err-diag sev-" + sev, onclick: toggle, "data-sig": "d" + sig }, h("td", {}), h("td", { colspan: compactJournal() ? "5" : "6" }, h("span", { class: "err-title" }, dg.title), h("span", { class: "muted" }, " — " + dg.cause)))];
+      journalCols() > 4 ? h("td", { colspan: journalCols() - 4, class: "num muted rep" }, c.repeat > 1 ? "×" + c.repeat + T(" с ") + fmtStamp(c.first) : "") : null),
+      h("tr", { class: "err-diag sev-" + sev, onclick: toggle, "data-sig": "d" + sig }, h("td", {}), h("td", { colspan: journalCols() - 1 }, h("span", { class: "err-title" }, dg.title), h("span", { class: "muted" }, " — " + dg.cause)))];
   }
   return h("tr", { class: (c.state === "closed" ? "closed " : "") + "clickable", onclick: toggle, "data-sig": rowSig(c, "") }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
-    compactJournal() ? null : h("td", { class: "num muted dur" }, c.dur == null ? "—" : fmtDur(c.dur)),
-    h("td", { class: "num muted bytes" }, "↓\u00a0" + fmtBytes(c.down)), h("td", { class: "num muted bytes" }, "↑\u00a0" + fmtBytes(c.up)));
+    journalCols() > 5 ? h("td", { class: "num muted dur" }, c.dur == null ? "—" : fmtDur(c.dur)) : null,
+    journalCols() > 4 ? bytesCell(c.down, c.up) : null);
 }
 function groupRows(rows) {
   const by = new Map();
@@ -8951,15 +9041,18 @@ function groupRows(rows) {
     by.set(key, g);
   }
   const groups = [...by.values()].sort((a, b) => b.err - a.err || b.n - a.n);
-  const pick = (g) => { if (S.connGroup === "device") { S.connDev = g.key; S.filter = ""; } else S.filter = g.key; S.connGroup = "none"; connAnnounce = true; render(); focusKey("conn-filter"); };
+  const pick = (g) => { addOnly((S.connGroup === "device" ? "dev:" : "host:") + g.key); S.connGroup = "none"; connAnnounce = true; render(); focusKey("conn-filter"); };
   const label = (g) => !g.key ? T("Не определено") : S.connGroup === "device" ? deviceName(g.key) || g.key : g.key;
-  return h("table", { class: "connlog grouped" }, h("thead", {}, h("tr", {}, h("th", {}, S.connGroup === "host" ? T("Адрес") : T("Устройство")),
-      h("th", { class: "num" }, T("Соединений")), h("th", { class: "num" }, T("Ошибок")), h("th", { class: "num" }, T("Получено")), h("th", { class: "num" }, T("Отдано")), h("th", {}, T("Последнее")))),
+  return h("table", { class: "connlog grouped fit" }, h("thead", {}, h("tr", {}, h("th", {}, S.connGroup === "host" ? T("Адрес") : T("Устройство")),
+      h("th", { class: "num hide-sm" }, T("Соединений")), h("th", { class: "num hide-sm" }, T("Ошибок")), h("th", { class: "num" }, T("Объём")), h("th", { class: "num hide-sm" }, T("Последнее")))),
     h("tbody", {}, groups.map((g) => h("tr", { class: "clickable" + (g.err ? " has-err" : ""), onclick: () => g.key && pick(g) },
       h("td", {}, g.key ? h("button", { type: "button", class: "row-link", "data-focus-key": "grp:" + g.key, onclick: (e) => { e.stopPropagation(); pick(g); } }, label(g)) : h("span", { class: "muted" }, label(g)),
-        h("div", { class: "muted fs-s" }, S.connGroup === "host" ? plural(g.devs.size, "устройство", "устройства", "устройств") : plural(g.hosts.size, "адрес", "адреса", "адресов"))),
-      h("td", { class: "num" }, g.n), h("td", { class: "num" }, g.err ? h("span", { class: "st st-error sev-high" }, g.err) : h("span", { class: "muted" }, "—")),
-      h("td", { class: "num muted" }, "↓\u00a0" + fmtBytes(g.down)), h("td", { class: "num muted" }, "↑\u00a0" + fmtBytes(g.up)), h("td", { class: "mono muted" }, g.last ? fmtStamp(g.last) : "—")))));
+        h("div", { class: "muted fs-s" }, S.connGroup === "host" ? (g.devs.size ? plural(g.devs.size, "устройство", "устройства", "устройств") : T("устройство не определено"))
+          : (g.hosts.size ? plural(g.hosts.size, "адрес", "адреса", "адресов") : T("адрес не определён"))),
+        h("div", { class: "show-sm fs-s" + (g.err ? "" : " muted") }, plural(g.n, "соединение", "соединения", "соединений"),
+          g.err ? [" · ", h("span", { class: "st st-error sev-high" }, plural(g.err, "ошибка", "ошибки", "ошибок"))] : null)),
+      h("td", { class: "num hide-sm" }, g.n), h("td", { class: "num hide-sm" }, g.err ? h("span", { class: "st st-error sev-high" }, g.err) : h("span", { class: "muted" }, "—")),
+      bytesCell(g.down, g.up), h("td", { class: "num mono muted hide-sm" }, g.last ? fmtStamp(g.last) : "—")))));
 }
 function journalKeys(e) {
   const t = e.target.closest(".row-toggle");
@@ -8981,6 +9074,7 @@ function chipsRow() {
   const out = [];
   if (S.connDev) out.push(chip(T("Устройство: ") + (deviceName(S.connDev) || S.connDev), () => { S.connDev = ""; }));
   if (S.connSrv) out.push(chip(T("Сервер: ") + tagLabel(S.connSrv), () => { S.connSrv = ""; }));
+  onlyTerms().forEach((t) => out.push(chip(onlyLabel(t), () => { S.connOnly = onlyTerms().filter((x) => x !== t).join("\n"); })));
   return out.length ? h("div", { class: "chips-row" }, out) : null;
 }
 let connViewOpen = false;
@@ -8991,8 +9085,9 @@ function monitorRows() {
   const counts = { all: all.length, open: 0, closed: 0, error: 0 };
   all.forEach((c) => counts[c.state]++);
   let rows = all.filter((c) => S.connState === "all" || c.state === S.connState);
-  const { k, dir } = S.connSort;
-  const val = (c) => (k === "start" ? c.start : k === "dur" ? c.dur : k === "dev" ? (deviceName(c.source) || "￿" + ipKey(c.source || "")) : k === "dest" ? (c.host || c.ip || "") : k === "route" ? connSection(c) : c[k]);
+  const sortNow = (S.connSort.k === "bytes" && journalCols() < 5) || (S.connSort.k === "dur" && journalCols() < 6) ? { k: "start", dir: -1 } : S.connSort;
+  const { k, dir } = sortNow;
+  const val = (c) => (k === "start" ? c.start : k === "dur" ? c.dur : k === "dev" ? (deviceName(c.source) || "￿" + ipKey(c.source || "")) : k === "dest" ? (c.host || c.ip || "") : k === "route" ? connSection(c) : k === "bytes" ? (c.down || 0) + (c.up || 0) : c[k]);
   rows.sort((a, b) => {
     const x = val(a), y = val(b);
     if (x == null || y == null) return (x == null) - (y == null);  // unknown values go last either way
@@ -9004,13 +9099,13 @@ function monitorRows() {
     h("button", { type: "button", "aria-pressed": String(cur === v), "data-focus-key": key + ":" + v, onclick: () => { onPick(v); pick(); focusKey(key + ":" + v); } },
       T(t), extra ? extra(v) : null)));
   const countOf = (v) => (!ready && (v === "closed" || v === "error" || v === "all") ? "…" : counts[v]);
-  const n15 = ready ? recentErrors().length : 0;
+  const since15 = Date.now() / 1000 - RECENT, n15 = ready ? connFiltered(connEntries(), true).filter((c) => c.state === "error" && (c.start || 0) >= since15).length : 0;
   const stateSeg = seg(STATES, S.connState, "cstate", T("Показать"), (v) => { S.connState = v; }, (v) => [h("span", { class: "count" + (v === "error" && counts.error ? " bad" : ""), title: S.connWindow === "all" ? T("За всё, что хранит журнал") : T("За ") + T(WINDOWS[S.connWindow]) }, countOf(v)),
     v === "error" && ready && S.connWindow !== "15" && n15 !== counts.error ? h("span", { class: "count-sub" }, T("за 15 мин: ") + n15) : null], "states");
   const windowSeg = seg(WINDOWS, S.connWindow, "cwin", T("За какое время"), (v) => { S.connWindow = v; });
   const groupSeg = h("label", { class: "inline-field" }, T("Группировать"), select(S.connGroup, Object.entries(GROUPS).map(([v, t]) => ({ v, t: T(t) })), {
     "data-focus-key": "cgroup", onchange: (e) => { S.connGroup = e.target.value; paintMonitor(true); syncMonHash(); focusKey("cgroup"); } }));
-  const SORTS = { start: T("Время"), dur: T("Длительность"), down: T("Получено"), up: T("Отдано"), dev: T("Устройство"), dest: T("Назначение"), route: T("Секция") };
+  const SORTS = { start: T("Время"), dur: T("Длительность"), bytes: T("Объём"), dev: T("Устройство"), dest: T("Назначение"), route: T("Секция") };
   const sortSel = h("span", { class: "inline-field show-sm-flex sort-pair" }, h("label", { class: "inline-field" }, T("Сортировать"), select(S.connSort.k, Object.entries(SORTS).map(([v, t]) => ({ v, t })), {
       "data-focus-key": "csort", onchange: (e) => { const kk = e.target.value; S.connSort = { k: kk, dir: kk === "dev" || kk === "dest" || kk === "route" ? 1 : -1 }; paintMonitor(true); focusKey("csort"); } })),
     h("button", { type: "button", class: "btn small", "data-focus-key": "csort-dir", "aria-label": S.connSort.dir < 0 ? T("По убыванию, сменить") : T("По возрастанию, сменить"),
@@ -9026,19 +9121,20 @@ function monitorRows() {
   const failed = log && log.error ? loadFailed(T("История соединений не загрузилась"), log.error, () => loadConnlog()) : null;
   const chips = chipsRow();
   const nothing = () => h("div", { class: "empty" }, filtersOn() ? [h("p", {}, T("Ничего не найдено")),
-      h("p", { class: "muted" }, T("Фильтры: ") + [S.filter.trim() ? "«" + S.filter.trim() + "»" : "", S.connDev ? deviceName(S.connDev) || S.connDev : "", S.connSrv ? T("сервер ") + tagLabel(S.connSrv) : "",
+      h("p", { class: "muted" }, T("Фильтры: ") + [S.filter.trim() ? "«" + S.filter.trim() + "»" : "", S.connDev ? deviceName(S.connDev) || S.connDev : "", S.connSrv ? T("сервер ") + tagLabel(S.connSrv) : "", ...onlyTerms().map(onlyLabel),
         S.connState !== "all" ? T(STATES[S.connState]).toLowerCase() : "", S.connWindow !== "all" ? T("за ") + T(WINDOWS[S.connWindow]) : ""].filter(Boolean).join(", ")),
       h("button", { class: "btn small", type: "button", "data-focus-key": "reset-filters", onclick: () => { resetFilters(); render(); focusKey("conn-filter"); } }, T("Сбросить фильтры"))]
     : !ready && !(log && log.error) ? T("Загрузка…") : T("Соединений пока нет"));
   if (S.connGroup !== "none") return [failed, chips, bar, rows.length ? h("div", { class: "table-wrap conn-scroll" }, groupRows(rows)) : nothing()];
   const shown = rows.slice(0, connLimit);
   const onSort = (s) => { S.connSort = s; paintMonitor(true); focusKey("sort:" + s.k); };
-  const mid = compactJournal();
-  const table = shown.length ? h("table", { class: "connlog", onkeydown: journalKeys },
-    h("colgroup", {}, h("col", { class: "c-when" }), h("col", { class: "c-who" }), h("col", {}), h("col", { class: "c-route" }), mid ? null : h("col", { class: "c-dur" }), h("col", { class: "c-bytes" }), h("col", { class: "c-bytes" })),
-    h("thead", {}, h("tr", {}, sortHead(S.connSort, "start", T("Начало"), "", -1, onSort), sortHead(S.connSort, "dev", T("Устройство"), "", 1, onSort), sortHead(S.connSort, "dest", T("Назначение"), "", 1, onSort),
-      sortHead(S.connSort, "route", T("Секция → сервер"), "", 1, onSort), mid ? null : sortHead(S.connSort, "dur", T("Длительность"), "num", -1, onSort),
-      sortHead(S.connSort, "down", T("Получено"), "num", -1, onSort), sortHead(S.connSort, "up", T("Отдано"), "num", -1, onSort))),
+  const cols = journalCols();
+  journalWas = journalMode();
+  const table = shown.length ? h("table", { class: "connlog fit m-" + journalWas, onkeydown: journalKeys },
+    h("colgroup", {}, h("col", { class: "c-when" }), h("col", { class: "c-who" }), h("col", {}), h("col", { class: "c-route" }), cols > 5 ? h("col", { class: "c-dur" }) : null, cols > 4 ? h("col", { class: "c-bytes" }) : null),
+    h("thead", {}, h("tr", {}, sortHead(sortNow, "start", T("Начало"), "", -1, onSort), sortHead(sortNow, "dev", T("Устройство"), "", 1, onSort), sortHead(sortNow, "dest", T("Назначение"), "", 1, onSort),
+      sortHead(sortNow, "route", T("Секция → сервер"), "", 1, onSort), cols > 5 ? sortHead(sortNow, "dur", T("Длительность"), "num", -1, onSort) : null,
+      cols > 4 ? sortHead(sortNow, "bytes", T("Объём"), "num", -1, onSort) : null)),
     h("tbody", {}, shown.map((c) => connOpen.has(c.key) ? [connRow(c, recent), detailRow(c)] : connRow(c, recent))))
     : nothing();
   const more = rows.length > shown.length ? h("div", { class: "more-row" }, h("button", { class: "btn small", type: "button", "data-focus-key": "conn-more",
@@ -9054,14 +9150,17 @@ function journalCoverage() {
   return cleared + (isFinite(first) ? T("История хранит соединения с ") + fmtStamp(first) + T(": последние 1000 закрытых и 300 ошибок. ") : "");
 }
 
+function problemKey(c) {
+  const dns = errDiagnosis(c).kind === "dns";
+  if (c.outbound === "direct") return dns ? "dns" : "direct";
+  return c.outbound ? "srv:" + c.outbound : dns ? "dns" : "host:" + (c.host || "");
+}
 function problems() {
   const recent = recentErrors(), by = new Map();
   for (const c of recent) {
-    const dg = errDiagnosis(c);
-    const direct = c.outbound === "direct" && dg.kind !== "dns";
-    const key = direct ? "direct" : c.outbound ? "srv:" + c.outbound : dg.kind === "dns" ? "dns" : "host:" + (c.host || "");
+    const dg = errDiagnosis(c), key = problemKey(c);
     const p = by.get(key) || { key, rows: [], hosts: new Set(), devs: new Set(), maybe: new Set(), last: 0, first: Infinity,
-      outbound: direct ? "" : c.outbound, kind: dg.kind, host: c.host };
+      outbound: key.startsWith("srv:") ? c.outbound : "", kind: dg.kind, host: c.host };
     p.rows.push(c); if (c.host) p.hosts.add(c.host);
     if (c.source && !c.guess) p.devs.add(c.source); else (c.source ? [c.source] : c.maybe || []).forEach((ip) => p.maybe.add(ip));
     p.last = Math.max(p.last, c.start || 0); p.first = Math.min(p.first, c.first || c.start || 0);
@@ -9099,7 +9198,6 @@ function problemTitle(p) {
   return p.host ? title + ": " + p.host : title;
 }
 let showAllProblems = false, failOpen = false;
-const PHONE = matchMedia("(max-width:600px)");
 function failuresCard() {
   const log = S.connlog;
   if (log && log.error) return h("div", { id: "fail-summary" }, loadFailed(T("Не удалось проверить сбои: история соединений не загрузилась"), log.error, () => loadConnlog()));
@@ -9122,7 +9220,7 @@ function failuresCard() {
     const who = sure.length ? T("устройства: ") + sure.join(", ") + (maybe.length ? T("; возможно: ") + maybe.join(", ") : "")
       : maybe.length ? T("возможно: ") + maybe.join(", ") : T("устройство не определено");
     const act = (label, fn, key) => h("button", { class: "btn small", type: "button", "data-focus-key": key, onclick: fn }, label);
-    const show = () => { Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connWindow: "15", connDev: "", connSrv: p.key === "direct" ? "direct" : p.outbound || "", filter: p.outbound || p.key === "direct" ? "" : p.key === "dns" ? T("DNS не ответил").toLowerCase() : p.host || "" }); connAnnounce = true; render(); focusKey("conn-filter"); };
+    const show = () => { Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connWindow: "15", connDev: "", connSrv: "", filter: "", connOnly: "prob:" + p.key }); connAnnounce = true; render(); focusKey("conn-filter"); };
     return h("li", { class: "problem sev-" + p.sev },
       h("div", { class: "grow" }, h("div", { class: "p-title" }, problemTitle(p), p.fading ? h("span", { class: "chip fading", title: T("Новых серьёзных ошибок нет уже несколько минут; проблема уйдёт из списка, когда её ошибки выйдут из окна 15 минут.") }, T("затихает")) : null),
         h("div", { class: "muted p-meta" }, [plural(p.rows.length, "ошибка", "ошибки", "ошибок") + (p.last - p.first < 1 ? T(" в ") + fmtStamp(p.last) : T(" с ") + fmtStamp(p.first) + T(" по ") + fmtStamp(p.last)),
@@ -9150,6 +9248,7 @@ function monHash() {
   if (S.filter.trim()) q.set("q", S.filter.trim());
   if (S.connDev) q.set("dev", S.connDev);
   if (S.connSrv) q.set("srv", S.connSrv);
+  onlyTerms().forEach((t) => q.append("only", t));
   const qs = q.toString();
   return "#monitor/conns" + (qs ? "?" + qs : "");
 }
@@ -9168,6 +9267,7 @@ function applyMonHash(hash) {
     S.connWindow = WINDOWS[q.get("win")] ? q.get("win") : "15";
     S.connGroup = GROUPS[q.get("group")] ? q.get("group") : "none";
     S.filter = q.get("q") || ""; S.connDev = q.get("dev") || ""; S.connSrv = q.get("srv") || "";
+    S.connOnly = ""; q.getAll("only").filter(onlyValid).forEach(addOnly);
   } else S.devFilter = q.get("q") || "";
 }
 let chartMinute = null, paintedClients = null;
@@ -9180,7 +9280,7 @@ function refill(id, node) {
 }
 const errCountText = (n) => [h("span", { class: "hide-sm-inline" }, plural(n, "ошибка", "ошибки", "ошибок") + T(" за 15 мин")), h("span", { class: "show-sm-inline" }, n + T(" ош. · 15 мин"))];
 function paintCounts() {
-  const n = recentErrors().length, np = problems().length;
+  const n = recentErrors().length, np = S.connlog && !S.connlog.error ? errorTotal(problems()) : 0;
   document.querySelectorAll('[data-focus-key="mview:conns"] .count').forEach((c) => { fill(c, n ? errCountText(n) : ""); c.hidden = !n; });
   const nav = document.querySelector('#nav [data-page="monitor"] .count');
   if (nav) { nav.textContent = np || ""; nav.hidden = !np; }

@@ -469,9 +469,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, dict(notify.info(), found=found))
         if rest == ["test"]:
             return self.send(200, notify.test())
-        if rest == ["summary"]:  # 0.4.9: the weekly summary, now
+        if rest == ["summary"]:  # 0.5.0: the weekly summary, now
             return self.send(200, notify.send_summary())
-        if rest == ["names"]:  # 0.4.9: device names from UniFi, for the summary
+        if rest == ["names"]:  # 0.5.0: device names from UniFi, for the summary
             return self.send(200, notify.save_names(self.body().get("names")))
         if rest:
             return self.fail(404, tr("не найдено"))

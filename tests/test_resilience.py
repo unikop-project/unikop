@@ -283,7 +283,7 @@ class Pending(Root):
 
 class Health(Root):
     def setUp(self):
-        Root.setUp(self)  # 0.4.9: test_049 borrows this fixture
+        Root.setUp(self)  # 0.5.0: test_050 borrows this fixture
         self.proxies = {"fo:auto": {"type": "Selector", "now": "auto", "all": ["auto", "direct"]},
                         "auto": {"type": "URLTest", "now": "nl", "all": ["nl"]},
                         "fo:nl": {"type": "Selector", "now": "nl", "all": ["nl", "direct"]},

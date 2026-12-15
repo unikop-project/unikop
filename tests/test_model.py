@@ -170,7 +170,7 @@ class Generate(unittest.TestCase):
         self.assertEqual(rules[0], {"action": "sniff"})
         self.assertEqual(rules[1]["action"], "hijack-dns")
         self.assertEqual(rules[2], {"source_ip_cidr": ["192.168.0.250/32"], "action": "route", "outbound": "direct"})
-        # 0.4.9: «Замерить скорость»: its proxy goes out only through its own selector
+        # 0.5.0: «Замерить скорость»: its proxy goes out only through its own selector
         self.assertEqual(rules.pop(3), {"inbound": ["speed-in"], "action": "route", "outbound": "speedtest"})
         speed = [o for o in sb["outbounds"] if o["tag"] == "speedtest"][0]
         self.assertEqual((speed["type"], speed["default"], speed["outbounds"][0]), ("selector", "direct", "direct"))

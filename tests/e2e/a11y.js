@@ -1,4 +1,4 @@
-// Keyboard and screen reader paths the audit of 0.4.9 found broken, against tests/dev_server.py;
+// Keyboard and screen reader paths the audit of 0.5.0 found broken, against tests/dev_server.py;
 // nothing is applied or sent.
 //   python3 tests/dev_server.py 8800 &  node tests/e2e/a11y.js http://127.0.0.1:8800/
 const { chromium } = require("playwright");

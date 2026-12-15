@@ -362,7 +362,7 @@ VIEWS.debug = () => {
   if (!S.dbg.tools) { S.dbg.tools = {}; api("debug").then((d) => { S.dbg.tools = d.tools || {}; if (S.page === "debug") render(); }).catch(() => {}); }
   return [routeCard(), cmdCard(), fixesCard(),
     h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("span", { class: "nowrap" }, h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ","),
-      " ", h("span", { class: "nowrap" }, T("записи служб — в "), h("button", { class: "btn link-btn", type: "button", onclick: () => go("logs") }, T("Логах")), "."))];
+      " ", T("записи служб — в "), h("span", { class: "nowrap" }, h("button", { class: "btn link-btn", type: "button", onclick: () => go("logs") }, T("Логах")), "."))];
 };
 // From a connection, a problem or a server elsewhere in the panel: open «Отладка» with it filled in.
 function debugHost(host, device, rkn) {

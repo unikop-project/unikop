@@ -8,7 +8,7 @@ The maintenance timer (every 30 s) looks at what the router already knows and wr
     service     the core is not running and nobody stopped it; it runs again
     rollback    «Применить» took the internet away and the previous config came back
     update      a new unikop version
-    summary     0.4.9: once a week (Monday, 10:00 by the router's clock): traffic per device and per
+    summary     0.5.0: once a week (Monday, 10:00 by the router's clock): traffic per device and per
                 section, server outages, what is left of the subscriptions
 
 The first look after alerts are turned on only notes the state: no flood of «новое» for what already was.
@@ -40,7 +40,7 @@ CODE_RE = re.compile(r"^\d{6}$")
 SEND_BUDGET = 25  # after this many seconds of a timer run no new message is started (one may take ~20 s)
 MAX_PER_TICK = 6
 SERVICE_GRACE = 120  # a restart or an apply takes the core down for seconds: not an alert
-LOOP_WINDOW, LOOP_RESTARTS = 600, 3  # 0.4.9: restarted by systemd this many times in 10 minutes: a loop
+LOOP_WINDOW, LOOP_RESTARTS = 600, 3  # 0.5.0: restarted by systemd this many times in 10 minutes: a loop
 SUMMARY_WEEKDAY, SUMMARY_HOUR = 0, 10  # Monday, 10:00: after the night's quiet hours, at the week's start
 WEEK = 7 * 86400
 TOP = 5
@@ -73,7 +73,7 @@ def info():
     s = settings()
     tok = str(s.get("token") or "")
     if tok and not CODE_RE.match(str(s.get("bind_code") or "")):
-        # 0.4.9: a bot saved before codes existed gets one the first time the panel asks
+        # 0.5.0: a bot saved before codes existed gets one the first time the panel asks
         s["bind_code"] = _new_code()
         try:
             core.write_atomic(path(), json.dumps(s, ensure_ascii=False) + "\n", 0o600)
@@ -254,14 +254,14 @@ def _code_in(text, code):
 
 
 def find_chat():
-    """0.4.9: the chat that sent the bot this router's code. «The last chat that wrote» let anyone who
+    """0.5.0: the chat that sent the bot this router's code. «The last chat that wrote» let anyone who
     found the bot and wrote to it a moment earlier get the alerts."""
     s = settings()
     code = str(s.get("bind_code") or "")
     if not CODE_RE.match(code):
         info()  # makes one
         raise UnikopError(tr("сначала отправьте боту код из панели и нажмите ещё раз"))
-    # review of 0.4.9: the newest 100, not the oldest unconfirmed ones (kept by Telegram for 24 h): a bot
+    # review of 0.5.0: the newest 100, not the oldest unconfirmed ones (kept by Telegram for 24 h): a bot
     # that got more than 100 messages, or was flooded on purpose, still finds the code just sent
     try:
         upd = _call("getUpdates", {"offset": -100, "limit": 100, "timeout": 0,
@@ -305,7 +305,7 @@ def facts(now=None):
     state = core.service_state()
     if state == "active":
         # 0.4.8: "up" only from a check that went through; not checked yet = not here (see tick)
-        blocked = set(core.watched_targets())  # 0.4.9: «Блокировать»: no fo: selector, its traffic is dropped
+        blocked = set(core.watched_targets())  # 0.5.0: «Блокировать»: no fo: selector, its traffic is dropped
         for tag, health in core.failover_health().items():
             out["server:" + tag] = ("down", (tr("сервер секции «%s» не отвечает — её трафик блокируется") if tag in blocked
                                              else tr("сервер секции «%s» не отвечает — её трафик пошёл напрямую")) % _target_name(tag)) \
@@ -314,7 +314,7 @@ def facts(now=None):
         if dns:
             out["dns"] = ("down", tr("DNS ядра для устройств перестал отвечать — устройства пока на DNS UniFi")) \
                 if dns == "down" else ("up", None)
-    # 0.4.9: a core that crashes and comes back every few seconds is «active» at most looks, and its
+    # 0.5.0: a core that crashes and comes back every few seconds is «active» at most looks, and its
     # «down since» starts again each time: the restarts systemd counted tell it (tick keeps the log)
     log = _read_state().get("restart_log") or []
     if len(log) >= 2 and log[-1][1] - log[0][1] >= LOOP_RESTARTS:
@@ -472,7 +472,7 @@ def tick(now=None, send_fn=None):
     return sent
 
 
-# ---------------------------------------------------------------- 0.4.9: the weekly summary
+# ---------------------------------------------------------------- 0.5.0: the weekly summary
 
 def names_path():
     return os.path.join(core.P.run, "device-names.json")
@@ -597,7 +597,7 @@ def _read_days(since_day, until_day):
 def summary(now=None):
     """The last 7 days in one message; None when there is nothing to tell."""
     now = now or time.time()
-    # review of 0.4.9: the 7 whole days before today, midnight to midnight: Monday's summary is last
+    # review of 0.5.0: the 7 whole days before today, midnight to midnight: Monday's summary is last
     # Monday to Sunday, and no morning is counted in two summaries
     lt = time.localtime(now)
     until = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))

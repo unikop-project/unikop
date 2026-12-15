@@ -28,7 +28,7 @@ class Isolation(unittest.TestCase):
         cfg = example()
         sb, _ = generate(cfg, keys_for(cfg))
         rules = sb["route"]["rules"]
-        # 0.4.9: and the speed test's proxy, which listens on the gateway's loopback only
+        # 0.5.0: and the speed test's proxy, which listens on the gateway's loopback only
         self.assertEqual(rules[0], {"inbound": ["in-" + e["id"] for e in cfg["entries"]] + ["speed-in"], "invert": True,
                                     "action": "reject"})
         speed = [i for i in sb["inbounds"] if i["tag"] == "speed-in"]

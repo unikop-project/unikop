@@ -21,7 +21,7 @@ VIEWS.overview = () => {
   for (const [target, f] of Object.entries(st.failover || {})) {
     out.push(h("div", { class: "banner warn" }, h("span", {}, T("Секция "), h("b", {}, tagSection(target) || target), T(": сервер не отвечает с ") + fmtTime(f.since) + T(" — её трафик временно идёт напрямую. Вернётся сам, когда сервер ответит."))));
   }
-  // 0.4.9: «Блокировать трафик секции»: nothing switches, the section's traffic is dropped until its server answers
+  // 0.5.0: «Блокировать трафик секции»: nothing switches, the section's traffic is dropped until its server answers
   for (const [target, f] of Object.entries(st.blocked_down || {})) {
     out.push(h("div", { class: "banner warn" }, h("span", {}, T("Секция "), h("b", {}, tagSection(target) || target), T(": сервер не отвечает с ") + fmtTime(f.since) + T(" — её трафик блокируется («Блокировать трафик секции»). Заработает сам, когда сервер ответит."))));
   }
@@ -233,7 +233,7 @@ async function testMember(g, tag, btn) {
   try {
     const r = await api("proxies/test", { method: "POST", body: { tag } });
     S.tested[tag] = { delay: r.delay || null, at: Date.now() };
-    // 0.4.9: the tile's number changes in place; the reader hears it
+    // 0.5.0: the tile's number changes in place; the reader hears it
     announce(memberLabel(g, tag) + ": " + (r.delay ? r.delay + T(" мс") : T("нет ответа")));
   } catch (er) { toast(plainError(er.message).text, "err"); }
   await loadRuntime(); render(); focusKey("srv-test:" + tag);
@@ -319,7 +319,7 @@ function eventsCard() {
     h("td", { class: "ev-switch" }, cur ? null : [tagLabel(e.from), h("span", { class: "muted" }, " → ")], tagLabel(e.to),
       !cur && e.reason ? h("div", { class: "muted show-sm" }, e.reason) : null),
     h("td", { class: "muted hide-sm" }, cur ? T("текущий выбор") : e.reason));
-  const body = ev.length ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Когда")), h("th", {}, T("Секция")), h("th", {}, T("Переключение")), h("th", { class: "hide-sm" }, T("Причина")))),
+  const body = ev.length ? h("table", { class: "fit" }, h("thead", {}, h("tr", {}, h("th", {}, T("Когда")), h("th", {}, T("Секция")), h("th", {}, T("Переключение")), h("th", { class: "hide-sm" }, T("Причина")))),
     h("tbody", {}, now.map((e) => row(e, true)), ev.slice(0, 20).map((e) => row(e, false))))
     : h("div", { class: "empty" }, T("Переключений пока нет. История пишется раз в минуту, пока работает панель."));
   return card(T("Переключения серверов"), null, null, h("div", { class: "table-wrap" }, body));
@@ -411,6 +411,7 @@ VIEWS.sections = () => {
   const keys = (i) => (e) => {
     if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
     e.preventDefault();
+    if (S.secFilter.trim()) return;
     const d = e.key === "ArrowUp" ? -1 : 1;
     if (i + d < 0 || i + d >= list.length) return;
     move(list, i, d); focusKey("sec:" + (i + d));
@@ -420,10 +421,14 @@ VIEWS.sections = () => {
   [...sel].forEach((u) => { if (!list.some((x) => x._uid === u)) sel.delete(u); });
   const tick = (s) => h("input", { type: "checkbox", class: "sec-tick", checked: sel.has(s._uid) || null, "aria-label": T("Выбрать: ") + s.name, "data-focus-key": "tick:" + s._uid,
     onclick: (e) => e.stopPropagation(), onchange: (e) => { if (e.target.checked) sel.add(s._uid); else sel.delete(s._uid); render(); focusKey("tick:" + s._uid); } });
-  const allOn = list.length && list.every((x) => sel.has(x._uid));
-  const tickAll = h("input", { type: "checkbox", class: "sec-tick", checked: allOn || null, "aria-label": T("Выбрать все секции"), "data-focus-key": "tick:all",
-    onchange: (e) => { list.forEach((x) => (e.target.checked ? sel.add(x._uid) : sel.delete(x._uid))); render(); focusKey("tick:all"); } });
-  if (sel.size && !allOn) tickAll.indeterminate = true;
+  // 0.5.0: under a search «выбрать все» is all the found ones: it took the hidden rows too, and
+  // «Выключить» then switched off sections nobody saw.
+  const rowQ = (s) => (s.name + " " + condSummary(s) + " " + routeSummary(s)).toLowerCase();
+  const shown = () => { const qs = S.secFilter.trim().toLowerCase(); return qs ? list.filter((s) => rowQ(s).includes(qs)) : list; };
+  const tickAll = h("input", { type: "checkbox", class: "sec-tick", "aria-label": T("Выбрать все секции"), "data-focus-key": "tick:all",
+    onchange: (e) => { shown().forEach((x) => (e.target.checked ? sel.add(x._uid) : sel.delete(x._uid))); render(); focusKey("tick:all"); } });
+  const tickAllState = () => { const vis = shown(), on = vis.filter((x) => sel.has(x._uid)).length; tickAll.checked = !!vis.length && on === vis.length; tickAll.indeterminate = sel.size > 0 && !tickAll.checked; };
+  tickAllState();
   // On a phone the row is the section and its switch: the ticks wait for «Выбрать», the arrows for the
   // editor's «Место в списке».
   const selecting = sel.size > 0 || S.secSelMode;
@@ -433,7 +438,7 @@ VIEWS.sections = () => {
     h("tbody", {},
       list.map((s, i) => {
         const change = sectionChange(s);
-        return h("tr", { class: "clickable" + (s.enabled === false ? " off" : "") + (sel.has(s._uid) ? " is-selected" : ""), onclick: () => editSection(s), "data-q": (s.name + " " + condSummary(s) + " " + routeSummary(s)).toLowerCase(), "data-i": i },
+        return h("tr", { class: "clickable" + (s.enabled === false ? " off" : "") + (sel.has(s._uid) ? " is-selected" : ""), onclick: () => editSection(s), "data-q": rowQ(s), "data-i": i },
           // The whole cell ticks: a finger rarely lands on a 22px box.
           h("td", { class: "tick", onclick: (e) => { e.stopPropagation(); if (e.target === e.currentTarget) e.currentTarget.querySelector("input").click(); } }, tick(s)),
           // The section's colour on «Трафик», so its bars there are found here.
@@ -464,6 +469,9 @@ VIEWS.sections = () => {
     const hit = [];
     body.querySelectorAll("tbody tr[data-q]").forEach((tr) => { const ok = !qs || tr.dataset.q.includes(qs); tr.classList.toggle("hidden-row", !ok); if (ok) hit.push(list[+tr.dataset.i]); });
     bulk.style.display = qs ? "" : "none";
+    // 0.5.0: among the found rows «Ниже» swapped places with a hidden one and nothing seemed to move.
+    body.classList.toggle("filtered", !!qs);
+    tickAllState();
     if (!qs) return;
     const set = (v) => () => { hit.forEach((s) => { s.enabled = v; }); render(); };
     fill(bulk, h("span", { class: "muted" }, T("Найдено: ") + hit.length),
@@ -501,7 +509,7 @@ const portsOk = (p) => !String(p || "").trim() || (PORTS_RE.test(p) && String(p)
 // where it sends, its place in the order. step: which one opens first (a new section: «Что попадает»;
 // one that already catches something, like a copy or the template: «Куда отправлять»).
 const STEPS = [["cond", "Что попадает"], ["route", "Куда отправлять"], ["place", "Место в списке"]];
-// 0.4.9: a section on only on some days and hours. The router switches it (a rebuild: the core restarts
+// 0.5.0: a section on only on some days and hours. The router switches it (a rebuild: the core restarts
 // for a few seconds at those moments); a window that ends before it starts runs past midnight.
 const TIME_OK = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ""));
 const DAY_NAMES = () => [T("Пн"), T("Вт"), T("Ср"), T("Чт"), T("Пт"), T("Сб"), T("Вс")];
@@ -538,6 +546,18 @@ function scheduleField(w, paint) {
       T("В другое время секции как будто нет. В момент переключения ядро перезапускается — связь прерывается на несколько секунд. Время — роутера.")]);
 }
 
+// 0.5.0: a field typed into and emptied again, or a filter left on «Все», is not a change: such values
+// go back to the way the section was stored, so neither the editor nor the list calls it «изменена».
+const blankVal = (v) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
+const plainFilter = (f) => !f || f.mode === "all";
+function settle(w, orig) {
+  for (const k of Object.keys(w)) {
+    const a = w[k], b = orig[k];
+    if ((blankVal(a) && blankVal(b)) || (k === "filter" && plainFilter(a) && plainFilter(b))) { if (b !== undefined) w[k] = clone(b); else delete w[k]; }
+    else if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) settle(a, b);
+  }
+  return w;
+}
 function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
   const isNew = !orig;
   const others = S.cfg.sections.filter((x) => x !== orig);
@@ -555,9 +575,16 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
     return p;
   };
   let bodyEl, initial;
+  const sig = () => JSON.stringify(isNew ? w : settle(clone(w), orig));
   // A new section nobody has touched yet: what is missing is a to-do, not an error (no red, no alert).
-  st.fresh = () => st.isNew && (initial === undefined || JSON.stringify(w) === initial);
+  st.fresh = () => st.isNew && (initial === undefined || sig() === initial);
   st.setStep = (k, focus) => { st.open = k; paint(); if (focus) focusKey("step:" + k); };
+  // 0.5.0: a server renamed from here keeps its place in this section; the rename is not the section's own change.
+  st.onRename = (was, now) => {
+    const fix = (o) => (o.connections || []).forEach((y) => { if (y.type === "server" && y.name === was) y.name = now; });
+    fix(w);
+    if (initial !== undefined) { const o = JSON.parse(initial); fix(o); initial = JSON.stringify(o); }
+  };
   const paint = () => fill(bodyEl, ...sectionBody(w, st, paint));
   // Typing changes the sentence only: a full repaint would take the caret away.
   st.refresh = () => { const el = bodyEl.querySelector(".sentence"); if (el) el.replaceWith(sectionSentence(w, st)); };
@@ -597,17 +624,21 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
     draft: true,
     wide: true, onCancel, hash: isNew ? null : "sections/" + encodeURIComponent(orig.name),
     // A preset (template, copy) is work the reader has not kept yet: closing it asks too.
-    isDirty: () => (isNew && preset) || JSON.stringify(w) !== initial || st.place() !== idx,
+    isDirty: () => (isNew && preset) || sig() !== initial || st.place() !== idx,
     onDelete: isNew ? null : () => {
       const i = S.cfg.sections.indexOf(orig);
       S.cfg.sections.splice(i, 1);
       const reset = ["dns_detour_section", "lists_via_section"].filter((k) => ST()[k] === orig.name);
       reset.forEach((k) => { ST()[k] = ""; });
       toast(T("Секция ") + q(orig.name) + T(" удалена.") + (reset.length ? " " + reset.map((k) => q(T(SETTING_LABELS[k]))).join(", ") + T(" теперь «Напрямую».") : ""), "", {
-        label: T("Вернуть"), run: () => { S.cfg.sections.splice(Math.min(i, S.cfg.sections.length), 0, orig); reset.forEach((k) => { ST()[k] = orig.name; }); render(); focusKey("sec:" + i); } });
+        label: T("Вернуть"), draft: true, run: () => {
+          // already back, from «Черновика». The name too: after a refused «Применить» the numbers are dealt again.
+          if (S.cfg.sections.some((x) => x === orig || (x._uid === orig._uid && x.name === orig.name))) return;
+          S.cfg.sections.splice(Math.min(i, S.cfg.sections.length), 0, orig); reset.forEach((k) => { if (!ST()[k]) ST()[k] = orig.name; }); render(); focusKey("sec:" + i);
+        } });
     },
     onDuplicate: isNew ? null : () => {
-      if (JSON.stringify(w) !== initial) return showError(topDrawer(), new Error(T("Сначала нажмите «Готово»: дублируется сохранённая секция.")));
+      if (sig() !== initial) return showError(topDrawer(), new Error(T("Сначала нажмите «Готово»: дублируется сохранённая секция.")));
       closeDrawer();
       editSection(null, Object.assign(clone(orig), { name: uniqueName(orig.name + T(" (копия)")), color: undefined }), S.cfg.sections.indexOf(orig) + 1);
     },
@@ -639,6 +670,7 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
           [T("Оставить как есть"), () => { st.posTouched = true; st.placeOk = true; topDrawer()._save(); }]]);
       }
       if (!isNew && orig.name !== w.name) for (const k of ["dns_detour_section", "lists_via_section"]) if (ST()[k] === orig.name) ST()[k] = w.name;
+      if (!isNew) settle(w, orig);
       tagUid(w, isNew ? undefined : orig._uid);
       const pos = st.place();
       const list = S.cfg.sections.filter((x) => x !== orig);
@@ -649,7 +681,7 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
     },
   });
   paint();
-  initial = JSON.stringify(w);
+  initial = sig();
   if (focus) focusKey(focus);
 }
 
@@ -762,11 +794,11 @@ function namesField(o, k, label, source, key) {
   return field(label, h("div", {}, ta, h("button", { class: "btn small mt-6", type: "button", onclick: pick }, T("Выбрать из серверов"))));
 }
 function filterBox(o, k, title, source) {
-  o[k] = o[k] || { mode: "all" };
-  const f = o[k];
+  // 0.5.0: drawing the box wrote «Все» into the model, so a section only looked at became «изменена».
+  const f = o[k] || { mode: "all" };
   const box = h("div", {});
   const paint = () => fill(box,
-    field(title, bSelect(f, "mode", [{ v: "all", t: T("Все") }, { v: "except", t: T("Все, кроме") }, { v: "only", t: T("Только") }], paint)),
+    field(title, bSelect(f, "mode", [{ v: "all", t: T("Все") }, { v: "except", t: T("Все, кроме") }, { v: "only", t: T("Только") }], () => { o[k] = f; paint(); })),
     f.mode === "all" ? null : h("div", { class: "row" },
       namesField(f, f.mode === "only" ? "include" : "exclude", T("Имена серверов"), source),
       field(T("или регулярное выражение"), bText(f, f.mode === "only" ? "include_regex" : "exclude_regex", { placeholder: "(?i)russia|🇷🇺" }))));
@@ -820,7 +852,7 @@ function routeStep(w, st, paint) {
           c.type === "link" || c.type === "wireguard" ? hostPort(connSummary(w, c)) : h("div", { class: "muted conn-addr" }, connSummary(w, c)),
           others.length ? h("div", { class: "muted small" }, T("Ещё в секциях: ") + others.join(", ")) : null]),
       h("div", { class: "toolbar" },
-        c.type === "missing" ? null : h("button", { class: "btn small", type: "button", "aria-label": T("Изменить") + ": " + c.name, "data-focus-key": "conn:" + i, onclick: () => editSharedServer(sharedServer(ref.name), paint) }, T("Изменить")),
+        c.type === "missing" ? null : h("button", { class: "btn small", type: "button", "aria-label": T("Изменить") + ": " + c.name, "data-focus-key": "conn:" + i, onclick: () => editSharedServer(sharedServer(ref.name), paint, undefined, undefined, st.onRename) }, T("Изменить")),
         h("button", { class: "btn small", type: "button", "aria-label": T("Убрать из секции") + ": " + c.name, "data-focus-key": "unref:" + i, onclick: () => {
           w.connections.splice(i, 1); paint(); focusKey("add-conn");
           toast(T("Сервер ") + q(c.name) + T(" убран из секции; в «Серверах» он остался."), "", { label: T("Вернуть"), run: () => { w.connections.splice(Math.min(i, w.connections.length), 0, ref); paint(); } });

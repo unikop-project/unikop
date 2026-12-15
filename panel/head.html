@@ -182,13 +182,14 @@ span.order{display:inline-flex;gap:2px}
 .row-link:hover,tr.clickable:hover .row-link{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
 .table-wrap{overflow-x:auto;overscroll-behavior-x:contain}
 .show-sm{display:none}.show-sm-inline{display:none}
-@media (max-width:600px){.hide-sm-inline{display:none}.show-sm-inline{display:inline}.sec-table:not(.selecting) .tick,.sec-table:not(.ordering) .order{display:none}.sec-table td.idx{padding-left:14px}.sec-table.ordering .order button{min-width:44px;min-height:44px}.sec-table.ordering td.actions,.sec-table.ordering thead th:last-child{display:none}}
+@media (max-width:600px){.hide-sm-inline{display:none}.show-sm-inline{display:inline}.sec-table:not(.selecting) .tick,.sec-table:not(.ordering) .order,.sec-table.filtered .order{display:none}.sec-table td.idx{padding-left:14px}.sec-table.ordering .order button{min-width:44px;min-height:44px}.sec-table.ordering:not(.filtered) td.actions,.sec-table.ordering:not(.filtered) thead th:last-child{display:none}}
 @media (max-width:600px){.top h1{font-size:var(--fs-2xl)}}
 @media (max-width:600px){.hide-sm{display:none}.show-sm{display:block;margin-top:4px}td .chip{white-space:normal}}
 .settings-toc,.log-tools .seg,.table-wrap{scroll-padding-inline:40px}
 .show-md{display:none}
 /* a count right after a word: screen readers heard «Все4» */
 .count::before{content:""/" "}
+.sec-table.filtered td.order .order{visibility:hidden}
 @media (min-width:601px) and (max-width:1180px){.sec-table .md-cond{display:none}.sec-table .show-md{display:block;margin-top:2px}}
 /* 0.4.6: a table fits the width it is given (beside the menu, inside UniFi), not the window's: it wraps
    its headings and chips, then shrinks the charts, then gives up the columns the device card repeats */
@@ -214,7 +215,7 @@ span.order{display:inline-flex;gap:2px}
 .switch input:focus-visible+span{outline:2px solid var(--blue);outline-offset:2px}
 .skip-link{position:fixed;left:12px;top:-60px;z-index:100;padding:10px 14px;background:var(--surface);color:var(--text);border:1px solid var(--border-strong);border-radius:var(--radius);box-shadow:var(--shadow);font-weight:500;text-decoration:none}
 .skip-link:focus{top:12px}
-#title:focus{outline:none}  /* 0.4.9: a heading the focus is put on after a step: a place to read from, not a control */
+#title:focus{outline:none}  /* 0.5.0: a heading the focus is put on after a step: a place to read from, not a control */
 main.content:focus{outline:none}
 .drawer-shade{position:fixed;inset:0;background:rgba(10,12,16,.25)}
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100vw);background:var(--surface);border-left:1px solid var(--border);box-shadow:var(--shadow);display:flex;flex-direction:column}
@@ -247,6 +248,8 @@ details.raw.inline{display:inline;margin-top:0}
 details.raw.inline summary{display:inline;width:auto}
 details.raw.inline[open] summary{display:block}
 .field{margin-bottom:16px}
+/* 0.5.0: the card's own padding is its edge: a last field or a first paragraph added theirs to it */
+.card-body>.field:last-child,.card-body>details:last-child{margin-bottom:0}.card-body>p:first-child{margin-top:0}
 /* Settings pages are wide; a short value does not need a 1100px box. Fields in a row keep their cell. */
 .card-body>.field>:is(input,select,textarea,.unit,.secret),.card-body>details>.field>:is(input,select,textarea),.card-body>.field>.url-preset,.card-body>.field>.devices{max-width:560px}
 .card-body>.field>.hint,.card-body>details>.field>.hint{max-width:72ch}
@@ -299,6 +302,7 @@ label.checks{flex-wrap:nowrap;align-items:flex-start;gap:0}label.checks>.switch{
 .fixes .fix-row:last-of-type{border-bottom:0}
 .fixes .fix-row>.btn{flex:none}
 .fixes .fix-row>span{flex:1 1 260px}
+@media (max-width:600px){.fixes .fix-row .toolbar>span{flex:1 0 100%}}
 .fixes .direct-on{margin:10px 0 0}
 .fix-note{margin:10px 0 0}
 .preview.idle{background:none;border:1px dashed var(--border-strong);color:var(--muted)}
@@ -371,10 +375,10 @@ body.drawer-open .toasts{bottom:84px}
 .flow{list-style:none;margin:0;padding:12px 18px 16px;position:relative;max-width:900px}
 .flow:before{content:"";position:absolute;left:30px;top:24px;bottom:28px;border-left:1px dashed var(--border-strong)}
 .flow li{position:relative;margin:0}
-.flow-src{padding:4px 0 10px 32px;font-size:var(--fs-m)}
-.flow-src:before,.flow-rest:before{content:"";position:absolute;left:6px;top:8px;width:9px;height:9px;border-radius:50%;background:var(--surface);border:2px solid var(--border-strong)}
+.flow-src{padding:4px 0 10px 40px;font-size:var(--fs-m)}
+.flow-src:before,.flow-rest:before{content:"";position:absolute;left:8px;top:8px;width:9px;height:9px;border-radius:50%;background:var(--surface);border:2px solid var(--border-strong)}
 .flow-step,.flow-rest{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:4px 12px;align-items:center;width:100%;padding:8px 8px 8px 0;border:0;background:none;text-align:left;color:inherit;border-radius:var(--radius);font:inherit}
-.flow-rest{padding-left:28px;grid-template-columns:minmax(0,1fr) auto}
+.flow-rest{padding-left:40px;grid-template-columns:minmax(0,1fr) auto}
 .flow-rest:before{top:12px}
 .flow-step{cursor:pointer}
 .flow-step:hover{background:var(--surface-2)}
@@ -402,7 +406,7 @@ body.drawer-open .toasts{bottom:84px}
 .list .item .grow{flex:1;min-width:0}
 .list .item .grow div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* phone: the buttons go under the text, so the name, formats and address keep the row's width */
-@media (max-width:600px){.list .item:has(>.grow+.toolbar){flex-wrap:wrap}.list .item>.grow:has(+.toolbar){flex-basis:calc(100% - 64px)}.list .item>.grow+.toolbar{margin-left:auto}}
+@media (max-width:600px){.list .item:has(>.grow+.toolbar){flex-wrap:wrap}.list .item>.grow:has(+.toolbar){flex-basis:calc(100% - 64px)}.list .item>.order+.grow:has(+.toolbar){flex-basis:calc(100% - 92px)}.list .item>.grow+.toolbar{margin-left:auto}}
 .list .empty{padding:16px}
 .box{border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px;background:var(--surface-2)}
 .lists{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}
@@ -554,6 +558,8 @@ button.chip.warn{display:inline-flex;align-items:center;min-height:24px;box-sizi
 /* sections filter */
 .sec-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .sec-tools input[type=search]{width:200px}
+/* 0.5.0: on a wide screen the search stands beside «Добавить секцию»: the long hint took the room and it went above */
+@media (min-width:1100px){.sec-tools{flex-shrink:0}}
 @media (max-width:600px){.sec-tools [data-focus-key=add-section]{flex:1 1 100%;justify-content:center}.sec-tools>.btn:not([data-focus-key=add-section]){flex:1 1 0;justify-content:center}}
 tr.hidden-row{display:none}
 /* traffic */
@@ -760,20 +766,24 @@ code.raw{font-family:var(--mono);font-size:var(--fs-s);white-space:pre-wrap;over
 .conn-scroll thead th{position:sticky;top:0;background:var(--surface);z-index:1}
 table.connlog{table-layout:fixed}
 table.connlog.grouped{table-layout:auto}
-table.connlog col.c-when{width:136px}
-td.when .st{display:block;margin:2px 0 0 16px}
+table.connlog col.c-when{width:128px}
+td.when .st{display:block;margin:2px 0 0 16px;white-space:normal}
 table.connlog col.c-who{width:150px}
 table.connlog col.c-route{width:21%}
-table.connlog col.c-dur{width:104px}
-table.connlog col.c-bytes{width:96px}
+/* 0.5.0: received over sent in one cell, as in «Устройства»: the address gets the column the second number took */
+table.connlog td.bytes span{display:block;white-space:nowrap}
+table.connlog td.bytes .b-up{font-size:var(--fs-s)}
+table.connlog.m-mid col.c-when,table.connlog.m-narrow col.c-when{width:122px}
+table.connlog.m-mid col.c-who,table.connlog.m-narrow col.c-who{width:128px}
+table.connlog.m-narrow col.c-route{width:27%}
 table.connlog td{overflow-wrap:anywhere}
 tr.has-err td{background:var(--red-soft)}
 th .sort-ind{color:var(--faint)}
 th .sort.on .sort-ind{color:inherit}
-.srv-group{margin-bottom:16px}
+.srv-group{margin:20px 0 16px}
 .srv-group tr.now td{background:var(--blue-soft)}
 tr.err-mini.warnlvl .st-error{color:var(--text)}
-@media (pointer:coarse){th button.sort,.row-toggle{min-height:44px}.link-btn{min-height:32px}summary:not(.btn){min-height:44px;display:flex;align-items:center}}
+@media (pointer:coarse){th button.sort,.row-toggle{min-height:44px}.row-toggle{align-items:center}.link-btn{min-height:32px}summary:not(.btn){min-height:44px;display:flex;align-items:center}}
 @media (max-width:600px){
   .show-sm-flex{display:inline-flex}
   .conn-scroll{max-height:none;overflow:visible}
@@ -783,9 +793,10 @@ tr.err-mini.warnlvl .st-error{color:var(--text)}
   table.connlog:not(.grouped) td{display:block;padding:0;border:0;background:none!important}
   table.connlog:not(.grouped) tr.err-row{background:var(--red-soft)}
   table.connlog:not(.grouped) tr.err-row.warnlvl{background:var(--warn-soft)}
-  table.connlog:not(.grouped) td.when{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline}
+  table.connlog:not(.grouped) td.when{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}
   /* a compact card: the time and state, the address, then the device beside the numbers, then the route */
-  table.connlog:not(.grouped) tr:not(.detail){grid-template-columns:minmax(0,1fr) auto auto auto;gap:2px 12px;padding:10px 14px}
+  table.connlog:not(.grouped) tr:not(.detail){grid-template-columns:minmax(0,1fr) auto auto;gap:2px 12px;padding:10px 14px}
+  table.connlog:not(.grouped) td.bytes span{display:inline}table.connlog:not(.grouped) td.bytes .b-up{font-size:inherit;margin-left:8px}
   table.connlog:not(.grouped) td.dest,table.connlog:not(.grouped) td.route,table.connlog:not(.grouped) td.err-text{grid-column:1/-1}
   table.connlog:not(.grouped) td.dest{order:1}table.connlog:not(.grouped) td.who{order:2;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   table.connlog:not(.grouped) td.num{order:3;text-align:right;font-size:var(--fs-mono);white-space:nowrap}
@@ -837,7 +848,7 @@ kbd{opacity:1}.btn.primary kbd{border-color:rgba(255,255,255,.55)}
 /* cards */
 .srv-state{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:12px}
 .chip.sched-chip{white-space:nowrap}.sched{display:grid;gap:10px}.sched-days{display:flex;flex-wrap:wrap;gap:6px 16px}.sched-time{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap}.sched-at{display:inline-flex;align-items:center;gap:8px}.sched-time input{width:auto;min-width:7.5em}
-/* 0.4.9: seven days side by side under a thumb: each day a 40px row to hit */
+/* 0.5.0: seven days side by side under a thumb: each day a 40px row to hit */
 @media (pointer:coarse){.sched-days{gap:0 6px}.sched-days label{min-height:40px;padding:0 6px}
   /* a 40px switch beside its words: the words in its middle, not at its top edge */
   label.checks{align-items:center}label.checks>.switch{margin-top:0}}
@@ -856,7 +867,7 @@ tr.err-row td{border-bottom:0}
 tr.err-row.sev-high td,tr.err-diag.sev-high td{background:var(--red-soft)}
 tr.err-diag td{padding-top:0;font-size:var(--fs-m);cursor:pointer}
 tr.err-diag .muted{font-size:var(--fs-s)}
-td.rep{font-size:var(--fs-s);white-space:nowrap}
+td.rep{font-size:var(--fs-s)}
 .route-line{overflow-wrap:anywhere}
 .debug{margin:0 0 10px;font-size:var(--fs-m)}
 .debug summary{cursor:pointer;color:var(--muted);font-size:var(--fs-s);width:max-content}
@@ -873,7 +884,7 @@ tr.detail .toolbar{flex-wrap:wrap}
 .conn-scroll thead th{top:var(--top-h,0)}
 th button.sort{white-space:nowrap}
 table.connlog col.c-dur{width:124px}
-table.connlog col.c-bytes{width:112px}
+table.connlog col.c-bytes{width:108px}
 table.connlog col.c-route{width:22%}
 @media (pointer:coarse){
   .seg button,.seg.small button{min-height:44px}
@@ -888,7 +899,11 @@ table.connlog col.c-route{width:22%}
   /* 16px: iOS Safari does not zoom the page into a field it focuses */
   input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:var(--fs-l)}
   /* a link inside running text stays in the line (WCAG 2.5.8 inline exception); its padding widens the hit */
-  p>.btn.link-btn,p>.nowrap>.btn.link-btn{display:inline;min-height:0;min-width:0;padding:10px 2px;margin:-10px 0}
+  p>.btn.link-btn,p>.nowrap>.btn.link-btn{display:inline;min-height:0;min-width:0;padding:10px 0;margin:-10px 0}
+  /* 0.5.0: links inside a line of a card's facts: a finger-sized box made each its own tall line */
+  .conn-dl dd .link-btn{display:inline;min-height:0;padding:8px 0;margin:-8px 0}
+  /* «Трафик →» at the end of a sentence: in the line, not a 44px box that pushed the lines apart */
+  .link-btn.go{display:inline;min-height:0;min-width:0;padding:10px 0;margin:-10px 0}
   /* 0.4.8: a link in a table cell or a step list is a target of its own: a finger's height */
   td>a,.ntf-steps a{display:inline-block;padding:8px 0;margin:-8px 0}
 }
@@ -1113,12 +1128,11 @@ ol.marks li:before{content:counter(m);display:inline-grid;place-items:center;fle
 .sch-chip{fill:var(--surface-2);stroke:var(--border)}
 .sch-chip.sch-red{fill:var(--red-soft);stroke:none}.sch-chip.sch-blue{fill:var(--blue-soft);stroke:none}
 @media (max-width:900px){.setup-cols{grid-template-columns:minmax(0,1fr)}.wz-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:480px){.setup-head{flex-direction:column;gap:8px}.wz-step{padding:6px 10px;font-size:var(--fs-m)}.sch{overflow-x:auto;overscroll-behavior-x:contain}.sch-svg{min-width:0}.sch figcaption{position:sticky;left:0}}
+@media (max-width:480px){.setup-head{flex-direction:column;gap:8px}.setup-head>.btn.ghost{margin-left:-10px}.wz-step{padding:6px 10px;font-size:var(--fs-m)}.sch{overflow-x:auto;overscroll-behavior-x:contain}.sch-svg{min-width:0}.sch figcaption{position:sticky;left:0}}
 .sch-svg{max-width:560px}.sch-svg.narrow{max-width:400px}
 @media (max-width:900px){body.embed.top-quiet .top{display:none}body.embed .app{grid-template-columns:minmax(0,1fr)}body.embed .side{grid-column:1;grid-row:1}body.embed .top{grid-column:1;grid-row:2;padding:6px 0}body.embed .content{grid-row:3}body.embed .nav{gap:0}body.embed .nav .nav-i{padding:7px 6px;gap:5px}}
 @media (max-width:600px){.banner{gap:6px}td.tunnel{white-space:normal}.cell-main{gap:8px}.row-ico{width:26px;height:26px}}
 
-@media (min-width:601px) and (max-width:1100px){table.connlog col.c-when{width:112px}table.connlog col.c-who{width:124px}table.connlog col.c-route{width:20%}table.connlog col.c-bytes{width:100px}}
 html:has(body.embed){scrollbar-gutter:stable}
 /* logs page */
 .log-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
@@ -1202,7 +1216,7 @@ table.about:focus{outline:none}
 .fs-s{font-size:var(--fs-s)!important}.fs-m{font-size:var(--fs-m)!important}
 .checks.col.tall{max-height:min(60vh,520px)}.shrink{width:1%}.bulk-bar{padding:10px 18px;border-bottom:1px solid var(--border)}
 .tight-list{margin:6px 0 0!important;padding-left:18px}.hint-sub{font-size:var(--fs-s)!important;margin:-6px 0 14px 40px!important}
-.srv-health{display:flex;flex-direction:column;align-items:flex-start;gap:2px}.srv-errs{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-s)}
+.srv-health{display:flex;flex-direction:column;align-items:flex-start;gap:2px}.srv-errs{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-s)}.srv-errs .dot{margin:0}
 .dest-syntax code{white-space:nowrap;font-size:var(--fs-s)}
 textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-height:76px}textarea.ta-xl{min-height:220px}
 </style>

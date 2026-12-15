@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run `sing-box check` of the pinned cores on configs the generator builds (0.4.9).
+"""Run `sing-box check` of the pinned cores on configs the generator builds (0.5.0).
 
     python3 tools/singbox-check.py [--core extended|sing-box|all] [--root DIR]
 

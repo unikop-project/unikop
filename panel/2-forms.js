@@ -78,7 +78,7 @@ function markField(input, text) {
   input.setAttribute("aria-describedby", [input.getAttribute("aria-describedby"), id].filter(Boolean).join(" "));
   input.addEventListener("input", () => unmarkError(input), { once: true });
 }
-// 0.4.9: a field of Settings that saves on its own button: what was typed stays through the redraws of
+// 0.5.0: a field of Settings that saves on its own button: what was typed stays through the redraws of
 // its card (a busy button, a failed save redrew it empty: a token from @BotFather copied again), and the
 // router's refusal of it stands under it, not only in a toast. Forgotten once saved (draftDone).
 const drafts = {}, draftErrs = {};
@@ -476,7 +476,7 @@ async function unifiClients() {
   const data = (await res.json()).data || [];
   clientsCache = data.filter((c) => c.ip).map((c) => ({ ip: c.ip, name: c.name || c.hostname || c.oui || c.mac, fixed: !!c.use_fixedip, mac: c.mac || "", vendor: c.oui || "" }))
     .sort((a, b) => a.name.localeCompare(b.name, locale()));
-  // 0.4.9: the router knows devices only by IP; the weekly summary in Telegram says their names
+  // 0.5.0: the router knows devices only by IP; the weekly summary in Telegram says their names
   const names = {};
   clientsCache.forEach((c) => { if (c.name) names[c.ip] = c.name; });
   api("notify/names", { method: "POST", body: { names } }).catch(() => {});

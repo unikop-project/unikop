@@ -1,5 +1,5 @@
-// What 0.4.9 added to the panel, against tests/dev_server.py; nothing is applied or sent.
-//   python3 tests/dev_server.py 8800 &  node tests/e2e/v049.js http://127.0.0.1:8800/
+// What 0.5.0 added to the panel, against tests/dev_server.py; nothing is applied or sent.
+//   python3 tests/dev_server.py 8800 &  node tests/e2e/v050.js http://127.0.0.1:8800/
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -93,7 +93,7 @@ const settingsSystem = async (page) => {
   check(!/vless:\/\/|hysteria2:\/\/|trojan:\/\/|ss:\/\/|private_key/.test(fs.readFileSync(sharePath, "utf-8")), "setup: a link or key in the shared file");
   check(share.telegram && Array.isArray(share.telegram.events) && !("token" in share.telegram) && !/AAH/.test(JSON.stringify(share)), "setup: Telegram settings missing, or the token in the file");
   check(fullPath && full.config.settings, "setup: no settings in the file");
-  // review of 0.4.9: a file for others carries no Bot API address (the receiver's token would go there)
+  // review of 0.5.0: a file for others carries no Bot API address (the receiver's token would go there)
   check(full.telegram.api === "https://tg-proxy.example" && !("api" in share.telegram) && !share.download, "setup: an address in the shared file: " + JSON.stringify([share.telegram, share.download]));
   // back in: the sections take this router's servers, so nothing changes; the extras are offered
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-focus-key="setup-import"]').click()]);
@@ -160,7 +160,7 @@ const settingsSystem = async (page) => {
   while (await page.locator(".sched-days input:checked").count()) await page.locator(".sched-days input:checked").first().uncheck();
   await page.locator(".drawer .btn.primary").last().click(); await page.waitForTimeout(500);
   check(/хотя бы один день/.test(await page.locator(".drawer").last().innerText()), "schedule: no day passed «Готово»");
-  // review of 0.4.9: a connection is matched to its section by the list's rule-set name
+  // review of 0.5.0: a connection is matched to its section by the list's rule-set name
   const found = await page.evaluate(() => {
     const keep = S.cfg.sections;
     S.cfg.sections = [{ name: "Гугл", lists: ["v2fly:google"] }, { name: "Свои", lists: ["ru"] }, { name: "Обход", action: "block", lists: ["ru-blocked"] }];
@@ -174,5 +174,5 @@ const settingsSystem = async (page) => {
 
   await browser.close();
   if (fails.length) { console.error(fails.join("\n")); process.exit(1); }
-  console.log("ok: 0.4.9 checks");
+  console.log("ok: 0.5.0 checks");
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -221,7 +221,7 @@ class Telegram(Root):
     TOKEN = "123456789:AAH" + "x" * 32
 
     def setUp(self):
-        Root.setUp(self)  # 0.4.9: test_049 borrows this fixture
+        Root.setUp(self)  # 0.5.0: test_050 borrows this fixture
         from unikop import notify
         self.n = notify
         self.saved_core = (core.service_state, core.failover_health, core.run_dns_port, core.dns_health,
@@ -237,7 +237,7 @@ class Telegram(Root):
         # servers the running config watches: those checked, plus self.watched (not checked yet)
         self.watched = set()
         core.failover_targets = lambda: set(self.down) | set(self.up) | self.watched
-        self.restarts = None  # 0.4.9: systemd's NRestarts
+        self.restarts = None  # 0.5.0: systemd's NRestarts
         core.service_restarts = lambda: self.restarts
         core.applied_revision = lambda: "r"
         core.load_config = lambda: {}
@@ -382,7 +382,7 @@ class Telegram(Root):
         self.assertEqual(info["bot_name"], "my_home_bot")
         self.me = None
         self.assertEqual(self.n.save(token=self.TOKEN)["bot_name"], "my_home_bot")  # the same bot: kept
-        code = self.n.info()["code"]  # 0.4.9: the chat is the one that sent this router's code
+        code = self.n.info()["code"]  # 0.5.0: the chat is the one that sent this router's code
         self.n._call = lambda method, *a, **kw: [{"message": {"chat": {"id": 42, "first_name": "Аня"}, "text": "/start " + code}}]
         self.assertEqual(self.n.find_chat()["name"], "Аня")
         self.assertEqual((self.n.info()["chat_id"], self.n.info()["chat_name"]), ("42", "Аня"))

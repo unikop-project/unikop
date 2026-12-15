@@ -8,10 +8,17 @@ const LOG_LEVELS = [["error", "Ошибки"], ["warning", "Предупрежд
 const LOG_LEVEL_WORD = { error: "Ошибка", warning: "Предупреждение" };
 if (!S.logs) S.logs = { data: null, source: "", level: "info", q: "", paused: false, ask: false, busy: false };
 
+// 0.5.0: only the last request asked counts: a slow answer for «sing-box» arrived after «Панель» was
+// picked and its records stood under the other service's name until the next refresh.
+let logsSeq = 0, logsPending = 0;
 async function loadLogs() {
-  const L = S.logs;
+  const L = S.logs, seq = ++logsSeq;
   const qs = "level=" + L.level + "&lines=500" + (L.source ? "&source=" + L.source : "");
-  try { L.data = await api("logs?" + qs); } catch (e) { L.data = { error: e.message, entries: [] }; }
+  let data;
+  logsPending++;
+  try { data = await api("logs?" + qs); } catch (e) { data = { error: e.message, entries: [] }; }
+  logsPending--;
+  if (seq === logsSeq) L.data = data;
 }
 // A slow router: the next tick waits for the last answer instead of piling requests up, and an answer
 // that brings nothing new repaints nothing (a selection or the scroll position stay).
@@ -19,7 +26,8 @@ const logsKey = (d) => d ? JSON.stringify([d.error, d.cleared_at, (d.entries || 
 function logsPoll() {
   let inFlight = false;
   return setInterval(() => {
-    if (document.hidden || S.logs.paused || S.logs.ask || inFlight || selecting()) return;
+    // logsPending: a service or a level just picked is still being asked; a tick now would throw its answer away
+    if (document.hidden || S.logs.paused || S.logs.ask || inFlight || logsPending || selecting()) return;
     inFlight = true;
     const was = logsKey(S.logs.data);
     loadLogs().then(() => {
@@ -48,13 +56,18 @@ function mergeContinuations(entries) {
   }
   return out;
 }
+// The records as the list shows them: tracebacks merged, the search applied.
+function logRows(all) {
+  const needle = all ? "" : S.logs.q.trim().toLowerCase();
+  return mergeContinuations((S.logs.data && S.logs.data.entries) || []).filter((e) => !needle || e.text.toLowerCase().includes(needle));
+}
 function logLines() {
   const L = S.logs, d = L.data;
   if (!d) return [h("div", { class: "loading" }, T("Загрузка…"))];
   if (d.error) return [h("div", { class: "empty" }, h("div", {}, T("Логи не загрузились: ") + plainError(d.error).text),
     h("div", { class: "hint" }, T("По SSH:"), " ", cmd("journalctl -u unikop -u unikop-api -n 100")))];
   const needle = L.q.trim().toLowerCase();
-  const rows = mergeContinuations(d.entries || []).filter((e) => !needle || e.text.toLowerCase().includes(needle)).reverse();
+  const rows = logRows().reverse();
   if (!rows.length) {
     const why = needle ? T("Ничего не найдено.") : d.cleared_at ? T("Новых записей нет с ") + logTime(d.cleared_at) + T(" — тогда логи очищали.") : T("Записей нет.");
     return [h("div", { class: "empty" }, why)];
@@ -83,7 +96,11 @@ function paintLogs() {
 function logCount() {
   const d = S.logs.data;
   if (!d || d.error) return "";
-  return plural((d.entries || []).length, "запись", "записи", "записей") + (S.logs.paused ? T(" · пауза") : T(" · обновлено ") + clock(new Date()));
+  // 0.5.0: the records in the list: it counted journal lines (a traceback is one record of several) and ignored the search
+  const total = logRows(true).length, found = S.logs.q.trim() ? logRows().length : total;
+  // «11 из 21 записи»: after «из» the Russian word is in the genitive
+  const of = LANG === "en" ? plural(total, "запись", "записи", "записей") : plural(total, "записи", "записей", "записей");
+  return (found === total ? plural(total, "запись", "записи", "записей") : found + T(" из ") + of) + (S.logs.paused ? T(" · пауза") : T(" · обновлено ") + clock(new Date()));
 }
 function downloadLogs() {
   const d = S.logs.data;
@@ -326,12 +343,12 @@ function notifyCard() {
         d.set ? btn(T("Отмена"), () => { draftDone("ntf-token"); N.tokenEdit = false; render(); }) : null));
     return card(title, null, null, body);
   }
-  // 0.4.9: the chat is the one that sends this router's code: a stranger who found the bot cannot take the alerts
+  // 0.5.0: the chat is the one that sends this router's code: a stranger who found the bot cannot take the alerts
   const bindStep = (again) => {
     const link = d.bot_name ? "https://t.me/" + d.bot_name + "?start=" + d.code : null;
     const found = (r) => { N.rebind = false; toast(T("Чат найден: ") + r.found.name, "ok"); render(); focusKey("ntf-test"); };
     const find = async () => { const r = await ntfAction("find-chat", {}, "find"); if (r && r.found) found(r); };
-    // 0.4.9: back from Telegram after «Запустить», the chat is looked for once without a click; quietly,
+    // 0.5.0: back from Telegram after «Запустить», the chat is looked for once without a click; quietly,
     // since the code may not have been sent yet (then «Найти чат» says why)
     const back = () => {
       window.removeEventListener("focus", back);
@@ -541,7 +558,7 @@ function updTokenBlock(d) {
       t.set ? h("button", { class: "btn", type: "button", onclick: () => { draftDone("upd-token"); U.tokenEdit = false; updRepaint(); } }, T("Отмена")) : null));
   // Most routers never need it: shown open only when replacing one or when the check failed.
   if (t.set || U.tokenEdit || (d.check && d.check.error)) return form;
-  // 0.4.9: stays open through the redraws of a save, and with a typed token or the router's refusal of it
+  // 0.5.0: stays open through the redraws of a save, and with a typed token or the router's refusal of it
   const open = U.tokOpen || "upd-token" in drafts || !!draftErrs["upd-token"];
   return h("details", { class: "upd-token-fold", open: open || null, ontoggle: (e) => { U.tokOpen = e.currentTarget.open; } }, h("summary", {}, T("Токен GitHub (для приватного форка)")), form);
 }

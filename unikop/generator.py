@@ -30,7 +30,7 @@ ENTRY_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,15}$")
 WG_MTU = 1340
 WG_KEEPALIVE = 25
 LISTS_PROXY_PORT = 9091
-# 0.4.9: «Замерить скорость»: a proxy on the gateway whose only way out is the selector below, set to
+# 0.5.0: «Замерить скорость»: a proxy on the gateway whose only way out is the selector below, set to
 # one server for the length of a test (core.speed_test) and back to direct after it
 SPEED_PORT = 9097
 SPEED_TAG = "speedtest"
@@ -729,7 +729,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
 
     fakeip_rules = []
     from .model import schedule_on
-    # 0.4.9: a section off by its schedule routes nothing now; its servers stay (DNS or the lists may go
+    # 0.5.0: a section off by its schedule routes nothing now; its servers stay (DNS or the lists may go
     # through it) and so do its lists. The timer rebuilds when that changes (core.schedule_tick).
     for s in [s for s in sections if schedule_on(s, now)]:
         where = tr("секция %r") % s["name"]

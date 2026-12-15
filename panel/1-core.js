@@ -42,7 +42,7 @@ function setLang(lang) {
   document.getElementById("nav").setAttribute("aria-label", T("Разделы"));
 }
 setLang(LANG);
-// 0.4.9: the panel's pages live in the address (#servers): «#content» would be taken for a page and
+// 0.5.0: the panel's pages live in the address (#servers): «#content» would be taken for a page and
 // lead to the overview. The link moves the focus instead, and the page stays.
 document.querySelector(".skip-link").addEventListener("click", (e) => {
   e.preventDefault();
@@ -98,7 +98,7 @@ const byFocusKey = (key) => {
   const all = [...document.querySelectorAll('[data-focus-key="' + CSS.escape(key) + '"]')].filter((el) => !el.closest("[inert]"));
   return all.find((el) => el.offsetParent || el.getClientRects().length) || null;
 };
-// 0.4.9: the control is gone (a discarded draft takes «Применить» with it) and the focus fell to the
+// 0.5.0: the control is gone (a discarded draft takes «Применить» with it) and the focus fell to the
 // page: it goes to the page's heading, not to the start of the document
 const focusTitle = () => { const a = document.activeElement; if ((!a || a === document.body) && !topDrawer()) $("title").focus({ preventScroll: true }); };
 const focusKey = (key) => setTimeout(() => { const el = byFocusKey(key); if (el) el.focus(); else focusTitle(); });
@@ -117,7 +117,7 @@ function release(b) {
   if (b._was !== undefined) { const t = [...b.childNodes].reverse().find((n) => n.nodeType === 3); if (t) t.textContent = b._was; b._was = undefined; }
 }
 document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest('[aria-busy="true"],button[aria-disabled="true"]'); if (b) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
-// 0.4.9: a button that waits on a request (its own or another's): aria-disabled, not disabled, so the one
+// 0.5.0: a button that waits on a request (its own or another's): aria-disabled, not disabled, so the one
 // just pressed keeps the focus; the click above goes nowhere meanwhile.
 const waitAttr = (on) => (on ? { "aria-disabled": "true" } : {});
 // Text selected on the page: a timer does not repaint under it (the reader is copying a name or a line).
@@ -188,19 +188,22 @@ function announce(text) {
   el.textContent = "";
   setTimeout(() => { el.textContent = text; }, 60);
 }
-// 0.4.9: a number ticking inside a live region is read out on every tick: shown to the eye only; the
+// 0.5.0: a number ticking inside a live region is read out on every tick: shown to the eye only; the
 // reader hears the value it started at, and what announce() says at the steps that matter.
 const ticking = (b) => { b.setAttribute("aria-hidden", "true"); return [b, h("span", { class: "visually-hidden" }, b.textContent)]; };
 const TOAST_KINDS = { ok: "ok", warn: "warn", err: "err" };
 // action: {label, run}: the toast waits longer and offers to take the step back.
 function toast(msg, kind = "", action = null) {
   // action.key: a toast about one thing (a server) goes once that thing is opened
+  // action.draft: a way back into the draft as it is now. 0.5.0: once the draft is replaced («Сбросить все»,
+  // a reload, «Применить») such a toast goes: its «Вернуть» put a deleted section in twice.
   const el = h("div", { class: "toast " + kind, role: kind === "err" ? "alert" : null, "data-toast": action && action.key || null },
     h("span", { class: "dot " + (TOAST_KINDS[kind] || ""), "aria-hidden": "true" }), h("span", {}, msg),
     action ? h("button", { class: "btn small", type: "button", onclick: () => { el.remove(); action.run(); } }, action.label) : null,
     kind === "err" ? h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: () => el.remove() }, icon("close")) : null);
   // Two at most: a third pushes the oldest out instead of stacking over the page.
   const box = $("toasts");
+  if (action && action.draft) el._cfg = S.cfg;
   while (box.children.length >= 2) box.firstElementChild.remove();
   box.append(el);
   // 0.4.6: an error stays until it is closed (it was gone in 9 s, while the reader looked elsewhere);
@@ -212,6 +215,7 @@ function toast(msg, kind = "", action = null) {
   el.addEventListener("pointerenter", pause); el.addEventListener("focusin", pause);
   el.addEventListener("pointerleave", resume); el.addEventListener("focusout", () => setTimeout(resume, 0));
 }
+function dropStaleUndo() { [...$("toasts").children].forEach((t) => { if (t._cfg && t._cfg !== S.cfg) t.remove(); }); }
 function dropToasts(key) { document.querySelectorAll("#toasts [data-toast]").forEach((t) => { if (t.dataset.toast === key) t.remove(); }); }
 // A command to run on the router, with a copy button: the reader is in a browser, the fix is in SSH.
 function cmd(text) {
@@ -322,7 +326,7 @@ function noteView(msg) {
 }
 
 // ------------------------------------------------------------------ state
-const S = { saved: null, cfg: null, status: null, runtime: null, lists: [], page: "overview", busy: false, filter: "", secFilter: "", notice: null, connSort: { k: "start", dir: -1 }, connState: "all", connWindow: "15", connGroup: "none", connDev: "", connSrv: "", chartMode: "dir", connlog: null, monPaused: false, monView: "devices", devSort: { k: "total", dir: -1 }, devFilter: "", devShow: "all", devForget: { ask: false, busy: false }, clients: null, subErr: {} };
+const S = { saved: null, cfg: null, status: null, runtime: null, lists: [], page: "overview", busy: false, filter: "", secFilter: "", notice: null, connSort: { k: "start", dir: -1 }, connState: "all", connWindow: "15", connGroup: "none", connDev: "", connSrv: "", connOnly: "", chartMode: "dir", connlog: null, monPaused: false, monView: "devices", devSort: { k: "total", dir: -1 }, devFilter: "", devShow: "all", devForget: { ask: false, busy: false }, clients: null, subErr: {} };
 const dirty = () => S.cfg && JSON.stringify(S.cfg) !== S.saved;
 const ST = () => S.cfg.settings;
 // Sections carry a hidden id from the last load, so the change list can tell a renamed section from a new one.
@@ -512,7 +516,7 @@ async function saveAndApply(force) {
   const ahead = probeTargets();
   if (ahead.length) { ahead.forEach((r) => { r.delays = null; r.after = true; }); S.notice.probe = ahead; }
   render();
-  announce(T("Применяю…") + " " + S.notice.lines[0]);  // 0.4.9: the new banner alone was not read out
+  announce(T("Применяю…") + " " + S.notice.lines[0]);  // 0.5.0: the new banner alone was not read out
   ensureColors(S.cfg);  // 0.4.6: the colours sections had on screen are written down with the config
   const draft = S.cfg, base = S.saved, baseRev = S.revision;
   let res;
@@ -1528,6 +1532,7 @@ function render() {
   let key = null, nth = -1;
   if (root) { key = act.dataset.focusKey || null; if (!key && root.id === "content") nth = [...root.querySelectorAll(FOCUSABLE)].indexOf(act); }
   renderNav(); renderTop();
+  dropStaleUndo();
   if (!VIEWS[S.page]) S.page = "overview";
   // The result of «Применить» appears above the page: a reader scrolled down keeps what was under the cursor.
   const bannerH = () => { const f = $("content").firstElementChild; return f && f.classList.contains("banner") ? f.offsetHeight : 0; };
@@ -1571,7 +1576,7 @@ function go(page, replace) {
       monitorTimer = setInterval(() => {
         // a slow router: the next tick waits for the last one instead of piling requests up
         if (document.hidden || S.monPaused || inFlight) return;
-        // 0.4.9: the router not answering: asked again after 6, 12, 24, then every 48 s, not every 3
+        // 0.5.0: the router not answering: asked again after 6, 12, 24, then every 48 s, not every 3
         if (skip > 0) { skip--; return; }
         n++; inFlight = true;
         // The journal on both views: the summary of failures stands above either.

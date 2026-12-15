@@ -30,7 +30,7 @@ config's own "servers" list and the section points at the ones it uses.
         "all_traffic_devices": [],             # «Весь трафик устройств»
         "entries": [],                         # UniFi: limit to these entries (empty = all)
         "all_traffic": false,                  # UniFi: everything that comes in through the entries
-        "schedule": {"days": [0, 1, 2, 3, 4], "from": "09:00", "to": "18:00"}  # 0.4.9: on only then
+        "schedule": {"days": [0, 1, 2, 3, 4], "from": "09:00", "to": "18:00"}  # 0.5.0: on only then
       }]
     }
 
@@ -421,7 +421,7 @@ def check_subscription(c, cname):
 
 # ---------------------------------------------------------------- normalize / validate
 
-# 0.4.9: a section's schedule. Days 0 (Monday) … 6; a window that ends before it starts runs past
+# 0.5.0: a section's schedule. Days 0 (Monday) … 6; a window that ends before it starts runs past
 # midnight and belongs to the day it starts on; from == to is the whole day.
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
