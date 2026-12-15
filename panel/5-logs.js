@@ -100,7 +100,7 @@ function logCount() {
   const total = logRows(true).length, found = S.logs.q.trim() ? logRows().length : total;
   // «11 из 21 записи»: after «из» the Russian word is in the genitive
   const of = LANG === "en" ? plural(total, "запись", "записи", "записей") : plural(total, "записи", "записей", "записей");
-  return (found === total ? plural(total, "запись", "записи", "записей") : found + T(" из ") + of) + (S.logs.paused ? T(" · пауза") : T(" · обновлено ") + clock(new Date()));
+  return dotsStay((found === total ? plural(total, "запись", "записи", "записей") : found + T(" из ") + of) + (S.logs.paused ? T(" · пауза") : T(" · обновлено ") + clock(new Date())));
 }
 function downloadLogs() {
   const d = S.logs.data;

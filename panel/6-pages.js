@@ -1278,6 +1278,8 @@ const fmtStamp = (ts) => {
 };
 const fmtFull = (ts) => { const d = new Date(ts * 1000); return LANG === "en" ? isoDay(d) + " " + clock(d) : fmtDate(d, "dmy hms", { ...DM, year: "numeric", ...HM, second: "2-digit" }); };
 const updatedText = () => S.monPaused ? T("пауза") : T("обновлено ") + clock(new Date());
+// 0.5.1: a wrapped status line began with the dot («· пауза»): the dot stays with the words before it
+const dotsStay = (s) => s.replace(/ · /g, "\u00a0· ");
 
 // The service state, said the same way on both views; the numbers below it may be old. Not knowing
 // the state and knowing it is stopped are two different sentences.
@@ -1686,7 +1688,7 @@ function devicesTable(devs) {
 function devicesSummary(devs) {
   const now = devs.reduce((a, d) => [a[0] + d.live.down, a[1] + d.live.up], [0, 0]);
   const at = S.clients && S.clients.live_at;
-  return plural(devs.length, "устройство", "устройства", "устройств") + (serviceUp() ? T(" · сейчас ↓ ") + fmtRate(now[0]) + " · ↑\u00a0" + fmtRate(now[1]) + (at ? T(" (замер ") + clock(new Date(at * 1000)) + ")" : "") : "") + " · " + updatedText();
+  return dotsStay(plural(devs.length, "устройство", "устройства", "устройств") + (serviceUp() ? T(" · сейчас ↓ ") + fmtRate(now[0]) + " · ↑\u00a0" + fmtRate(now[1]) + (at ? T(" (замер ") + clock(new Date(at * 1000)) + ")" : "") : "") + " · " + updatedText());
 }
 function namesNote(devs) {
   if (clientsFailed) return T("Имена устройств берутся из клиентов UniFi, но список сейчас недоступен (панель открыта не внутри UniFi?) — показаны IP-адреса.");
@@ -1808,10 +1810,11 @@ function deviceDrawer(ip) {
         return h("tr", { class: dg ? "err-mini sev-" + sev : null },
           h("td", { class: "mono muted when-s" }, fmtStamp(c.start)),
           h("td", {}, h("div", { class: "host" }, c.host || "—", c.port ? h("span", { class: "muted" }, ":" + c.port) : null),
-            h("div", { class: "muted fs-s" }, dg ? [h("span", { class: "st st-error sev-" + sev }, dg.title),
-                c.outbound ? [" · ", h("button", { type: "button", class: "link-btn muted", onclick: () => serverDrawer(r.sec ? r.sec.name : tagSection(c.outbound), c.outbound) }, T("сервер ") + tagLabel(c.outbound))] : null,
-                c.guess || !c.source ? T(" · возможно, это устройство") : "", c.repeat > 1 ? " · ×" + c.repeat : ""]
-              : [c.ip && c.ip !== c.host ? c.ip + " · " : "", routeText(r)])),
+            dg ? [h("div", { class: "muted fs-s" }, h("span", { class: "st st-error sev-" + sev }, dg.title)),
+              // 0.5.1: the diagnosis takes its own lines, so what follows it started with a stray «·»
+              h("div", { class: "muted fs-s err-more" }, [c.outbound ? h("button", { type: "button", class: "link-btn muted", onclick: () => serverDrawer(r.sec ? r.sec.name : tagSection(c.outbound), c.outbound) }, T("сервер ") + tagLabel(c.outbound)) : null,
+                c.guess || !c.source ? T("возможно, это устройство") : null, c.repeat > 1 ? "×" + c.repeat : null].filter(Boolean).flatMap((x, i) => i ? [" · ", x] : [x]))]
+              : h("div", { class: "muted fs-s" }, c.ip && c.ip !== c.host ? c.ip + " · " : "", routeText(r))),
           h("td", { class: "num muted" }, c.state === "open" ? h("span", { class: "st st-open" }, T("открыто")) : c.dur != null ? fmtDur(c.dur) : ""));
       }))) : h("p", { class: "muted" }, T("Соединений пока нет")),
     (S.clients && S.clients.clients || {})[ip] ? h("div", { class: "dev-forget" },
@@ -1899,7 +1902,7 @@ function connFiltered(all, anyTime) {
 }
 const filtersOn = () => !!(S.filter.trim() || S.connDev || S.connSrv || S.connOnly || S.connState !== "all" || S.connWindow !== "15");
 function resetFilters() { Object.assign(S, { filter: "", connDev: "", connSrv: "", connOnly: "", connState: "all", connWindow: "15" }); connLimit = 200; }
-const monitorTotal = (rt) => (rt && !rt.error ? T("Открыто сейчас: ") + rt.total.count + T(" · с их начала ↓ ") + fmtBytes(rt.total.down) + " · ↑\u00a0" + fmtBytes(rt.total.up) + " · " : "") + updatedText();
+const monitorTotal = (rt) => dotsStay((rt && !rt.error ? T("Открыто сейчас: ") + rt.total.count + T(" · с их начала ↓ ") + fmtBytes(rt.total.down) + " · ↑\u00a0" + fmtBytes(rt.total.up) + " · " : "") + updatedText());
 let connLimit = 200, connAnnounce = false, connFiltersOpen = false;
 const connOpen = new Set();
 function whoCell(c) {

@@ -93,6 +93,59 @@ async function open(browser, opts) {
   const it = await page.evaluate(() => { const i = document.querySelector(".drawer .list .item"); const o = i.querySelector(".order"), gr = i.querySelector(".grow");
     return { o: o.getBoundingClientRect().top, g: gr.getBoundingClientRect().top, gb: gr.getBoundingClientRect().bottom }; });
   check(it.o >= it.g - 4 && it.o < it.gb, "phone, section: the order arrows are on their own line");
+
+  await ctx.close();
+
+  // 0.5.1: «Устройства»: the lines under a name are not broken by its narrow column and stay inside the card
+  ({ ctx, page } = await open(browser, PHONE));
+  await page.goto(URL + "#monitor/devices"); await page.waitForTimeout(1500);
+  await page.evaluate(() => { S.monPaused = true; S.devShow = "all"; render(); }); await page.waitForTimeout(500);
+  // by the height of the box: one line is its line height, or the least height a finger's target is given
+  const lines = (sel) => page.evaluate((sel) => [...document.querySelectorAll(sel)].map((e) => { const cs = getComputedStyle(e), lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.5;
+    const one = Math.max(lh, parseFloat(cs.minHeight) || 0) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + 1;
+    return { text: e.innerText.trim(), lines: e.getBoundingClientRect().height <= one ? 1 : Math.round(e.getBoundingClientRect().height / lh), right: Math.round(e.getBoundingClientRect().right), edge: Math.round(e.closest(".card, .drawer").getBoundingClientRect().right) }; }), sel);
+  const under = await lines("table.devices .err-badge, table.devices .idle-since");
+  check(under.length >= 3, "phone, devices: no lines under the names to measure");
+  for (const u of under) {
+    check(u.lines === 1, "phone, devices: «" + u.text + "» takes " + u.lines + " lines");
+    check(u.right <= u.edge, "phone, devices: «" + u.text + "» runs out of the card");
+  }
+  // the status line of a card does not start a line with its dot
+  const total = await page.evaluate(() => document.getElementById("devices-total").textContent);
+  check(/\u00a0· пауза$/.test(total) && !/ · /.test(total), "phone, devices: a line of the status can begin with «·»: " + JSON.stringify(total));
+  // the device's card: the speed on one line, a site's name whole, no stray dot or tall lines in an error's row
+  await page.evaluate(() => deviceDrawer("192.168.0.31")); await page.waitForTimeout(700);
+  for (const v of await lines(".drawer .dev-stats .value")) check(v.lines === 1, "phone, device: «" + v.text + "» takes " + v.lines + " lines");
+  const cut = await page.evaluate(() => [...document.querySelectorAll(".drawer .hb-label")].map((l) => {
+    // the name alone, in the label's own font: an ellipsis hides how much of it is drawn
+    const m = document.createElement("span"); m.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;font:" + getComputedStyle(l).font; m.textContent = l.firstChild.textContent;
+    document.body.appendChild(m); const w = m.getBoundingClientRect().width; m.remove();
+    // with a route after it («→ секция») the name also leaves that some room
+    return { name: l.firstChild.textContent, over: Math.round(w + (l.querySelector(".hb-sub") ? 40 : 0) - l.clientWidth) }; }).filter((x) => x.over > 0));
+  check(!cut.length, "phone, device: no room for a name and its route: " + cut.map((x) => x.name + " +" + x.over).join(", "));
+  const more = await page.evaluate(() => [...document.querySelectorAll(".drawer table.dev-conns tr.err-mini")].map((tr) => { const cell = tr.cells[1];
+    const starts = [...cell.children].map((d) => d.innerText.trim()).filter((t) => /^·/.test(t));
+    const m = cell.querySelector(".err-more"), r = document.createRange(); if (m) r.selectNodeContents(m);
+    const tops = m ? [...new Set([...r.getClientRects()].map((x) => Math.round(x.top)))].sort((a, b) => a - b) : [];
+    return { starts, step: tops.length > 1 ? Math.max(...tops.slice(1).map((y, i) => y - tops[i])) : 0, more: m ? m.innerText : "" }; }));
+  check(more.some((x) => x.more), "phone, device: no error row with a server to measure");
+  for (const x of more) {
+    check(!x.starts.length, "phone, device: a line of an error's row begins with «·»: " + x.starts.join(" | "));
+    check(x.step < 24, "phone, device: the lines of an error's row are " + x.step + " px apart");
+  }
+  // «Логи»: a record's text stands right under its time
+  await page.goto(URL + "#logs"); await page.waitForTimeout(1500);
+  const gap = await page.evaluate(() => { const li = document.querySelector("ol.logs li.log-info, ol.logs li:not(.log-error):not(.log-warning)") || document.querySelector("ol.logs li");
+    return Math.round(li.querySelector(".log-text").getBoundingClientRect().top - li.querySelector("time").getBoundingClientRect().bottom); });
+  check(gap >= 0 && gap <= 4, "phone, logs: " + gap + " px between a record's time and its text");
+  await ctx.close();
+
+  // «Исключённые устройства»: as wide as the fields beside it, not the whole card
+  ({ ctx, page } = await open(browser, { viewport: { width: 1280, height: 900 } }));
+  await page.goto(URL + "#settings"); await page.waitForTimeout(1500);
+  const fld = await page.evaluate(() => { const d = document.querySelector(".dev-list"), body = d.closest(".card-body");
+    return { ta: Math.round(d.querySelector("textarea").getBoundingClientRect().width), other: [...body.querySelectorAll(".field>select,.field>input")].map((x) => Math.round(x.getBoundingClientRect().width)) }; });
+  check(fld.other.length > 0 && fld.other.every((w) => w === fld.ta), "settings: the devices field is " + fld.ta + " px beside fields of " + fld.other.join(", "));
   await ctx.close();
 
   await browser.close();

@@ -514,5 +514,5 @@ function devicesField(o, k, label, hint, key) {
         ta.value = o[k].join("\n");
       });
   };
-  return field(label, h("div", {}, ta, h("button", { class: "btn small mt-6", type: "button", onclick: pick }, T("Выбрать из клиентов UniFi"))), hint);
+  return field(label, h("div", { class: "dev-list" }, ta, h("button", { class: "btn small mt-6", type: "button", onclick: pick }, T("Выбрать из клиентов UniFi"))), hint);
 }
