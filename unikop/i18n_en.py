@@ -163,6 +163,17 @@ EN = {
     "%s: %s ещё не скачан(ы), секция работает без них": "%s: %s not downloaded yet, the section works without them",
     "нет ключей для точки входа %r — выполните `unikop init`": "no keys for entry point %r — run `unikop init`",
     "%s: пропущен сервер — %s": "%s: server skipped — %s",
+    "%s: «REALITY для новых серверов» работает только с ядром sing-box-extended — с выбранным ядром настройка не действует":
+        "%s: \"REALITY for new servers\" works with the sing-box-extended core only — it has no effect with the chosen core",
+    "%s: у сервера %r «REALITY для новых серверов» (reality_pq) — не true/false":
+        "%s: server %r: \"REALITY for new servers\" (reality_pq) is not true/false",
+    "сервер «%s»": "server \"%s\"",
+    "%s: параметр extra у xhttp — не JSON-объект": "%s: the xhttp extra parameter is not a JSON object",
+    "%s: в extra.headers у xhttp не может быть Host — для него есть параметр host":
+        "%s: xhttp extra.headers cannot hold Host — the host parameter is for that",
+    "%s: режим xhttp mode=%s ядро не знает": "%s: the core does not know the xhttp mode=%s",
+    "%s: в extra у xhttp неверные настройки download (downloadSettings)": "%s: the xhttp extra has wrong download settings (downloadSettings)",
+    "%s: у xhttp в режиме stream-one не бывает отдельного download": "%s: xhttp in stream-one mode has no separate download",
     "%s: пропущено серверов: %d — %s": "%s: %d servers skipped — %s",
     "%s: gRPC с собственным путём (формат Xray) не поддерживается sing-box — сервер ждёт другой путь":
         "%s: gRPC with a custom path (Xray format) is not supported by sing-box — the server expects another path",

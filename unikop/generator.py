@@ -19,7 +19,8 @@ import re
 from urllib.parse import urlsplit
 
 from .formats import link_format, outbound_format
-from .links import LinkError, check_forkop_link, link_summary, needs_forkop, parse_link
+from .links import (PQ_FINGERPRINTS, LinkError, check_forkop_link, link_summary, needs_forkop, parse_link,
+                    reality_pq_link)
 from .model import (ModelError, name_filter, normalize, parse_destinations, parse_devices,
                     parse_hosts, parse_ports, parse_rename)
 from .wgconf import WgConfError, needs_forkop_core, parse_conf
@@ -192,12 +193,52 @@ def patch_outbound(ob, patch):
     return ob
 
 
+# 0.5.2: «REALITY для новых серверов» (reality_pq of a link or a subscription). xtls/reality since
+# 2026-09 (Xray 26.9+) drops a ClientHello without the X25519MLKEM768 key share, and sing-box-extended
+# sends it only when asked to (tls.reality.support_x25519mlkem768; off by default, because a server on
+# Xray older than 25.6 then fails instead). The official sing-box has no such option; sing-box-forkop
+# always sends the share.
+REALITY_PQ_CORES = ("extended",)
+
+
+def _reality(ob):
+    tls = ob.get("tls")
+    reality = tls.get("reality") if isinstance(tls, dict) else None
+    return isinstance(reality, dict) and bool(reality.get("enabled"))
+
+
+def reality_pq_outbound(ob):
+    """The outbound with the key share turned on, or as it is when it has no REALITY. A fingerprint whose
+    hello has no such share (links.PQ_FINGERPRINTS) becomes chrome: the option only keeps what is there."""
+    if not _reality(ob) or "support_x25519mlkem768" in ob["tls"]["reality"]:
+        return ob
+    tls = dict(ob["tls"], reality=dict(ob["tls"]["reality"], support_x25519mlkem768=True))
+    utls = tls.get("utls") if isinstance(tls.get("utls"), dict) else {}
+    if not utls.get("enabled") or utls.get("fingerprint") not in PQ_FINGERPRINTS:
+        tls["utls"] = dict(utls, enabled=True, fingerprint="chrome")
+    return dict(ob, tls=tls)
+
+
+def reality_pq_warning(warnings, name):
+    """Once per server: a shared one is built for every section that uses it."""
+    text = _reality_pq_warning(name)
+    if text not in warnings:
+        warnings.append(text)
+
+
+def _reality_pq_warning(name):
+    return tr("%s: «REALITY для новых серверов» работает только с ядром sing-box-extended — с выбранным ядром "
+              "настройка не действует") % name
+
+
 def subscription_nodes(conn, links, warnings, core=None):
     """Raw links -> [(display name, kind, payload)] after rename, prefix/suffix and filter.
     kind "outbound" (payload: sing-box outbound) or "sidecar" (payload: a link for sing-box-forkop)."""
     rules = parse_rename(conn.get("rename", ""))
     keep = name_filter(conn.get("filter"))
     allow = bool(conn.get("allow_insecure"))
+    pq = bool(conn.get("reality_pq"))
+    pq_unused = False  # a REALITY server the chosen core cannot turn the key share on for
     out = []
     skipped = {}  # reason -> [servers, the first one's own message]: one line per reason, not per server
 
@@ -209,7 +250,7 @@ def subscription_nodes(conn, links, warnings, core=None):
             forkop = needs_forkop(link)
             if forkop:
                 name = link_summary(link)[0]
-                payload = check_forkop_link(link, allow)
+                payload = check_forkop_link(link, allow, core)
             else:
                 name, payload = parse_link(link, allow, core)
         except LinkError as exc:
@@ -221,6 +262,8 @@ def subscription_nodes(conn, links, warnings, core=None):
         name = (conn.get("prefix", "") + name + conn.get("suffix", "")).replace("/", "∕").strip() or tr("сервер")
         if not keep(name):
             continue
+        if pq and core in REALITY_PQ_CORES:  # before the patch: what the patch says about it wins
+            payload = reality_pq_link(payload) if forkop else reality_pq_outbound(payload)
         if not forkop and conn.get("patch"):
             payload = patch_outbound(payload, conn["patch"])
             try:
@@ -228,7 +271,11 @@ def subscription_nodes(conn, links, warnings, core=None):
             except ConfigError as exc:
                 skip(exc)
                 continue
+        if pq and core == "sing-box" and not forkop and _reality(payload):
+            pq_unused = True
         out.append((name, "sidecar" if forkop else "outbound", payload))
+    if pq_unused:
+        reality_pq_warning(warnings, conn["name"])
     for reason, (n, first) in skipped.items():
         warnings.append(tr("%s: пропущен сервер — %s") % (conn["name"], first) if n == 1 else
                         tr("%s: пропущено серверов: %d — %s") % (conn["name"], n, reason))
@@ -323,7 +370,7 @@ def build_members(s, b, subscription_links):
                 forkop = needs_forkop(link)
                 if forkop:
                     _, _, server, port = link_summary(link)
-                    link = check_forkop_link(link, bool(c.get("allow_insecure")))
+                    link = check_forkop_link(link, bool(c.get("allow_insecure")), b.core)
                 else:
                     _, ob = parse_link(link, bool(c.get("allow_insecure")), b.core)
             except LinkError as exc:
@@ -332,6 +379,15 @@ def build_members(s, b, subscription_links):
             if forkop:
                 if not server or not port:
                     raise ConfigError(tr("%s: в ссылке нет адреса или порта сервера") % where)
+            if c.get("reality_pq"):  # 0.5.2
+                if b.core in REALITY_PQ_CORES:
+                    if forkop:
+                        link = reality_pq_link(link)
+                    else:
+                        ob = reality_pq_outbound(ob)
+                elif b.core == "sing-box" and not forkop and _reality(ob):
+                    reality_pq_warning(b.warnings, tr("сервер «%s»") % cname)
+            if forkop:
                 b.to_sidecar(tag, "link", link)
             else:
                 b.add_outbound(tag, ob)

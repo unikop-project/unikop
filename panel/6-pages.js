@@ -103,7 +103,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
           r.nodes ? null : h("div", {}, T("Ни один сервер не прошёл фильтр — проверьте «Фильтр серверов».")),
           r.warnings.length ? h("ul", { class: "tight-list" }, r.warnings.slice(0, 5).map((x) => h("li", {}, x))) : null,
           r.nodes ? null : overrideBtn());
-        checked = JSON.stringify(subPayload(c));
+        checked = subShape(c);
         primaryLabel(!r.nodes);
         return !!r.nodes;
       }
@@ -193,7 +193,8 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     body.push(field(T("Ссылка"), linkBox, !isNew && linkBox !== linkArea ? T("Скрыта, чтобы не попасть на скриншот: в ней ключ доступа.") : null), kindBox,
       h("div", { class: "check-row" }, checkBtn, preview), nameField,
       // 0.4.6: under «Дополнительно», not level with the name: it is not the fix for a link that «does not work».
-      h("details", { class: "more", open: c.allow_insecure || /[?&](allowInsecure|insecure)=(1|true)/i.test(c.link || "") ? true : null }, h("summary", {}, T("Дополнительно")),
+      h("details", { class: "more", open: c.allow_insecure || c.reality_pq || /[?&](allowInsecure|insecure)=(1|true)/i.test(c.link || "") ? true : null }, h("summary", {}, T("Дополнительно")),
+        ...realityPq(c),
         bCheck(c, "allow_insecure", T("Разрешить небезопасное: без проверки сертификата или без шифрования")),
         h("div", { class: "hint pull-up" }, T("Только для своего сервера с самоподписанным сертификатом: без проверки трафик можно перехватить."))));
   } else if (c.type === "wireguard") {
@@ -209,7 +210,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     c.patch_text = c.patch_text ?? (c.patch && Object.keys(c.patch).length ? JSON.stringify(c.patch, null, 2) : "");
     const key = isNew ? null : subKey(null, { shared: true, name: orig.name });
     const known = key && (S.status.subscriptions || {})[key];
-    const advanced = c.user_agent !== HAPP_UA || c.update_interval !== "1h" || c.hwid || c.prefix || c.suffix || c.rename || c.patch_text || c.allow_insecure;
+    const advanced = c.user_agent !== HAPP_UA || c.update_interval !== "1h" || c.hwid || c.prefix || c.suffix || c.rename || c.patch_text || c.allow_insecure || c.reality_pq;
     // A loaded subscription opens on what the router has, not on «Вставьте и нажмите…».
     const lastErr = key && (S.subErr[key] || (known && known.error));
     if (known && known.updated) {
@@ -243,6 +244,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         h("div", { class: "row" }, field(T("Префикс имён"), bText(c, "prefix")), field(T("Суффикс имён"), bText(c, "suffix"))),
         field(T("Переименование"), bArea(c, "rename", { class: "ta-2", placeholder: T("^HK-(.*)$ => Гонконг $1\n🇩🇪 => DE") }), T("«шаблон => замена» по строке, регулярные выражения.")),
         field(T("JSON-правка серверов"), bArea(c, "patch_text", { "data-field": "patch", class: "ta-3", placeholder: '{"tls": {"utls": {"enabled": true, "fingerprint": "chrome"}}}' }), T("Сливается с каждым сервером; null удаляет поле.")),
+        ...realityPq(c),
         bCheck(c, "allow_insecure", T("Разрешить небезопасные серверы: без проверки сертификата или без шифрования"))),
       known && known.updated ? h("div", { class: "toolbar wrap mt-12" }, h("span", { class: "muted" }, T("Загрузить серверы подписки снова, не дожидаясь расписания:")),
         h("button", { class: "btn small", type: "button", onclick: async (e) => {
@@ -279,7 +281,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         if (!c.url.startsWith("https://")) throw new FieldError("url", T("Нужен https-адрес подписки"));
         if (!c.name) { c.name = nameFromUrl(c.url); nameInput.value = c.name; }
         // Downloaded once more only when the address or what shapes the names changed since the last check.
-        const same = checked === JSON.stringify(subPayload(c)) || (!isNew && JSON.stringify(subPayload(c)) === JSON.stringify(subPayload(orig)));
+        const same = checked === subShape(c) || (!isNew && subShape(c) === subShape(orig));
         if (!force && !same) {
           hold(checkBtn);
           const ok = await check().finally(() => release(checkBtn));
@@ -299,6 +301,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       if (c.type === "link") c.link = String(c.link || "").trim();
       if (c.type === "wireguard") c.conf = String(c.conf || "").trim() + "\n";
       if (!c.allow_insecure) delete c.allow_insecure;
+      if (!c.reality_pq || (c.type !== "link" && c.type !== "subscription")) delete c.reality_pq;
       if (isNew) w.connections.push(c); else w.connections[w.connections.indexOf(orig)] = c;
       if (isNew && st.onAdd) st.onAdd(c);
       // The sections follow a renamed shared server.
@@ -317,6 +320,19 @@ function newHwid() {
   const a = new Uint8Array(8); crypto.getRandomValues(a);
   return "unikop-" + [...a].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
+// 0.5.2: «REALITY для новых серверов» of a link or a subscription: the key share servers on Xray 26.9+
+// require and the core sends only when asked to. Off unless needed: a server older than 25.6 fails with it.
+function realityPq(c) {
+  const official = S.core && S.core.current === "sing-box";
+  return [bCheck(c, "reality_pq", T("REALITY для новых серверов (Xray 26.9 и новее)")),
+    h("div", { class: "hint pull-up" }, T("Включите, если серверы с REALITY не отвечают, а в других приложениях работают. Серверы на Xray старше 25.6 с этой настройкой могут перестать отвечать.")
+      + (official ? " " + T("Действует только с ядром sing-box-extended: Настройки → Система → Ядро.") : ""))];
+}
+
+// What a subscription was checked with. 0.5.2: without the REALITY switch — it changes neither the names
+// nor the count, so turning it does not ask the provider for the list once more.
+const subShape = (c) => { const o = subPayload(c); delete o.reality_pq; return JSON.stringify(o); };
+
 function hwidRow(c, after) {
   const input = bText(c, "hwid", { "data-focus-key": "sub-hwid", "aria-label": T("ID устройства (HWID)"), spellcheck: "false", autocomplete: "off",
     placeholder: T("ID из приложения провайдера — или «Создать»"),
@@ -1196,6 +1212,11 @@ function errDiagnosis(e) {
     [/canceled/i, "site", T("Устройство не дождалось соединения"), T("Приложение само отменило попытку — обычно вслед за медленным или заблокированным адресом рядом в журнале.")],
     // The server side opened; telling the device so failed: it had already gone. Not the server's fault.
     [/report handshake success/i, "site", T("Устройство не дождалось ответа"), T("Соединение через сервер открылось, но устройство к этому времени уже закрыло своё. Обычно это не проблема; если таких много — проверьте связь устройства с роутером.")],
+    // 0.5.2: the server answered as the site it hides behind: a wrong key or SNI, or a new server that
+    // wants the key share the core sends only when asked to
+    [/reality verification failed/i, "server", T("Сервер не принял REALITY") + via, S.core && S.core.current === "sing-box"
+      ? T("Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): с такими работает ядро sing-box-extended (Настройки → Система → Ядро) с настройкой «REALITY для новых серверов».")
+      : T("Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): тогда включите у него или у его подписки «REALITY для новых серверов» в «Дополнительно».")],
     [/tls|handshake|certificate|x509|reality/i, "server", T("Ошибка шифрования") + via, T("Обычно это неверные настройки сервера (SNI, ключ, Reality) или подмена трафика по пути.")],
     [/authenticat|unauthori[sz]ed|invalid user|bad password|uuid/i, "server", T("Сервер не принял ключ") + via, T("Неверный пароль или UUID, либо подписка истекла.")],
     [/refused/i, srv ? "server" : "site", srv ? T("Сервер «") + srv + T("» отказал в соединении") : T("Адрес отказал в соединении"), T("Сервер перегружен, не пускает к этому сайту или не работает на этом порту.")],

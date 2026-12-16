@@ -630,7 +630,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             forkop = needs_forkop(link)
             if forkop:
                 name, scheme, server, port = link_summary(link)
-                check_forkop_link(link, bool(body.get("allow_insecure")))
+                check_forkop_link(link, bool(body.get("allow_insecure")), core.current_core())
         except LinkError as exc:
             raise UnikopError(str(exc))
         if forkop:

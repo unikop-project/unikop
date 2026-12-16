@@ -110,7 +110,7 @@ def tree(value, key=None):
 def _connection(c):
     """A server of a section or of «Серверы»: its kind and format, never its address or keys."""
     out = {k: v for k, v in c.items() if k in ("name", "type", "update_interval", "filter", "prefix", "suffix",
-                                              "allow_insecure", "user_agent", "enabled")}
+                                              "allow_insecure", "reality_pq", "user_agent", "enabled")}
     if c.get("link"):
         try:
             from .formats import link_format

@@ -114,7 +114,7 @@ tar -xzf unikop-0.5.1.tar.gz && python3 unikop/tools/preflight.py
 curl -fsSL https://github.com/unikop-project/unikop/releases/download/v0.5.1/install.sh | sh
 ```
 
-`install.sh` релиза знает свою версию и SHA-256 архива: скачивает `unikop-<версия>.tar.gz` этого релиза и сверяет хеш. Всё ставится в `/data/unikop`. Ядро (sing-box-extended 1.14.6-extended-2.7.4) скачивается с GitHub автора и тоже проверяется по SHA-256 (`unikop core ensure`). Если на шлюзе уже выбрано другое ядро, обновление его не меняет.
+`install.sh` релиза знает свою версию и SHA-256 архива: скачивает `unikop-<версия>.tar.gz` этого релиза и сверяет хеш. Всё ставится в `/data/unikop`. Ядро (sing-box-extended 1.14.9-extended-2.7.5) скачивается с GitHub автора и тоже проверяется по SHA-256 (`unikop core ensure`). Если на шлюзе уже выбрано другое ядро, обновление его не меняет.
 
 **Если GitHub с роутера недоступен или очень медленный** — зеркало и (или) HTTP-прокси:
 
@@ -231,6 +231,8 @@ unikop wg-conf main -o /tmp/main.conf     # .conf для UniFi
 
 Это проверка самого ядра и того, как unikop переводит ссылки. Совместимость с серверами на Xray-core (3x-ui, Marzban) здесь не проверялась. На шлюзе проверен только VLESS REALITY. gRPC в этой сборке ядра — облегчённая реализация sing-box (без тега `with_grpc`), она рассчитана на совместимость с серверами Xray.
 
+**REALITY и серверы на новом Xray.** С сентября 2026 года серверы REALITY на Xray 26.9 и новее принимают только подключения с постквантовым обменом ключами (X25519MLKEM768). sing-box-extended отправляет его, только если попросить, поэтому такие серверы «не отвечают», хотя в других приложениях работают. У ссылки и у подписки в «Дополнительно» есть переключатель «REALITY для новых серверов» (`"reality_pq": true`): он включает обмен для всех их серверов с REALITY, в том числе REALITY + xhttp. Обмен есть только у отпечатков chrome, firefox и safari, поэтому другой `fp` из ссылки (ios, edge, android, qq, 360, random) при включённом переключателе заменяется на chrome. По умолчанию выключен: серверы на Xray старше 25.6 с ним могут перестать отвечать. Действует с ядром sing-box-extended; у официального sing-box 1.13 такой настройки нет (панель предупредит), sing-box-forkop отправляет обмен всегда. Проверено на одной машине с Xray-core сервером: extended 2.7.4 и 2.7.5 против Xray 26.2.6, 26.9.9 и 26.11.9 — REALITY + TCP (с Vision и без) и REALITY + xhttp, в том числе со ссылками с `fp=ios`, `edge` и `android`.
+
 Не поддерживаются, такие серверы пропускаются с предупреждением:
 
 - VMess и Trojan поверх xhttp. Парсер ссылок ядра читает xhttp только у VLESS, а такую ссылку набирает как обычный VMess/Trojan поверх TLS, и сервер её не принимает (проверено на стенде);
@@ -246,6 +248,7 @@ unikop wg-conf main -o /tmp/main.conf     # .conf для UniFi
 - REALITY: нужен SNI и ключ `pbk` ровно из 43 символов base64url;
 - `flow=xtls-rprx-vision` — только для raw TCP с TLS или REALITY;
 - без `fp` TLS маскируется под Chrome; `fp=none` выключает маскировку;
+- xhttp с ядром sing-box-extended: `mode` — один из auto, packet-up, stream-up, stream-one; `extra` — JSON-объект без `Host` в `headers` (ядро из-за такой ссылки не запускает весь конфиг);
 - поля TUIC и Hysteria2 проверяются на допустимые значения.
 
 Небезопасные подключения отклоняются, пока у подключения или подписки не включено «Разрешить небезопасное» (`"allow_insecure": true`):
@@ -264,7 +267,7 @@ python3 unikop/tools/diag-sub.py
 
 | Ядро | Версия | Для чего |
 |---|---|---|
-| `extended` | [sing-box-extended](https://github.com/shtorm-7/sing-box-extended) 1.14.6-extended-2.7.4 | по умолчанию; одно ядро со встроенными AmneziaWG (и 2.0) и xhttp; работает в своём сетевом пространстве |
+| `extended` | [sing-box-extended](https://github.com/shtorm-7/sing-box-extended) 1.14.9-extended-2.7.5 | по умолчанию; одно ядро со встроенными AmneziaWG (и 2.0) и xhttp; работает в своём сетевом пространстве |
 | `sing-box` | [sing-box](https://github.com/SagerNet/sing-box) 1.13.21, официальная сборка | альтернатива, скачивается при выборе |
 | `forkop` | [sing-box-forkop](https://github.com/ushan0v/sing-box-forkop) 1.14.4-r1, base | скачивается вместе с `sing-box`, если есть серверы AmneziaWG или xhttp |
 

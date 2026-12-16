@@ -202,7 +202,7 @@ def demo_journal(run):
         returncode = 0
 
     lines = [
-        ("unikop.service", 6, "+0300 2026-12-04 10:00:00 INFO sing-box started (1.14.6-extended-2.7.4)"),
+        ("unikop.service", 6, "+0300 2026-12-04 10:00:00 INFO sing-box started (1.14.9-extended-2.7.5)"),
         ("unikop-maint.service", 6, "подписка «Заблокированное/Провайдер»: 2 сервера"),
         ("unikop.service", 6, "+0300 2026-12-04 10:00:00 WARN [1234 0ms] outbound/vless[Заблокированное/NL]: "
                               "connection upload closed: broken pipe"),
@@ -245,10 +245,10 @@ def demo_updates(run):
     rel["body"] = "### Добавлено\n- Обновление из панели\n\n### Исправлено\n- Меню в стиле UniFi"
     real_fetch = core.fetch_bytes
 
-    def fetch(req, limit, timeout, deadline, via_proxy=False):
+    def fetch(req, limit, timeout, deadline, via_proxy=False, **kw):
         url = req.full_url
         if "api.github.com" not in url:
-            return real_fetch(req, limit, timeout, deadline, via_proxy)
+            return real_fetch(req, limit, timeout, deadline, via_proxy, **kw)
         if "releases?" in url:
             return json.dumps([rel]).encode()
         head = "3f9c2e1" + "0" * 33
@@ -270,7 +270,7 @@ def demo_updates(run):
     def wrapped(*args, check=True, timeout=None):
         if args and args[0] == "systemd-run":
             def work():
-                for line in ("== установка unikop " + nv, "код: из локальной копии", "sing-box 1.14.6 · extended 2.7.4: уже установлено"):
+                for line in ("== установка unikop " + nv, "код: из локальной копии", "sing-box 1.14.9 · extended 2.7.5: уже установлено"):
                     _t.sleep(1.5)
                     with open(update._p("log"), "a") as f:
                         f.write(line + "\n")

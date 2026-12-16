@@ -693,13 +693,95 @@ def _with_query(link, key, value):
     return base + ("&" if "?" in base else "?") + key + "=" + value + hsep + frag
 
 
+# 0.5.2: uTLS fingerprints whose ClientHello carries the X25519MLKEM768 key share. The option of
+# «REALITY для новых серверов» only keeps the share a hello has: with ios, edge, android, qq or 360 there
+# is none to keep, and random(ized) may pick such a hello. Checked against Xray 26.11.9.
+PQ_FINGERPRINTS = ("chrome", "firefox", "safari")
+
+
+def reality_pq_link(link):
+    """0.5.2: a REALITY + xhttp link for sing-box-extended's own parser, with the post-quantum key share
+    turned on — «REALITY для новых серверов». The parser reads it from the query (parser/link/vless.go);
+    a link that already says so, either way, keeps its own word (a link for an outbound of ours never had
+    it read: there only the switch speaks). A fingerprint without the share becomes chrome. For a checked
+    link (check_forkop_link): VLESS, security= and fp= canonical."""
+    q = _query(urlsplit(link))
+    if q.get("security") != "reality" or "support-x25519mlkem768" in q or "support_x25519mlkem768" in q:
+        return link
+    if q.get("fp") not in PQ_FINGERPRINTS:
+        base, hsep, frag = link.partition("#")
+        link = re.sub(r"([?&]fp=)[^&]*", r"\1chrome", base, count=1) + hsep + frag
+    return _with_query(link, "support-x25519mlkem768", "true")
+
+
+XHTTP_MODES = ("auto", "packet-up", "stream-up", "stream-one")
+
+
+def _check_xhttp_params(q, scheme):
+    """0.5.2: what sing-box-extended's link parser refuses in mode= and extra= since 2.7.5 — and one refused
+    link is a config that does not start (2.7.4 read past these). Its own rules: parser/link/vless.go and
+    option/v2ray_transport.go (Validate)."""
+    mode, extra, fields = q.get("mode", ""), q.get("extra", ""), {}
+    if extra:
+        text = extra  # JSON as it is, or base64 of it: the parser tries base64 first
+        b64 = extra.replace(" ", "-").replace("/", "_").replace("+", "-").replace("=", "")
+        if re.fullmatch(r"[A-Za-z0-9_-]+", b64) and len(b64) % 4 != 1:
+            try:
+                text = base64.urlsafe_b64decode(b64 + "=" * (-len(b64) % 4)).decode("utf-8")
+            except ValueError:
+                text = extra
+        try:
+            fields = json.loads(text)
+        except ValueError:
+            fields = None
+        if not isinstance(fields, dict):
+            raise LinkError(tr("%s: параметр extra у xhttp — не JSON-объект") % scheme)
+        headers = fields.get("headers")
+        if isinstance(headers, dict) and any(str(k).lower() == "host" for k in headers):
+            raise LinkError(tr("%s: в extra.headers у xhttp не может быть Host — для него есть параметр host") % scheme)
+        if not mode and isinstance(fields.get("mode"), str):
+            mode = fields["mode"]
+    if mode and mode not in XHTTP_MODES:
+        raise LinkError(tr("%s: режим xhttp mode=%s ядро не знает") % (scheme, mode[:20]))
+    download = next((fields[k] for k in ("download_settings", "downloadSettings", "download") if fields.get(k) is not None), None)
+    # The separate download leg (parser/link/xhttp.go): the plain mistakes, not every field of it
+    bad = LinkError(tr("%s: в extra у xhttp неверные настройки download (downloadSettings)") % scheme)
+    if any(k in fields and fields[k] is None for k in ("download_settings", "downloadSettings")):
+        raise bad
+    if download is None:
+        return
+    if mode == "stream-one":
+        raise LinkError(tr("%s: у xhttp в режиме stream-one не бывает отдельного download") % scheme)
+    if not isinstance(download, dict):
+        raise bad
+
+    def get(name, alias):
+        return download.get(name, download.get(alias)) if alias else download.get(name)
+    names = (("server", "address"), ("server_port", "port"), ("security", ""), ("tls", ""), ("tls_settings", "tlsSettings"),
+             ("reality_settings", "realitySettings"), ("xhttp_settings", "xhttpSettings"), ("splithttp_settings", "splithttpSettings"))
+    if any(k in download and download[k] is None for pair in names for k in pair if k):
+        raise bad
+    port = get("server_port", "port")
+    if port is not None and not (str(port).isdigit() and 0 < int(str(port)) < 65536):
+        raise bad
+    reality, security = get("reality_settings", "realitySettings"), get("security", "")
+    if security not in (None, "", "none", "tls", "reality"):
+        raise bad
+    if security == "reality" or (not security and get("tls_settings", "tlsSettings") is None and reality is not None):
+        if not isinstance(reality, dict) or not (reality.get("public_key") or reality.get("publicKey") or reality.get("password")):
+            raise bad
+        if not reality.get("fingerprint"):  # «uTLS is required by reality client»
+            raise bad
+
+
 @_guarded
-def check_forkop_link(link, allow_insecure=False):
+def check_forkop_link(link, allow_insecure=False, core=None):
     """An xhttp link goes to sing-box-forkop's own parser as it is, so it passes the same checks a
     link for sing-box does first (insecure TLS, REALITY key and id, no encryption, refused hardening
     options). Returns the link to hand on: Trojan without security= gets security=tls, and TLS or
     REALITY without fp= gets fp=chrome — what parse_link does too (REALITY needs uTLS: without a
-    fingerprint sing-box-extended refuses the link)."""
+    fingerprint sing-box-extended refuses the link). core "extended": its parser's own rules for mode=
+    and extra= too (sing-box-forkop reads past what it does not know)."""
     link = link.strip()
     scheme = link.split("://", 1)[0].lower()
     if scheme != "vless":
@@ -731,6 +813,8 @@ def check_forkop_link(link, allow_insecure=False):
     _refuse_unsupported_security(q, scheme)
     if _first(q, "flow"):
         raise LinkError(tr("%s: flow не работает с xhttp") % scheme)
+    if core == "extended":
+        _check_xhttp_params(q, scheme)
     if scheme == "trojan" and not q.get("security"):
         q["security"] = "tls"
     out = {}

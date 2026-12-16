@@ -324,6 +324,12 @@ def _check_connection(c, seen, where, types):
         raise ModelError(tr("%s: два сервера с именем %r") % (where, cname))
     seen.add(cname)
     c["name"] = cname
+    # 0.5.2: «REALITY для новых серверов» — a yes or nothing, of a link or a subscription only
+    pq = c.get("reality_pq")
+    if pq is not None and not isinstance(pq, bool):
+        raise ModelError(tr("%s: у сервера %r «REALITY для новых серверов» (reality_pq) — не true/false") % (where, cname))
+    if not pq or ctype not in ("link", "subscription"):
+        c.pop("reality_pq", None)
     if ctype == "json":
         from .generator import ConfigError, check_outbound
         try:
@@ -335,7 +341,8 @@ def _check_connection(c, seen, where, types):
 
 
 def _same_server(a, b):
-    strip = lambda c: {k: v for k, v in c.items() if k not in ("name", "shared")}
+    # 0.5.2: "reality_pq": false is the same as none (it is dropped once the server is checked)
+    strip = lambda c: {k: v for k, v in c.items() if k not in ("name", "shared") and not (k == "reality_pq" and v is False)}
     return strip(a) == strip(b)
 
 

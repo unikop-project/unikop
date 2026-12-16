@@ -29,6 +29,11 @@ from unikop.wgkeys import keypair  # noqa: E402
 
 SS = "ss://YWVzLTI1Ni1nY206cGFzc3dvcmQ@de.example.com:8388#DE"
 HY2 = "hysteria2://secret@hy.example.com:443?sni=hy.example.com#HY"
+# 0.5.2: REALITY servers for «REALITY для новых серверов» (the key is a test one, of no server)
+_REALITY = "vless://11111111-2222-4333-8444-555555555555@%s:443?security=reality&sni=example.com&sid=0123abcd" \
+           "&pbk=VBLTFurPATdgnowsUgJCSRUPVRoNABSz8_is59-Usjs&%s"
+REALITY_TCP = _REALITY % ("re.example.com", "type=tcp&flow=xtls-rprx-vision#RE")
+REALITY_XHTTP = _REALITY % ("rx.example.com", "type=xhttp&path=%2Fx#RX")
 NOW = time.mktime((2026, 12, 14, 12, 0, 0, 0, 0, -1))  # a weekday at noon: the schedule scenarios
 
 
@@ -87,6 +92,18 @@ def scenarios():
         for s in c["sections"]:
             s["schedule"] = {"days": [(time.localtime(NOW).tm_wday + 1) % 7], "from": "09:00", "to": "18:00"}
     variant("schedule-off", schedule_off)
+
+    # 0.5.2: «REALITY для новых серверов» on. Extended gets the option (in the outbound, and in the xhttp
+    # link its own parser reads); the official sing-box must not get a field it refuses the config for.
+    def reality_pq(c):
+        s = _section(c, "connection")
+        for own in s["connections"]:
+            if own["type"] == "subscription":
+                own["reality_pq"] = True
+        s["connections"] = s["connections"] + [
+            {"type": "link", "name": "REALITY", "link": REALITY_TCP, "reality_pq": True},
+            {"type": "link", "name": "REALITY xhttp", "link": REALITY_XHTTP, "reality_pq": True}]
+    variant("reality-pq", reality_pq)
     return out
 
 
@@ -150,8 +167,9 @@ def main(argv=None):
             sp, spub = keypair()
             cp, cpub = keypair()
             keys[e["id"]] = {"server_private": sp, "server_public": spub, "client_private": cp, "client_public": cpub}
-        # the example's subscription, as if it had been downloaded: two servers
-        subs = {subscription_key("Заблокированное", "Провайдер", False): [SS, HY2]}
+        # the example's subscription, as if it had been downloaded
+        subs = {subscription_key("Заблокированное", "Провайдер", False): [
+            SS, HY2, REALITY_TCP.replace("#RE", "#P-RE"), REALITY_XHTTP.replace("#RX", "#P-RX")]}
         for title, cfg in scenarios():
             cfg["core"] = name
             folder = os.path.join(core.P.run, "lists-" + name)

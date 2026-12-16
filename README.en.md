@@ -114,7 +114,7 @@ On the gateway over SSH, as root, run the installer from a [release](https://git
 curl -fsSL https://github.com/unikop-project/unikop/releases/download/v0.5.1/install.sh | UNIKOP_LANG=en sh
 ```
 
-A release's `install.sh` knows its version and the archive's SHA-256: it downloads that release's `unikop-<version>.tar.gz` and checks the hash. Everything goes into `/data/unikop`. The core (sing-box-extended 1.14.6-extended-2.7.4) is downloaded from its author's GitHub and verified by SHA-256 as well (`unikop core ensure`). If the gateway already uses another core, an update keeps it.
+A release's `install.sh` knows its version and the archive's SHA-256: it downloads that release's `unikop-<version>.tar.gz` and checks the hash. Everything goes into `/data/unikop`. The core (sing-box-extended 1.14.9-extended-2.7.5) is downloaded from its author's GitHub and verified by SHA-256 as well (`unikop core ensure`). If the gateway already uses another core, an update keeps it.
 
 **If GitHub is unreachable or very slow from the router**, use a mirror and/or an HTTP proxy:
 
@@ -231,6 +231,8 @@ To repeat the check on a Linux computer (not the gateway): `python3 tools/format
 
 This checks the core itself and how unikop translates links. Compatibility with Xray-core servers (3x-ui, Marzban) was not checked here. On the gateway only VLESS REALITY has been checked. gRPC in this core build is sing-box's lightweight implementation (no `with_grpc` tag), which is meant to be compatible with Xray servers.
 
+**REALITY and servers on a new Xray.** Since September 2026, REALITY servers on Xray 26.9 and newer accept only connections with the post-quantum key exchange (X25519MLKEM768). sing-box-extended sends it only when asked to, so such servers "do not answer" although they work in other apps. A link and a subscription have a switch under "Advanced", "REALITY for new servers" (`"reality_pq": true`): it turns the exchange on for all their REALITY servers, REALITY + xhttp included. Only the chrome, firefox and safari fingerprints carry the exchange, so another `fp` of a link (ios, edge, android, qq, 360, random) becomes chrome while the switch is on. It is off by default: servers on Xray older than 25.6 may stop answering with it on. It works with the sing-box-extended core; the official sing-box 1.13 has no such option (the panel warns), and sing-box-forkop always sends the exchange. Checked on one machine with Xray-core as the server: extended 2.7.4 and 2.7.5 against Xray 26.2.6, 26.9.9 and 26.11.9 — REALITY + TCP (with and without Vision) and REALITY + xhttp, links with `fp=ios`, `edge` and `android` included.
+
 Not supported; such servers are skipped with a warning:
 
 - VMess and Trojan over xhttp. The core's link parser reads xhttp for VLESS only and dials such a link as plain VMess/Trojan over TLS, which the server rejects (checked on the test bench);
@@ -246,6 +248,7 @@ Links are checked on save, by the same rules for sing-box and for xhttp in sing-
 - REALITY: SNI is required, and the `pbk` key must be exactly 43 base64url characters;
 - `flow=xtls-rprx-vision` only with raw TCP and TLS or REALITY;
 - without `fp`, TLS looks like Chrome; `fp=none` turns that off;
+- xhttp with the sing-box-extended core: `mode` is one of auto, packet-up, stream-up, stream-one; `extra` is a JSON object without `Host` in `headers` (the core refuses the whole config for such a link);
 - TUIC and Hysteria2 fields are checked for allowed values.
 
 Unsafe connections are refused until the connection or subscription has "Allow unsafe" on (`"allow_insecure": true`):
@@ -264,7 +267,7 @@ The script asks for a link (one or several) or a subscription URL without echoin
 
 | Core | Version | Used for |
 |---|---|---|
-| `extended` | [sing-box-extended](https://github.com/shtorm-7/sing-box-extended) 1.14.6-extended-2.7.4 | the default; one core with AmneziaWG (2.0 too) and xhttp built in; runs in its own network namespace |
+| `extended` | [sing-box-extended](https://github.com/shtorm-7/sing-box-extended) 1.14.9-extended-2.7.5 | the default; one core with AmneziaWG (2.0 too) and xhttp built in; runs in its own network namespace |
 | `sing-box` | [sing-box](https://github.com/SagerNet/sing-box) 1.13.21, official build | an alternative, downloaded when chosen |
 | `forkop` | [sing-box-forkop](https://github.com/ushan0v/sing-box-forkop) 1.14.4-r1, base | downloaded with `sing-box` when there are AmneziaWG or xhttp servers |
 
