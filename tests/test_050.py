@@ -609,7 +609,8 @@ class SingboxCheckScenarios(unittest.TestCase):
                 for e in tool.base()["entries"]}
         seen, rules = {}, {}
         for title, cfg in tool.scenarios():
-            sb, _ = generate(cfg, keys, now=tool.NOW)
+            # 0.5.3: as the tool builds them for sing-box-extended, with the subscription downloaded
+            sb, _ = generate(dict(cfg, core="extended"), keys, tool.example_subs(), now=tool.NOW)
             seen[title] = json.dumps(sb)
             rules[title] = len(sb["route"]["rules"])
         self.assertGreaterEqual(len(seen), 10)
@@ -620,6 +621,12 @@ class SingboxCheckScenarios(unittest.TestCase):
         self.assertEqual(len(set(seen.values())), len(seen))  # each scenario changes the config
         self.assertLess(rules["schedule-off"], rules["example"])  # off now: no rules to its sections
         self.assertIn('"tag": "ut:', seen["schedule-off"])  # ...and still their servers
+        # «REALITY для новых серверов» for all of the subscription, then for all but P-RE
+        pq_on = lambda title: {o["tag"].split("/")[-1]: o["tls"]["reality"].get("support_x25519mlkem768", False)
+                               for o in json.loads(seen[title])["outbounds"]
+                               if o["tag"].endswith("/P-RE") and "reality" in o.get("tls", {})}
+        self.assertEqual(pq_on("reality-pq"), {"P-RE": True})
+        self.assertEqual(pq_on("reality-pq-some"), {"P-RE": False})
 
 
 if __name__ == "__main__":

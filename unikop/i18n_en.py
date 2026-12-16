@@ -474,6 +474,7 @@ EN = {
     "%s: поле %s не разрешено — ядро не читает файлы и не запускает программы": "%s: field %s is not allowed: the core does not read files or run programs",
     "сервер %r": "server %r",
     "подписка %r: patch": "subscription %r: patch",
+    "подписка %r: «REALITY для новых серверов»": "subscription %r: \"REALITY for new servers\"",
     "подписка %r: patch не может менять type": "subscription %r: patch cannot change type",
     "подписка %r: поле %s в patch не разрешено — ядро не читает файлы и не запускает программы": "subscription %r: field %s in patch is not allowed: the core does not read files or run programs",
     "%s: tcp с headerType=http поверх TLS не поддерживается sing-box": "%s: tcp with headerType=http over TLS is not supported by sing-box",

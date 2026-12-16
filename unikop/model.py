@@ -330,6 +330,10 @@ def _check_connection(c, seen, where, types):
         raise ModelError(tr("%s: у сервера %r «REALITY для новых серверов» (reality_pq) — не true/false") % (where, cname))
     if not pq or ctype not in ("link", "subscription"):
         c.pop("reality_pq", None)
+    # 0.5.3: which servers of a subscription it is for — a filter like «Фильтр серверов»; «все» is said by
+    # none. Dropped unchecked where it means nothing; check_subscription checks the one that stays.
+    if not reality_pq_filter_kept(c):
+        c.pop("reality_pq_filter", None)
     if ctype == "json":
         from .generator import ConfigError, check_outbound
         try:
@@ -340,9 +344,23 @@ def _check_connection(c, seen, where, types):
         check_subscription(c, cname)
 
 
+def reality_pq_filter_kept(c):
+    """0.5.3: does the server's reality_pq_filter say anything (the switch on, a subscription, not «все»)?"""
+    pf = c.get("reality_pq_filter")
+    return (bool(c.get("reality_pq")) and c.get("type") == "subscription" and bool(pf)
+            and not (isinstance(pf, dict) and pf.get("mode", "all") == "all"))
+
+
+def check_reality_pq_filter(c, cname):
+    if reality_pq_filter_kept(c):
+        _check_filter(c["reality_pq_filter"], tr("подписка %r: «REALITY для новых серверов»") % cname)
+
+
 def _same_server(a, b):
-    # 0.5.2: "reality_pq": false is the same as none (it is dropped once the server is checked)
-    strip = lambda c: {k: v for k, v in c.items() if k not in ("name", "shared") and not (k == "reality_pq" and v is False)}
+    # 0.5.2: "reality_pq": false is the same as none (it is dropped once the server is checked);
+    # 0.5.3: so is a reality_pq_filter that says nothing
+    strip = lambda c: {k: v for k, v in c.items() if k not in ("name", "shared") and not (k == "reality_pq" and v is False)
+                       and not (k == "reality_pq_filter" and not reality_pq_filter_kept(c))}
     return strip(a) == strip(b)
 
 
@@ -424,6 +442,7 @@ def check_subscription(c, cname):
         raise ModelError(tr("подписка %r: нужен https-адрес или путь к файлу в %s") % (cname, LOCAL_DIR))
     parse_rename(c.get("rename", ""))
     _check_filter(c["filter"], tr("подписка %r") % cname)
+    check_reality_pq_filter(c, cname)
 
 
 # ---------------------------------------------------------------- normalize / validate

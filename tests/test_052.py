@@ -254,6 +254,114 @@ class Model(unittest.TestCase):
         self.assertNotIn("reality_pq", self.one(type="json", outbound=ob, reality_pq=True))
 
 
+class SomeServers(unittest.TestCase):
+    """0.5.3: «REALITY для новых серверов» for some servers of a subscription — one list can hold servers on new
+    Xray, which need the key share, and on old Xray, which stop answering with it."""
+    LINKS = [TCP.replace("#de", "#new"), TCP.replace("#de", "#old"), XH.replace("#fi", "#old-xh")]
+
+    def nodes(self, f, core="extended", **conn):
+        out = subscription_nodes(dict({"name": "sub", "reality_pq": True, "reality_pq_filter": f}, **conn),
+                                 self.LINKS, [], core)
+        return {name: payload for name, _, payload in out}
+
+    def on(self, payload):
+        return PARAM in payload if isinstance(payload, str) else pq(payload) is True  # xhttp: a link for the parser
+
+    def test_all_but(self):
+        got = self.nodes({"mode": "except", "exclude": ["old"], "exclude_regex": "-xh$"})
+        self.assertEqual({n: self.on(p) for n, p in got.items()}, {"new": True, "old": False, "old-xh": False})
+
+    def test_only(self):
+        got = self.nodes({"mode": "only", "include": ["new"]})
+        self.assertEqual({n: self.on(p) for n, p in got.items()}, {"new": True, "old": False, "old-xh": False})
+
+    def test_case_blind_pattern_as_in_go(self):
+        got = self.nodes({"mode": "only", "include_regex": "(?i)^NEW$"})
+        self.assertEqual({n: self.on(p) for n, p in got.items()}, {"new": True, "old": False, "old-xh": False})
+
+    def test_names_after_prefix_as_the_tiles_show_them(self):
+        got = self.nodes({"mode": "except", "exclude": ["DE old"]}, prefix="DE ")
+        self.assertEqual({n: self.on(p) for n, p in got.items()}, {"DE new": True, "DE old": False, "DE old-xh": True})
+
+    def test_no_filter_is_all(self):
+        got = self.nodes(None)
+        self.assertTrue(all(self.on(p) for p in got.values()))
+
+    def test_switch_off_the_filter_does_nothing(self):
+        got = self.nodes({"mode": "only", "include": ["new"]}, reality_pq=False)
+        self.assertFalse(any(self.on(p) for p in got.values()))
+
+    def test_the_official_core_is_warned_only_for_servers_it_is_for(self):
+        warnings = []
+        subscription_nodes({"name": "sub", "reality_pq": True, "reality_pq_filter": {"mode": "only", "include": ["x"]}},
+                           self.LINKS[:2], warnings, "sing-box")
+        self.assertFalse([w for w in warnings if "REALITY" in w])
+
+    def sub(self, **conn):
+        c = cfg("extended", on=False)
+        c["sections"][0]["connections"] = [dict({"type": "subscription", "name": "sub", "url": "https://sub.example/x"}, **conn)]
+        return normalize(c)["servers"][0]
+
+    def test_model_keeps_it_only_where_it_means_something(self):
+        f = {"mode": "except", "exclude": ["old"]}
+        self.assertEqual(self.sub(reality_pq=True, reality_pq_filter=f)["reality_pq_filter"], f)
+        self.assertNotIn("reality_pq_filter", self.sub(reality_pq=True, reality_pq_filter={"mode": "all"}))
+        self.assertNotIn("reality_pq_filter", self.sub(reality_pq_filter=f))  # the switch is off
+        link = self.sub(type="link", link=TCP, reality_pq=True, reality_pq_filter=f)
+        self.assertNotIn("reality_pq_filter", link)
+
+    def test_model_refuses_a_bad_filter(self):
+        for bad in ({"mode": "some"}, {"mode": "only", "include_regex": "("}, ["old"]):
+            with self.assertRaises(ModelError, msg=repr(bad)) as e:
+                self.sub(reality_pq=True, reality_pq_filter=bad)
+            self.assertIn("REALITY", str(e.exception))
+
+    # review of 0.5.3
+    def test_servers_that_share_a_name_are_told_apart_as_the_tiles_do(self):
+        links = [TCP.replace("#de", "#DE"), TCP.replace("#de", "#DE"), TCP.replace("#de", "#DE")]
+        run = lambda f: [self.on(p) for _, _, p in subscription_nodes(
+            {"name": "sub", "reality_pq": True, "reality_pq_filter": f}, links, [], "extended")]
+        self.assertEqual(run({"mode": "except", "exclude": ["DE #2"]}), [True, False, True])
+        self.assertEqual(run({"mode": "except", "exclude": ["DE"]}), [False, False, False])
+        self.assertEqual(run({"mode": "only", "include": ["DE #3"]}), [False, False, True])
+        self.assertEqual(run({"mode": "only", "include": ["DE"]}), [True, True, True])
+
+    def test_a_pattern_left_with_the_switch_off_is_not_compiled(self):
+        conn = {"name": "sub", "reality_pq": False, "reality_pq_filter": {"mode": "except", "exclude_regex": "("}}
+        self.assertEqual(len(subscription_nodes(conn, self.LINKS, [], "extended")), 3)
+        self.assertNotIn("reality_pq_filter", self.sub(reality_pq_filter={"mode": "only", "include_regex": "("}))
+
+    def test_a_filter_that_says_nothing_is_the_same_server(self):
+        sub = {"type": "subscription", "name": "sub", "url": "https://sub.example/x"}
+        for first, second in ((sub, dict(sub, reality_pq_filter={"mode": "except", "exclude": ["a"]})),  # switch off
+                              (dict(sub, reality_pq=True), dict(sub, reality_pq=True, reality_pq_filter={"mode": "all"}))):
+            c = cfg("extended", on=False)
+            c["sections"] = [{"name": "x", "destinations": "a.com", "connections": [dict(first)]},
+                             {"name": "y", "destinations": "b.com", "connections": [dict(second)]}]
+            self.assertEqual([s["name"] for s in normalize(c)["servers"]], ["sub"], second)
+
+    def test_the_preview_names_a_bad_pattern_from_the_cache_too(self):
+        import tempfile
+        from unikop import core
+        with tempfile.TemporaryDirectory() as tmp:
+            core.set_root(tmp)
+            os.makedirs(os.path.dirname(core.sub_path("k")), exist_ok=True)
+            with open(core.sub_path("k"), "w") as f:
+                f.write("\n".join(self.LINKS))
+            conn = {"type": "subscription", "name": "sub", "url": "https://sub.example/x", "reality_pq": True,
+                    "reality_pq_filter": {"mode": "except", "exclude_regex": "("}}
+            with self.assertRaises(core.UnikopError) as e:
+                core.preview_subscription(conn, "k")
+            self.assertIn("REALITY", str(e.exception))
+            conn["reality_pq_filter"]["exclude_regex"] = "old"
+            self.assertEqual(core.preview_subscription(conn, "k")["nodes"], 3)
+
+    def test_the_diagnostic_archive_shows_it(self):
+        from unikop import diag
+        f = {"mode": "except", "exclude": ["old"]}
+        self.assertEqual(diag._connection({"type": "subscription", "name": "s", "reality_pq": True, "reality_pq_filter": f})["reality_pq_filter"], f)
+
+
 class English(unittest.TestCase):
     def test_messages_are_translated(self):
         i18n.set_language("en")

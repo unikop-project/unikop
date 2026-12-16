@@ -685,15 +685,17 @@ def preview_subscription(conn, cached_key=None, fetch=None):
     names left after rename, prefix/suffix and filter. cached_key: read the cached copy of that saved
     subscription instead of asking the provider (the panel's server picker)."""
     from .generator import subscription_nodes
-    from .model import ModelError, check_subscription
+    from .model import ModelError, check_reality_pq_filter, check_subscription
     conn = dict(conn) if isinstance(conn, dict) else {}
     conn["name"] = str(conn.get("name") or "").strip() or tr("подписка")
     cached = cached_key is not None and os.path.exists(sub_path(cached_key))
-    if not cached:
-        try:
+    try:
+        if not cached:
             check_subscription(conn, conn["name"])
-        except ModelError as exc:
-            raise UnikopError(str(exc))
+        else:  # 0.5.3: a bad pattern of the switch's filter is named, not a bare «missing )»
+            check_reality_pq_filter(conn, conn["name"])
+    except ModelError as exc:
+        raise UnikopError(str(exc))
     userinfo = None
     if cached:
         links, errs = _cached_links(cached_key), []

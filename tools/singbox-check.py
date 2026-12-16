@@ -104,7 +104,22 @@ def scenarios():
             {"type": "link", "name": "REALITY", "link": REALITY_TCP, "reality_pq": True},
             {"type": "link", "name": "REALITY xhttp", "link": REALITY_XHTTP, "reality_pq": True}]
     variant("reality-pq", reality_pq)
+
+    # 0.5.3: for some servers of a subscription only: the ones left out are built as without the switch
+    def reality_pq_some(c):
+        reality_pq(c)
+        for own in _section(c, "connection")["connections"]:
+            if own["type"] == "subscription":
+                own["reality_pq_filter"] = {"mode": "except", "exclude": ["P-RE"]}
+    variant("reality-pq-some", reality_pq_some)
     return out
+
+
+def example_subs():
+    """The example's subscription, as if it had been downloaded. 0.5.3: under the key of a shared server —
+    the model keeps every server in the shared list, and the section's key found nothing."""
+    return {subscription_key("Заблокированное", "Провайдер", True): [
+        SS, HY2, REALITY_TCP.replace("#RE", "#P-RE"), REALITY_XHTTP.replace("#RX", "#P-RX")]}
 
 
 def runner():
@@ -167,9 +182,7 @@ def main(argv=None):
             sp, spub = keypair()
             cp, cpub = keypair()
             keys[e["id"]] = {"server_private": sp, "server_public": spub, "client_private": cp, "client_public": cpub}
-        # the example's subscription, as if it had been downloaded
-        subs = {subscription_key("Заблокированное", "Провайдер", False): [
-            SS, HY2, REALITY_TCP.replace("#RE", "#P-RE"), REALITY_XHTTP.replace("#RX", "#P-RX")]}
+        subs = example_subs()
         for title, cfg in scenarios():
             cfg["core"] = name
             folder = os.path.join(core.P.run, "lists-" + name)

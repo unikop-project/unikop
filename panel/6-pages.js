@@ -244,7 +244,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         h("div", { class: "row" }, field(T("Префикс имён"), bText(c, "prefix")), field(T("Суффикс имён"), bText(c, "suffix"))),
         field(T("Переименование"), bArea(c, "rename", { class: "ta-2", placeholder: T("^HK-(.*)$ => Гонконг $1\n🇩🇪 => DE") }), T("«шаблон => замена» по строке, регулярные выражения.")),
         field(T("JSON-правка серверов"), bArea(c, "patch_text", { "data-field": "patch", class: "ta-3", placeholder: '{"tls": {"utls": {"enabled": true, "fingerprint": "chrome"}}}' }), T("Сливается с каждым сервером; null удаляет поле.")),
-        ...realityPq(c),
+        ...realityPq(c, async () => numberedNames(await allNames())),
         bCheck(c, "allow_insecure", T("Разрешить небезопасные серверы: без проверки сертификата или без шифрования"))),
       known && known.updated ? h("div", { class: "toolbar wrap mt-12" }, h("span", { class: "muted" }, T("Загрузить серверы подписки снова, не дожидаясь расписания:")),
         h("button", { class: "btn small", type: "button", onclick: async (e) => {
@@ -302,6 +302,8 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       if (c.type === "wireguard") c.conf = String(c.conf || "").trim() + "\n";
       if (!c.allow_insecure) delete c.allow_insecure;
       if (!c.reality_pq || (c.type !== "link" && c.type !== "subscription")) delete c.reality_pq;
+      const pqf = c.reality_pq && c.type === "subscription" ? filterClean(c.reality_pq_filter) : null;
+      if (pqf) c.reality_pq_filter = pqf; else delete c.reality_pq_filter;
       if (isNew) w.connections.push(c); else w.connections[w.connections.indexOf(orig)] = c;
       if (isNew && st.onAdd) st.onAdd(c);
       // The sections follow a renamed shared server.
@@ -322,16 +324,85 @@ function newHwid() {
 }
 // 0.5.2: «REALITY для новых серверов» of a link or a subscription: the key share servers on Xray 26.9+
 // require and the core sends only when asked to. Off unless needed: a server older than 25.6 fails with it.
-function realityPq(c) {
+// 0.5.3: names (source) — a subscription's servers: the switch can be for some of them only, the way
+// «Фильтр серверов» picks them, since one list can hold servers on new and on old Xray.
+function realityPq(c, names) {
   const official = S.core && S.core.current === "sing-box";
-  return [bCheck(c, "reality_pq", T("REALITY для новых серверов (Xray 26.9 и новее)")),
+  const box = h("div", {});
+  const paint = () => fill(box, c.reality_pq && names ? h("div", { class: "pq-for" },
+    filterBox(c, "reality_pq_filter", T("Для каких серверов подписки"), names),
+    h("div", { class: "hint pull-up" }, T("Если после включения один сервер перестал отвечать, а остальные заработали, — он на старом Xray: выберите «Все, кроме» и его."))) : null);
+  paint();
+  return [bCheck(c, "reality_pq", T("REALITY для новых серверов (Xray 26.9 и новее)"), paint),
     h("div", { class: "hint pull-up" }, T("Включите, если серверы с REALITY не отвечают, а в других приложениях работают. Серверы на Xray старше 25.6 с этой настройкой могут перестать отвечать.")
-      + (official ? " " + T("Действует только с ядром sing-box-extended: Настройки → Система → Ядро.") : ""))];
+      + (official ? " " + T("Действует только с ядром sing-box-extended: Настройки → Система → Ядро.") : "")), box];
+}
+// 0.5.3: a provider's servers that share a name, as the tiles show them: «DE», «DE #2» (generator.unique)
+function numberedNames(names) {
+  const n = {};
+  return names.map((x) => { n[x] = (n[x] || 0) + 1; return n[x] > 1 ? x + " #" + n[x] : x; });
+}
+// What a filter leaves in the config: only the fields of its mode, nothing for «Все».
+function filterClean(f) {
+  if (!f || !f.mode || f.mode === "all") return null;
+  const [list, rx] = f.mode === "only" ? ["include", "include_regex"] : ["exclude", "exclude_regex"];
+  const o = { mode: f.mode };
+  if ((f[list] || []).length) o[list] = f[list].slice();
+  if (String(f[rx] || "").trim()) o[rx] = String(f[rx]).trim();
+  return o;
+}
+// The router's name_filter (model.py) for a name: Go's (?i) at the start is the JS flag i. A pattern JS
+// cannot read matches nothing — the router checked it when it was saved.
+// 0.5.3: Python's \w and \d take any letter and digit, JS's only ASCII ones: with the u flag they become
+// Unicode classes; leading flags (?ims) become JS flags, \A and \Z the ends.
+function pyRegExp(p) {
+  const m = /^\(\?([imsx]+)\)/.exec(p);
+  if (m && m[1].includes("x")) return /$^/;  // verbose patterns are not worth porting: say nothing about them
+  const flags = m ? [...new Set(m[1])].join("") : "", body = m ? p.slice(m[0].length) : p;
+  const cls = { w: ["[\\p{L}\\p{N}_]", "\\p{L}\\p{N}_"], W: ["[^\\p{L}\\p{N}_]", null], d: ["\\p{Nd}", "\\p{Nd}"], D: ["\\P{Nd}", "\\P{Nd}"] };
+  let out = "", inClass = false;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (ch === "\\" && i + 1 < body.length) {
+      const nx = body[++i], c = cls[nx];
+      if (c && (inClass ? c[1] : c[0])) out += inClass ? c[1] : c[0];
+      else if (!inClass && nx === "A") out += "^";
+      else if (!inClass && nx === "Z") out += "$";
+      else out += ch + nx;
+      continue;
+    }
+    if (ch === "[" && !inClass) inClass = true;
+    else if (ch === "]" && inClass) inClass = false;
+    out += ch;
+  }
+  try { return new RegExp(out, flags + "u"); } catch (e) { /* an escape JS refuses with u, Python takes */ }
+  try { return new RegExp(body, flags); } catch (e) { return /$^/; }
+}
+// The router's name_filter (model.py) for a name. A pattern JS cannot read matches nothing — the router
+// checked it when it was saved.
+function nameFilterOk(f, name) {
+  if (!f || !f.mode || f.mode === "all") return true;
+  const exc = f.exclude_regex ? pyRegExp(f.exclude_regex) : null, inc = f.include_regex ? pyRegExp(f.include_regex) : null;
+  if ((f.exclude || []).includes(name) || (exc && exc.test(name))) return false;
+  if (f.mode === "only") return (f.include || []).includes(name) || !!(inc && inc.test(name));
+  return true;
+}
+// generator.reality_pq_for: a tile's «DE #2» is also «DE»; «DE» stands for all of them, «DE #2» for that one
+function realityPqFor(f, tileName) {
+  const base = String(tileName).replace(/ #\d+$/, "");
+  return f && f.mode === "only" ? nameFilterOk(f, base) || nameFilterOk(f, tileName) : nameFilterOk(f, base) && nameFilterOk(f, tileName);
 }
 
 // What a subscription was checked with. 0.5.2: without the REALITY switch — it changes neither the names
 // nor the count, so turning it does not ask the provider for the list once more.
-const subShape = (c) => { const o = subPayload(c); delete o.reality_pq; return JSON.stringify(o); };
+// 0.5.3: its own filter likewise, but for the patterns: a changed one goes through the router's check, which
+// names a bad one before it reaches the draft.
+const subShape = (c) => {
+  const o = subPayload(c), f = c.reality_pq ? filterClean(c.reality_pq_filter) : null;
+  delete o.reality_pq; delete o.reality_pq_filter;
+  if (f && (f.include_regex || f.exclude_regex)) o.reality_pq_rx = [f.include_regex || "", f.exclude_regex || ""];
+  return JSON.stringify(o);
+};
 
 function hwidRow(c, after) {
   const input = bText(c, "hwid", { "data-focus-key": "sub-hwid", "aria-label": T("ID устройства (HWID)"), spellcheck: "false", autocomplete: "off",
@@ -1206,13 +1277,19 @@ function realityPqOf(tag) {
   const own = conns.find((c) => c.name === name);
   if (own) return !!own.reality_pq;
   const subs = conns.filter((c) => c.type === "subscription");  // a subscription's server, named by the provider
-  return subs.length > 0 && subs.every((c) => c.reality_pq);
+  if (!subs.length) return false;
+  // 0.5.3: which subscription the server came from is not known here: when they disagree, null — not a guess
+  const on = subs.map((c) => !!c.reality_pq && realityPqFor(c.reality_pq_filter, name));
+  return on.every(Boolean) ? true : on.some(Boolean) ? null : false;
 }
 function realityCause(tag) {
   if (S.core && S.core.current === "sing-box")
     return T("Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): с такими работает ядро sing-box-extended (Настройки → Система → Ядро) с настройкой «REALITY для новых серверов».");
-  if (tag && realityPqOf(tag))
+  const pqOn = tag ? realityPqOf(tag) : false;
+  if (pqOn)
     return T("«REALITY для новых серверов» уже включена — значит, не подходят ключ (pbk), shortId или SNI ссылки: сверьте их с приложением, где сервер работает, или обновите подписку.");
+  if (pqOn === null)
+    return T("Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): проверьте у его подписки в «Дополнительно», действует ли для него «REALITY для новых серверов».");
   return T("Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): тогда включите у него или у его подписки «REALITY для новых серверов» в «Дополнительно».");
 }
 

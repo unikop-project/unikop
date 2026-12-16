@@ -231,6 +231,16 @@ def _reality_pq_warning(name):
               "настройка не действует") % name
 
 
+def reality_pq_for(f):
+    """0.5.3: (name, numbered) -> is «REALITY для новых серверов» on for that server. A provider's servers can
+    share a name; the panel shows the second «DE» as «DE #2», so either way of naming one is understood:
+    «DE» stands for all of them, «DE #2» for that one."""
+    ok = name_filter(f)
+    if (f or {}).get("mode", "all") == "only":
+        return lambda name, numbered: ok(name) or ok(numbered)
+    return lambda name, numbered: ok(name) and ok(numbered)
+
+
 def subscription_nodes(conn, links, warnings, core=None):
     """Raw links -> [(display name, kind, payload)] after rename, prefix/suffix and filter.
     kind "outbound" (payload: sing-box outbound) or "sidecar" (payload: a link for sing-box-forkop)."""
@@ -238,6 +248,10 @@ def subscription_nodes(conn, links, warnings, core=None):
     keep = name_filter(conn.get("filter"))
     allow = bool(conn.get("allow_insecure"))
     pq = bool(conn.get("reality_pq"))
+    # 0.5.3: which of its servers; all unless said. Built only when on: a pattern left there with the switch
+    # off is never compiled.
+    pq_for = reality_pq_for(conn.get("reality_pq_filter")) if pq else None
+    seen = {}  # name -> how many servers of the subscription had it so far
     pq_unused = False  # a REALITY server the chosen core cannot turn the key share on for
     out = []
     skipped = {}  # reason -> [servers, the first one's own message]: one line per reason, not per server
@@ -262,7 +276,9 @@ def subscription_nodes(conn, links, warnings, core=None):
         name = (conn.get("prefix", "") + name + conn.get("suffix", "")).replace("/", "∕").strip() or tr("сервер")
         if not keep(name):
             continue
-        if pq and core in REALITY_PQ_CORES:  # before the patch: what the patch says about it wins
+        seen[name] = seen.get(name, 0) + 1
+        on = pq and pq_for(name, "%s #%d" % (name, seen[name]) if seen[name] > 1 else name)
+        if on and core in REALITY_PQ_CORES:  # before the patch: what the patch says about it wins
             payload = reality_pq_link(payload) if forkop else reality_pq_outbound(payload)
         if not forkop and conn.get("patch"):
             payload = patch_outbound(payload, conn["patch"])
@@ -271,7 +287,7 @@ def subscription_nodes(conn, links, warnings, core=None):
             except ConfigError as exc:
                 skip(exc)
                 continue
-        if pq and core == "sing-box" and not forkop and _reality(payload):
+        if on and core == "sing-box" and not forkop and _reality(payload):
             pq_unused = True
         out.append((name, "sidecar" if forkop else "outbound", payload))
     if pq_unused:

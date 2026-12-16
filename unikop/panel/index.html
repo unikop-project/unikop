@@ -1228,6 +1228,8 @@ table.about:focus{outline:none}
 /* 0.4.6: the one-off spacings that sat in the scripts' inline styles; !important, as inline styles were */
 .mt-0{margin-top:0!important}.mt-2{margin-top:2px!important}.mt-6{margin-top:6px!important}.mt-8{margin-top:8px!important}.mt-12{margin-top:12px!important}
 .mb-8{margin-bottom:8px!important}.mb-10{margin-bottom:10px!important}.mb-12{margin-bottom:12px!important}.ml-8{margin-left:8px!important}
+/* 0.5.3: which servers «REALITY для новых серверов» is for, tied to the switch above it */
+.pq-for{margin:0 0 12px;padding-left:14px;border-left:2px solid var(--border-strong)}
 .pull-up{margin:-6px 0 12px!important}.my-tools{margin:8px 0 12px!important}.item.align-top{align-items:flex-start}
 .fs-s{font-size:var(--fs-s)!important}.fs-m{font-size:var(--fs-m)!important}
 .checks.col.tall{max-height:min(60vh,520px)}.shrink{width:1%}.bulk-bar{padding:10px 18px;border-bottom:1px solid var(--border)}
@@ -1677,6 +1679,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Действия с выбранными": "Actions on selected",
 "Действует только с ядром sing-box-extended: Настройки → Система → Ядро.": "It works with the sing-box-extended core only: Settings → System → Core.",
 "Длительность": "Duration",
+"Для каких серверов подписки": "Which servers of the subscription",
 "Для отладки": "For debugging",
 "Для отчёта об ошибке — диагностический архив в карточке": "For a bug report — the diagnostic archive in the card",
 "Для скриншота": "For a screenshot",
@@ -1716,6 +1719,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Если Telegram недоступен": "If Telegram is unreachable",
 "Если не проходит — журнал панели:": "If it keeps failing, the panel's log:",
 "Если новое ядро не запустится, вернётся прежнее.": "If the new core does not start, the previous one comes back.",
+"Если после включения один сервер перестал отвечать, а остальные заработали, — он на старом Xray: выберите «Все, кроме» и его.": "If one server stopped answering once this was on while the others started working, it runs an old Xray: choose \"All except\" and that server.",
 "Если привыкли к podkop или нужны сервисы вместе с подсетями.": "If you are used to podkop or need services together with their subnets.",
 "Если сайт открывается по старому адресу или «не найден», хотя должен.": "When a site opens at its old address or is \"not found\" although it should be.",
 "Если сервер не отвечает": "If a server doesn't respond",
@@ -1927,6 +1931,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Неактивные": "Inactive",
 "Неактивные устройства будут убираться через ": "Inactive devices will be removed after ",
 "Неактивных устройств нет": "No inactive devices",
+"Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): проверьте у его подписки в «Дополнительно», действует ли для него «REALITY для новых серверов».": "A wrong key or SNI, or a new server (Xray 26.9 and newer): check under \"Advanced\" of its subscription whether \"REALITY for new servers\" is on for it.",
 "Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): с такими работает ядро sing-box-extended (Настройки → Система → Ядро) с настройкой «REALITY для новых серверов».": "A wrong key or SNI — or the server is new (Xray 26.9 and newer): those work with the sing-box-extended core (Settings → System → Core) and \"REALITY for new servers\" on.",
 "Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): тогда включите у него или у его подписки «REALITY для новых серверов» в «Дополнительно».": "A wrong key or SNI — or the server is new (Xray 26.9 and newer): then turn on \"REALITY for new servers\" under \"Advanced\" for it or for its subscription.",
 "Неверный пароль или UUID, либо подписка истекла.": "Wrong password or UUID, or the subscription has expired.",
@@ -7475,7 +7480,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         h("div", { class: "row" }, field(T("Префикс имён"), bText(c, "prefix")), field(T("Суффикс имён"), bText(c, "suffix"))),
         field(T("Переименование"), bArea(c, "rename", { class: "ta-2", placeholder: T("^HK-(.*)$ => Гонконг $1\n🇩🇪 => DE") }), T("«шаблон => замена» по строке, регулярные выражения.")),
         field(T("JSON-правка серверов"), bArea(c, "patch_text", { "data-field": "patch", class: "ta-3", placeholder: '{"tls": {"utls": {"enabled": true, "fingerprint": "chrome"}}}' }), T("Сливается с каждым сервером; null удаляет поле.")),
-        ...realityPq(c),
+        ...realityPq(c, async () => numberedNames(await allNames())),
         bCheck(c, "allow_insecure", T("Разрешить небезопасные серверы: без проверки сертификата или без шифрования"))),
       known && known.updated ? h("div", { class: "toolbar wrap mt-12" }, h("span", { class: "muted" }, T("Загрузить серверы подписки снова, не дожидаясь расписания:")),
         h("button", { class: "btn small", type: "button", onclick: async (e) => {
@@ -7531,6 +7536,8 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       if (c.type === "wireguard") c.conf = String(c.conf || "").trim() + "\n";
       if (!c.allow_insecure) delete c.allow_insecure;
       if (!c.reality_pq || (c.type !== "link" && c.type !== "subscription")) delete c.reality_pq;
+      const pqf = c.reality_pq && c.type === "subscription" ? filterClean(c.reality_pq_filter) : null;
+      if (pqf) c.reality_pq_filter = pqf; else delete c.reality_pq_filter;
       if (isNew) w.connections.push(c); else w.connections[w.connections.indexOf(orig)] = c;
       if (isNew && st.onAdd) st.onAdd(c);
       if (renamed) users.forEach((x) => x.connections.forEach((y) => { if (y.type === "server" && y.name === orig.name) y.name = c.name; }));
@@ -7545,14 +7552,70 @@ function newHwid() {
   const a = new Uint8Array(8); crypto.getRandomValues(a);
   return "unikop-" + [...a].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
-function realityPq(c) {
+function realityPq(c, names) {
   const official = S.core && S.core.current === "sing-box";
-  return [bCheck(c, "reality_pq", T("REALITY для новых серверов (Xray 26.9 и новее)")),
+  const box = h("div", {});
+  const paint = () => fill(box, c.reality_pq && names ? h("div", { class: "pq-for" },
+    filterBox(c, "reality_pq_filter", T("Для каких серверов подписки"), names),
+    h("div", { class: "hint pull-up" }, T("Если после включения один сервер перестал отвечать, а остальные заработали, — он на старом Xray: выберите «Все, кроме» и его."))) : null);
+  paint();
+  return [bCheck(c, "reality_pq", T("REALITY для новых серверов (Xray 26.9 и новее)"), paint),
     h("div", { class: "hint pull-up" }, T("Включите, если серверы с REALITY не отвечают, а в других приложениях работают. Серверы на Xray старше 25.6 с этой настройкой могут перестать отвечать.")
-      + (official ? " " + T("Действует только с ядром sing-box-extended: Настройки → Система → Ядро.") : ""))];
+      + (official ? " " + T("Действует только с ядром sing-box-extended: Настройки → Система → Ядро.") : "")), box];
+}
+function numberedNames(names) {
+  const n = {};
+  return names.map((x) => { n[x] = (n[x] || 0) + 1; return n[x] > 1 ? x + " #" + n[x] : x; });
+}
+function filterClean(f) {
+  if (!f || !f.mode || f.mode === "all") return null;
+  const [list, rx] = f.mode === "only" ? ["include", "include_regex"] : ["exclude", "exclude_regex"];
+  const o = { mode: f.mode };
+  if ((f[list] || []).length) o[list] = f[list].slice();
+  if (String(f[rx] || "").trim()) o[rx] = String(f[rx]).trim();
+  return o;
+}
+function pyRegExp(p) {
+  const m = /^\(\?([imsx]+)\)/.exec(p);
+  if (m && m[1].includes("x")) return /$^/;  // verbose patterns are not worth porting: say nothing about them
+  const flags = m ? [...new Set(m[1])].join("") : "", body = m ? p.slice(m[0].length) : p;
+  const cls = { w: ["[\\p{L}\\p{N}_]", "\\p{L}\\p{N}_"], W: ["[^\\p{L}\\p{N}_]", null], d: ["\\p{Nd}", "\\p{Nd}"], D: ["\\P{Nd}", "\\P{Nd}"] };
+  let out = "", inClass = false;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (ch === "\\" && i + 1 < body.length) {
+      const nx = body[++i], c = cls[nx];
+      if (c && (inClass ? c[1] : c[0])) out += inClass ? c[1] : c[0];
+      else if (!inClass && nx === "A") out += "^";
+      else if (!inClass && nx === "Z") out += "$";
+      else out += ch + nx;
+      continue;
+    }
+    if (ch === "[" && !inClass) inClass = true;
+    else if (ch === "]" && inClass) inClass = false;
+    out += ch;
+  }
+  try { return new RegExp(out, flags + "u"); } catch (e) { /* an escape JS refuses with u, Python takes */ }
+  try { return new RegExp(body, flags); } catch (e) { return /$^/; }
+}
+function nameFilterOk(f, name) {
+  if (!f || !f.mode || f.mode === "all") return true;
+  const exc = f.exclude_regex ? pyRegExp(f.exclude_regex) : null, inc = f.include_regex ? pyRegExp(f.include_regex) : null;
+  if ((f.exclude || []).includes(name) || (exc && exc.test(name))) return false;
+  if (f.mode === "only") return (f.include || []).includes(name) || !!(inc && inc.test(name));
+  return true;
+}
+function realityPqFor(f, tileName) {
+  const base = String(tileName).replace(/ #\d+$/, "");
+  return f && f.mode === "only" ? nameFilterOk(f, base) || nameFilterOk(f, tileName) : nameFilterOk(f, base) && nameFilterOk(f, tileName);
 }
 
-const subShape = (c) => { const o = subPayload(c); delete o.reality_pq; return JSON.stringify(o); };
+const subShape = (c) => {
+  const o = subPayload(c), f = c.reality_pq ? filterClean(c.reality_pq_filter) : null;
+  delete o.reality_pq; delete o.reality_pq_filter;
+  if (f && (f.include_regex || f.exclude_regex)) o.reality_pq_rx = [f.include_regex || "", f.exclude_regex || ""];
+  return JSON.stringify(o);
+};
 
 function hwidRow(c, after) {
   const input = bText(c, "hwid", { "data-focus-key": "sub-hwid", "aria-label": T("ID устройства (HWID)"), spellcheck: "false", autocomplete: "off",
@@ -8333,13 +8396,18 @@ function realityPqOf(tag) {
   const own = conns.find((c) => c.name === name);
   if (own) return !!own.reality_pq;
   const subs = conns.filter((c) => c.type === "subscription");  // a subscription's server, named by the provider
-  return subs.length > 0 && subs.every((c) => c.reality_pq);
+  if (!subs.length) return false;
+  const on = subs.map((c) => !!c.reality_pq && realityPqFor(c.reality_pq_filter, name));
+  return on.every(Boolean) ? true : on.some(Boolean) ? null : false;
 }
 function realityCause(tag) {
   if (S.core && S.core.current === "sing-box")
     return T("Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): с такими работает ядро sing-box-extended (Настройки → Система → Ядро) с настройкой «REALITY для новых серверов».");
-  if (tag && realityPqOf(tag))
+  const pqOn = tag ? realityPqOf(tag) : false;
+  if (pqOn)
     return T("«REALITY для новых серверов» уже включена — значит, не подходят ключ (pbk), shortId или SNI ссылки: сверьте их с приложением, где сервер работает, или обновите подписку.");
+  if (pqOn === null)
+    return T("Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): проверьте у его подписки в «Дополнительно», действует ли для него «REALITY для новых серверов».");
   return T("Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): тогда включите у него или у его подписки «REALITY для новых серверов» в «Дополнительно».");
 }
 

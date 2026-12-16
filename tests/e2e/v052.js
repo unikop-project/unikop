@@ -68,6 +68,38 @@ const REALITY = "vless://11111111-2222-4333-8444-555555555555@re.example.com:443
     s = await server(sub);
     check(s && !("reality_pq" in s), "subscription: turned off, the key stays: " + JSON.stringify(s && Object.keys(s)));
     check(previews === before, "subscription: the switch alone downloaded the list again (" + (previews - before) + ")");
+    // 0.5.3: for some servers of the subscription — «Все, кроме» the ones on old Xray; only its own fields saved
+    const pqFor = drawer.locator(".pq-for");
+    await reopen();
+    check(await pqFor.count() === 0, "subscription: «Для каких серверов» shows while the switch is off");
+    if (!(await row.isVisible())) { await drawer.locator("details.more > summary").click(); await sleep(200); }
+    await row.click(); await sleep(150);
+    check(await pqFor.count() === 1 && /Для каких серверов подписки/.test(await pqFor.textContent()), "subscription: no «Для каких серверов подписки» once the switch is on");
+    await pqFor.locator("select").selectOption("only"); await sleep(150);
+    await pqFor.locator("textarea").fill("DE"); await sleep(100);
+    await pqFor.locator("select").selectOption("except"); await sleep(150);
+    await pqFor.locator("textarea").fill("NL"); await sleep(100);
+    before = previews;
+    await save();
+    s = await server(sub);
+    check(s && JSON.stringify(s.reality_pq_filter) === JSON.stringify({ mode: "except", exclude: ["NL"] }), "subscription: saved filter is not «Все, кроме NL» alone: " + JSON.stringify(s && s.reality_pq_filter));
+    check(previews === before, "subscription: the filter of the switch downloaded the list again (" + (previews - before) + ")");
+    // review of 0.5.3: a changed pattern of it goes through the router's check (which names a bad one)
+    await reopen();
+    await pqFor.locator("input[type=text]").fill("(?i)nl"); await sleep(100);
+    before = previews;
+    await save();
+    check(previews === before + 1, "subscription: a new pattern of the switch is saved without the router's check (" + (previews - before) + ")");
+    check(JSON.stringify((await server(sub)).reality_pq_filter) === JSON.stringify({ mode: "except", exclude: ["NL"], exclude_regex: "(?i)nl" }), "subscription: the pattern is not saved");
+    const nums = await page.evaluate(() => numberedNames(["DE", "NL", "DE"]));
+    check(JSON.stringify(nums) === JSON.stringify(["DE", "NL", "DE #2"]), "the switch's picker does not name servers as the tiles do: " + JSON.stringify(nums));
+    await reopen();
+    check(await pqFor.locator("select").inputValue() === "except" && await pqFor.locator("textarea").inputValue() === "NL", "subscription: reopened, the filter is not shown as saved");
+    await row.click(); await sleep(150);
+    check(await pqFor.count() === 0, "subscription: the filter stays in sight with the switch off");
+    await save();
+    s = await server(sub);
+    check(s && !("reality_pq" in s) && !("reality_pq_filter" in s), "subscription: turned off, the filter stays: " + JSON.stringify(s && Object.keys(s)));
     before = previews;
     await reopen();
     await drawer.locator("details.more > summary").click(); await sleep(200);
@@ -111,6 +143,26 @@ const REALITY = "vless://11111111-2222-4333-8444-555555555555@re.example.com:443
   r = await diag("reality verification failed", "Заблокированное/Провайдер-DE",
     'S.runtime.formats["Заблокированное/Провайдер-DE"] = "VLESS · REALITY · TCP"; S.cfg.servers.find((c) => c.name === "Провайдер").reality_pq = true');
   check(/уже включена/.test(r.cause), "logs: a subscription's server does not take its subscription's switch: " + r.cause);
+  // 0.5.3: unless the subscription's switch is not for this server
+  r = await diag("reality verification failed", "Заблокированное/Провайдер-DE",
+    'S.cfg.servers.find((c) => c.name === "Провайдер").reality_pq_filter = { mode: "except", exclude_regex: "(?i)провайдер-de$" }');
+  check(/«Дополнительно»/.test(r.cause) && !/уже включена/.test(r.cause), "logs: a server left out of the switch is said to have it on: " + r.cause);
+  r = await diag("reality verification failed", "Заблокированное/Провайдер-DE",
+    'S.cfg.servers.find((c) => c.name === "Провайдер").reality_pq_filter = { mode: "only", include: ["Провайдер-DE"] }');
+  check(/уже включена/.test(r.cause), "logs: a server the switch is only for is said to lack it: " + r.cause);
+  // review of 0.5.3: the tile's «#2» of servers sharing a name; Python's \w; two subscriptions that disagree
+  r = await diag("reality verification failed", "Заблокированное/Провайдер-DE #2",
+    'S.runtime.formats["Заблокированное/Провайдер-DE #2"] = "VLESS · REALITY · TCP"; S.cfg.servers.find((c) => c.name === "Провайдер").reality_pq_filter = { mode: "except", exclude: ["Провайдер-DE #2"] }');
+  check(!/уже включена/.test(r.cause), "logs: «DE #2» left out by name is said to have the switch on: " + r.cause);
+  r = await diag("reality verification failed", "Заблокированное/Провайдер-DE #2",
+    'S.cfg.servers.find((c) => c.name === "Провайдер").reality_pq_filter = { mode: "except", exclude: ["Провайдер-DE"] }');
+  check(!/уже включена/.test(r.cause), "logs: «DE» left out does not leave out «DE #2»: " + r.cause);
+  r = await diag("reality verification failed", "Заблокированное/Провайдер-DE",
+    'S.cfg.servers.find((c) => c.name === "Провайдер").reality_pq_filter = { mode: "except", exclude_regex: "^\\\\w+-DE$" }');
+  check(!/уже включена/.test(r.cause), "logs: \\w does not take Cyrillic as on the router: " + r.cause);
+  r = await diag("reality verification failed", "Заблокированное/Провайдер-DE",
+    'delete S.cfg.servers.find((c) => c.name === "Провайдер").reality_pq_filter; const s = S.cfg.sections.find((x) => x.name === "Заблокированное"); S.cfg.servers.push({ type: "subscription", name: "Второй", url: "https://b.example/x" }); s.connections.push({ type: "server", name: "Второй" })');
+  check(/действует ли/.test(r.cause), "logs: two subscriptions that disagree get a guess, not «check it»: " + r.cause);
 
   await browser.close();
   if (fails.length) { console.log("FAIL\n- " + fails.join("\n- ")); process.exit(1); }
