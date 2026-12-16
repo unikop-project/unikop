@@ -132,9 +132,16 @@ def load_config():
         raise UnikopError(tr("нет %s — выполните `unikop init`") % P.config)
     cfg = read_json(P.config)
     try:
-        return normalize(cfg)
+        cfg = normalize(cfg)
     except ModelError as exc:
         raise UnikopError("config.json: %s" % exc)
+    # 0.5.3: the core that runs is bin/core. config.json can lack "core" (written by a version before it,
+    # or kept over a reinstall that chose the core anew) — then the config was built for sing-box and,
+    # under sing-box-extended, «REALITY для новых серверов» never reached it.
+    running = current_core()
+    if running:
+        cfg["core"] = running
+    return cfg
 
 
 def ensure_keys(cfg, log=None):

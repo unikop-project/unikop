@@ -270,3 +270,38 @@ class English(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RunningCore(unittest.TestCase):
+    """0.5.3: the config is built for the core bin/core points at, not for what config.json says (or omits)."""
+
+    def setUp(self):
+        import json
+        import tempfile
+        from unikop import core
+        self.core, self.tmp = core, tempfile.TemporaryDirectory()
+        core.set_root(self.tmp.name)
+        os.makedirs(core.P.bin)
+        c = cfg("extended")
+        del c["core"]  # written before the key existed, or kept over a reinstall
+        with open(core.P.config, "w") as f:
+            json.dump(c, f)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_extended_on_disk_wins_over_a_missing_key(self):
+        self.core.select_core_link("extended")
+        c = self.core.load_config()
+        self.assertEqual(c["core"], "extended")
+        sb, warnings, _ = generate_all(c, keys_for(c), {})
+        obs = {o["tag"]: o for o in sb["outbounds"]}
+        self.assertIs(pq(obs["x/de"]), True)
+        self.assertFalse([w for w in warnings if "REALITY" in w])
+
+    def test_and_over_a_stale_one(self):
+        self.core.select_core_link("sing-box")
+        self.assertEqual(self.core.load_config()["core"], "sing-box")
+
+    def test_no_link_keeps_the_file(self):
+        self.assertNotIn("core", self.core.load_config())
