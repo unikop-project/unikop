@@ -25,7 +25,7 @@ import time
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from unikop import wgconf  # noqa: E402
+from unikop import maskrelay, wgconf  # noqa: E402
 from unikop.formats import link_format, outbound_format  # noqa: E402
 from unikop.links import LinkError, check_forkop_link, needs_forkop, parse_link  # noqa: E402
 
@@ -218,8 +218,9 @@ def run_case(name, inbound, link, cport):
     else:
         srv = {"inbounds": [inbound], "outbounds": [{"type": "direct", "tag": "direct"}]}
     srv["log"] = {"level": "warn"}
+    masks = maskrelay.local_detours([ob]) if where == "outbound" else []  # 0.5.4: fm= links
     cli = {"log": {"level": "warn"}, "inbounds": [{"type": "mixed", "listen": "127.0.0.1", "listen_port": cport}],
-           ("endpoints" if where == "endpoint" else "outbounds"): [ob], "route": {"final": "out"}}
+           ("endpoints" if where == "endpoint" else "outbounds"): [ob] + masks, "route": {"final": "out"}}
     if where == "endpoint":
         cli["outbounds"] = [{"type": "direct", "tag": "direct"}]
     for n, c in (("srv", srv), ("cli", cli)):

@@ -21,11 +21,13 @@ AmneziaWG and xhttp built in): then there is no sidecar, and the gateway reaches
     devices' DNS :53 --DNAT--> 169.254.77.2:5399;  the core's own "local" DNS -> 169.254.77.1:53
                                                     --DNAT--> the API's relay on 127.0.0.1:5398
                                                     --> the gateway's resolver on 127.0.0.1:53
+    servers with Xray's TCP mask (0.5.4) -> socks 169.254.77.1:5397 --DNAT--> the API's mask relay
+                                                    on 127.0.0.1:5397 (maskrelay.py) --> the server
     Clash API and the lists proxy: 169.254.77.2, from the gateway only (FORWARD drops the LAN)
 """
 import os
 
-from . import core, dnsrelay
+from . import core, dnsrelay, maskrelay
 from .core import UnikopError
 from .i18n import tr
 
@@ -326,12 +328,16 @@ def _main_rules(ports, dns):
             # in `iptables -S` order (-s -d -i -p), so an unchanged chain compares equal and stays as it is
             pre.append(["-s", "%s/32" % NS_IP, "-d", "%s/32" % ROOT_IP, "-i", VETH_ROOT, "-p", proto, "-m", proto,
                         "--dport", "53", "-j", "DNAT", "--to-destination", "%s:%d" % (dnsrelay.RELAY_HOST, dnsrelay.RELAY_PORT)])
+    # 0.5.4: the core's way to the mask relay (maskrelay.py), in the API like the DNS relay
+    pre.append(["-s", "%s/32" % NS_IP, "-d", "%s/32" % ROOT_IP, "-i", VETH_ROOT, "-p", "tcp", "-m", "tcp",
+                "--dport", str(maskrelay.RELAY_PORT), "-j", "DNAT", "--to-destination",
+                "%s:%d" % (maskrelay.RELAY_HOST, maskrelay.RELAY_PORT)])
     return {("OUTPUT", OUT_CHAIN): out, ("PREROUTING", RESOLVER_CHAIN): pre}
 
 
 def main_firewall(ports, on=True):
     """The gateway's way into the main core in the namespace: its WireGuard entries at 127.0.0.1:<port>
-    (UniFi's VPN Client dials them there) and the core's way to the gateway's resolver. Run by
+    (UniFi's VPN Client dials them there), the core's way to the gateway's resolver and to the mask relay. Run by
     core.guard (start, apply, the timer every 30 s); off removes every trace. Returns True if it
     changed anything."""
     changed = False

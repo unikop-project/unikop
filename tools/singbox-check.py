@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -33,6 +34,11 @@ HY2 = "hysteria2://secret@hy.example.com:443?sni=hy.example.com#HY"
 _REALITY = "vless://11111111-2222-4333-8444-555555555555@%s:443?security=reality&sni=example.com&sid=0123abcd" \
            "&pbk=VBLTFurPATdgnowsUgJCSRUPVRoNABSz8_is59-Usjs&%s"
 REALITY_TCP = _REALITY % ("re.example.com", "type=tcp&flow=xtls-rprx-vision#RE")
+# 0.5.4: a server with Xray's TCP mask header-custom (one 00 byte from the server), dialled through the
+# mask relay: its outbound's detour is the relay's SOCKS outbound
+MASKED_TCP = _REALITY % ("mask.example.com", "type=tcp&flow=xtls-rprx-vision&fm=" + urllib.parse.quote(json.dumps(
+    {"tcp": [{"type": "header-custom", "settings": {"clients": [[]], "servers": [[{"type": "hex", "packet": "00"}]]}}]},
+    separators=(",", ":"))) + "#MASK")
 REALITY_XHTTP = _REALITY % ("rx.example.com", "type=xhttp&path=%2Fx#RX")
 NOW = time.mktime((2026, 12, 14, 12, 0, 0, 0, 0, -1))  # a weekday at noon: the schedule scenarios
 
@@ -119,7 +125,7 @@ def example_subs():
     """The example's subscription, as if it had been downloaded. 0.5.3: under the key of a shared server —
     the model keeps every server in the shared list, and the section's key found nothing."""
     return {subscription_key("Заблокированное", "Провайдер", True): [
-        SS, HY2, REALITY_TCP.replace("#RE", "#P-RE"), REALITY_XHTTP.replace("#RX", "#P-RX")]}
+        SS, HY2, REALITY_TCP.replace("#RE", "#P-RE"), REALITY_XHTTP.replace("#RX", "#P-RX"), MASKED_TCP.replace("#MASK", "#P-MASK")]}
 
 
 def runner():

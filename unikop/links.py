@@ -31,6 +31,12 @@ SS_WEAK = {"none", "plain", "rc4-md5", "aes-128-ctr", "aes-192-ctr", "aes-256-ct
            "aes-256-cfb", "chacha20-ietf", "xchacha20"}
 VMESS_SECURITY = {"auto", "none", "zero", "aes-128-gcm", "chacha20-poly1305", "aes-128-ctr"}
 REALITY_KEY = re.compile(r"^[A-Za-z0-9_-]{43}$")
+# 0.5.4: the outbound of a server with Xray's TCP mask header-custom dials through the mask relay:
+# its "detour" is this prefix and the mask's spec, which generator.mask_detour turns into the relay's
+# SOCKS outbound. Left as it is (a caller that does not know it), the core refuses the config: never a
+# server quietly without its mask.
+MASK_DETOUR = "unikop-mask:"
+MASK_PARAMS = ("fm", "finalmask")
 SS2022_KEY_BYTES = {"2022-blake3-aes-128-gcm": 16, "2022-blake3-aes-256-gcm": 32,
                     "2022-blake3-chacha20-poly1305": 32}
 
@@ -182,11 +188,39 @@ def _refuse_unsupported_security(q, scheme, encryption_ok=False):
         enc = _vless_encryption(enc.strip(), scheme)
     else:
         enc = ""
-    for key, what in (("pcs", tr("закрепление сертификата (pcs)")), ("vcn", tr("проверка сертификата по имени (vcn)")),
-                      ("ech", "ECH"), ("pqv", tr("постквантовая проверка REALITY (pqv)"))):
+    for key in REFUSED_PARAMS:
         if _first(q, key):
-            raise LinkError(tr("%s: %s не поддерживается sing-box — без него соединение было бы слабее") % (scheme, what))
+            raise LinkError(_unsupported_message(scheme, key))
     return enc
+
+
+# What a link may say and the core cannot do; an Xray JSON config's own fields go to these names
+# (_xray_query), so a server with them is refused on apply with its reason, not built without them.
+REFUSED_PARAMS = ("pcs", "vcn", "ech", "pqv", "dialerProxy")
+
+
+def _unsupported_message(scheme, key):
+    if key == "dialerProxy":  # 0.5.4
+        return tr("%s: сервер идёт через другой выход (sockopt.dialerProxy в конфиге Xray) — так unikop не умеет") % scheme
+    what = {"pcs": tr("закрепление сертификата (pcs)"), "vcn": tr("проверка сертификата по имени (vcn)"),
+            "ech": "ECH", "pqv": tr("постквантовая проверка REALITY (pqv)")}[key]
+    return tr("%s: %s не поддерживается sing-box — без него соединение было бы слабее") % (scheme, what)
+
+
+def _finalmask(value, scheme):
+    """0.5.4: the fm= of a link (Xray's streamSettings.finalmask as JSON) -> the mask's spec or None."""
+    from .finalmask import MaskError, from_xray
+    if value in (None, "", {}):
+        return None
+    try:
+        return from_xray(value)
+    except MaskError as exc:
+        raise LinkError("%s: %s" % (scheme, exc), kind="%s: %s" % (scheme, exc))
+
+
+def _set_mask(out, spec):
+    if spec:
+        out["detour"] = MASK_DETOUR + spec
 
 
 def _transport(q, scheme):
@@ -337,6 +371,7 @@ def parse_vless(link, allow_insecure=False, core=None):
         raise LinkError(tr("vless: не указан UUID"))
     insecure = _check_insecure(q, allow_insecure, "vless")
     enc = _refuse_unsupported_security(q, "vless", encryption_ok=core == "extended")
+    mask = _finalmask(_first(q, *MASK_PARAMS), "vless")
     out = {"type": "vless", "server": host, "server_port": port, "uuid": uuid}
     if enc:
         out["encryption"] = enc
@@ -359,6 +394,7 @@ def parse_vless(link, allow_insecure=False, core=None):
             raise LinkError(tr("vless: flow=%s работает только с type=tcp и TLS или REALITY") % flow[:40])
         out["flow"] = VLESS_FLOWS[flow.lower()]
     _set_transport(out, transport)
+    _set_mask(out, mask)
     return _name(parts, host), out
 
 
@@ -372,6 +408,7 @@ def parse_trojan(link, allow_insecure=False):
         raise LinkError(tr("trojan: не указан пароль"))
     insecure = _check_insecure(q, allow_insecure, "trojan")
     _refuse_unsupported_security(q, "trojan")
+    mask = _finalmask(_first(q, *MASK_PARAMS), "trojan")
     if _first(q, "flow"):
         raise LinkError(tr("trojan: flow не поддерживается"))
     out = {"type": "trojan", "server": host, "server_port": port, "password": password}
@@ -381,6 +418,7 @@ def parse_trojan(link, allow_insecure=False):
         _check_plain(allow_insecure, "trojan", "security=none")
     transport = _transport(q, "trojan")
     _set_transport(out, transport)
+    _set_mask(out, mask)
     return _name(parts, host), out
 
 
@@ -404,6 +442,9 @@ def parse_vmess(link, allow_insecure=False):
     }
     if any(CONTROL_RE.search(v) for v in q.values()):
         raise LinkError(tr("vmess: в параметрах управляющие символы"))
+    for key in REFUSED_PARAMS:  # 0.5.4: from an Xray JSON config (_xray_outbound_link)
+        if v.get(key):
+            raise LinkError(_unsupported_message("vmess", key))
     if q["type"] == "grpc":
         q["serviceName"] = q["path"]
     insecure = _check_insecure(q, allow_insecure, "vmess")
@@ -419,6 +460,7 @@ def parse_vmess(link, allow_insecure=False):
         _check_plain(allow_insecure, "vmess", tr("scy=%s без TLS") % scy)
     transport = _transport(q, "vmess")
     _set_transport(out, transport)
+    _set_mask(out, _finalmask(v.get("fm", v.get("finalmask")), "vmess"))
     return str(v.get("ps", "")).strip() or host, out
 
 
@@ -634,7 +676,19 @@ def parse_link(link, allow_insecure=False, core=None):
         if not SCHEME_RE.match(link):
             raise LinkError(tr("не похоже на ссылку сервера: нужна ссылка vless://, vmess://, trojan://, ss://, hysteria2:// или tuic://"))
         raise LinkError(tr("протокол %r не поддерживается: подходят vless, vmess, trojan, ss, hysteria2 и tuic") % scheme)
+    if scheme not in ("vless", "trojan", "vmess"):
+        _refuse_mask(link, scheme)
     return parser(link, allow_insecure, core) if scheme == "vless" else parser(link, allow_insecure)
+
+
+def _refuse_mask(link, scheme):
+    """0.5.4: the TCP mask is for VLESS, Trojan and VMess over TCP; dropped anywhere else, the server
+    would not answer."""
+    q = dict(parse_qsl(urlsplit(link).query, keep_blank_values=True))
+    if any(q.get(k) for k in MASK_PARAMS):
+        raise LinkError(tr("%s: маскировка finalmask для этого протокола не поддерживается") % scheme)
+    if q.get("dialerProxy"):  # an Xray JSON config's, carried by the shadowsocks link (_xray_outbound_link)
+        raise LinkError(_unsupported_message(scheme, "dialerProxy"))
 
 
 FORKOP_TRANSPORTS = ("xhttp", "splithttp")
@@ -811,6 +865,8 @@ def check_forkop_link(link, allow_insecure=False, core=None):
         raise LinkError(tr("%s: не указан UUID или пароль") % scheme)
     insecure = _check_insecure(q, allow_insecure, scheme)
     _refuse_unsupported_security(q, scheme)
+    if _first(q, *MASK_PARAMS):  # 0.5.4: the core's own parser would drop it
+        raise LinkError(tr("%s: маскировка finalmask с xhttp не поддерживается") % scheme)
     if _first(q, "flow"):
         raise LinkError(tr("%s: flow не работает с xhttp") % scheme)
     if core == "extended":
@@ -869,6 +925,7 @@ def _xray_host(host):
 def _xray_query(stream):
     """streamSettings as share-link query parameters (the names v2rayN and Xray export)."""
     from urllib.parse import urlencode
+    from .finalmask import ci
     st = stream if isinstance(stream, dict) else {}
     net = str(st.get("network") or "tcp").lower()
     sec = str(st.get("security") or "none").lower()
@@ -879,11 +936,14 @@ def _xray_query(stream):
                  alpn=",".join(t.get("alpn") or []))
         if t.get("allowInsecure"):
             q["allowInsecure"] = "1"
+        # 0.5.4: under the names of the share link, so they are refused as there, not dropped
+        q.update(pcs=ci(t, "pinnedPeerCertSha256", ""), vcn=ci(t, "verifyPeerCertByName", ""),
+                 ech=ci(t, "echConfigList", ""))
     elif sec == "reality":
         r = st.get("realitySettings") or {}
         q.update(sni=r.get("serverName", ""), fp=r.get("fingerprint", ""),
                  pbk=r.get("publicKey") or r.get("password") or "", sid=r.get("shortId", ""),
-                 spx=r.get("spiderX", ""))
+                 spx=r.get("spiderX", ""), pqv=ci(r, "mldsa65Verify", ""))
     if net in ("tcp", "raw"):
         hdr = (st.get("tcpSettings") or st.get("rawSettings") or {}).get("header") or {}
         if str(hdr.get("type", "")).lower() == "http":
@@ -911,6 +971,10 @@ def _xray_query(stream):
         h = st.get("httpSettings") or {}
         hosts = h.get("host") or []
         q.update(path=h.get("path", ""), host=",".join(hosts if isinstance(hosts, list) else [hosts]))
+    fm = ci(st, "finalmask")
+    if fm:  # 0.5.4: checked by the link's parser (links._finalmask)
+        q["fm"] = json.dumps(fm, separators=(",", ":"), ensure_ascii=False)
+    q["dialerProxy"] = ci(ci(st, "sockopt") or {}, "dialerProxy", "")
     return urlencode({k: str(v) for k, v in q.items() if v not in ("", None)})
 
 
@@ -920,6 +984,8 @@ def _xray_outbound_link(ob, name):
     settings = ob.get("settings") or {}
     stream = ob.get("streamSettings") or {}
     frag = "#" + quote(name)
+    if not isinstance(stream, dict):
+        stream = {}
     if proto in ("vless", "vmess"):
         srv = _xray_server(settings, "vnext")
         user = _xray_first(srv.get("users")) or (srv if srv.get("id") else {})
@@ -933,6 +999,9 @@ def _xray_outbound_link(ob, name):
                  "host": q.get("host", ""), "path": q.get("path") or q.get("serviceName", ""),
                  "tls": "tls" if q.get("security") == "tls" else "", "sni": q.get("sni", ""),
                  "alpn": q.get("alpn", ""), "fp": q.get("fp", "")}
+            for key in REFUSED_PARAMS + ("fm",):  # 0.5.4: for the parser to keep or refuse, not dropped here
+                if q.get(key):
+                    v[key] = q[key]
             return "vmess://" + base64.b64encode(json.dumps(v, ensure_ascii=False).encode()).decode()
         extra = []
         if user.get("flow"):
@@ -953,7 +1022,11 @@ def _xray_outbound_link(ob, name):
         if not (srv.get("address") and srv.get("port") and srv.get("method") and srv.get("password")):
             raise LinkError(tr("shadowsocks: в конфиге Xray нет адреса, порта, метода или пароля"))
         user = base64.urlsafe_b64encode(("%s:%s" % (srv["method"], srv["password"])).encode()).decode().rstrip("=")
-        return "ss://%s@%s:%s%s" % (user, _xray_host(srv["address"]), srv["port"], frag)
+        # 0.5.4: a mask or a dialerProxy goes along, for parse_link to refuse with its reason
+        q = {k: v for k, v in parse_qsl(_xray_query(stream)) if k in ("fm",) + REFUSED_PARAMS}
+        from urllib.parse import urlencode
+        return "ss://%s@%s:%s%s%s" % (user, _xray_host(srv["address"]), srv["port"],
+                                      "?" + urlencode(q) if q else "", frag)
     raise LinkError(tr("протокол %s из конфига Xray не поддерживается") % proto[:20])
 
 

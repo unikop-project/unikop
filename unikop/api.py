@@ -684,6 +684,8 @@ def serve(path):
     server.history.start_logs()
     from . import dnsrelay
     dnsrelay.start()  # the core in the namespace asks the gateway's resolver through it
+    from . import maskrelay
+    maskrelay.start()  # 0.5.4: servers with Xray's TCP mask header-custom are dialled through it
     try:
         server.serve_forever()
     finally:

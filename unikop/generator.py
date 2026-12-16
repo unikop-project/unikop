@@ -19,7 +19,7 @@ import re
 from urllib.parse import urlsplit
 
 from .formats import link_format, outbound_format
-from .links import (PQ_FINGERPRINTS, LinkError, check_forkop_link, link_summary, needs_forkop, parse_link,
+from .links import (MASK_DETOUR, PQ_FINGERPRINTS, LinkError, check_forkop_link, link_summary, needs_forkop, parse_link,
                     reality_pq_link)
 from .model import (ModelError, name_filter, normalize, parse_destinations, parse_devices,
                     parse_hosts, parse_ports, parse_rename)
@@ -58,6 +58,9 @@ NS_IP = "169.254.77.2"
 # dials it too), our entry and sidecar subnets. sing-box rewrites a connection to an endpoint's own
 # address to 127.0.0.1, so without this a peer could reach the gateway's local-only services.
 GATEWAY_ONLY = ["0.0.0.0/8", "127.0.0.0/8", "10.77.0.0/16", "169.254.77.0/30", "::/128", "::1/128"]
+
+
+MASK_TAG = "mask:"  # 0.5.4: the mask relay's SOCKS outbounds; ":" is in no section's name
 
 
 class ConfigError(ValueError):
@@ -330,6 +333,21 @@ class Built:
         self.outbounds.append(ob)
         self.tags.add(tag)
 
+    def mask_detour(self, ob):
+        """0.5.4: a server with Xray's TCP mask (links.MASK_DETOUR) dials through the mask relay: one SOCKS
+        outbound per mask, shared by the servers that have it."""
+        detour = str(ob.get("detour") or "")
+        if not detour.startswith(MASK_DETOUR):
+            return ob
+        from .maskrelay import socks_outbound
+        spec = detour[len(MASK_DETOUR):]
+        tag = MASK_TAG + short_hash(spec)
+        if tag not in self.tags:
+            self.add_outbound(tag, socks_outbound(tag, spec, self.core in NS_CORES))
+        ob = dict(ob)
+        ob["detour"] = tag
+        return ob
+
     def to_sidecar(self, tag, kind, payload):
         if self.native:
             if kind == "awg":
@@ -374,7 +392,7 @@ def build_members(s, b, subscription_links):
                     b.to_sidecar(tag, "link", payload)
                     b.formats[tag] = link_format(payload)
                 else:
-                    b.add_outbound(tag, payload)
+                    b.add_outbound(tag, b.mask_detour(payload))
                     b.formats[tag] = outbound_format(payload)
                 members.append((tag, name))
             continue
@@ -406,7 +424,7 @@ def build_members(s, b, subscription_links):
             if forkop:
                 b.to_sidecar(tag, "link", link)
             else:
-                b.add_outbound(tag, ob)
+                b.add_outbound(tag, b.mask_detour(ob))
         elif ctype == "wireguard":
             try:
                 _, ep, _ = parse_conf(str(c.get("conf", "")))
@@ -655,7 +673,9 @@ def failover_selectors(rules):
 
 def speed_selector(b):
     """Every server of every section, and direct to compare with (see SPEED_TAG)."""
-    servers = [o["tag"] for o in b.outbounds if o.get("type") not in ("selector", "urltest")] + \
+    # 0.5.4: not the mask relay's SOCKS outbounds (Built.mask_detour): a way to servers, not one
+    servers = [o["tag"] for o in b.outbounds if o.get("type") not in ("selector", "urltest")
+               and not o["tag"].startswith(MASK_TAG)] + \
         [e["tag"] for e in b.endpoints]
     return {"type": "selector", "tag": SPEED_TAG, "outbounds": ["direct"] + [t for t in servers if t != "direct"],
             "default": "direct"}

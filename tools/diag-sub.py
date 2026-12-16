@@ -33,7 +33,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from unikop import core, sidecar  # noqa: E402
+from unikop import core, maskrelay, sidecar  # noqa: E402
 from unikop.links import LinkError, link_summary, needs_forkop, parse_link, parse_subscription, _query  # noqa: E402
 from unikop.i18n import set_language, tr  # noqa: E402
 
@@ -264,6 +264,7 @@ def main():
                 o = dict(ob)
                 o["tag"] = "n-%d" % i
                 outs.append(o)
+            outs += maskrelay.local_detours(outs)  # 0.5.4: servers with Xray's TCP mask
             path = os.path.join(work, "plain.json")
             with open(path, "w") as f:
                 json.dump(base_config(outs, e), f)

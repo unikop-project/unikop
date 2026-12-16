@@ -150,7 +150,10 @@ class Namespace(unittest.TestCase):
         self.assertEqual(self.fake.chains[("nat", "PREROUTING")][2:], ["-j UBIOS_PREROUTING"])
         self.assertEqual(self.fake.chains[("nat", "UNIKOP_NS_DNS")], [
             "-s 169.254.77.2/32 -d 169.254.77.1/32 -i unikop-awg0 -p %s -m %s --dport 53 -j DNAT "
-            "--to-destination 127.0.0.1:5398" % (p, p) for p in ("udp", "tcp")])
+            "--to-destination 127.0.0.1:5398" % (p, p) for p in ("udp", "tcp")] + [
+            # 0.5.4: the core's way to the mask relay in the API
+            "-s 169.254.77.2/32 -d 169.254.77.1/32 -i unikop-awg0 -p tcp -m tcp --dport 5397 -j DNAT "
+            "--to-destination 127.0.0.1:5397"])
         n = len(self.fake.cmds)
         self.assertFalse(sidecar.main_firewall([51821, 51822]))  # the timer: nothing to change, nothing touched
         self.assertFalse([c for c in self.fake.cmds[n:] if c[0] == "iptables" and "-S" not in c])
@@ -164,7 +167,8 @@ class Namespace(unittest.TestCase):
     def test_no_loopback_resolver_no_forward(self):
         self.resolv("nameserver 192.168.1.1\n")
         sidecar.main_firewall([51821])
-        self.assertEqual(self.fake.chains.get(("nat", "UNIKOP_NS_DNS"), []), [])
+        # no way to a resolver that is not there; the mask relay's stays (0.5.4)
+        self.assertEqual([r for r in self.fake.chains.get(("nat", "UNIKOP_NS_DNS"), []) if "--dport 53 " in r], [])
 
     def test_ns_down_removes_the_main_rules_too(self):
         sidecar.ns_up(main=True)
