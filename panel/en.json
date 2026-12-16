@@ -210,6 +210,7 @@
  "unikop сам не VPN: трафик секций уходит через ваш сервер. Обычно это подписка VPN-провайдера — https-адрес из его приложения или личного кабинета; подойдёт и одна ссылка vless://, trojan:// и т. п., или конфиг WireGuard.": "unikop is not a VPN itself: section traffic leaves through your server. Usually it is your VPN provider's subscription, an https address from its app or account page; a single vless://, trojan:// etc. link or a WireGuard config works too.",
  "unikop сам ответит им на DNS: сайты из списков получат FakeIP и откроются через сервер по имени, даже если DNS провайдера подменяет адреса. Вступит в силу после «Применить».": "unikop will answer their DNS itself: the sites in the lists get FakeIP and open through the server by name, even if the ISP's DNS swaps addresses. Takes effect after \"Apply\".",
  "«": "\"",
+ "«REALITY для новых серверов» уже включена — значит, не подходят ключ (pbk), shortId или SNI ссылки: сверьте их с приложением, где сервер работает, или обновите подписку.": "\"REALITY for new servers\" is already on — so the key (pbk), shortId or SNI of the link do not fit: compare them with the app where the server works, or update the subscription.",
  "«Готово» в открытой панели": "\"Done\" in the open panel",
  "«Применить» запустит её снова, или по SSH:": "\"Apply\" starts it again, or over SSH:",
  "«Применить» не удастся: файл ядра не установлен": "Apply will fail: the core file is not installed",

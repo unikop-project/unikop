@@ -1474,6 +1474,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "unikop сам не VPN: трафик секций уходит через ваш сервер. Обычно это подписка VPN-провайдера — https-адрес из его приложения или личного кабинета; подойдёт и одна ссылка vless://, trojan:// и т. п., или конфиг WireGuard.": "unikop is not a VPN itself: section traffic leaves through your server. Usually it is your VPN provider's subscription, an https address from its app or account page; a single vless://, trojan:// etc. link or a WireGuard config works too.",
 "unikop сам ответит им на DNS: сайты из списков получат FakeIP и откроются через сервер по имени, даже если DNS провайдера подменяет адреса. Вступит в силу после «Применить».": "unikop will answer their DNS itself: the sites in the lists get FakeIP and open through the server by name, even if the ISP's DNS swaps addresses. Takes effect after \"Apply\".",
 "«": "\"",
+"«REALITY для новых серверов» уже включена — значит, не подходят ключ (pbk), shortId или SNI ссылки: сверьте их с приложением, где сервер работает, или обновите подписку.": "\"REALITY for new servers\" is already on — so the key (pbk), shortId or SNI of the link do not fit: compare them with the app where the server works, or update the subscription.",
 "«Готово» в открытой панели": "\"Done\" in the open panel",
 "«Готово» сохранит правку в черновик, заработает она после «Применить».": "\"Done\" keeps the edit in the draft; it takes effect after \"Apply\".",
 "«Применить» запустит её снова, или по SSH:": "\"Apply\" starts it again, or over SSH:",
@@ -8325,9 +8326,27 @@ function serverDrawer(secName, tag) {
   drawer(T("Сервер ") + tagLabel(tag), body, { readOnly: true, level: (document.querySelectorAll(".drawer").length || 0) + 1 });
 }
 
+function realityPqOf(tag) {
+  const sec = tagSection(tag), name = sec ? String(tag).slice(sec.length + 1) : "";
+  const s = sec && S.cfg.sections.find((x) => x.name === sec);
+  const conns = s ? (s.connections || []).map(resolveConn) : [];
+  const own = conns.find((c) => c.name === name);
+  if (own) return !!own.reality_pq;
+  const subs = conns.filter((c) => c.type === "subscription");  // a subscription's server, named by the provider
+  return subs.length > 0 && subs.every((c) => c.reality_pq);
+}
+function realityCause(tag) {
+  if (S.core && S.core.current === "sing-box")
+    return T("Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): с такими работает ядро sing-box-extended (Настройки → Система → Ядро) с настройкой «REALITY для новых серверов».");
+  if (tag && realityPqOf(tag))
+    return T("«REALITY для новых серверов» уже включена — значит, не подходят ключ (pbk), shortId или SNI ссылки: сверьте их с приложением, где сервер работает, или обновите подписку.");
+  return T("Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): тогда включите у него или у его подписки «REALITY для новых серверов» в «Дополнительно».");
+}
+
 function errDiagnosis(e) {
   const t = e.text || "", direct = e.outbound === "direct", srv = e.outbound && !direct ? tagLabel(e.outbound) : "";
   const via = srv ? T(" через сервер «") + srv + T("»") : "";
+  const reality = srv && / REALITY /.test(" " + (((S.runtime && S.runtime.formats) || {})[e.outbound] || "").replace(/·/g, " ") + " ");
   const blocked = T("Прямое соединение не прошло — скорее всего, провайдер блокирует этот адрес. Если он нужен, добавьте его в секцию «через сервер».");
   const dnsCause = seenHosts().has(String(e.host || "").toLowerCase())
     ? T("Раньше этот адрес открывался — скорее всего, сбой DNS, а не сайта. Если так со всеми сайтами — проверьте DNS роутера.")
@@ -8338,9 +8357,8 @@ function errDiagnosis(e) {
     [/missing fakeip record/i, "dns", T("Устаревший адрес FakeIP"), T("Устройство подключается к адресу 198.18.x.x, которого ядро не выдавало: обычно его выдал прежний DNS, до включения FakeIP. Проходит само, когда у устройства истечёт кэш DNS; быстрее — сбросить его (Windows: ipconfig /flushdns) или переподключить устройство к сети. Какое это устройство и сайт, ядро не сообщает.")],
     [/canceled/i, "site", T("Устройство не дождалось соединения"), T("Приложение само отменило попытку — обычно вслед за медленным или заблокированным адресом рядом в журнале.")],
     [/report handshake success/i, "site", T("Устройство не дождалось ответа"), T("Соединение через сервер открылось, но устройство к этому времени уже закрыло своё. Обычно это не проблема; если таких много — проверьте связь устройства с роутером.")],
-    [/reality verification failed/i, "server", T("Сервер не принял REALITY") + via, S.core && S.core.current === "sing-box"
-      ? T("Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): с такими работает ядро sing-box-extended (Настройки → Система → Ядро) с настройкой «REALITY для новых серверов».")
-      : T("Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): тогда включите у него или у его подписки «REALITY для новых серверов» в «Дополнительно».")],
+    [/reality verification failed/i, "server", T("Сервер не принял REALITY") + via, realityCause(e.outbound)],
+    [reality ? /tls|handshake|certificate|x509/i : /$^/, "server", T("Сервер не принял REALITY") + via, realityCause(e.outbound)],
     [/tls|handshake|certificate|x509|reality/i, "server", T("Ошибка шифрования") + via, T("Обычно это неверные настройки сервера (SNI, ключ, Reality) или подмена трафика по пути.")],
     [/authenticat|unauthori[sz]ed|invalid user|bad password|uuid/i, "server", T("Сервер не принял ключ") + via, T("Неверный пароль или UUID, либо подписка истекла.")],
     [/refused/i, srv ? "server" : "site", srv ? T("Сервер «") + srv + T("» отказал в соединении") : T("Адрес отказал в соединении"), T("Сервер перегружен, не пускает к этому сайту или не работает на этом порту.")],

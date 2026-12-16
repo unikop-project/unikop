@@ -90,6 +90,28 @@ const REALITY = "vless://11111111-2222-4333-8444-555555555555@re.example.com:443
   const other = await page.evaluate(() => errDiagnosis({ text: "x509: certificate signed by unknown authority", outbound: "Заблокированное/DE" }));
   check(!/REALITY для новых/.test(other.cause), "logs: every TLS error now points at the switch");
 
+  // 0.5.3: through a REALITY server an x509 or handshake error means the same as «reality verification
+  // failed» (the server answered as the site behind it); the advice follows the switch of that server
+  await page.goto(URL + "#overview"); await sleep(2500);
+  const diag = (text, tag, setup) => page.evaluate(([t, o, js]) => { S.core.current = "extended"; if (js) (0, eval)(js); return errDiagnosis({ text: t, outbound: o }); }, [text, tag, setup || ""]);
+  const x509 = "connection: open connection to 1.2.3.4:443 using outbound/vless[Заблокированное/NL]: x509: certificate is valid for a.example, not www.example.com";
+  const pqOff = 'S.cfg.servers.find((c) => c.name === "NL").reality_pq = false';
+  const pqOn = 'S.cfg.servers.find((c) => c.name === "NL").reality_pq = true';
+  let r = await diag(x509, "Заблокированное/NL", pqOff);
+  check(/REALITY/.test(r.title) && /«Дополнительно»/.test(r.cause), "logs: an x509 error through a REALITY server is the generic «Ошибка шифрования»: " + JSON.stringify(r));
+  r = await diag("remote error: tls: handshake failure", "Заблокированное/NL", pqOn);
+  check(/REALITY/.test(r.title) && /уже включена/.test(r.cause), "logs: with the switch on, the advice is still to turn it on: " + JSON.stringify(r));
+  r = await diag("reality verification failed", "Заблокированное/NL", pqOn);
+  check(/уже включена/.test(r.cause), "logs: «reality verification failed» with the switch on sends the owner to it: " + r.cause);
+  r = await diag(x509.replace("Заблокированное/NL", "ТВ/NL (ТВ)"), "ТВ/NL (ТВ)");
+  check(!/REALITY/.test(r.title), "logs: a TLS server's certificate error is called a REALITY one: " + r.title);
+  r = await diag("x509: certificate signed by unknown authority", "Заблокированное/DE");
+  check(!/REALITY/.test(r.title), "logs: a Hysteria2 server's certificate error is called a REALITY one: " + r.title);
+  // a subscription's server is named by the provider: the subscription's switch speaks for it
+  r = await diag("reality verification failed", "Заблокированное/Провайдер-DE",
+    'S.runtime.formats["Заблокированное/Провайдер-DE"] = "VLESS · REALITY · TCP"; S.cfg.servers.find((c) => c.name === "Провайдер").reality_pq = true');
+  check(/уже включена/.test(r.cause), "logs: a subscription's server does not take its subscription's switch: " + r.cause);
+
   await browser.close();
   if (fails.length) { console.log("FAIL\n- " + fails.join("\n- ")); process.exit(1); }
   console.log("v052: ok");

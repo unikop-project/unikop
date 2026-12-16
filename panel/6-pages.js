@@ -1195,10 +1195,32 @@ function serverDrawer(secName, tag) {
   drawer(T("Сервер ") + tagLabel(tag), body, { readOnly: true, level: (document.querySelectorAll(".drawer").length || 0) + 1 });
 }
 
+// 0.5.3: what a REALITY server's failed handshake tells the owner. Whatever the core's words — «reality
+// verification failed», or an x509 error when the site behind the server has a certificate the router does
+// not trust for that SNI — the server answered as that site, not as REALITY. Which way out depends on the
+// core and on whether «REALITY для новых серверов» is already on for the server that failed.
+function realityPqOf(tag) {
+  const sec = tagSection(tag), name = sec ? String(tag).slice(sec.length + 1) : "";
+  const s = sec && S.cfg.sections.find((x) => x.name === sec);
+  const conns = s ? (s.connections || []).map(resolveConn) : [];
+  const own = conns.find((c) => c.name === name);
+  if (own) return !!own.reality_pq;
+  const subs = conns.filter((c) => c.type === "subscription");  // a subscription's server, named by the provider
+  return subs.length > 0 && subs.every((c) => c.reality_pq);
+}
+function realityCause(tag) {
+  if (S.core && S.core.current === "sing-box")
+    return T("Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): с такими работает ядро sing-box-extended (Настройки → Система → Ядро) с настройкой «REALITY для новых серверов».");
+  if (tag && realityPqOf(tag))
+    return T("«REALITY для новых серверов» уже включена — значит, не подходят ключ (pbk), shortId или SNI ссылки: сверьте их с приложением, где сервер работает, или обновите подписку.");
+  return T("Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): тогда включите у него или у его подписки «REALITY для новых серверов» в «Дополнительно».");
+}
+
 // sing-box's error text in plain words: what happened and the usual cause. The original stays in «Подробности».
 function errDiagnosis(e) {
   const t = e.text || "", direct = e.outbound === "direct", srv = e.outbound && !direct ? tagLabel(e.outbound) : "";
   const via = srv ? T(" через сервер «") + srv + T("»") : "";
+  const reality = srv && / REALITY /.test(" " + (((S.runtime && S.runtime.formats) || {})[e.outbound] || "").replace(/·/g, " ") + " ");
   // Straight to the address, no server: what fails is the provider's path to it, most often a block.
   const blocked = T("Прямое соединение не прошло — скорее всего, провайдер блокирует этот адрес. Если он нужен, добавьте его в секцию «через сервер».");
   // A name that opened before failing now points at DNS rather than at the site.
@@ -1214,9 +1236,9 @@ function errDiagnosis(e) {
     [/report handshake success/i, "site", T("Устройство не дождалось ответа"), T("Соединение через сервер открылось, но устройство к этому времени уже закрыло своё. Обычно это не проблема; если таких много — проверьте связь устройства с роутером.")],
     // 0.5.2: the server answered as the site it hides behind: a wrong key or SNI, or a new server that
     // wants the key share the core sends only when asked to
-    [/reality verification failed/i, "server", T("Сервер не принял REALITY") + via, S.core && S.core.current === "sing-box"
-      ? T("Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): с такими работает ядро sing-box-extended (Настройки → Система → Ядро) с настройкой «REALITY для новых серверов».")
-      : T("Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): тогда включите у него или у его подписки «REALITY для новых серверов» в «Дополнительно».")],
+    [/reality verification failed/i, "server", T("Сервер не принял REALITY") + via, realityCause(e.outbound)],
+    // 0.5.3: the same through a REALITY server in other words (see realityCause)
+    [reality ? /tls|handshake|certificate|x509/i : /$^/, "server", T("Сервер не принял REALITY") + via, realityCause(e.outbound)],
     [/tls|handshake|certificate|x509|reality/i, "server", T("Ошибка шифрования") + via, T("Обычно это неверные настройки сервера (SNI, ключ, Reality) или подмена трафика по пути.")],
     [/authenticat|unauthori[sz]ed|invalid user|bad password|uuid/i, "server", T("Сервер не принял ключ") + via, T("Неверный пароль или UUID, либо подписка истекла.")],
     [/refused/i, srv ? "server" : "site", srv ? T("Сервер «") + srv + T("» отказал в соединении") : T("Адрес отказал в соединении"), T("Сервер перегружен, не пускает к этому сайту или не работает на этом порту.")],
