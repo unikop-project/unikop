@@ -25,7 +25,7 @@ import urllib.request
 from .generator import DNS_TWIN_TAG, NS_CORES, NS_IP, SPEED_PORT, SPEED_TAG, ConfigError, client_conf as _client_conf, generate, validate_entries
 from .links import parse_subscription
 from .formats import counts as format_counts, link_format, outbound_format
-from . import i18n
+from . import __version__, i18n
 from .i18n import tr
 
 SERVICE = "unikop"
@@ -457,6 +457,39 @@ def _source_path(key):
     return sub_path(key)[:-4] + ".src"
 
 
+def _reader_path(key):
+    return sub_path(key)[:-4] + ".ver"
+
+
+def _reader_id():
+    """This copy of unikop as a subscription's reader: the version, and the commit of a dev build (one
+    version number covers many of them)."""
+    from .update import build_info, label
+    return label(__version__, build_info())
+
+
+def _reader_mark(text):
+    """Who read a list into links, tied to that list: a copy written by a version that does not keep the
+    mark (0.5.4 after a rollback) no longer matches it."""
+    return "%s %s" % (_reader_id(), hashlib.sha256(text.encode("utf-8")).hexdigest()[:16])
+
+
+def _read_by_this(key):
+    """Whether the cached list was read into links by this copy of unikop (0.5.5)."""
+    try:
+        with open(_reader_path(key), encoding="utf-8") as f:
+            mark = f.read().strip()
+        with open(sub_path(key), encoding="utf-8") as f:
+            return mark == _reader_mark(f.read())
+    except OSError:
+        return False
+
+
+def _note_reader(key, text):
+    if not _read_by_this(key):
+        write_atomic(_reader_path(key), _reader_mark(text) + "\n")
+
+
 def _adopt_cache(key, conn):
     """A subscription that moved (a section's own one became a shared server, a server was renamed)
     keeps its downloaded list: the cache of the same source under its old key is copied to the new
@@ -481,6 +514,8 @@ def _adopt_cache(key, conn):
         try:
             write_atomic(path, text)
             write_atomic(_source_path(key), fp + "\n")
+            if os.path.exists(src[:-4] + ".ver"):
+                shutil.copyfile(src[:-4] + ".ver", _reader_path(key))
             os.utime(path, (os.path.getmtime(src[:-4] + ".txt"),) * 2)
         except OSError:
             pass
@@ -623,7 +658,10 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False,
         # a cache from before fingerprints counts as this source: no refetch storm on an update
         moved = os.path.exists(path) and _cached_source(key) not in (None, fp)
         age_h = (time.time() - os.path.getmtime(path)) / 3600 if os.path.exists(path) else None
-        due = age_h is None or age_h >= _parse_interval_hours(conn.get("update_interval", "1h"), 1.0)
+        # 0.5.5: the cache holds links, not the provider's file: a list read by another version (one that
+        # could not yet read finalmask, say) is fetched again, or an update would wait for the next refresh.
+        reread = age_h is not None and not _read_by_this(key)
+        due = age_h is None or reread or age_h >= _parse_interval_hours(conn.get("update_interval", "1h"), 1.0)
         wanted = (force and (only is None or only == key)) or ((due or moved) and only is None)
         if wanted and not force and _retry_wait("sub:%s:%s" % (key, fp)):
             wanted = False  # failed a moment ago: wait before asking the provider again
@@ -647,9 +685,17 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False,
                     real = old is None or _sub_static(text) != _sub_static(old)
                     changed = changed or real
                     if real and notes is not None:
-                        notes.append("%s: %s" % (label, describe_sub_change(old, text) if old else tr("скачана впервые")))
+                        if reread and old:
+                            # Read another way, every link may differ: only the count is worth comparing.
+                            was, now = (len([x for x in t.splitlines() if x.strip()]) for t in (old, text))
+                            why = tr("перечитана после обновления unikop") + (
+                                tr("; серверов было %d, стало %d") % (was, now) if was != now else "")
+                        else:
+                            why = describe_sub_change(old, text) if old else tr("скачана впервые")
+                        notes.append("%s: %s" % (label, why))
                 else:
                     os.utime(path)
+                _note_reader(key, text)
                 if _cached_source(key) != fp:
                     write_atomic(_source_path(key), fp + "\n")
                 moved = False
@@ -1665,7 +1711,7 @@ def prune_caches(cfg, now=None):
     a file can come back with an undo, and an unused one stops being refreshed, so it only ages."""
     from .generator import wanted_rule_sets
     cutoff = (now if now is not None else time.time()) - CACHE_GRACE_DAYS * 86400
-    keep_subs = {os.path.basename(f(key)) for key, _ in section_subscriptions(cfg, unused=True) for f in (sub_path, _source_path, _meta_path)}
+    keep_subs = {os.path.basename(f(key)) for key, _ in section_subscriptions(cfg, unused=True) for f in (sub_path, _source_path, _meta_path, _reader_path)}
     keep_rs = {key + ext for key, *_ in wanted_rule_sets(cfg) for ext in (".srs", ".json", DNS_TWIN_EXT)}
     removed = []
     # A list that changed format (JSON ↔ SRS) left its old file behind; once the applied config points
@@ -1683,7 +1729,7 @@ def prune_caches(cfg, now=None):
             if used and x not in used and os.path.exists(x) and os.path.getmtime(x) <= os.path.getmtime(used[0]):
                 os.unlink(x)
                 removed.append(os.path.basename(x))
-    for folder, keep, ext in ((P.subs, keep_subs, (".txt", ".src", ".meta")), (rs_folder, keep_rs, (".srs", ".json"))):
+    for folder, keep, ext in ((P.subs, keep_subs, (".txt", ".src", ".meta", ".ver")), (rs_folder, keep_rs, (".srs", ".json"))):
         if not os.path.isdir(folder):
             continue
         for name in os.listdir(folder):

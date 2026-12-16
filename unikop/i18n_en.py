@@ -42,6 +42,8 @@ EN = {
     "новые названия у %d": "%d renamed",
     "другой порядок серверов": "servers in another order",
     "скачана впервые": "downloaded for the first time",
+    "перечитана после обновления unikop": "read again after the unikop update",
+    "; серверов было %d, стало %d": "; servers: %d before, %d now",
     "панель выключена": "panel disabled",
     "ядро: %s": "core: %s",
     "Секции в стиле Forkop поверх UniFi VPN Client": "Forkop-style sections on top of UniFi VPN Client",
