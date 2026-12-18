@@ -11,6 +11,7 @@ A plain forwarder, UDP and TCP (a truncated UDP answer is asked again over TCP):
 the resolver, its answer back. Nothing is parsed or cached. Only the namespace is answered: the relay
 listens on loopback, and the namespace's address is the only remote source it accepts.
 """
+import errno
 import socket
 import struct
 import sys
@@ -60,7 +61,16 @@ class Relay(object):
         return value
 
     def bind(self):
-        """Both sockets, or neither: the caller retries."""
+        """Both sockets, or neither: the caller retries. 0.5.6: any port (the tests) is tried a few times —
+        the one the UDP socket got can be taken for TCP, and a test failed now and then on it."""
+        for left in range(4, -1, -1) if self.addr[1] == 0 else (0,):
+            try:
+                return self._bind()
+            except OSError as exc:
+                if not left or exc.errno != errno.EADDRINUSE:
+                    raise
+
+    def _bind(self):
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         t = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:

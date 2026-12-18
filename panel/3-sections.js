@@ -291,7 +291,7 @@ function groupsRuntimeCard() {
         h("span", { class: "num grp-delay" }, now.tag ? delayBadge(nd.d, nd.failed) : "—"),
         h("span", { class: "hide-sm" }, sparkMisses(sparkline(S.history && S.history.series ? S.history.series[g.tag] : null))),
         h("span", { class: "toolbar grp-act" },
-          h("button", { class: "btn small", type: "button", "aria-expanded": String(open), "aria-controls": gridId, "data-focus-key": "grp-open:" + g.tag,
+          h("button", { class: "btn small", type: "button", "aria-expanded": String(open), "aria-controls": open ? gridId : null, "data-focus-key": "grp-open:" + g.tag,
             onclick: () => { S.openGroups[g.tag] = !open; render(); focusKey("grp-open:" + g.tag); } },
             (open ? T("Скрыть") : T("Серверы")) + " · " + g.members.length),
           h("button", { class: "btn small", type: "button", "data-focus-key": "grp-test:" + g.tag, "aria-label": T("Проверить задержку") + ": " + g.section, onclick: (ev) => testGroup(g, ev.currentTarget) }, T("Проверить")))),

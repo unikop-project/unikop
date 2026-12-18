@@ -79,7 +79,7 @@ class Spec(unittest.TestCase):
 
     def test_refused(self):
         cases = [
-            ({"tcp": [{"type": "fragment", "settings": {}}]}, "fragment"),
+            ({"tcp": [{"type": "sudoku", "settings": {}}]}, "sudoku"),
             ({"tcp": [ZERO["tcp"][0], ZERO["tcp"][0]]}, "несколько"),
             ({"tcp": [{"type": "header-custom", "settings": {"servers": [[{"reuse": "a"}]]}}]}, "reuse"),
             ({"tcp": [{"type": "header-custom", "settings": {"servers": [[{"transform": {}}]]}}]}, "transform"),
@@ -141,7 +141,7 @@ class XrayJson(unittest.TestCase):
 
     def test_what_cannot_be_done_is_named(self):
         cases = [
-            (xray_config("frag", reality(finalmask={"tcp": [{"type": "fragment"}]})), "fragment"),
+            (xray_config("sudoku", reality(finalmask={"tcp": [{"type": "sudoku"}]})), "sudoku"),
             (xray_config("via", reality(sockopt={"dialerProxy": "other"})), "dialerProxy"),
             (xray_config("pq", reality(realitySettings={"serverName": "e.com", "publicKey": K, "mldsa65Verify": "abc"})), "pqv"),
             (xray_config("pin", {"security": "tls", "tlsSettings": {"serverName": "e.com", "pinnedPeerCertSha256": "ab"}}), "pcs"),
@@ -157,7 +157,7 @@ class XrayJson(unittest.TestCase):
             self.assertTrue(any(word in w for w in warnings), (word, warnings))
 
     def test_one_line_for_many_servers(self):
-        for stream in (reality(finalmask={"tcp": [{"type": "fragment"}]}), reality(sockopt={"dialerProxy": "x"})):
+        for stream in (reality(finalmask={"tcp": [{"type": "sudoku"}]}), reality(sockopt={"dialerProxy": "x"})):
             cfgs = [xray_config("s%d" % i, stream) for i in range(5)]
             _, warnings = nodes(cfgs)
             self.assertEqual(len(warnings), 1, warnings)

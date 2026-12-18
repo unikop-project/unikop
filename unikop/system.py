@@ -197,6 +197,10 @@ def install_units(log=print):
     # --now: until the next reboot nothing else starts the timer — no fail-open, no firewall repair
     # after UniFi re-provisions, no subscription updates
     run("systemctl", "enable", "--now", core.SERVICE + "-maint.timer")
+    # 0.5.6: the API service whether the panel is published or not — it relays the DNS of the core in its
+    # namespace and the servers' TCP masks. An install with UNIKOP_WEB=0 never enabled it, and one where
+    # `web disable` stopped it (before 0.5.6) stayed so through updates.
+    run("systemctl", "enable", "--now", core.SERVICE + "-api.service", check=False)
     ensure_persist(log)
 
 
@@ -273,8 +277,10 @@ def web_enable():
 
 
 def web_disable():
+    """The panel's route goes; its service stays. 0.5.6: the same process relays the DNS of the core in
+    its namespace and the servers' TCP masks — stopping it took those servers down with the panel. On a
+    unix socket nobody but root reaches without the route."""
     nginx_disable()
-    run("systemctl", "disable", "--now", core.SERVICE + "-api.service", check=False)
 
 
 def maint_web():

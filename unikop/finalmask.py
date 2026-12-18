@@ -34,6 +34,9 @@ class MaskError(ValueError):
     pass
 
 
+_MISSING = object()
+
+
 def ci(obj, key, default=None):
     """Go's encoding/json, which Xray reads its config with, matches a field name in any letter case:
     "finalMask" or "Settings" mean the same, and missing them would drop the mask again."""
@@ -110,6 +113,10 @@ def _item(raw, client):
     if isinstance(rand, bool) or not isinstance(rand, int):
         raise MaskError(tr("маскировка: rand — не число"))
     rand = max(rand, 0)  # Xray: only rand > 0 makes a random item
+    typ = str(ci(raw, "type") or "").lower()
+    # Xray unmarshals the packet as a JSON string: with no key at all that fails, "" and null are an empty one
+    if typ in ("str", "hex", "base64") and ci(raw, "packet", _MISSING) is _MISSING:
+        raise MaskError(tr("маскировка: type %s без packet") % typ)
     packet = _packet(ci(raw, "packet"), ci(raw, "type"))
     if rand and packet:
         raise MaskError(tr("маскировка: у элемента и rand, и packet"))
@@ -146,6 +153,11 @@ def _sequences(raw, what, client):
     return out
 
 
+# Masks that change nothing the server reads (Xray: fragment splits what the client writes, filter only
+# acts on the server's side).
+CLIENT_ONLY = ("fragment", "filter")
+
+
 def from_xray(fm):
     """streamSettings.finalmask of an Xray config (a dict, or its JSON text) -> the spec, or None when it
     masks nothing. MaskError names what unikop cannot do."""
@@ -159,16 +171,24 @@ def from_xray(fm):
     if not isinstance(fm, dict):
         raise MaskError(tr("маскировка: finalmask — не объект"))
     # udp and quicParams are for UDP transports (Xray reads them in DialUDP and QUIC only): a TCP stream,
-    # the only kind that gets here, never uses them. xhttp, which could, refuses any fm= (links.py).
+    # the only kind that gets here, never uses them. xhttp over HTTP/3 (QUIC), which could, refuses them in
+    # links.py.
     masks = ci(fm, "tcp") or []
     if not isinstance(masks, list):
         raise MaskError(tr("маскировка: finalmask.tcp — не список"))
     if not masks:
         return None
-    kinds = [str(ci(m, "type", "")) if isinstance(m, dict) else "?" for m in masks]
+    # Xray finds a mask by its type in lower case (LoadWithID)
+    kinds = [str(ci(m, "type", "")).lower() if isinstance(m, dict) else "?" for m in masks]
+    # 0.5.6: fragment cuts the client's TLS records and filter is the server's: the server takes a
+    # stream without them, as it did before 0.5.4 — passed over, not a reason to skip the server.
+    masks = [m for m, k in zip(masks, kinds) if k not in CLIENT_ONLY]
+    kinds = [k for k in kinds if k not in CLIENT_ONLY]
     other = [k for k in kinds if k != "header-custom"]
     if other:
         raise MaskError(tr("маскировка TCP «%s» (finalmask) не поддерживается") % other[0][:24])
+    if not masks:
+        return None
     if len(masks) > 1:
         raise MaskError(tr("маскировка: несколько масок TCP подряд не поддерживаются"))
     settings = ci(masks[0], "settings") or {}
@@ -192,12 +212,16 @@ def encode(spec):
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
+def _no_constant(name):
+    raise ValueError(name)  # Infinity, NaN: Python's json takes them, int() of one raises OverflowError
+
+
 def decode(text):
     """The spec back, checked again (the relay takes it from a SOCKS password): sequences of items with
     "p" as bytes."""
     try:
         raw = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-        spec = json.loads(raw.decode())
+        spec = json.loads(raw.decode(), parse_constant=_no_constant)
     except (ValueError, binascii.Error, UnicodeDecodeError):
         raise MaskError("bad spec")
     if not isinstance(spec, dict) or set(spec) - {"c", "s"}:
@@ -218,7 +242,7 @@ def decode(text):
                 try:
                     item = {"p": bytes.fromhex(it.get("p", "")), "r": int(it.get("r", 0)),
                             "a": int(it.get("a", 0)), "b": int(it.get("b", 255)), "d": [int(x) for x in it.get("d", [0, 0])]}
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError):
                     raise MaskError("bad spec")
                 if (item["r"] < 0 or not 0 <= item["a"] <= item["b"] <= 255 or len(item["d"]) != 2
                         or not 0 <= item["d"][0] <= item["d"][1] <= MAX_DELAY_MS or (item["r"] and item["p"])):

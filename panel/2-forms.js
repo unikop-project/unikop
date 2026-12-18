@@ -25,7 +25,9 @@ function closeDrawer(all) {
   for (const d of top) { d.remove(); if (d._shade) d._shade.remove(); }
   // The card's step in the history goes with it: closed from the panel, the panel steps back itself.
   if (!all && top.length && top[0]._hist && history.state && history.state.drawer === top[0]._hist) { drawerPops++; history.back(); }
-  else if (top.some((d) => d._hash) && S.page) history.replaceState(null, "", S.page === "monitor" ? monHash() : "#" + S.page);
+  // 0.5.6: and a card without an address of its own whose step the history is on — closed for another
+  // page (go), its step stayed behind the new one and «Назад» stopped on it once for nothing
+  else if ((top.some((d) => d._hash) || (all && top.some((d) => d._hist && history.state && history.state.drawer === d._hist))) && S.page) history.replaceState(null, "", pageHash());
   syncInert();
   if (!all && top.length) focusBack(top[0]._opener);
 }
@@ -328,15 +330,15 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault(); e.stopPropagation(); ddOpen(s);
   }
 }, true);
-function toggle(checked, onchange, { name = null, inLabel = false, disabled = false } = {}) {
+function toggle(checked, onchange, { name = null, inLabel = false, disabled = false, key = null } = {}) {
   return h(inLabel ? "span" : "label", { class: "switch", onclick: inLabel ? null : (e) => e.stopPropagation() },
-    h("input", { type: "checkbox", checked, disabled, "aria-label": name, onchange: (e) => onchange(e.target.checked) }), h("span", { "aria-hidden": "true" }));
+    h("input", { type: "checkbox", checked, disabled, "aria-label": name, "data-focus-key": key, onchange: (e) => onchange(e.target.checked) }), h("span", { "aria-hidden": "true" }));
 }
 const bText = (o, k, attrs = {}) => h("input", Object.assign({ type: "text", value: o[k] ?? "", oninput: (e) => { o[k] = e.target.value; } }, attrs));
 const bArea = (o, k, attrs = {}) => h("textarea", Object.assign({ spellcheck: "false", oninput: (e) => { o[k] = e.target.value; } }, attrs), o[k] || "");
 const bList = (o, k, attrs = {}) => h("textarea", Object.assign({ spellcheck: "false", oninput: (e) => { o[k] = textLines(e.target.value); } }, attrs), (o[k] || []).join("\n"));
 const bSelect = (o, k, options, after) => select(o[k], options, { "data-focus-key": "set:" + k, onchange: (e) => { o[k] = e.target.value; if (after) after(); } });
-const bCheck = (o, k, label, after) => h("label", { class: "checks mb-12" }, toggle(!!o[k], (v) => { o[k] = v; if (after) after(); }, { inLabel: true }), label);
+const bCheck = (o, k, label, after) => h("label", { class: "checks mb-12" }, toggle(!!o[k], (v) => { o[k] = v; if (after) after(); }, { inLabel: true, key: "set:" + k }), label);
 // Addresses the latency check may ask: the same choice podkop offers. Each answers 204 or a tiny page.
 const TEST_URLS = [["https://www.gstatic.com/generate_204", "Google"], ["https://cp.cloudflare.com/generate_204", "Cloudflare"],
   ["https://captive.apple.com", "Apple"], ["https://connectivity-check.ubuntu.com", "Ubuntu"]];

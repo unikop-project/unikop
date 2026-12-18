@@ -815,5 +815,6 @@ EN = {
     "маскировка: последовательность длиннее %d байт": "mask: a sequence longer than %d bytes",
     "маскировка: у элемента и rand, и packet": "mask: an item with both rand and packet",
     "маскировка: элемент последовательности — не объект": "mask: a sequence item is not an object",
+    "маскировка: type %s без packet": "mask: type %s without packet",
     "маскировка: задержки клиента вместе дольше %d мс": "mask: the client's delays together are longer than %d ms",
 }

@@ -640,6 +640,14 @@ def build_dns(settings, section_targets, fakeip_rules=(), warnings=None):
     return out, resolver
 
 
+def _is_ip(host):
+    try:
+        ipaddress.ip_address(str(host or "").strip("[]"))
+        return True
+    except ValueError:
+        return False
+
+
 def route_resolver(settings, resolver, dns=None):
     """Who resolves a name the core dials itself (FakeIP and sniffed domains going direct). With the
     devices' DNS in sing-box, the DNS server of the settings: the gateway's resolver would hand the name
@@ -913,6 +921,17 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             any(s["action"] == "connection" for s in sections):
         b.warnings.append(tr("FakeIP ждёт устройств: укажите в Настройках → DNS «Только для устройств» те "
                              "устройства или сети, что Policy Engine направляет в unikop."))
+
+    # 0.5.6: a server with a mask is dialed through the relay; sing-box hands a name on to a detour
+    # unresolved unless the outbound has its own resolver. The relay then asked the gateway's resolver,
+    # not the DNS of the settings (DoH, the strategy) that resolves every other server.
+    # Not when that DNS goes through a section ("DNS через секцию"): the server may be one of its own,
+    # and a name it needs resolved through itself never resolves — the gateway's resolver (or bootstrap) then.
+    main_detoured = any(x.get("tag") == "dns-main" and x.get("detour") for x in dns.get("servers", []))
+    mask_resolver = resolver if main_detoured else route_resolver(settings, resolver, dns)
+    for ob in b.outbounds:
+        if str(ob.get("detour") or "").startswith(MASK_TAG) and not ob.get("domain_resolver") and not _is_ip(ob.get("server")):
+            ob["domain_resolver"] = mask_resolver
 
     endpoints = []
     for index, e in enumerate(entries):

@@ -540,13 +540,15 @@ VIEWS.servers = () => {
     // 0.4.6: the probe alone said «87 мс» in green while the server failed real traffic; the errors of
     // the last 15 minutes (as «Что не работает» counts them) stand beside it and open in «Трафике».
     const tags = users.map((u) => u.name + "/" + c.name);
-    const errs = S.connlog && !S.connlog.error ? recentErrors().filter((e) => tags.some((t) => viaServer(e, t))) : [];
+    // 0.5.6: the journal read once for the table, not once per row (200 servers took 0.9 s on a phone)
+    const errs = S.connlog && !S.connlog.error ? (recentAll || (recentAll = recentErrors())).filter((e) => tags.some((t) => viaServer(e, t))) : [];
     if (!errs.length) return delayBadge(x.d, x.failed);
     const tag = tags.find((t) => errs.some((e) => viaServer(e, t)));
     return h("div", { class: "srv-health" }, delayBadge(x.d, x.failed), h("button", { class: "btn link-btn srv-errs", type: "button", "data-focus-key": "srv-errs:" + i,
       onclick: (e) => { e.stopPropagation(); go("monitor/conns?state=error&srv=" + encodeURIComponent(tag)); } },
       h("span", { class: "dot warn", "aria-hidden": "true" }), plural(errs.length, "ошибка", "ошибки", "ошибок") + T(" за 15 мин")));
   };
+  let recentAll = null;
   const body = h("table", { class: "fit servers" }, h("thead", {}, h("tr", {}, h("th", {}, T("Сервер")), h("th", {}, T("Состояние")), h("th", { class: "hide-sm c-fmt" }, T("Формат")), h("th", { class: "hide-sm" }, T("Где используется")))),
     h("tbody", {}, list.map((c, i) => {
       const users = serverUsers(c.name), r = Object.assign({}, c, { shared: true });
@@ -661,12 +663,11 @@ VIEWS.settings = () => {
     .filter((s) => s.action === "connection" && (s.enabled !== false || s.name === st[key]))
     .map((s) => ({ v: s.name, t: s.enabled === false ? s.name + T(" — выключена") : s.name }))];
   const onBlur = (el) => { el.addEventListener("change", rerender); return el; };
-  setTimeout(settingsToc);
   const system = S.setTab === "system";
   const draftHere = changes().some((c) => c.go === "settings");
   const tabOn = (k) => S.setTab === k || (k === "routing" && !system);
   const tab = (k, label, note) => h("button", { role: "tab", type: "button", id: "settab-" + k, "aria-controls": tabOn(k) ? "settab-panel" : null, "aria-selected": String(tabOn(k)), tabindex: tabOn(k) ? null : "-1", "data-focus-key": "settab:" + k,
-    onclick: () => { if (S.setTab === k) return; S.setTab = k; history.pushState(null, "", "#settings" + (k === "system" ? "/system" : "")); render(); focusKey("settab:" + k); } },
+    onclick: () => { if (S.setTab === k) return; S.setTab = k; history.pushState(null, "", "#settings" + (k === "system" ? "/system" : "")); refreshTab(); render(); focusKey("settab:" + k); } },
     label, note ? h("span", { class: "count" }, note) : null);
   const head = [h("div", { class: "tabs settings-tabs", role: "tablist", "aria-label": T("Настройки"), onkeydown: menuArrows },
       tab("routing", T("Маршрутизация"), draftHere ? T("есть правки") : null), tab("system", T("Система"))),
@@ -870,6 +871,8 @@ function snapshotsCard() {
 }
 
 // A long page: its cards as a strip that stays under the header, built from the cards' own titles.
+// 0.5.6: filled by render() before the page is painted. Filled a task later, the strip came after the
+// first paint: every refresh of «Настройки» showed the page without it, then pushed everything down.
 function settingsToc() {
   const toc = $("settings-toc");
   if (!toc) return;
@@ -886,14 +889,13 @@ function settingsToc() {
     } }, name);
   });
   fill(toc, items);
-  stripEdges();  // filled after render(): its fade is measured now
 }
 
 // Downloaded lists of the running config: when each was updated, the last error, «update now».
 S.lst = { data: null, busy: false, open: false };
 async function loadLists() {
   try { S.lst.data = await api("lists"); } catch (_) { S.lst.data = null; }
-  if (S.page === "settings") render();
+  if (S.page === "settings" && S.setTab === "routing") render();  // 0.5.6: not a repaint of «Система» for a card it lacks
 }
 function listsStatus() {
   const L = S.lst, d = L.data;
@@ -958,10 +960,33 @@ function languageCard() {
     field(T("Язык интерфейса"), pick, T("Панель, сообщения об ошибках и карточка в Settings → VPN."))));
 }
 
+// 0.5.6: the state is asked once per opening of «Настройки», not by every render(): each refresh of the
+// page showed «Проверяю…» in place of the card, then the card again.
+let uiAsking = null, uiSeq = 0;
+// 0.5.6: a tab shows what it had while its data is asked again (go(), a click on the tab)
+function refreshTab() { if (S.setTab === "system") return Promise.all([loadUi(), loadNotify()]); return S.snaps.loading ? null : loadSnapshots(); }
+// fresh: a new question even with one in flight — after «Встроить»/«Убрать» an answer asked before it is old
+function loadUi(fresh) {
+  if (uiAsking && !fresh) return uiAsking;
+  const seq = ++uiSeq;
+  return uiAsking = api("ui").then((st) => { if (seq === uiSeq) S.uiEmbed = { st }; }, (e) => { if (seq === uiSeq) S.uiEmbed = { error: e.message }; })
+    .finally(() => { if (seq !== uiSeq) return; uiAsking = null; if (S.page === "settings" && S.setTab === "system") render(); });
+}
 function uiCard() {
-  const box = h("div", { class: "card-body" }, h("div", { class: "muted" }, T("Проверяю…")));
-  api("ui").then((st) => {
-    const on = st.enabled && st.active;
+  const box = h("div", { class: "card-body" });
+  const u = S.uiEmbed;
+  if (!u) { loadUi(); fill(box, h("div", { class: "muted" }, T("Проверяю…"))); }
+  else if (u.error) {
+    // 0.5.6: asked once per visit now, so a failure has its own way to ask again
+    fill(box, h("div", { class: "muted mb-12" }, plainError(u.error).text),
+      h("button", { class: "btn small", type: "button", "data-focus-key": "ui-retry", onclick: async (e) => {
+        if (!hold(e.currentTarget)) return;  // the error stays until the answer: the focus stays on the button
+        await loadUi(true);
+        focusKey(S.uiEmbed && S.uiEmbed.error ? "ui-retry" : "ui-embed");
+      } }, T("Повторить")));
+  }
+  else {
+    const st = u.st, on = st.enabled && st.active;
     fill(box,
       h("p", { class: "mt-0 mb-12" }, on ? T("Панель встроена: Settings → VPN → «Unikop».") : T("Добавить карточку «Unikop» в Settings → VPN интерфейса UniFi Network. Файлы UniFi не меняются, и карточку можно убрать здесь же.")),
       typeof st.error === "string" && st.error && st.enabled ? h("p", { class: "muted mt-0 mb-12" }, st.error) : null,
@@ -970,10 +995,11 @@ function uiCard() {
           if (!hold(e.currentTarget)) return;
           try { await api("ui", { method: "POST", body: { enable: !on } }); toast(on ? T("Встраивание убрано") : T("Встроено. Откройте ссылку «Сбросить кеш», чтобы увидеть карточку."), "ok"); }
           catch (er) { toast(plainError(er.message).text, "err"); }
+          S.uiEmbed = null; loadUi(true);  // asked again: what the router did, not what was asked of it
           render();
         } }, on ? T("Убрать из интерфейса UniFi") : T("Встроить в интерфейс UniFi")),
         on ? h("a", { class: "btn", href: "refresh", target: "_top" }, T("Сбросить кеш и открыть")) : null));
-  }).catch((e) => fill(box, h("div", { class: "muted" }, e.message)));
+  }
   return card(T("Интерфейс UniFi"), null, null, box, { help: helpLink("embed", T("Интерфейс UniFi")) });
 }
 
@@ -1361,16 +1387,20 @@ async function copyText(text) {
 }
 
 // Device names from UniFi's client list, fetched once for this page; the IP stays beside the name.
-let clientsTried = false, clientsFailed = false;
+let clientsFailed = false;
 function deviceName(ip) {
   const c = clientsCache && clientsCache.find((x) => x.ip === ip);
   return c ? c.name : null;
 }
 const deviceInfo = (ip) => (clientsCache && clientsCache.find((x) => x.ip === ip)) || null;
+// 0.5.6: asked with the page's data (go), for «Обзор» too — its failures named IPs until «Трафик» was opened
+let clientsAsk = null;
 function loadDeviceNames() {
-  if (clientsTried) return;
-  clientsTried = true;
-  unifiClients().then(() => S.page === "monitor" && paintMonitor(true)).catch(() => { clientsFailed = true; if (S.page === "monitor") paintMonitor(true); });
+  if (!clientsAsk) clientsAsk = unifiClients().then(() => true, () => { clientsFailed = true; return false; }).then((named) => {
+    if (S.page === "monitor") paintMonitor(true);
+    else if (named && S.page === "overview" && calmPage()) render();  // names to show, and not under an open help or a selection
+  });
+  return clientsAsk;
 }
 
 // Numbers: a comma in Russian; speeds in bits per second (as the ISP plan and UniFi say them).
@@ -1875,7 +1905,7 @@ function orderHint(ip, cats) {
     const before = taken.find((k) => k !== mine.name && idx(k) < idx(mine.name));
     if (before) return h("div", { class: "banner warn order-hint" }, h("div", { class: "grow" },
       T("«") + mine.name + T("» (для этого устройства) стоит ниже «") + before + T("». Сайты, которые подходят под обе, уходят в «") + before + T("»: секции проверяются сверху вниз. Чтобы они шли через «") + mine.name + T("», поднимите её выше.")),
-      h("button", { class: "btn small", type: "button", onclick: () => { closeDrawer(true); go("sections"); } }, T("Открыть «Секции»")));
+      h("button", { class: "btn small", type: "button", onclick: () => go("sections") }, T("Открыть «Секции»")));  // 0.5.6: go() closes the card and takes its step; closed first, the card's step stayed behind and «Назад» stopped on it
   }
   return null;
 }
@@ -1902,7 +1932,7 @@ function deviceDrawer(ip) {
   const chartBox = h("div", {}), legend = h("div", { class: "chart-tools" });
   const paintChart = () => { const tl = timeline([d.series]); fill(chartBox, rateChart(tl, { height: 140, label: d.name || ip, now: up ? d.live : null })); fill(legend, chartLegend(tl), chartModeSeg(paintChart)); };
   paintChart();
-  const showAll = (state) => { closeDrawer(true); Object.assign(S, { monView: "conns", connState: state, connGroup: "none", connDev: ip, connSrv: "", connOnly: "", filter: "" }); connAnnounce = true; loadConnlog().then(render); render(); focusKey("conn-filter"); };
+  const showAll = (state) => { closeDrawer(true); Object.assign(S, { monView: "conns", connState: state, connGroup: "none", connDev: ip, connSrv: "", connOnly: "", filter: "" }); connAnnounce = true; loadConnlog().then(() => S.page === "monitor" && render()); render(); focusKey("conn-filter"); };
   const body = [
     info && (info.mac || info.vendor) ? h("p", { class: "muted dev-meta" }, [info.vendor, info.mac ? "MAC " + info.mac : ""].filter(Boolean).join(" · ")) : null,
     // Red only for what repeats or spreads; a one-off failure is amber, as on «Что не работает».
@@ -2406,6 +2436,10 @@ let chartMinute = null, paintedClients = null;
 function refill(id, node) {
   const old = $(id);
   if (!old) return;
+  // 0.5.6: an open help in it is not shut by a tick — replaced every 3 s, the card closed its «?» and sent
+  // the focus to the page's body. Only then: the markup alone does not say a select's choice or what the
+  // buttons' handlers hold, so an equal-looking card is replaced like any other.
+  if (helpOpen && old.contains(helpOpen)) return;
   const key = old.contains(document.activeElement) && document.activeElement.dataset.focusKey;
   old.replaceWith(node);
   if (key) focusKey(key);
@@ -2665,7 +2699,7 @@ function onHash() {
   if (page !== S.page) return go(full, true);
   const sec = page === "sections" && !topDrawer() && /^sections\/(.+)$/.exec(full);
   if (sec) { const s = S.cfg.sections.find((x) => x.name === safeDecode(sec[1])); if (s) editSection(s); }
-  if (page === "settings" && (full === "settings/system" ? "system" : "routing") !== (S.setTab || "routing")) { S.setTab = full === "settings/system" ? "system" : "routing"; render(); }
+  if (page === "settings" && (full === "settings/system" ? "system" : "routing") !== (S.setTab || "routing")) { S.setTab = full === "settings/system" ? "system" : "routing"; refreshTab(); render(); }
   if (page === "monitor" && full !== monHash().slice(1)) {
     const was = S.monView;
     applyMonHash(full);
@@ -2784,9 +2818,11 @@ function boot() {
     }
     // First open, UniFi not connected yet: the guide instead of an empty overview.
     const hash = (location.hash || "").slice(1);
-    go(!hash && !d && !setupDone() && needsSetup() ? "setup" : hash || "overview", true);
-    // «доступна …» under every page; on «Обзоре» also whether unikop survives a firmware update
-    loadUpdate().then((ok) => { if (ok && (updNewer() || S.page === "settings" || (S.page === "overview" && persistWarn()))) render(); });
+    // «доступна …» under every page; on «Обзоре» also whether unikop survives a firmware update — 0.5.6: in
+    // the first paint, not a notice pushing the page down a moment later
+    const upd = loadUpdate();
+    go(!hash && !d && !setupDone() && needsSetup() ? "setup" : hash || "overview", true, [upd]);
+    upd.then((ok) => { if (ok && (updNewer() || S.page === "settings" || (S.page === "overview" && persistWarn()))) render(); });
   }).catch((e) => {
     $("title").textContent = T("Панель не загрузилась");
     fill($("content"), card(T("Панель не загрузилась"), null, null, h("div", { class: "empty", role: "alert" },

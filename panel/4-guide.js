@@ -170,16 +170,16 @@ VIEWS.setup = () => {
     return h("li", {},
       h("button", { type: "button", class: "wz-step" + (done ? " done" : ahead ? " ahead" : ""), "aria-current": n === i ? "step" : null, "data-focus-key": "step:" + k,
         title: ahead ? T("Найдено; проверим после шага ") + (firstOpen + 1) : null,
-        onclick: () => { S.setupStep = n; render(); focusKey("step:" + k); } },
+        onclick: () => { S.setupStep = n; S.setupPicked = true; render(); focusKey("step:" + k); } },
         h("span", { class: "wz-n", "aria-hidden": "true" }, done ? icon("check") : n + 1),
         h("span", {}, T(label), done ? h("span", { class: "visually-hidden" }, " — " + T("готово"))
           : ahead ? h("span", { class: "wz-ahead" }, T("после шага ") + (firstOpen + 1)) : null)));
   }));
   const nav = h("div", { class: "toolbar setup-nav" },
-    i > 0 ? h("button", { class: "btn", type: "button", onclick: () => { S.setupStep = i - 1; render(); window.scrollTo(0, 0); } }, icon("arrowl"), T("Назад")) : null,
+    i > 0 ? h("button", { class: "btn", type: "button", onclick: () => { S.setupStep = i - 1; S.setupPicked = true; render(); window.scrollTo(0, 0); } }, icon("arrowl"), T("Назад")) : null,
     h("span", { class: "grow" }),
     i < SETUP_STEPS.length - 1
-      ? h("button", { class: "btn " + (ok[key] ? "primary" : ""), type: "button", "data-focus-key": "setup-next", onclick: () => { S.setupStep = i + 1; render(); window.scrollTo(0, 0); focusKey("setup-next"); } }, T("Далее"), icon("arrowr"))
+      ? h("button", { class: "btn " + (ok[key] ? "primary" : ""), type: "button", "data-focus-key": "setup-next", onclick: () => { S.setupStep = i + 1; S.setupPicked = true; render(); window.scrollTo(0, 0); focusKey("setup-next"); } }, T("Далее"), icon("arrowr"))
       : h("button", { class: "btn primary", type: "button", onclick: () => { markSetup(true); S.setupStep = null; toast(T("Мастер всегда можно открыть снова: «Подключение к UniFi» в меню."), "ok"); go("overview"); } }, T("Готово")));
   const head = h("div", { class: "setup-head" },
     h("p", {}, T("Устройства попадают в секции unikop через WireGuard VPN Client в UniFi Network. Пять шагов, около пяти минут; панель проверяет роутер сама и отмечает, что уже сделано.")),

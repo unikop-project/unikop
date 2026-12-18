@@ -18,7 +18,7 @@ async function loadLogs() {
   logsPending++;
   try { data = await api("logs?" + qs); } catch (e) { data = { error: e.message, entries: [] }; }
   logsPending--;
-  if (seq === logsSeq) L.data = data;
+  if (seq === logsSeq) { L.data = data; L.stale = false; }
 }
 // A slow router: the next tick waits for the last answer instead of piling requests up, and an answer
 // that brings nothing new repaints nothing (a selection or the scroll position stay).
@@ -88,6 +88,8 @@ function paintLogs() {
   // being read in place there too, unless the reader is still above the list.
   const winBelow = body.scrollHeight <= body.clientHeight + 1 && window.scrollY > body.getBoundingClientRect().top + window.scrollY;
   fill(body, ...logLines());
+  body.classList.toggle("stale", !!S.logs.stale);
+  if (S.logs.stale) body.setAttribute("aria-busy", "true"); else body.removeAttribute("aria-busy");
   const n = $("logs-count");
   if (n) n.textContent = logCount();
   body.scrollTop = atTop ? 0 : at + (body.scrollHeight - before);
@@ -123,7 +125,9 @@ async function clearLogs() {
 }
 VIEWS.logs = () => {
   const L = S.logs;
-  const reload = () => { L.data = null; render(); loadLogs().then(() => S.page === "logs" && render()); };
+  // 0.5.6: the list stays, dimmed and busy, until the new one comes: it emptied to «Загрузка…», the page
+  // shrank by its height and the scroll went back to the top
+  const reload = () => { if (L.data) L.stale = true; else L.data = null; render(); loadLogs().then(() => S.page === "logs" && render()); };
   const src = h("div", { class: "seg small log-src-seg", role: "group", "aria-label": T("Служба") }, LOG_SOURCES.map(([k, label, about]) =>
     h("button", { type: "button", "aria-pressed": String(L.source === k), title: about ? T(about) : null, "data-focus-key": "log-src:" + k, onclick: () => { L.source = k; reload(); focusKey("log-src:" + k); } }, T(label))));
   // 0.4.6: on a phone the five sources are a list, not two uneven rows of buttons
@@ -158,7 +162,7 @@ VIEWS.logs = () => {
   return [
     card(T("Логи служб"), h("span", { id: "logs-count" }, logCount()), null, h("div", { class: "card-body" },
       h("div", { class: "log-tools" }, src, srcSel, level, search), tools, ask, quiet,
-      h("div", { id: "logs-body", class: "logs-body", "aria-live": "off", tabindex: "0", role: "region", "aria-label": T("Записи логов") }, logLines()))),
+      h("div", { id: "logs-body", class: "logs-body" + (L.stale ? " stale" : ""), "aria-busy": L.stale ? "true" : null, "aria-live": "off", tabindex: "0", role: "region", "aria-label": T("Записи логов") }, logLines()))),
     h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ". ",
       T("Для отчёта об ошибке — диагностический архив в карточке"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings/system"); focusSoon("diag"); } }, T("Сообщить об ошибке")), ".")];
 };
@@ -311,12 +315,20 @@ async function ntfAction(path, body, busy, fields) {
   catch (e) { if (fields) draftFail(plainError(e.message).text, fields); else toast(plainError(e.message).text, "err"); return null; }
   finally { N.busy = null; render(); }
 }
+// 0.5.6: asked with the tab's data (refreshTab), so «Система» is painted with it
+function loadNotify() {
+  const N = S.ntf;
+  if (N.data) return null;
+  if (!N.loading) N.loading = api("notify").then((r) => { N.data = r; }, (e) => { N.data = { error: e.message }; })
+    .then(() => { N.loading = false; if (S.page === "settings" && S.setTab === "system") render(); });
+  return N.loading;
+}
 function notifyCard() {
   const N = S.ntf, d = N.data;
   const body = h("div", { class: "card-body ntf", "data-focus-key": "notify", tabindex: "-1" });
   const title = T("Уведомления в Telegram");
   if (!d) {
-    if (!N.loading) { N.loading = true; api("notify").then((r) => { N.data = r; render(); }).catch((e) => { N.data = { error: e.message }; render(); }); }
+    loadNotify();
     body.append(h("p", { class: "muted" }, T("Загрузка…")));
     return card(title, null, null, body);
   }

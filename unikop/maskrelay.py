@@ -29,7 +29,7 @@ DIAL_TIMEOUT = 10.0      # the server's TCP connect, then the whole exchange
 HANDSHAKE_TIMEOUT = 10.0
 HALF_CLOSE_WAIT = 300.0  # one way ended: how long the other may still go on before both are closed
 MAX_CONNECTIONS = 1024
-BUF = 65536
+BUF = 32768  # 0.5.6: half the memory per connection for a tenth of the speed (about 10 Gbit/s on x86)
 _SPEC_CACHE = 64
 # The gateway's own: what generator.GATEWAY_ONLY keeps routed connections from, and link-local
 GATEWAY_NETS = [ipaddress.ip_network(n) for n in ("0.0.0.0/8", "127.0.0.0/8", "10.77.0.0/16", "169.254.0.0/16",
@@ -99,9 +99,16 @@ def socks_outbound(tag, spec, ns):
             "version": "5", "username": USER, "password": spec}
 
 
-def _recv_exact(sock, n):
+def _recv_exact(sock, n, deadline=None):
+    """n bytes; deadline (time.monotonic()): for all of them, not each recv — a client sending a byte
+    every few seconds would otherwise hold a slot for as long as it likes."""
     buf = b""
     while len(buf) < n:
+        if deadline is not None:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise socket.timeout("handshake")
+            sock.settimeout(left)
         chunk = sock.recv(n - len(buf))
         if not chunk:
             raise OSError("closed")
@@ -123,7 +130,7 @@ def _reply(conn, code):
 
 def _pump(src, dst, done, activity):
     """src to dst until src ends; then dst is told there is no more (half-close), as the peer did.
-    activity[0]: when bytes last went either way."""
+    activity[0]: when bytes last went either way. done: an Event set once this way has ended."""
     buf = bytearray(BUF)
     view = memoryview(buf)
     try:
@@ -144,7 +151,34 @@ def _pump(src, dst, done, activity):
             except OSError:
                 pass
     finally:
-        done.release()
+        done.set()
+
+
+def _linger(other, activity, socks, wait):
+    """One way has ended; the other may go on. A peer that never closes it would hold both sockets and
+    the thread for good: once nothing has gone either way for wait seconds, both are shut.
+    0.5.6: run by whichever way ended first — with the server's way first, nothing watched before."""
+    while not other.wait(timeout=wait):
+        if time.monotonic() - activity[0] >= wait:
+            for s in socks:
+                try:
+                    s.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+            other.wait()
+            return
+
+
+def _both_ways(conn, up, wait):
+    activity = [time.monotonic()]
+    down_done, up_done = threading.Event(), threading.Event()
+
+    def server_to_core():
+        _pump(up, conn, down_done, activity)
+        _linger(up_done, activity, (conn, up), wait)
+    threading.Thread(target=server_to_core, daemon=True).start()
+    _pump(conn, up, up_done, activity)
+    _linger(down_done, activity, (conn, up), wait)
 
 
 class Relay(object):
@@ -182,17 +216,22 @@ class Relay(object):
         return spec
 
     def _greet(self, conn):
-        """SOCKS5 with username/password (RFC 1928, 1929) -> (spec, (host, port)) or None, answered."""
-        ver, n = _recv_exact(conn, 2)
-        methods = _recv_exact(conn, n)
+        """SOCKS5 with username/password (RFC 1928, 1929) -> (spec, (host, port)) or None, answered.
+        0.5.6: all of it within HANDSHAKE_TIMEOUT."""
+        deadline = time.monotonic() + HANDSHAKE_TIMEOUT
+
+        def rx(n):
+            return _recv_exact(conn, n, deadline)
+        ver, n = rx(2)
+        methods = rx(n)
         if ver != 5 or 2 not in methods:
             conn.sendall(b"\x05\xff")
             return None
         conn.sendall(b"\x05\x02")
-        if _recv_exact(conn, 1) != b"\x01":
+        if rx(1) != b"\x01":
             return None
-        user = _recv_exact(conn, _recv_exact(conn, 1)[0])
-        password = _recv_exact(conn, _recv_exact(conn, 1)[0])
+        user = rx(rx(1)[0])
+        password = rx(rx(1)[0])
         try:
             if user.decode() != USER:
                 raise finalmask.MaskError("user")
@@ -201,17 +240,17 @@ class Relay(object):
             conn.sendall(b"\x01\x01")
             return None
         conn.sendall(b"\x01\x00")
-        ver, cmd, _, atyp = _recv_exact(conn, 4)
+        ver, cmd, _, atyp = rx(4)
         if atyp == 1:
-            host = socket.inet_ntop(socket.AF_INET, _recv_exact(conn, 4))
+            host = socket.inet_ntop(socket.AF_INET, rx(4))
         elif atyp == 4:
-            host = socket.inet_ntop(socket.AF_INET6, _recv_exact(conn, 16))
+            host = socket.inet_ntop(socket.AF_INET6, rx(16))
         elif atyp == 3:
-            host = _recv_exact(conn, _recv_exact(conn, 1)[0]).decode("idna")
+            host = rx(rx(1)[0]).decode("idna")
         else:
             _reply(conn, 8)
             return None
-        port = int.from_bytes(_recv_exact(conn, 2), "big")
+        port = int.from_bytes(rx(2), "big")
         if ver != 5 or cmd != 1:  # CONNECT only: the masks are for TCP
             _reply(conn, 7)
             return None
@@ -263,21 +302,7 @@ class Relay(object):
             up.settimeout(None)
             _tune(conn)
             _tune(up)
-            done, activity = threading.Semaphore(0), [time.monotonic()]
-            threading.Thread(target=_pump, args=(up, conn, done, activity), daemon=True).start()
-            _pump(conn, up, done, activity)
-            done.acquire()
-            # One way ended. A peer that never closes the other would hold the thread for good: once
-            # nothing has gone either way for half_close_wait, both are closed.
-            while not done.acquire(timeout=self.half_close_wait):
-                if time.monotonic() - activity[0] >= self.half_close_wait:
-                    for s in (conn, up):
-                        try:
-                            s.shutdown(socket.SHUT_RDWR)
-                        except OSError:
-                            pass
-                    done.acquire()
-                    break
+            _both_ways(conn, up, self.half_close_wait)
         except (OSError, ValueError, UnicodeError, RuntimeError):
             pass
         finally:

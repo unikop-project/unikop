@@ -260,10 +260,11 @@ def cmd_boot(args):
             if os.path.exists(sidecar.config_path()):
                 sidecar.install_unit()
                 core.run("systemctl", "enable", "--now", sidecar.SERVICE, check=False)
+    # enable too: a firmware update wiped the unit's wants-link with the rest of /etc. 0.5.6: with the
+    # panel off as well — the service relays the core's DNS and the servers' masks (system.web_disable).
+    core.run("systemctl", "enable", core.SERVICE + "-api.service", check=False)
+    core.run("systemctl", "restart", core.SERVICE + "-api.service", check=False)
     if os.path.exists(system.web_marker()):
-        # enable too: a firmware update wiped the unit's wants-link with the rest of /etc
-        core.run("systemctl", "enable", core.SERVICE + "-api.service", check=False)
-        core.run("systemctl", "restart", core.SERVICE + "-api.service", check=False)
         system.maint_web()
     core.run("systemctl", "start", core.SERVICE + "-maint.timer", check=False)
 

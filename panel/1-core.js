@@ -258,7 +258,7 @@ function helpLink(key, topic) {
   const id = "help-" + key + "-" + (++helpSeq);
   const pop = h("div", { class: "help-pop", id, role: "note", hidden: true },
     h("p", {}, T(HELP_TEXT[key])), h("a", { href: README(key), target: "_blank", rel: "noopener" }, T("Подробнее в README") + " ↗"));
-  const btn = h("button", { class: "btn small ghost icon-only", type: "button", title: T("Справка"), "aria-label": T("Справка") + ": " + topic, "aria-expanded": "false", "aria-controls": id,
+  const btn = h("button", { class: "btn small ghost icon-only", type: "button", title: T("Справка"), "aria-label": T("Справка") + ": " + topic, "aria-expanded": "false", "aria-controls": id, "data-focus-key": "help:" + key,
     onclick: (e) => {
       e.preventDefault(); e.stopPropagation();
       const show = pop.hidden;
@@ -447,12 +447,15 @@ async function loadClients() {
 async function loadRuntime() {
   // The 6-hour history (minute points) only where it is drawn, and not more often than it changes.
   const now = Date.now();
+  let hist = null;
   if ((S.page === "overview" || S.page === "sections") && !(S.historyAt > now - 55000)) {
     S.historyAt = now;
-    try { S.history = await api("history?hours=6"); } catch (_) { S.history = null; }
+    // 0.5.6: beside the runtime, not before it — the first paint of «Обзор» waits for both (go)
+    hist = api("history?hours=6").then((x) => { S.history = x; }, () => { S.history = null; });
   }
-  if (S.status && S.status.service !== "active") { S.runtime = null; return; }
-  try { S.runtime = await api("runtime"); } catch (e) { S.runtime = { error: e.message }; }
+  if (S.status && S.status.service !== "active") S.runtime = null;
+  else { try { S.runtime = await api("runtime"); } catch (e) { S.runtime = { error: e.message }; } }
+  await hist;
 }
 
 // The section an error is about: the server names it as 'name', «name» or name/connection.
@@ -1226,13 +1229,14 @@ function renderNav() {
   // Links, so a page opens in a new tab too; a plain click stays in the panel.
   const follow = (page) => (e) => { if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); navMoreOpen = false; go(page); };
   fill($("nav"), ...PAGES.map((p) => p === "-" ? h("hr") :
-    h("a", { href: "#" + p[0], "aria-current": S.page === p[0] ? "page" : null, "data-page": p[0], class: "nav-i " + (navOut.includes(p[0]) ? "tab-more" : "tab-main"), onclick: follow(p[0]) },
+    h("a", { href: "#" + p[0], "aria-current": S.page === p[0] ? "page" : null, "data-page": p[0], "data-focus-key": "nav:" + p[0], class: "nav-i " + (navOut.includes(p[0]) ? "tab-more" : "tab-main"), onclick: follow(p[0]) },
       icon(NAV_ICON[p[0]]), h("span", { class: "nav-l" }, T(p[1])), p[2] ? navCount(p) : null)),
-    h("button", { class: "nav-i nav-more-btn", type: "button", "aria-expanded": String(navMoreOpen), "aria-controls": "nav-more", "aria-current": inMore ? "page" : null,
+    // 0.5.6: the menu items keep the keyboard's place through a re-render; aria-controls only names a menu that is there
+    h("button", { class: "nav-i nav-more-btn", type: "button", "aria-expanded": String(navMoreOpen), "aria-controls": navMoreOpen ? "nav-more" : null, "aria-current": inMore ? "page" : null, "data-focus-key": "nav-more",
       onclick: () => { navMoreOpen = !navMoreOpen; renderNav(); if (navMoreOpen) { const f = document.querySelector("#nav-more .nav-i"); if (f) f.focus(); } } },
       icon("more"), h("span", { class: "nav-l" }, T("Ещё"))),
     navMoreOpen ? h("div", { class: "nav-more", id: "nav-more", role: "menu", onkeydown: menuArrows }, more.map((p) =>
-      h("a", { role: "menuitem", tabindex: "-1", class: "nav-i", href: "#" + p[0], "aria-current": S.page === p[0] ? "page" : null, onclick: follow(p[0]) },
+      h("a", { role: "menuitem", tabindex: "-1", class: "nav-i", href: "#" + p[0], "aria-current": S.page === p[0] ? "page" : null, "data-focus-key": "navm:" + p[0], onclick: follow(p[0]) },
         icon(NAV_ICON[p[0]]), h("span", {}, T(p[1]))))) : null);
   const cur = $("nav").querySelector("[aria-current]");
   if (cur && document.querySelector(".side").scrollWidth > document.querySelector(".side").clientWidth) cur.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -1251,15 +1255,17 @@ function navCount(p) {
 const STRIPS = ".settings-toc, .log-tools .seg, .table-wrap";
 // 0.4.6: all sizes read first, then the classes set, once per frame: called in the middle of render() it
 // forced a layout there that the rest of render() threw away (a third of a render on «Трафике»).
+// 0.5.6: render() measures at its very end instead (now): a strip it built lacked its fade for a frame.
 let stripFrame = 0;
-function stripEdges() {
-  if (stripFrame) return;
-  stripFrame = requestAnimationFrame(() => {
-    stripFrame = 0;
+function stripEdges(now) {
+  const measure = () => {
     const els = [...document.querySelectorAll(STRIPS)];
     const more = els.map((el) => el.scrollWidth - el.scrollLeft - el.clientWidth > 4);
     els.forEach((el, i) => el.classList.toggle("more", more[i]));
-  });
+  };
+  if (now) { cancelAnimationFrame(stripFrame); stripFrame = 0; measure(); return; }
+  if (stripFrame) return;
+  stripFrame = requestAnimationFrame(() => { stripFrame = 0; measure(); });
 }
 document.addEventListener("scroll", (e) => { if (e.target.matches && e.target.matches(STRIPS)) stripEdges(); }, true);
 addEventListener("resize", () => stripEdges());
@@ -1524,13 +1530,23 @@ function applyCheckBanner() {
 }
 
 // A re-render replaces the page under the keyboard: the focused control comes back, found by its
-// data-focus-key or, without one, by its place among the page's controls.
+// data-focus-key or, without one, by its place among its card's controls (0.5.6: the card's, not the
+// page's — a banner coming in above moved the count onto the neighbouring switch), with the caret where it was.
 const FOCUSABLE = "button,input,select,textarea,a[href],[tabindex]";
 function render() {
+  if (go.settling) return;  // 0.5.6: a page waiting for its data is painted once, by go(), not piece by piece
   const act = document.activeElement;
   const root = act && act !== document.body && act.closest("#content,#top-actions,#savebar,#nav");
-  let key = null, nth = -1;
-  if (root) { key = act.dataset.focusKey || null; if (!key && root.id === "content") nth = [...root.querySelectorAll(FOCUSABLE)].indexOf(act); }
+  let key = null, nth = -1, cardAt = -1, caret = null;
+  if (root) {
+    key = act.dataset.focusKey || null;
+    if (!key && root.id === "content") {
+      const box = act.closest(".card");
+      cardAt = box ? [...root.querySelectorAll(".card")].indexOf(box) : -1;
+      nth = [...(box || root).querySelectorAll(FOCUSABLE)].indexOf(act);
+    }
+    try { if (typeof act.selectionStart === "number") caret = [act.selectionStart, act.selectionEnd, act.selectionDirection]; } catch (_) { /* a checkbox */ }
+  }
   renderNav(); renderTop();
   dropStaleUndo();
   if (!VIEWS[S.page]) S.page = "overview";
@@ -1542,35 +1558,53 @@ function render() {
   const dh = bannerH() - wasH;
   if (samePage && dh && window.scrollY > 0) window.scrollBy(0, dh);
   keepDraft();
-  stripEdges();
+  // 0.5.6: what render() builds is complete before the browser paints it, nothing added a frame later
+  if (S.page === "settings") settingsToc();
   if (root && !act.isConnected && !topDrawer()) {
-    const el = key ? byFocusKey(key) : nth >= 0 ? $("content").querySelectorAll(FOCUSABLE)[nth] : null;
+    const box = cardAt >= 0 ? $("content").querySelectorAll(".card")[cardAt] : $("content");
+    const el = key ? byFocusKey(key) : nth >= 0 && box ? box.querySelectorAll(FOCUSABLE)[nth] : null;
     if (el && (el.disabled || el.getAttribute("aria-busy") === "true")) render.waiting = key;  // a button shut while its request runs: back when it opens
-    else if (el) el.focus({ preventScroll: true });
+    else if (el) {
+      el.focus({ preventScroll: true });
+      if (caret && el.value !== undefined && typeof el.setSelectionRange === "function") try { el.setSelectionRange(...caret); } catch (_) { /* not a text field */ }
+    }
   } else if (render.waiting && (!act || act === document.body) && !topDrawer()) {
     const el = byFocusKey(render.waiting);
     if (!el) render.waiting = null;
     else if (!el.disabled && el.getAttribute("aria-busy") !== "true") { render.waiting = null; el.focus({ preventScroll: true }); }
   } else if (root) render.waiting = null;
+  stripEdges(true);  // last, once: all of render()'s changes are in, a single layout reads the widths
 }
 
 let monitorTimer = null;
 const safeDecode = (x) => { try { return decodeURIComponent(x); } catch (_) { return x; } };
 // Every page, settings tab and card is a step in the browser's history, so «Назад» (and the phone's back
 // gesture) steps back inside the panel. replace: the step came from the history itself, or from boot.
-function go(page, replace) {
+// 0.5.6: what the new page shows is asked first, and its first paint waits for the answers up to SETTLE_MS
+// (at boot, with only «Загрузка…» on screen, up to SETTLE_BOOT_MS): a router answering in time gives one
+// paint with the data instead of placeholders replaced a moment later and everything below them moving.
+// A slower one: the placeholders as before, the data when it comes.
+const SETTLE_MS = 400, SETTLE_BOOT_MS = 1500;
+// The address of the page shown now (and of its view or tab).
+const pageHash = () => S.page === "monitor" ? monHash() : S.page === "settings" && S.setTab === "system" ? "#settings/system" : "#" + S.page;
+// Repaints the reader did not ask for wait while they are in the middle of something on the page.
+const calmPage = () => !topDrawer() && !changesOpen && !navMoreOpen && !helpOpen && !S.undoAsk && !String(window.getSelection() || "");
+function go(page, replace, also) {
   // a step the reader took (a menu link, a link on the page): the focus goes to the new page's heading
   const acted = document.activeElement && document.activeElement !== document.body;
+  const ready = [].concat(also || []);
   let full = String(page || "");
   page = full.split(/[/?]/)[0];
   if (!VIEWS[page]) { page = "overview"; full = "overview"; }  // #tunnels and other old or mistyped addresses
   if (page === "monitor") applyMonHash(full);
   if (page !== S.page) draftsDrop();
-  S.page = page; closeDrawer(true);
+  S.page = page;
+  if (page === "settings") S.setTab = full === "settings/system" ? "system" : "routing";  // before closeDrawer: pageHash() names the tab
+  closeDrawer(true);  // the cards' step is rewritten to the new page (closeDrawer), which takes it
   if (monitorTimer) { clearInterval(monitorTimer); monitorTimer = null; }
   if (page === "monitor" || page === "overview") {
     if (page === "monitor") {
-      Promise.all([loadRuntime(), loadClients(), loadConnlog()]).then(render);
+      ready.push(Promise.all([loadRuntime(), loadClients(), loadConnlog()]).then(() => S.page === "monitor" && render()), loadDeviceNames());
       // Connections every 3 s; the per-device numbers change every 10 s on the router, so every third tick.
       let n = 0, inFlight = false, fails = 0, skip = 0;
       monitorTimer = setInterval(() => {
@@ -1592,25 +1626,46 @@ function go(page, replace) {
     } else {
       // The overview's «Сбоев за 15 минут нет» is a claim: checked on open and every 30 s, and not
       // repainted under an open card or the draft's list.
-      Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "overview" && render());
+      ready.push(Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "overview" && render()), loadDeviceNames());
       // Not under an open help either, nor while text on the page is selected (a reader copying a name).
-      const calm = () => !topDrawer() && !changesOpen && !navMoreOpen && !helpOpen && !S.undoAsk && !String(window.getSelection() || "");
+      const calm = calmPage;
       monitorTimer = setInterval(() => {
         if (document.hidden || !calm()) return;
         Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "overview" && calm() && render());
       }, 30000);
     }
   }
-  if (page === "settings") { S.setTab = full === "settings/system" ? "system" : "routing"; S.snaps.list = null; loadUpdate().then(() => S.page === "settings" && render()); loadLists(); }
-  if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); loadLogs().then(() => S.page === "logs" && render()); }
+  if (page === "settings") {
+    // 0.5.6: what was shown stays until the new answer replaces it — no «Проверяю…» and «Загружаю…» on every visit
+    ready.push(loadUpdate().then(() => S.page === "settings" && render()), loadLists());
+    ready.push(refreshTab());
+  }
+  if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); ready.push(loadLogs().then(() => S.page === "logs" && render())); }
   // 0.4.6: with the journal too, for the errors beside each server
-  if (page === "servers" && S.status && S.status.service === "active") Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "servers" && !topDrawer() && render());
-  if (page === "setup") { S.setupStep = null; monitorTimer = setupPoll(); loadRuntime().then(() => S.page === "setup" && render()); }
-  const want = page === "monitor" ? monHash() : page === "settings" && S.setTab === "system" ? "#settings/system" : "#" + page;
+  if (page === "servers" && S.status && S.status.service === "active") ready.push(Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "servers" && !topDrawer() && render()));
+  if (page === "setup") {
+    // 0.5.6: the step the guide opens on is the first one not done — known only with the runtime
+    S.setupStep = null; S.setupPicked = false; monitorTimer = setupPoll();
+    ready.push(loadRuntime().then(() => { if (S.page !== "setup") return; if (!S.setupPicked) S.setupStep = null; render(); }));
+  }
+  const want = pageHash();
   history[replace || location.hash === want ? "replaceState" : "pushState"](null, "", want);
-  render();
-  // #sections/<name> opens that section's card.
-  const sec = page === "sections" && /^sections\/(.+)$/.exec(full);
-  if (sec) { const s = S.cfg.sections.find((x) => x.name === safeDecode(sec[1])); if (s) editSection(s); }
-  if (acted) focusTitle();
+  const seq = go.seq = (go.seq || 0) + 1;
+  go.settling = false;
+  const paint = () => {
+    if (go.seq !== seq) return;  // another step came meanwhile: its paint, not this one
+    go.settling = false;
+    render();
+    // #sections/<name> opens that section's card.
+    const sec = page === "sections" && /^sections\/(.+)$/.exec(full);
+    if (sec) { const s = S.cfg.sections.find((x) => x.name === safeDecode(sec[1])); if (s) editSection(s); }
+    // 0.5.6: the heading whatever the re-render kept: the menu link has a focus key of its own now
+    if (acted && !topDrawer()) $("title").focus({ preventScroll: true });
+  };
+  const wait = ready.filter(Boolean);
+  if (!wait.length) { paint(); return; }
+  renderNav();  // the menu answers the click at once; the page follows with its data
+  go.settling = true;
+  const ms = render.page ? SETTLE_MS : SETTLE_BOOT_MS;
+  Promise.race([Promise.all(wait.map((p) => Promise.resolve(p).catch(() => null))), new Promise((r) => setTimeout(r, ms))]).then(paint);
 }

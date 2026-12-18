@@ -218,6 +218,16 @@ def _finalmask(value, scheme):
         raise LinkError("%s: %s" % (scheme, exc), kind="%s: %s" % (scheme, exc))
 
 
+def _udp_masks(value):
+    """Whether fm= holds masks for UDP or QUIC (finalmask.udp, quicParams), which xhttp over HTTP/3 would use."""
+    from .finalmask import ci
+    try:
+        fm = json.loads(value) if isinstance(value, str) else value
+    except ValueError:
+        return False
+    return isinstance(fm, dict) and bool(ci(fm, "udp") or ci(fm, "quicParams"))
+
+
 def _set_mask(out, spec):
     if spec:
         out["detour"] = MASK_DETOUR + spec
@@ -865,7 +875,10 @@ def check_forkop_link(link, allow_insecure=False, core=None):
         raise LinkError(tr("%s: не указан UUID или пароль") % scheme)
     insecure = _check_insecure(q, allow_insecure, scheme)
     _refuse_unsupported_security(q, scheme)
-    if _first(q, *MASK_PARAMS):  # 0.5.4: the core's own parser would drop it
+    # 0.5.4: the core's own parser would drop it. 0.5.6: only a mask that changes the stream — a TCP one,
+    # or a UDP/QUIC one with HTTP/3 (QUIC); an empty one is no reason to skip the server
+    fm = _first(q, *MASK_PARAMS)
+    if _finalmask(fm, scheme) or ("h3" in _first(q, "alpn").lower().split(",") and _udp_masks(fm)):
         raise LinkError(tr("%s: маскировка finalmask с xhttp не поддерживается") % scheme)
     if _first(q, "flow"):
         raise LinkError(tr("%s: flow не работает с xhttp") % scheme)
@@ -1030,6 +1043,30 @@ def _xray_outbound_link(ob, name):
     raise LinkError(tr("протокол %s из конфига Xray не поддерживается") % proto[:20])
 
 
+def _freedom_dialer_dropped(ob, cfg):
+    """0.5.6: sockopt.dialerProxy to a freedom outbound of the same config (its fragment and noise against
+    DPI) still reaches the server directly: built without it, as before 0.5.4. Through another proxy it
+    does not, and the server is refused with that reason."""
+    from .finalmask import ci
+    stream = ob.get("streamSettings")
+    sockopt = ci(stream, "sockopt") if isinstance(stream, dict) else None
+    tag = ci(sockopt, "dialerProxy", "") if isinstance(sockopt, dict) else ""
+    if not tag:
+        return ob
+    via = next((o for o in cfg.get("outbounds") or [] if isinstance(o, dict) and o.get("tag") == tag), None)
+    if not via or str(via.get("protocol", "")).lower() != "freedom":
+        return ob
+    # a freedom that goes on elsewhere — through its own dialerProxy or proxySettings, or redirected — is a
+    # hop, not just the way out: dropping it would dial the server directly where the config never does
+    v_stream = ci(via, "streamSettings")
+    v_sock = ci(v_stream, "sockopt") if isinstance(v_stream, dict) else None
+    if ci(v_sock, "dialerProxy") or ci(via, "proxySettings") or ci(ci(via, "settings"), "redirect"):
+        return ob
+    sockopt = {k: v for k, v in sockopt.items() if k.lower() != "dialerproxy"}
+    stream = {k: (sockopt if k.lower() == "sockopt" else v) for k, v in stream.items()}
+    return dict(ob, streamSettings=stream)
+
+
 def xray_configs_to_links(data):
     """Xray configs (a list of them, or one) to (links, errors). The proxy outbound is the one tagged
     «proxy», else the first with a proxy protocol; its name is the config's «remarks»."""
@@ -1043,7 +1080,7 @@ def xray_configs_to_links(data):
         if not obs:
             errors.append(tr("конфиг Xray №%d без поддерживаемого сервера") % i)
             continue
-        ob = next((o for o in obs if o.get("tag") == "proxy"), obs[0])
+        ob = _freedom_dialer_dropped(next((o for o in obs if o.get("tag") == "proxy"), obs[0]), cfg)
         name = str(cfg.get("remarks") or ob.get("tag") or "").strip() or "server-%d" % i
         try:
             links.append(_xray_outbound_link(ob, name))
