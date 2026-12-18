@@ -101,7 +101,22 @@ const byFocusKey = (key) => {
 // 0.5.0: the control is gone (a discarded draft takes «Применить» with it) and the focus fell to the
 // page: it goes to the page's heading, not to the start of the document
 const focusTitle = () => { const a = document.activeElement; if ((!a || a === document.body) && !topDrawer()) $("title").focus({ preventScroll: true }); };
-const focusKey = (key) => setTimeout(() => { const el = byFocusKey(key); if (el) el.focus(); else focusTitle(); });
+// 0.5.7: the focus the panel moves back by itself (after a check, a drawer closed, a list redrawn) does not
+// scroll the page under a finger or a mouse when it goes back to the control just pressed, or to the
+// page's heading: Safari does not focus a tapped button and a table row takes no focus at all, so the
+// panel's focus() went to a button the reader had scrolled away from (or to the heading) and the page
+// jumped there. Focus sent elsewhere (a result, a card on another page) still brings it into view, and
+// on the keyboard every focus does.
+// The control pressed is taken from the click, not the touch: a finger that scrolls the page touches
+// whatever is under it, and only a tap clicks.
+let pressedKey = null;
+addEventListener("click", (e) => { const k = e.target.closest && e.target.closest("[data-focus-key]"); pressedKey = k ? k.dataset.focusKey : null; }, true);
+const focusEl = (el, quiet) => {
+  const pointer = document.documentElement.dataset.input !== "key";
+  quiet = el.id === "title" || !!quiet || (pointer && !!pressedKey && el.dataset.focusKey === pressedKey);
+  el.focus(quiet ? { preventScroll: true } : undefined);
+};
+const focusKey = (key) => setTimeout(() => { const el = byFocusKey(key); if (el) focusEl(el); else focusTitle(); });
 // A button busy with its request: aria-disabled, not disabled, so the focus stays on it (a disabled
 // button drops the focus to <body>); a click on it while busy goes nowhere. hold() is false when it
 // already is busy; the label, when given, stands in while it runs (icons stay).
@@ -123,7 +138,7 @@ const waitAttr = (on) => (on ? { "aria-disabled": "true" } : {});
 // Text selected on the page: a timer does not repaint under it (the reader is copying a name or a line).
 const selecting = () => !!String(window.getSelection() || "");
 // For a card that a later load paints (the update card waits for /api/update): asks again for a second.
-const focusSoon = (key, n = 12) => setTimeout(() => { const el = byFocusKey(key); if (el) el.focus(); else if (n > 0) focusSoon(key, n - 1); }, 100);
+const focusSoon = (key, n = 12) => setTimeout(() => { const el = byFocusKey(key); if (el) focusEl(el); else if (n > 0) focusSoon(key, n - 1); }, 100);
 
 // ------------------------------------------------------------------ API
 // A message the reader can act on, for answers that are not ours (nginx pages, a dropped network).
@@ -1574,6 +1589,7 @@ function render() {
     else if (!el.disabled && el.getAttribute("aria-busy") !== "true") { render.waiting = null; el.focus({ preventScroll: true }); }
   } else if (root) render.waiting = null;
   stripEdges(true);  // last, once: all of render()'s changes are in, a single layout reads the widths
+  scrollToWant();
 }
 
 let monitorTimer = null;
@@ -1585,11 +1601,39 @@ const safeDecode = (x) => { try { return decodeURIComponent(x); } catch (_) { re
 // paint with the data instead of placeholders replaced a moment later and everything below them moving.
 // A slower one: the placeholders as before, the data when it comes.
 const SETTLE_MS = 400, SETTLE_BOOT_MS = 1500;
+// 0.5.7: a reload (the panel itself after an update of unikop, F5) comes back where the reader was. The
+// page is drawn once the router's data is in, too late for the browser's own restoring: it stayed at the top.
+try { history.scrollRestoration = "manual"; } catch (_) { /* an old browser restores by itself */ }
+const SCROLL_KEY = "unikop.scroll";
+// The address as it came: go() rewrites #sections/<name> to #sections before the first paint.
+const BOOT_HASH = location.hash;
+addEventListener("pagehide", () => {
+  try { sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ hash: location.hash, y: Math.round(window.scrollY) })); } catch (_) { /* private mode */ }
+});
+// A slow router paints placeholders first, a shorter page: the place is kept and reached by the renders
+// that follow, for 5 s or until the reader scrolls, presses, types or goes to another page.
+let scrollWant = null;
+function restoreScroll() {
+  let v = null;
+  try { v = JSON.parse(sessionStorage.getItem(SCROLL_KEY) || "null"); sessionStorage.removeItem(SCROLL_KEY); } catch (_) { return; }
+  if (!v || v.hash !== BOOT_HASH || !(v.y > 0)) return;
+  scrollWant = { y: v.y, until: Date.now() + 5000 };
+  const stop = () => { scrollWant = null; ["wheel", "touchstart", "pointerdown", "keydown", "popstate"].forEach((t) => removeEventListener(t, stop, true)); };
+  ["wheel", "touchstart", "pointerdown", "keydown", "popstate"].forEach((t) => addEventListener(t, stop, { capture: true, passive: true }));
+  scrollToWant();
+}
+function scrollToWant() {
+  if (!scrollWant) return;
+  if (Date.now() > scrollWant.until) { scrollWant = null; return; }
+  window.scrollTo(0, scrollWant.y);
+  if (Math.abs(window.scrollY - scrollWant.y) < 2) scrollWant = null;
+}
 // The address of the page shown now (and of its view or tab).
 const pageHash = () => S.page === "monitor" ? monHash() : S.page === "settings" && S.setTab === "system" ? "#settings/system" : "#" + S.page;
 // Repaints the reader did not ask for wait while they are in the middle of something on the page.
 const calmPage = () => !topDrawer() && !changesOpen && !navMoreOpen && !helpOpen && !S.undoAsk && !String(window.getSelection() || "");
 function go(page, replace, also) {
+  if (render.page) scrollWant = null;  // the place kept from before a reload is the first page's only
   // a step the reader took (a menu link, a link on the page): the focus goes to the new page's heading
   const acted = document.activeElement && document.activeElement !== document.body;
   const ready = [].concat(also || []);
@@ -1655,7 +1699,9 @@ function go(page, replace, also) {
   const paint = () => {
     if (go.seq !== seq) return;  // another step came meanwhile: its paint, not this one
     go.settling = false;
+    const first = !render.page;
     render();
+    if (first) restoreScroll();
     // #sections/<name> opens that section's card.
     const sec = page === "sections" && /^sections\/(.+)$/.exec(full);
     if (sec) { const s = S.cfg.sections.find((x) => x.name === safeDecode(sec[1])); if (s) editSection(s); }

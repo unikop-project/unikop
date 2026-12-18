@@ -3089,7 +3089,14 @@ const byFocusKey = (key) => {
   return all.find((el) => el.offsetParent || el.getClientRects().length) || null;
 };
 const focusTitle = () => { const a = document.activeElement; if ((!a || a === document.body) && !topDrawer()) $("title").focus({ preventScroll: true }); };
-const focusKey = (key) => setTimeout(() => { const el = byFocusKey(key); if (el) el.focus(); else focusTitle(); });
+let pressedKey = null;
+addEventListener("click", (e) => { const k = e.target.closest && e.target.closest("[data-focus-key]"); pressedKey = k ? k.dataset.focusKey : null; }, true);
+const focusEl = (el, quiet) => {
+  const pointer = document.documentElement.dataset.input !== "key";
+  quiet = el.id === "title" || !!quiet || (pointer && !!pressedKey && el.dataset.focusKey === pressedKey);
+  el.focus(quiet ? { preventScroll: true } : undefined);
+};
+const focusKey = (key) => setTimeout(() => { const el = byFocusKey(key); if (el) focusEl(el); else focusTitle(); });
 function hold(b, label) {
   if (!b || b.getAttribute("aria-busy") === "true") return false;
   b.setAttribute("aria-disabled", "true"); b.setAttribute("aria-busy", "true");
@@ -3104,7 +3111,7 @@ function release(b) {
 document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest('[aria-busy="true"],button[aria-disabled="true"]'); if (b) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 const waitAttr = (on) => (on ? { "aria-disabled": "true" } : {});
 const selecting = () => !!String(window.getSelection() || "");
-const focusSoon = (key, n = 12) => setTimeout(() => { const el = byFocusKey(key); if (el) el.focus(); else if (n > 0) focusSoon(key, n - 1); }, 100);
+const focusSoon = (key, n = 12) => setTimeout(() => { const el = byFocusKey(key); if (el) focusEl(el); else if (n > 0) focusSoon(key, n - 1); }, 100);
 
 function httpMessage(status) {
   if (!status) return T("Нет связи с роутером. Проверьте сеть и нажмите «Повторить».");
@@ -4389,14 +4396,38 @@ function render() {
     else if (!el.disabled && el.getAttribute("aria-busy") !== "true") { render.waiting = null; el.focus({ preventScroll: true }); }
   } else if (root) render.waiting = null;
   stripEdges(true);  // last, once: all of render()'s changes are in, a single layout reads the widths
+  scrollToWant();
 }
 
 let monitorTimer = null;
 const safeDecode = (x) => { try { return decodeURIComponent(x); } catch (_) { return x; } };
 const SETTLE_MS = 400, SETTLE_BOOT_MS = 1500;
+try { history.scrollRestoration = "manual"; } catch (_) { /* an old browser restores by itself */ }
+const SCROLL_KEY = "unikop.scroll";
+const BOOT_HASH = location.hash;
+addEventListener("pagehide", () => {
+  try { sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ hash: location.hash, y: Math.round(window.scrollY) })); } catch (_) { /* private mode */ }
+});
+let scrollWant = null;
+function restoreScroll() {
+  let v = null;
+  try { v = JSON.parse(sessionStorage.getItem(SCROLL_KEY) || "null"); sessionStorage.removeItem(SCROLL_KEY); } catch (_) { return; }
+  if (!v || v.hash !== BOOT_HASH || !(v.y > 0)) return;
+  scrollWant = { y: v.y, until: Date.now() + 5000 };
+  const stop = () => { scrollWant = null; ["wheel", "touchstart", "pointerdown", "keydown", "popstate"].forEach((t) => removeEventListener(t, stop, true)); };
+  ["wheel", "touchstart", "pointerdown", "keydown", "popstate"].forEach((t) => addEventListener(t, stop, { capture: true, passive: true }));
+  scrollToWant();
+}
+function scrollToWant() {
+  if (!scrollWant) return;
+  if (Date.now() > scrollWant.until) { scrollWant = null; return; }
+  window.scrollTo(0, scrollWant.y);
+  if (Math.abs(window.scrollY - scrollWant.y) < 2) scrollWant = null;
+}
 const pageHash = () => S.page === "monitor" ? monHash() : S.page === "settings" && S.setTab === "system" ? "#settings/system" : "#" + S.page;
 const calmPage = () => !topDrawer() && !changesOpen && !navMoreOpen && !helpOpen && !S.undoAsk && !String(window.getSelection() || "");
 function go(page, replace, also) {
+  if (render.page) scrollWant = null;  // the place kept from before a reload is the first page's only
   const acted = document.activeElement && document.activeElement !== document.body;
   const ready = [].concat(also || []);
   let full = String(page || "");
@@ -4450,7 +4481,9 @@ function go(page, replace, also) {
   const paint = () => {
     if (go.seq !== seq) return;  // another step came meanwhile: its paint, not this one
     go.settling = false;
+    const first = !render.page;
     render();
+    if (first) restoreScroll();
     const sec = page === "sections" && /^sections\/(.+)$/.exec(full);
     if (sec) { const s = S.cfg.sections.find((x) => x.name === safeDecode(sec[1])); if (s) editSection(s); }
     if (acted && !topDrawer()) $("title").focus({ preventScroll: true });
@@ -4470,12 +4503,12 @@ function syncInert() {
   open.forEach((d, i) => { d.inert = i < open.length - 1; });
   document.body.classList.toggle("drawer-open", open.length > 0);
 }
-function focusBack(el) {
+function focusBack(el, quiet) {
   if (!el || el === document.body) return;
   const key = el.dataset && el.dataset.focusKey;
   setTimeout(() => {
     const target = el.isConnected ? el : key ? document.querySelector('[data-focus-key="' + CSS.escape(key) + '"]') : null;
-    if (target && !target.closest("[inert]")) target.focus();
+    if (target && !target.closest("[inert]")) focusEl(target, quiet);
   });
 }
 const topDrawer = () => [...document.querySelectorAll(".drawer")].pop() || null;
@@ -4486,7 +4519,7 @@ function closeDrawer(all) {
   if (!all && top.length && top[0]._hist && history.state && history.state.drawer === top[0]._hist) { drawerPops++; history.back(); }
   else if ((top.some((d) => d._hash) || (all && top.some((d) => d._hist && history.state && history.state.drawer === d._hist))) && S.page) history.replaceState(null, "", pageHash());
   syncInert();
-  if (!all && top.length) focusBack(top[0]._opener);
+  if (!all && top.length) focusBack(top[0]._opener, top[0]._byPointer);
 }
 let drawerPops = 0, drawerHist = 0;
 function backOutOfDrawer(d) {
@@ -4611,7 +4644,7 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
   const el = h("div", { class: "drawer" + (level > 1 ? " l2" : "") + (wide ? " wide" : ""), style: "z-index:" + (z + 1) + (parent ? ";min-width:min(" + parent.offsetWidth + "px,100vw)" : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": hid, tabindex: "-1" },
     h("header", {}, h("div", { class: "drawer-title" }, crumb, heading), h("button", { class: "btn ghost", type: "button", onclick: () => askClose(el), "aria-label": T("Закрыть") }, icon("close"))),
     bodyEl, foot);
-  el._opener = opener; el._shade = shade; el._dirty = isDirty; el._save = save; el._onCancel = onCancel; el._hash = hash;
+  el._opener = opener; el._byPointer = document.documentElement.dataset.input !== "key"; el._shade = shade; el._dirty = isDirty; el._save = save; el._onCancel = onCancel; el._hash = hash;
   el._hist = ++drawerHist;
   history.pushState({ drawer: el._hist }, "", hash ? "#" + hash : location.href);
   el.addEventListener("keydown", (e) => {

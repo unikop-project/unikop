@@ -10,12 +10,14 @@ function syncInert() {
 }
 // Focus goes back where the drawer was opened from. A save re-renders the page, so the opener may be a
 // new element by then: data-focus-key finds its successor.
-function focusBack(el) {
+// 0.5.7: a card opened by a tap or a click gives the focus back without scrolling: the list may have
+// moved meanwhile, the page stays where the reader left it.
+function focusBack(el, quiet) {
   if (!el || el === document.body) return;
   const key = el.dataset && el.dataset.focusKey;
   setTimeout(() => {
     const target = el.isConnected ? el : key ? document.querySelector('[data-focus-key="' + CSS.escape(key) + '"]') : null;
-    if (target && !target.closest("[inert]")) target.focus();
+    if (target && !target.closest("[inert]")) focusEl(target, quiet);
   });
 }
 const topDrawer = () => [...document.querySelectorAll(".drawer")].pop() || null;
@@ -29,7 +31,7 @@ function closeDrawer(all) {
   // page (go), its step stayed behind the new one and «Назад» stopped on it once for nothing
   else if ((top.some((d) => d._hash) || (all && top.some((d) => d._hist && history.state && history.state.drawer === d._hist))) && S.page) history.replaceState(null, "", pageHash());
   syncInert();
-  if (!all && top.length) focusBack(top[0]._opener);
+  if (!all && top.length) focusBack(top[0]._opener, top[0]._byPointer);
 }
 let drawerPops = 0, drawerHist = 0;
 // «Назад» while a card is open: the browser has already left its step. A card with unsaved edits gets
@@ -170,7 +172,7 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
   const el = h("div", { class: "drawer" + (level > 1 ? " l2" : "") + (wide ? " wide" : ""), style: "z-index:" + (z + 1) + (parent ? ";min-width:min(" + parent.offsetWidth + "px,100vw)" : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": hid, tabindex: "-1" },
     h("header", {}, h("div", { class: "drawer-title" }, crumb, heading), h("button", { class: "btn ghost", type: "button", onclick: () => askClose(el), "aria-label": T("Закрыть") }, icon("close"))),
     bodyEl, foot);
-  el._opener = opener; el._shade = shade; el._dirty = isDirty; el._save = save; el._onCancel = onCancel; el._hash = hash;
+  el._opener = opener; el._byPointer = document.documentElement.dataset.input !== "key"; el._shade = shade; el._dirty = isDirty; el._save = save; el._onCancel = onCancel; el._hash = hash;
   // A step in the history, so «Назад» closes the card; #sections/<name>: a reload or a link opens the same card.
   el._hist = ++drawerHist;
   history.pushState({ drawer: el._hist }, "", hash ? "#" + hash : location.href);
