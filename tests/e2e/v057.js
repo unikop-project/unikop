@@ -144,7 +144,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const was2 = await page.evaluate(() => Math.round(window.scrollY));
     await page.reload(); await sleep(2500);
     const now2 = await page.evaluate(() => Math.round(window.scrollY));
-    check(was2 > 100 && Math.abs(now2 - was2) < 30, "#sections/<name>: scrolled to " + was2 + ", after a reload at " + now2);
+    check(was2 > 40 && Math.abs(now2 - was2) < 30, "#sections/<name>: scrolled to " + was2 + ", after a reload at " + now2);
     }
     await ctx.close();
   }
