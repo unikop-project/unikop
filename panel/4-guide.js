@@ -193,7 +193,7 @@ function setupLive() {
   const line = (dot, ...text) => h("div", { class: "live-line" }, h("span", { class: "dot " + dot, "aria-hidden": "true" }), h("span", {}, ...text));
   if (k === "client" || k === "conf") {
     if (!st.tunnels_known) return ok.policy ? line("ok", T("Через точку входа идёт трафик: VPN Client работает."))
-      : line("", T("Сам туннель роутер не показывает, поэтому шаг отметится, когда через него пойдёт трафик (шаг 3). Пока проверьте в UniFi, что VPN Client в состоянии Connected."));
+      : line("", T("Сам туннель роутер не показывает, поэтому шаг отметится, когда через него пойдёт трафик (шаг «Policy Engine»). Пока проверьте в UniFi, что VPN Client в состоянии Connected."));
     const up = (st.entries || []).filter((e) => e.iface);
     if (!up.length) return line("warn", T("VPN Client с адресом 127.0.0.1:") + ((st.entries || [])[0] || {}).port + T(" пока не виден. Проверяю каждые 3 секунды…"));
     return up.map((e) => { const t = tunnelOf(e.id);
@@ -235,8 +235,8 @@ const SETUP_BODY = {
         h("li", {}, T("Setup — File, загрузите скачанный .conf.")),
         h("li", {}, h("div", {}, T("Device Wizard — выберите одно:"),
           h("ul", { class: "marks-sub" },
-            h("li", {}, h("b", {}, "Device"), T(" или "), h("b", {}, "Network"), T(" — устройства или целая сеть; UniFi сам создаст правило, шаг 3 можно пропустить.")),
-            h("li", {}, h("b", {}, "Off"), T(" — правило создадите в шаге 3."))))),
+            h("li", {}, h("b", {}, "Device"), T(" или "), h("b", {}, "Network"), T(" — устройства или целая сеть; UniFi сам создаст правило, шаг «Policy Engine» можно пропустить.")),
+            h("li", {}, h("b", {}, "Off"), T(" — правило создадите в шаге «Policy Engine»."))))),
         h("li", {}, T("Content Wizard оставьте Off: какие сайты куда идут, решают секции unikop.")),
         h("li", {}, T("Нажмите Apply Changes. Через несколько секунд клиент станет Connected."))),
       h("div", { id: "setup-live", class: "live", "aria-live": "polite" }, setupLive()),
@@ -252,7 +252,8 @@ const SETUP_BODY = {
           h("li", {}, T("Type — Route.")),
           h("li", {}, T("Source — устройства или сеть (VLAN), которые пойдут через unikop. Destination — Internet.")),
           h("li", {}, T("Interface — VPN Client, созданный на прошлом шаге (например, unikop).")),
-          h("li", {}, T("Kill Switch — выключите, чтобы при остановке unikop устройства выходили напрямую, а не теряли интернет. Включите, если трафик не должен уходить мимо прокси никогда."))),
+          h("li", {}, T("Kill Switch — выключите, чтобы при остановке unikop устройства выходили напрямую, а не теряли интернет. Включите, если трафик не должен уходить мимо прокси никогда.")),
+          h("li", {}, T("Нажмите Add Policy."))),
         h("div", { class: "wz-dns" },
           h("p", {}, h("b", {}, T("Те же устройства — в unikop.")), " ", T("unikop сам ответит им на DNS: сайты из списков получат FakeIP и откроются через сервер по имени, даже если DNS провайдера подменяет адреса. Вступит в силу после «Применить».")),
           devicesField(ST(), "dns_devices", T("Устройства и сети из правила"), T("Сеть целиком — подсетью, например 192.168.77.0/24."))),
@@ -360,7 +361,7 @@ function policyDrawing() {
     row(94, "Destination"), box(214, 92, 116, 18, "sch-field"), txt(222, 105, "Internet", "sch-v"),
     row(120, "Interface"), hiBox(214, 118, 116, 18, "unikop", 5, 341, 127),
     row(146, "Kill Switch"), sv("g", { class: "sch-switch" }, box(214, 147, 26, 14, "sch-sw", 7), sv("circle", { cx: 222, cy: 154, r: 5, class: "sch-knob" })), txt(248, 158, "Off", "sch-v"), mark(280, 154, 6),
-    box(240, 196, 100, 20, "sch-btn", 3), txt(290, 210, "Add Policy", "sch-btn-t", "middle"));
+    hiBox(240, 196, 100, 20, "Add Policy", 7, 230, 206));
 }
 function confDrawing(e) {
   const W = 300, H = 150, l = (y, s, cls) => txt(20, y, s, cls || "sch-code");

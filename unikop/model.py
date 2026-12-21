@@ -121,7 +121,8 @@ def local_path_ok(path):
 def _lines(text):
     out = []
     for line in str(text or "").replace("\r", "").split("\n"):
-        line = re.sub(r"\s*(#|//).*$", "", line).strip()
+        # 0.5.9: not the "//" of https://…: the refusal quoted 'https:' instead of what was written
+        line = re.sub(r"\s*(#|(?<!https:)(?<!http:)//).*$", "", line).strip()
         if line:
             out.append(line)
     return out

@@ -109,6 +109,7 @@ jobs:
           node tests/e2e/v052.js http://127.0.0.1:8800/
           node tests/e2e/v056.js http://127.0.0.1:8800/
           node tests/e2e/v057.js http://127.0.0.1:8800/
+          node tests/e2e/v059.js http://127.0.0.1:8800/
           node tests/e2e/a11y.js http://127.0.0.1:8800/
           node tests/e2e/layout.js http://127.0.0.1:8800/
           node tests/e2e/logic.js http://127.0.0.1:8800/

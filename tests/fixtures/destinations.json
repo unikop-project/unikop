@@ -1,0 +1,12 @@
+{
+ "ok": ["example.com", ".ru", "Example.COM", "example.com.", "full:api.x.com", "FULL: api.x.com", "keyword:google", "regex:^ads\\.", "regex:a,b c", "1.1.1.1", "10.0.0.0/8",
+  "10.1.2.3/8", "10.0.0.0/255.0.0.0", "2001:db8::1", "2001:db8::/32", "::1", "::ffff:1.2.3.4", "пример.рф", "рф", "münchen.de", "_dmarc.example.com", "a--b.com", "localhost", "-", "xn--p1ai",
+  "# только комментарий", "// и так", "example.com # свой", "example.com // свой", "example.com#свой", "example.com//свой", "example.com#работа #vpn", "example.com#сайт // дом", "1.1.1.1#dns # cloudflare", "2001:db8:://note", ""],
+ "bad": ["1.2.3.256", "1.2.3", "01.2.3.4", "1.1.1.1/33", "2001:db8::/129", "2001:db8:::1", "*.*", "ex ample", "example..com", "full:", "keyword:", "regex:", "full:1.2.3.4", "exa$mple.com", "a:b", "example.com:443", "привет мир!"],
+ "clean": [
+  ["https://example.com/watch?v=1", "example.com"], ["http://user@example.com:8080", "example.com"], ["example.com/path", "example.com"], ["https://[2001:db8::1]/x", "2001:db8::1"],
+  ["*.example.com", "example.com"], ["a.com, b.com;c.com", "a.com\nb.com\nc.com"], ["1.1.1.1, 10.0.0.0/8", "1.1.1.1\n10.0.0.0/8"], ["a.com, b.com # два", "a.com # два\nb.com"],
+  ["https://example.com/a // статья", "example.com // статья"], ["https://example.com/a#b # статья", "example.com # статья"],
+  ["https://www.google.com/maps/@55.75,37.61,12z", "www.google.com"], ["https://ru.wikipedia.org/wiki/A,_B;c=1", "ru.wikipedia.org"], ["a.com, https://b.com/x", "a.com\nb.com"],
+  ["https://a.com/x,https://b.com/y", "a.com\nb.com"], ["https://a.com,b.com", "a.com\nb.com"], ["https://a.com/x, https://b.com", "a.com\nb.com"]]
+}

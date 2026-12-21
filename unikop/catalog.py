@@ -19,11 +19,11 @@ RUNETFREEDOM = "https://raw.githubusercontent.com/runetfreedom/russia-v2ray-rule
 
 SOURCES = {
     "forkop": {"title": "forkop-lists", "url": "https://github.com/ushan0v/forkop-lists",
-               "note": "списки Forkop: RU Blocked по РКН и геоблокам, сервисы, хостинги"},
+               "note": "Списки Forkop: RU Blocked по РКН и геоблокам, сервисы, хостинги"},
     "itdog": {"title": "itdoginfo (podkop)", "url": "https://github.com/itdoginfo/allow-domains",
-              "note": "списки podkop: Russia inside/outside, Украина, категории, сервисы с подсетями"},
+              "note": "Списки podkop: Russia inside/outside, Украина, категории, сервисы с подсетями"},
     "runetfreedom": {"title": "runetfreedom", "url": "https://github.com/runetfreedom/russia-v2ray-rules-dat",
-                     "note": "реестр РКН и re:filter, geosite и geoip; обновляется несколько раз в день"},
+                     "note": "Реестр РКН и re:filter, geosite и geoip; обновляется несколько раз в день"},
 }
 
 GROUPS = ("Сборные списки", "Сервисы", "Хостинги и CDN", "Реклама и трекеры")
@@ -54,7 +54,7 @@ for _id, _group, _title, _note in (
         ("telegram", 1, "Telegram", ""), ("x", 1, "X (Twitter)", ""), ("youtube", 1, "YouTube", ""), ("tiktok", 1, "TikTok", ""),
         ("twitch", 1, "Twitch", ""), ("spotify", 1, "Spotify", ""), ("github", 1, "GitHub", ""), ("google_play", 1, "Google Play", ""),
         ("roblox", 1, "Roblox", ""), ("supercell", 1, "Supercell", "Brawl Stars, Clash of Clans и другие"),
-        ("ads", 3, "Ads", "реклама и трекеры HaGeZi Pro, для секции Block")):
+        ("ads", 3, "Ads", "реклама и трекеры HaGeZi Pro, для секции с действием «Блокировать»")):
     _add("forkop", GROUPS[_group], _id, _title, _note, [("", "%s/%s.srs" % (FORKOP, _id.replace("_", "-")), True)])
 # Already inside RU Blocked: Forkop refuses them next to it in one section.
 _RKN = {"youtube", "discord", "facebook", "instagram", "x", "telegram", "whatsapp", "roblox"}
@@ -114,8 +114,8 @@ for _id, _group, _title, _note, _site, _ip in (
         ("facebook", 1, "Facebook", "домены и подсети", "facebook", "facebook"), ("instagram", 1, "Instagram", "", "instagram", None),
         ("whatsapp", 1, "WhatsApp", "", "whatsapp", None), ("tiktok", 1, "TikTok", "", "tiktok", None),
         ("netflix", 1, "Netflix", "домены и подсети", "netflix", "netflix"), ("spotify", 1, "Spotify", "", "spotify", None),
-        ("category-ads-all", 3, "Реклама", "category-ads-all, около 2 МБ — для секции Block", "category-ads-all", None),
-        ("win-spy", 3, "Телеметрия Windows", "для секции Block", "win-spy", None),
+        ("category-ads-all", 3, "Реклама", "category-ads-all, около 2 МБ — для секции с действием «Блокировать»", "category-ads-all", None),
+        ("win-spy", 3, "Телеметрия Windows", "для секции с действием «Блокировать»", "win-spy", None),
         ("category-porn", 3, "Porn", "", "category-porn", None)):
     _files = []
     if _site:

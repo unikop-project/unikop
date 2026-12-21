@@ -32,6 +32,8 @@ function closeDrawer(all) {
   else if ((top.some((d) => d._hash) || (all && top.some((d) => d._hist && history.state && history.state.drawer === d._hist))) && S.page) history.replaceState(null, "", pageHash());
   syncInert();
   if (!all && top.length) focusBack(top[0]._opener, top[0]._byPointer);
+  if (heldFor) setTimeout(dropHeld);
+  if (renderOwed && !all) setTimeout(() => { if (renderOwed && calmPage()) renderSoon(); });  // 0.5.9: news that waited for the card
 }
 let drawerPops = 0, drawerHist = 0;
 // «Назад» while a card is open: the browser has already left its step. A card with unsaved edits gets

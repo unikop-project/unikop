@@ -48,38 +48,52 @@ VIEWS.overview = () => {
   return out;
 };
 
+// 0.5.9: what «Обзор» warns about: the lines of its card, counted there and in the header of every page.
+function serviceWarnings() {
+  const out = [];
+  // Sections set up so that they will not do what they say: named here, the reasons stand in the flow below.
+  // One cause, one line: «Сохранять IP устройств» switched off says at once what it breaks, with one button.
+  const probs = problemsOf(S.cfg).filter((p) => p.section.enabled !== false);
+  const names = (list) => [...new Set(list.map((p) => p.section.name))];
+  const broken = names(probs.filter((p) => p.key !== "srcip")), bySrc = names(probs.filter((p) => p.key === "srcip"));
+  if (broken.length) out.push(h("div", { class: "svc-warn" }, T("Не всё сработает как задумано: ") + plural(broken.length, "секция", "секции", "секций") + " (" + firstN(broken, 3) + ")" + T(": причины ниже, в «Как идёт трафик».")));
+  const set = S.cfg.settings || {}, excl = !set.preserve_source_ip && (set.excluded_devices || []).length;
+  if (bySrc.length || excl) out.push(h("div", { class: "svc-warn" },
+    T("Выключено «Сохранять IP устройств», поэтому не сработают: ") + [
+      bySrc.length ? T("условия по устройствам") + " (" + firstN(bySrc, 3) + ")" : null,
+      excl ? T("исключённые устройства") : null].filter(Boolean).join(T(" и ")) + ".", " ",
+    h("button", { class: "btn small", type: "button", "data-focus-key": "srcip-run", onclick: () => srcipRun() }, T("Проверить и включить"))));
+  const si = serviceInfo();
+  if (si.install) out.push(h("div", { class: "svc-warn" }, si.detail, " ", installCoreButton("primary")));
+  // 0.4.7: a plan that ends soon is said before its servers stop answering
+  for (const a of quotaAlerts()) out.push(h("div", { class: "svc-warn" }, T("Подписка ") + q(a.name) + ": " + a.q.text.replace(/\.$/, "") + ". ",
+    h("button", { class: "btn link-btn", type: "button", onclick: () => go("servers") }, T("Серверы"))));
+  const keep = persistWarn();
+  if (keep) out.push(keep);
+  return out;
+}
+const issueCount = () => [directNote(), ...serviceWarnings()].filter((el) => el && !el.classList.contains("svc-note")).length
+  + (S.connlog && !S.connlog.error ? problems().length : 0);
+
 // One place for the service: its state, why it is so and the next step, or what it is carrying now.
 function serviceCard() {
   const st = S.status, rt = S.runtime, si = serviceInfo();
   const live = st.service === "active";
   const head = h("div", { class: "svc-state" }, h("span", { class: "dot " + si.dot, "aria-hidden": "true" }), h("span", {}, si.label));
   const lines = [];
-  if (live) {
+  if (si.offline) {
+    lines.push(h("div", {}, si.detail), h("div", { class: "muted" }, T("На странице — то, что было до ") + fmtClock(S.offline.since) + "."), h("div", {}, retryLink("link-retry")));
+  } else if (live) {
     // Right after an apply the way back is one click away, not three levels deep in Settings.
     const back = recentApply();
     lines.push(h("div", { class: "muted" }, T("применено ") + fmtAgo(st.applied_at)));
     lines.push(directNote());  // 0.4.7: «Всё напрямую» from «Отладка» is never forgotten
-    if (back && !S.busy) lines.push(h("div", { class: "svc-undo" }, undoButton(back.snapshot, back.at, "svc-undo")));
+    // 0.5.9: not twice: the result of «Применить» above carries the same button
+    if (back && !S.busy && !(S.notice && S.notice.snapshot && !S.notice.mini)) lines.push(h("div", { class: "svc-undo" }, undoButton(back.snapshot, back.at, "svc-undo")));
     if (rt && rt.total) lines.push(h("div", {}, trafficLine(rt), " ", toTraffic()));
     else if (rt && rt.error) lines.push(h("div", { class: "muted" }, errorText(rt.error)));
     lines.push(failuresLine());
-    // Sections set up so that they will not do what they say: named here, the reasons stand in the flow below.
-    // One cause, one line: «Сохранять IP устройств» switched off says at once what it breaks, with one button.
-    const probs = problemsOf(S.cfg).filter((p) => p.section.enabled !== false);
-    const names = (list) => [...new Set(list.map((p) => p.section.name))];
-    const broken = names(probs.filter((p) => p.key !== "srcip")), bySrc = names(probs.filter((p) => p.key === "srcip"));
-    if (broken.length) lines.push(h("div", { class: "svc-warn" }, T("Не всё сработает как задумано: ") + plural(broken.length, "секция", "секции", "секций") + " (" + firstN(broken, 3) + ")" + T(": причины ниже, в «Как идёт трафик».")));
-    const set = S.cfg.settings || {}, excl = !set.preserve_source_ip && (set.excluded_devices || []).length;
-    if (bySrc.length || excl) lines.push(h("div", { class: "svc-warn" },
-      T("Выключено «Сохранять IP устройств», поэтому не сработают: ") + [
-        bySrc.length ? T("условия по устройствам") + " (" + firstN(bySrc, 3) + ")" : null,
-        excl ? T("исключённые устройства") : null].filter(Boolean).join(T(" и ")) + ".", " ",
-      h("button", { class: "btn small", type: "button", "data-focus-key": "srcip-run", onclick: () => srcipRun() }, T("Проверить и включить"))));
-    if (si.install) lines.push(h("div", { class: "svc-warn" }, si.detail, " ", installCoreButton("primary")));
-    // 0.4.7: a plan that ends soon is said before its servers stop answering
-    for (const a of quotaAlerts()) lines.push(h("div", { class: "svc-warn" }, T("Подписка ") + q(a.name) + ": " + a.q.text.replace(/\.$/, "") + ". ",
-      h("button", { class: "btn link-btn", type: "button", onclick: () => go("servers") }, T("Серверы"))));
-    lines.push(persistWarn());
+    lines.push(...serviceWarnings());
   } else {
     if (si.detail) lines.push(h("div", {}, si.detail, si.cmd ? [" ", cmd(si.cmd)] : null));
     if (si.logs) lines.push(logsButtons());
@@ -91,8 +105,7 @@ function serviceCard() {
   }
   // 0.4.8: «Работает» in green over two warnings read as «всё хорошо»: the count goes into the headline
   if (live && si.dot === "ok") {
-    const n = lines.filter((el) => el && el.classList && el.classList.contains("svc-warn") && !el.classList.contains("svc-note")).length
-      + (S.connlog && !S.connlog.error ? problems().length : 0);
+    const n = issueCount();
     if (n) head.replaceChildren(h("span", { class: "dot warn", "aria-hidden": "true" }), h("span", {}, si.label + " · " + plural(n, "проблема", "проблемы", "проблем")));
   }
   return h("div", { class: "card svc" }, h("div", { class: "card-body", "data-focus-key": "svc", tabindex: "-1" }, head, lines));
@@ -154,7 +167,7 @@ function flowCard() {
     if (!probs.length && !bad.length) return null;
     const errs = bad.reduce((a, p) => a + p.rows.length, 0);
     // «Сохранять IP устройств» is explained once, in the service card above, with its button: here only the chip.
-    const srcipChip = (p) => h("div", { class: "flow-issue" }, h("button", { type: "button", class: "chip warn", onclick: () => focusKey("srcip-run") }, p.chip));
+    const srcipChip = (p) => h("div", { class: "flow-issue" }, h("button", { type: "button", class: "chip warn", onclick: () => focusKey("srcip-run") }, p.chip, h("span", { "aria-hidden": "true" }, "\u00a0→")));
     return h("div", { class: "flow-issues" },
       probs.map((p) => p.key === "srcip" ? srcipChip(p) : h("div", { class: "flow-issue" }, h("span", { class: "chip warn" }, T("не сработает")), h("span", { class: "grow" }, p.text),
         p.fix ? h("button", { class: "btn small", type: "button", "data-focus-key": "flow-fix:" + i + ":" + p.key, onclick: () => { p.fix.run(); render(); focusKey("apply"); } }, p.fix.label)
@@ -260,11 +273,12 @@ function serversGrid(g) {
       const cur = m.tag === g.now, md = memberDelay(m), name = memberLabel(g, m.tag);
       const main = h(pickable ? "button" : "div", Object.assign({ class: "srv-main" }, pickable
         ? { type: "button", "aria-pressed": String(cur), "data-focus-key": "srv:" + g.tag + ":" + m.tag, onclick: () => { if (!cur) selectMember(g, m.tag); } }
-        : { role: "listitem" }),
+        : {}),
         h("span", { class: "srv-name" }, name, cur ? h("span", { class: "srv-now" }, T("сейчас")) : null),
         h("span", { class: "srv-meta" }, h("span", { class: "muted srv-fmt", title: m.format || null }, m.format || typeLabel(m.type)), delayBadge(md.d, md.failed)));
       const canTest = m.tag !== "direct" && !/^(ut|fb):/.test(m.tag);
-      return h("div", { class: "srv-tile" + (cur ? " now" : "") + (md.failed ? " down" : "") },
+      // 0.5.9: the whole tile is the item: a list may hold nothing else, and the check stood in it directly
+      return h("div", { class: "srv-tile" + (cur ? " now" : "") + (md.failed ? " down" : ""), role: pickable ? null : "listitem" },
         main,
         canTest ? h("button", { class: "btn small ghost srv-test", type: "button", title: T("Проверить сервер"), "aria-label": T("Проверить сервер") + ": " + name,
           "data-focus-key": "srv-test:" + m.tag, onclick: (ev) => testMember(g, m.tag, ev.currentTarget) }, icon("refresh")) : null);
@@ -558,7 +572,68 @@ function settle(w, orig) {
   }
   return w;
 }
-function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
+// 0.5.9: «Свои домены и IP» as the router reads them (model.parse_destinations): an address pasted from the
+// browser becomes its host, several on a line go one per line, and what is no domain or address is named.
+// Only what the router surely refuses counts as bad; a regex is left to it.
+function destClean(text) {
+  const out = [], bad = [];
+  let urls = 0;
+  const isUrl = (v) => /^[a-z][a-z0-9+.-]*:\/\/[^\s\/?#,;]+(?:[\/?#\s]|$)/i.test(v);
+  const ip = (v) => {
+    const m = /^(.+?)(?:\/(\d{1,3}|\d+\.\d+\.\d+\.\d+))?$/.exec(v);
+    if (!m) return false;
+    if (/^\d+(\.\d+){3}$/.test(m[1])) return m[1].split(".").every((x) => String(+x) === x && +x < 256) && (m[2] === undefined || m[2].includes(".") || +m[2] <= 32);
+    if (!m[1].includes(":") || (m[2] !== undefined && !(+m[2] <= 128))) return false;
+    try { return !!new URL("http://[" + m[1].replace(/%.*$/, "") + "]/"); } catch (_) { return false; }
+  };
+  const domain = (v) => {
+    v = v.toLowerCase().replace(/[\u3002\uff0e\uff61]/g, ".").trim().replace(/\.+$/, "");
+    return v.length < 254 && /^(?:[a-z0-9_\u0080-\uffff](?:[a-z0-9_\u0080-\uffff-]{0,61}[a-z0-9_\u0080-\uffff])?\.)*[a-z0-9_\u0080-\uffff-]{1,63}$/.test(v) && !/(^|\.)\d+$/.test(v);
+  };
+  const fine = (v) => {
+    const p = /^(full|keyword|regex):\s*(.*)$/i.exec(v);
+    if (p) return !!p[2] && (p[1].toLowerCase() !== "full" || domain(p[2]));
+    return ip(v) || domain(v.replace(/^\.+/, ""));
+  };
+  // https://user@site:443/page → site; site/page → site
+  const host = (v) => {
+    const m = /^[a-z][a-z0-9+.-]*:\/\/(?:[^\s\/?#@]*@)?(\[[^\]\s]+\]|[^\s\/?#:]+)(?::\d+)?(?:[\/?#]\S*)?$/i.exec(v) || (ip(v) ? null : /^([^\s\/?#:]+\.(?!\d+[\/:])[^\s\/?#:.]+)(?::\d+)?\/\S*$/.exec(v));
+    return m ? m[1].replace(/^\[|\]$/g, "") : null;
+  };
+  for (const line of String(text || "").split("\n")) {
+    const raw = line.trim();
+    if (!raw || /^(#|\/\/)/.test(raw)) { out.push(line); continue; }
+    if (/^regex:/i.test(raw)) { if (!raw.slice(6).trim()) bad.push(raw); out.push(line); continue; }
+    // a comment: from «#» or «//» on, as the router cuts it; in a link only after a space (…/page#part)
+    let cut = -1;
+    for (const m of raw.matchAll(/#|\/\//g)) {
+      if (isUrl(raw) ? /\s/.test(raw[m.index - 1] || "") : m[0] === "#" || !/https?:$/i.test(raw.slice(0, m.index))) { cut = m.index; break; }
+    }
+    const body = cut < 0 ? raw : raw.slice(0, cut).trim(), note = cut < 0 ? "" : " " + raw.slice(cut);
+    if (fine(body)) { out.push(line); continue; }
+    // a comma inside a link is the link's own (maps/@55.75,37.61), before another link it divides them
+    const parts = body.split(/\s+/).flatMap((v) => v.split(/[,;]+(?=[a-z][a-z0-9+.-]*:\/\/)/i))
+      .flatMap((v) => (isUrl(v) ? [v.replace(/[,;]+$/, "")] : v.split(/[,;]+/))).filter(Boolean).map((v) => {
+      const at = fine(v) ? null : host(v) || (/^\*\./.test(v) ? v.slice(2) : null);
+      return at && fine(at) ? { v: at, url: v.includes("/") } : { v, url: false };
+    });
+    // several words are several addresses only when each looks like one, not a name with a space in it
+    if (parts.length && parts.every((p) => fine(p.v) && (parts.length === 1 || /[.:]/.test(p.v)))) {
+      urls += parts.filter((p) => p.url).length;
+      parts.forEach((p, i) => out.push(p.v + (i ? "" : note)));
+    } else { bad.push(body); out.push(line); }
+  }
+  return { text: out.join("\n"), bad, urls };
+}
+// 0.5.9: the step and the field a refusal of the router is about, so «Открыть секцию» opens on it.
+function refusedAt(msg, name) {
+  const m = msg.split(name).join("");  // a section may be called «Порты»
+  if (/Домены и IP|Domains and IP/.test(m)) return ["cond", "dest"];
+  if (/«Порты»|"Ports"/.test(m)) return ["cond", "ports"];
+  if (msg.includes(name + "/") || /сервер|подписк|ссылк|outbound|server|subscription|link/i.test(m)) return ["route", "add-conn"];
+  return ["cond", null];
+}
+function editSection(orig, preset, at, step, { onCancel, focus, err } = {}) {
   const isNew = !orig;
   const others = S.cfg.sections.filter((x) => x !== orig);
   const idx = isNew ? (at === undefined ? others.length : at) : S.cfg.sections.indexOf(orig);
@@ -585,9 +660,29 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
     fix(w);
     if (initial !== undefined) { const o = JSON.parse(initial); fix(o); initial = JSON.stringify(o); }
   };
-  const paint = () => fill(bodyEl, ...sectionBody(w, st, paint));
+  // 0.5.9: a step marked by «Готово» stays red only while its mistake is there
+  let refused = null;  // {step, msg, sig}: the router's word on the section as it was, until it is changed
+  const recheck = () => {
+    if (!Object.keys(st.errs).length) return;
+    const now = {}, was = st.errs;
+    for (const [k, , msg] of problems()) if (k && was[k] && !now[k]) now[k] = msg;
+    if (refused && refused.sig === sig()) now[refused.step] = now[refused.step] || refused.msg;
+    st.errs = now;
+  };
+  const paint = () => { recheck(); fill(bodyEl, ...sectionBody(w, st, paint)); };
   // Typing changes the sentence only: a full repaint would take the caret away.
-  st.refresh = () => { const el = bodyEl.querySelector(".sentence"); if (el) el.replaceWith(sectionSentence(w, st)); };
+  st.refresh = () => {
+    const el = bodyEl.querySelector(".sentence"); if (el) el.replaceWith(sectionSentence(w, st));
+    const was = st.errs;
+    recheck();
+    STEPS.filter(([k]) => k !== "place" || st.others.length).forEach(([k], n) => {
+      const head = was[k] !== st.errs[k] && bodyEl.querySelector("#step-h-" + k);
+      if (!head) return;
+      head.parentNode.classList.toggle("err", !!st.errs[k]);
+      head.querySelector(".step-n").textContent = st.errs[k] ? "!" : n + 1;
+      head.querySelector(".step-t > span").textContent = st.errs[k] || stepSummary(w, st, k);
+    });
+  };
   // Everything that stops «Готово», at once: each step says its own, the first one opens on its field.
   const problems = () => {
     const out = [], add = (step, key, msg) => out.push([step, key, msg]);
@@ -595,6 +690,9 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
     if (!name) add(null, "name", T("Укажите название секции"));
     else if (/[\/:]/.test(name)) add(null, "name", T("В названии не может быть «/» и «:»"));
     else if (others.some((x) => x.name === name)) add(null, "name", T("Секция ") + q(name) + T(" уже есть"));
+    // 0.5.9: said here, not after «Применить» by the router
+    const bad = destClean(w.destinations).bad;
+    if (bad.length) add("cond", "dest", T("Не похоже на домен или адрес: ") + firstN(bad.map(q), 3));
     if (!portsOk(w.ports)) add("cond", "ports", T("Порты от 1 до 65535 через запятую, диапазон через дефис: 443, 50000-65535"));
     if (w.schedule && !(w.schedule.days || []).length) add("cond", "sched-days", T("Выберите хотя бы один день расписания"));
     if (w.schedule && !(TIME_OK(w.schedule.from) && TIME_OK(w.schedule.to))) add("cond", "sched-from", T("Время — ЧЧ:ММ, например 09:00"));
@@ -653,6 +751,11 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
         throw new FieldError(key, msg);
       }
       paint();
+      const dest = destClean(w.destinations);
+      if (dest.text !== String(w.destinations || "")) {
+        w.destinations = dest.text;
+        if (dest.urls) toast(T("Из ссылок взяты только адреса сайтов: секция смотрит на домен, не на страницу."));
+      }
       w.name = String(w.name || "").trim();
       if (w.fallback.enabled) w.fallback.groups.forEach((g) => { g.name = String(g.name || "").trim(); });
       // A section without conditions is allowed (it can still carry «DNS через секцию»): ask, with both ways as buttons.
@@ -682,7 +785,13 @@ function editSection(orig, preset, at, step, { onCancel, focus } = {}) {
   });
   paint();
   initial = sig();
-  if (focus) focusKey(focus);
+  if (err) {
+    const [k, key] = refusedAt(err, orig.name);
+    refused = { step: k, msg: T("Роутер не принял — причина ниже"), sig: initial };
+    st.errs[k] = refused.msg; st.open = k; paint();
+    const d = topDrawer();
+    setTimeout(() => { if (topDrawer() === d) showError(d, key ? new FieldError(key, plainError(err).text) : new Error(err)); });  // after the drawer's own focus
+  } else if (focus) focusKey(focus);
 }
 
 function hostPort(text) {
@@ -857,7 +966,7 @@ function routeStep(w, st, paint) {
           w.connections.splice(i, 1); paint(); focusKey("add-conn");
           toast(T("Сервер ") + q(c.name) + T(" убран из секции; в «Серверах» он остался."), "", { label: T("Вернуть"), run: () => { w.connections.splice(Math.min(i, w.connections.length), 0, ref); paint(); } });
         } }, T("Убрать"))));
-  }) : h("div", { class: "empty" }, T("Серверов пока нет. Добавьте хотя бы один — или выберите «Напрямую»."))));
+  }) : h("div", { class: "empty" }, T("В секции пока нет серверов. Добавьте хотя бы один — или выберите «Напрямую»."))));
   // The servers not in the section yet go in with one click; a new one lands in «Серверы» and here.
   const pick = (S.cfg.servers || []).filter((x) => !w.connections.some((c) => c.name === x.name));
   const add = (c) => {
@@ -1038,7 +1147,7 @@ function condStep(w, st, paint) {
     // 0.4.6: the syntax lived in the placeholder: cut off in the box and gone with the first letter
     h("span", { class: "dest-syntax" }, T("По одному на строку:"), " ",
       [["example.com", "с поддоменами"], [".ru", "вся зона"], ["full:api.x.com", "только этот домен"], ["keyword:google", "слово в домене"],
-        ["regex:^ads\\.", "выражение"], ["1.1.1.1, 10.0.0.0/8", "адрес или подсеть"], ["#", "комментарий"]]
+        ["regex:^ads\\.", "выражение"], ["1.1.1.1", "адрес"], ["10.0.0.0/8", "подсеть"], ["#", "комментарий"]]
         .map(([c, t], i) => [i ? " · " : null, h("code", {}, c), " ", T(t)]))));
 
   // rule sets

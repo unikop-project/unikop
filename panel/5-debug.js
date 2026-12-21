@@ -148,9 +148,9 @@ function dbgInput(label, key, prop, attrs, hint) {
 
 // What the verdict means, in the owner's words.
 function routeReason(v) {
-  const sec = v.section ? "«" + v.section + "»" : "";
+  const sec = v.section ? q(v.section) : "";
   switch (v.kind) {
-    case "lists": return T("сайт в списке ") + "«" + v.list + "»" + T(" секции ") + sec;
+    case "lists": return T("сайт в списке ") + q(v.list) + T(" секции ") + sec;
     case "dest": return v.item ? T("свой адрес секции ") + sec + ": " + T(ITEM_WORD[v.item.field] || v.item.field) + " " + v.item.value : T("свой адрес секции ") + sec;
     case "ports": return T("порт подходит под секцию ") + sec;
     case "devices": return T("секция ") + sec + T(" забирает весь трафик этого устройства");
@@ -194,9 +194,9 @@ function routeVerdict(r) {
   if (r.device_ignored) facts.push(h("li", { class: "dbg-warn" }, T("Устройство не учтено: выключено «Сохранять IP устройств», и служба видит у всех устройств один адрес туннеля — секции по устройствам и исключения сейчас не срабатывают. "),
     h("button", { class: "btn small", type: "button", onclick: () => srcipRun(() => runRoute()) }, T("Проверить и включить"))));
   else if ((r.device_sections || []).length && !ST().preserve_source_ip) facts.push(h("li", { class: "dbg-warn" },
-    T("Секции по устройствам сейчас не срабатывают: ") + r.device_sections.map((n) => "«" + n + "»").join(", ") + T(" — выключено «Сохранять IP устройств»."), " ",
+    T("Секции по устройствам сейчас не срабатывают: ") + r.device_sections.map(q).join(", ") + T(" — выключено «Сохранять IP устройств»."), " ",
     h("button", { class: "btn small", type: "button", onclick: () => srcipRun(() => runRoute()) }, T("Проверить и включить"))));
-  else if ((r.device_sections || []).length) facts.push(h("li", {}, T("Только для отдельных устройств: ") + r.device_sections.map((n) => "«" + n + "»").join(", ") + T(". Укажите устройство, чтобы учесть их.")));
+  else if ((r.device_sections || []).length) facts.push(h("li", {}, T("Только для отдельных устройств: ") + r.device_sections.map(q).join(", ") + T(". Укажите устройство, чтобы учесть их.")));
   if ((r.unchecked || []).length) facts.push(h("li", { class: "dbg-warn" }, T("Не проверены списки: ") + r.unchecked.join(", ") + T(" — на роутере нет файла ядра, чтобы их прочитать.")));
   if (!r.applied) facts.push(h("li", { class: "muted" }, T("Конфигурация ещё не применялась: показано по сохранённой.")));
   const chk = (outbound, label) => {
@@ -211,9 +211,9 @@ function routeVerdict(r) {
       "data-focus-key": "dbg-chk:" + outbound, onclick: () => runCheck(outbound) }, label), res);
   };
   const acts = h("div", { class: "toolbar wrap" },
-    v.action === "route" && v.outbound && v.outbound !== "direct" ? chk(v.outbound, T("Открыть сайт через секцию")) : null,
-    chk("direct", T("Открыть сайт напрямую")),
-    v.section ? h("button", { class: "btn link-btn", type: "button", onclick: () => go("sections/" + encodeURIComponent(v.section)) }, T("Секция ") + "«" + v.section + "»") : null);
+    v.action === "route" && v.outbound && v.outbound !== "direct" ? chk(v.outbound, T("Проверить через секцию")) : null,
+    chk("direct", T("Проверить напрямую")),
+    v.section ? h("button", { class: "btn link-btn", type: "button", onclick: () => go("sections/" + encodeURIComponent(v.section)) }, T("Секция ") + q(v.section)) : null);
   // The block-list answer, once there, stands beside the verdict too
   const R = D.rkn, listed = R && !R.busy && !R.error && R.blocked && (!R.for || R.for === r.host);
   // (its «Через сервер…» lives in the block-list box below, once is enough)

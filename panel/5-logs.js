@@ -61,6 +61,22 @@ function logRows(all) {
   const needle = all ? "" : S.logs.q.trim().toLowerCase();
   return mergeContinuations((S.logs.data && S.logs.data.entries) || []).filter((e) => !needle || e.text.toLowerCase().includes(needle));
 }
+// 0.5.9: a record already in the list keeps its row (kept: rows by key). The whole list was built and laid
+// out again for every new record, every 5 s: up to 500 rows on a phone.
+function logItems(rows, kept) {
+  const seen = {};
+  return rows.map((e) => {
+    const base = [logTime(e.ts), e.ts, e.source, e.level, e.text].join("\n"), key = base + "\n" + (seen[base] = (seen[base] || 0) + 1);
+    const was = kept && kept.get(key);
+    if (was) return was;
+    const li = h("li", { class: "log-" + e.level },
+      h("time", { datetime: new Date(e.ts * 1000).toISOString() }, logTime(e.ts)),
+      h("span", { class: "log-src" }, logSourceName(e.source)),
+      h("span", { class: "log-text" }, LOG_LEVEL_WORD[e.level] ? h("span", { class: "chip " + (e.level === "error" ? "red" : "warn") }, T(LOG_LEVEL_WORD[e.level])) : null, e.text));
+    li._key = key;
+    return li;
+  });
+}
 function logLines() {
   const L = S.logs, d = L.data;
   if (!d) return [h("div", { class: "loading" }, T("Загрузка…"))];
@@ -72,28 +88,39 @@ function logLines() {
     const why = needle ? T("Ничего не найдено.") : d.cleared_at ? T("Новых записей нет с ") + logTime(d.cleared_at) + T(" — тогда логи очищали.") : T("Записей нет.");
     return [h("div", { class: "empty" }, why)];
   }
-  return [h("ol", { class: "logs", "aria-label": T("Записи логов, новые сверху") }, rows.map((e) => h("li", { class: "log-" + e.level },
-    h("time", { datetime: new Date(e.ts * 1000).toISOString() }, logTime(e.ts)),
-    h("span", { class: "log-src" }, logSourceName(e.source)),
-    h("span", { class: "log-text" }, LOG_LEVEL_WORD[e.level] ? h("span", { class: "chip " + (e.level === "error" ? "red" : "warn") }, T(LOG_LEVEL_WORD[e.level])) : null, e.text)))),
+  return [h("ol", { class: "logs", "aria-label": T("Записи логов, новые сверху") }, logItems(rows)),
     d.truncated ? h("p", { class: "muted fine" }, T("Показаны последние 500 записей. Остальные — по SSH: "), cmd("journalctl -u unikop")) : null];
 }
 // Newest first: new records come in above. A reader at the top keeps seeing the newest; one scrolled
-// down into the box keeps the record they read (the box grows above it by what came in).
+// down keeps the record they read where it is, in the box or, on a phone, in the window (the list does
+// not scroll by itself there).
+// 0.5.9: by the record itself, not by how much the list grew: with the 500 records full, as many leave at
+// the bottom as come in above, the height stays and the line under the eyes moved away.
 function paintLogs() {
   const body = $("logs-body");
   if (!body) return render();
-  const atTop = body.scrollTop < 8, before = body.scrollHeight, at = body.scrollTop;
-  // On a phone the list does not scroll by itself (max-height:none), the window does: keep the line
-  // being read in place there too, unless the reader is still above the list.
-  const winBelow = body.scrollHeight <= body.clientHeight + 1 && window.scrollY > body.getBoundingClientRect().top + window.scrollY;
-  fill(body, ...logLines());
+  const list = body.querySelector("ol.logs"), rows = logRows().reverse(), d = S.logs.data;
+  const inBox = body.scrollHeight > body.clientHeight + 1, box = body.getBoundingClientRect();
+  const edge = inBox ? box.top : 0, reading = inBox ? body.scrollTop >= 8 : box.top < 0;
+  const old = list ? [...list.children] : [];
+  // the first record in view: the rows go down the page, so a binary search instead of measuring them all
+  let lo = 0, hi = reading ? old.length : 0;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (old[mid].getBoundingClientRect().bottom > edge) hi = mid; else lo = mid + 1; }
+  const seenAt = reading ? old.slice(lo, lo + 60).map((li) => [li, li.getBoundingClientRect().top]) : [];
+  const note = list && list.nextElementSibling;
+  if (list && d && !d.error && rows.length && !!note === !!d.truncated) {
+    const next = logItems(rows, new Map(old.map((li) => [li._key, li]))), stay = new Set(next);
+    for (const li of old) if (!stay.has(li)) li.remove();
+    next.forEach((li, i) => { if (list.children[i] !== li) list.insertBefore(li, list.children[i] || null); });
+  } else fill(body, ...logLines());
   body.classList.toggle("stale", !!S.logs.stale);
   if (S.logs.stale) body.setAttribute("aria-busy", "true"); else body.removeAttribute("aria-busy");
   const n = $("logs-count");
   if (n) n.textContent = logCount();
-  body.scrollTop = atTop ? 0 : at + (body.scrollHeight - before);
-  if (winBelow && body.scrollHeight !== before) window.scrollBy(0, body.scrollHeight - before);
+  const mark = seenAt.find(([li]) => li.isConnected);
+  if (!mark) { if (inBox && !reading) body.scrollTop = 0; return; }
+  const moved = mark[0].getBoundingClientRect().top - mark[1];
+  if (moved) { if (inBox) body.scrollTop += moved; else window.scrollBy(0, moved); }
 }
 function logCount() {
   const d = S.logs.data;

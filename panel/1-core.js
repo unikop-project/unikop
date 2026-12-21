@@ -157,6 +157,69 @@ function apiError(status, message, stage) {
   e.stage = stage || null;  // "apply": the check passed and the core was tried
   return e;
 }
+// 0.5.9: whether the router answers at all. The header kept its green «Работает» after the network was gone:
+// every open page asks for the state now and then, and sooner when some request got no answer. Only this
+// question decides, asked twice: several requests lost in one blip of Wi-Fi are not an outage.
+const BEAT_MS = 30000, BEAT_OFF_MS = 10000, BEAT_AGAIN_MS = 3000;
+let beatTimer = 0, beatAt = 0, beating = false, linkMisses = 0;
+function beatIn(ms) { clearTimeout(beatTimer); beatAt = Date.now() + ms; beatTimer = setTimeout(beat, ms); }
+const beatSoon = (ms) => { if (!beating && beatAt > Date.now() + ms) beatIn(ms); };
+// an apply, a service command or an update of unikop stops answers on purpose and says so itself
+const linkExcused = () => !S.cfg || S.busy || S.svcBusy || S.acBusy || !!(S.upd && S.upd.waiting);
+async function beat() {
+  if (document.hidden || beating || linkExcused()) { beatIn(BEAT_MS); return; }
+  beating = true;
+  const was = S.status;
+  let st = null;
+  try { st = await api("status", { timeout: 15000, beat: true }); } catch (_) { /* counted by api() */ }
+  // the next one is set before what follows from this one: a request hanging there does not stop the asking
+  beating = false;
+  beatIn(S.offline ? BEAT_OFF_MS : linkMisses ? BEAT_AGAIN_MS : BEAT_MS);
+  if (!st || S.status !== was || linkExcused()) return;  // something newer came meanwhile
+  S.status = st;
+  await acTurn(was.apply_check || null, st.apply_check);
+  if (st.service !== was.service) { await Promise.all([loadRuntime(), loadConnlog()]); renderSoon(); }
+  // the pages that do not ask for the journal themselves: the counts in the header and the menu would go stale
+  else if (st.service === "active" && !["overview", "monitor"].includes(S.page)) await loadConnlog();
+  refreshTop(); refreshNav();
+  if (renderOwed) renderSoon();
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) beatIn(1000); });  // a phone waking up needs a moment for its network
+function linkMissed(status, beaten) {
+  if (linkExcused()) return;
+  if (!beaten) { if (!S.offline) beatSoon(1500); return; }
+  if (++linkMisses < 2 || (S.offline && S.offline.status === status)) return;
+  S.offline = { status, since: (S.offline && S.offline.since) || S.linkAt || Date.now() / 1000 };
+  announce(serviceInfo().label);
+  renderSoon();
+}
+function linkBack() {
+  linkMisses = 0; S.linkAt = Date.now() / 1000;
+  if (!S.offline) return;
+  S.offline = null;
+  announce(T("Связь с роутером восстановлена"));
+  renderSoon();
+  // what the page could not load while there was no answer
+  if (S.cfg) Promise.all([loadRuntime(), loadConnlog()]).then(renderSoon);
+}
+// The page drawn again for news the reader did not ask for: at once, or, while they are in the middle of
+// something, once they are done (a card closed, the next tick). The header says it meanwhile.
+let renderOwed = false;
+const typing = () => { const a = document.activeElement; return !!a && a.matches("#content input,#content textarea,#content select"); };
+function renderSoon() {
+  if (!render.page) return;
+  if (calmPage() && !typing()) { render(); return; }
+  renderOwed = true; refreshTop();
+}
+const retryLink = (key) => S.offline && S.offline.status === 401
+  ? h("button", { class: "btn small primary", type: "button", "data-focus-key": key, onclick: () => location.reload() }, T("Обновить страницу"))
+  : h("button", { class: "btn small primary", type: "button", "data-focus-key": key, onclick: async (e) => {
+    const b = e.currentTarget;
+    if (!hold(b, T("Проверяю…"))) return;
+    try { await api("status", { timeout: 15000 }); } catch (_) { /* the card stays */ }
+    release(b);
+    if (!S.offline) focusKey(S.page === "overview" ? "svc" : "");  // the button is gone with its card
+  } }, T("Повторить"));
 async function api(path, opts = {}) {
   const init = { method: opts.method || "GET", headers: { "X-Unikop-Lang": LANG }, credentials: "same-origin" };
   if (opts.body !== undefined) {
@@ -185,12 +248,17 @@ async function api(path, opts = {}) {
     }
     res = await fetch("api/" + path, init);
     text = await res.text();
-  } catch (_) { throw apiError(0); } finally { clearTimeout(timer); }
+  } catch (_) { if (init.method === "GET") linkMissed(0, opts.beat); throw apiError(0); } finally { clearTimeout(timer); }
   const token = res.headers.get("X-Csrf-Token");
   if (token) S.csrf = token;
   let data = null;
   try { data = text ? JSON.parse(text) : {}; } catch (_) { data = null; /* an HTML page from nginx */ }
-  if (res.status === 401 || (res.status === 403 && !(data && data.error))) throw apiError(401);
+  // 0.5.9: a page instead of our answer, with HTTP 200, is UniFi's login page: the session is over
+  const loggedOut = res.status === 401 || (res.status === 403 && !(data && data.error)) || (res.ok && data === null && /^\s*</.test(text));
+  if (loggedOut) linkMissed(401, opts.beat);
+  else if (data === null && res.status >= 502 && res.status <= 504) linkMissed(res.status, opts.beat);
+  else linkBack();
+  if (loggedOut) throw apiError(401);
   if (!res.ok) throw apiError(res.status, data && data.error, data && data.stage);
   return data || {};
 }
@@ -299,6 +367,8 @@ const q = (name) => T("«") + name + T("»");
 function plainError(msg) {
   const m = String(msg || "");
   const rules = [
+    // 0.5.9: the core on the router itself, not a server out there
+    [/Clash API.*(refused|reset|unreachable|disconnected|closed|timed? ?out)/i, T("Ядро не отвечает: служба unikop запускается или упала.")],
     [/Tunnel connection failed|Connection refused|timed? ?out|Name or service not known|getaddrinfo|Network is unreachable|No route to host|urlopen error/i,
       T("Роутер не достучался до сервера: адрес недоступен с роутера или закрыт сетью.")],
     [/CERTIFICATE_VERIFY_FAILED|SSL|certificate/i, T("Сертификат сервера не прошёл проверку.")],
@@ -354,6 +424,7 @@ async function load() {
   const lang = st.config.settings && st.config.settings.language;
   // The list notes come in the language the request asked for: ask again in the saved one.
   if (lang && lang !== LANG && await useLang(lang)) st = await api("state");
+  const had = { cfg: S.cfg, base: S.saved };  // as it is now, edits made while the router was answering included
   S.saved = JSON.stringify(st.config);
   S.revision = st.revision || null;  // sent back with a save: the router refuses it if config.json changed since
   S.applied = st.applied ? JSON.stringify(st.applied) : null;
@@ -366,6 +437,7 @@ async function load() {
   S.listSources = st.list_sources || {};
   S.core = st.core || { current: null, available: [] };
   acSet(S.status.apply_check); acWatch();
+  return had;
 }
 
 // ------------------------------------------------------------------ the draft survives a reload
@@ -454,7 +526,11 @@ function restoreDraft(d) {
 }
 
 async function loadConnlog() {
-  try { S.connlog = await api("connlog"); } catch (e) { S.connlog = { error: e.message }; }
+  try { S.connlog = await api("connlog"); } catch (e) {
+    // 0.5.9: no answer at all (the link says so itself) does not turn the known problems into none
+    if (e.status || !S.connlog || S.connlog.error) S.connlog = { error: e.message };
+  }
+  if (render.page) refreshTop();  // 0.5.9: the header counts its problems too
 }
 async function loadClients() {
   try { S.clients = await api("clients?hours=6"); } catch (e) { S.clients = { error: e.message }; }
@@ -469,7 +545,7 @@ async function loadRuntime() {
     hist = api("history?hours=6").then((x) => { S.history = x; }, () => { S.history = null; });
   }
   if (S.status && S.status.service !== "active") S.runtime = null;
-  else { try { S.runtime = await api("runtime"); } catch (e) { S.runtime = { error: e.message }; } }
+  else { try { S.runtime = await api("runtime"); } catch (e) { S.runtime = { error: e.message }; if (/Clash API/.test(e.message)) beatSoon(0); } }  // 0.5.9: did the core fall? asked right away
   await hist;
 }
 
@@ -511,7 +587,7 @@ async function runningBack(draft = S.cfg, base = S.saved) {
   S.cfg = draft; retag(base);
 }
 const pendingOnRouter = () => !!(S.applied && S.status && S.status.config_changed && S.applied !== S.saved);
-async function saveAndApply(force) {
+async function saveAndApply(force, back) {
   if (S.busy) return;
   // Known to fail before it starts: say so and offer the fix, instead of a restart that cannot work.
   if (coreMissing()) {
@@ -556,7 +632,8 @@ async function saveAndApply(force) {
     // Success reads as success: the caveats get their own block under it, not the banner's colour.
     // 0.4.6: the heading counts the notes below it: a green «служба работает» over two amber blocks
     // left the reader asking whether it worked.
-    const ran = at + T(" — служба работает") + (warnings.length ? ", " + plural(warnings.length, "замечание", "замечания", "замечаний") : "");
+    // 0.5.9: after «Вернуть и применить» — what was asked for, not one more «Применено»
+    const ran = (back ? T("Прежняя конфигурация возвращена в ") + fmtClock(Date.now() / 1000) : at) + T(" — служба работает") + (warnings.length ? ", " + plural(warnings.length, "замечание", "замечания", "замечаний") : "");
     S.notice = { kind: live ? "ok" : "err", title: live ? ran : T("Сохранено в ") + fmtClock(Date.now() / 1000),
       lines: applySummary(res), warnings, snapshot: live ? res.snapshot : null, snapshotAt: Date.now() / 1000 };
     rememberApply(live ? res.snapshot : null);
@@ -628,6 +705,8 @@ async function applyFailed(e, draft, base, baseRev) {
   S.notice = { kind: "err", title: checked ? T("Не применено: работает прежняя конфигурация") : T("Не сохранено: конфигурация не прошла проверку"),
     lines: kept ? [T("Правки остались в черновике: исправьте и примените снова или сбросьте их.")] : [],
     warnings: [e.message], section: sectionInMessage(e.message), applyErr: checked };
+  const sec = S.cfg.sections.find((x) => x.name === S.notice.section);
+  S.notice.secWas = sec ? JSON.stringify(sec) : null;  // 0.5.9: once it is changed, the refusal is not about it
 }
 async function reloadState() {
   try { await load(); await loadRuntime(); S.notice = null; } catch (e) { toast(plainError(e.message).text, "err"); }
@@ -770,7 +849,7 @@ function openConfig(cfg, opened, apply) {
   });
   S.notice = null; render();
   if (!dirty()) { toast(T("Эта конфигурация уже работает: менять нечего.")); return; }
-  if (apply) { saveAndApply(true); return; }  // it ran before: no preflight between the owner and the way back
+  if (apply) { saveAndApply(true, true); return; }  // it ran before: no preflight between the owner and the way back
   showChanges(true);
   toast(opened, "",
     { label: T("Отменить"), run: () => { S.cfg = was; S.cfg.sections.forEach((s, i) => tagUid(s, uids[i])); render(); } });
@@ -1186,6 +1265,8 @@ const installCoreButton = (cls) => h("button", { class: "btn small " + (cls || "
   T("Установить ядро") + T(" (~%s МБ)").replace("%s", CORE_MB[(coreMissing() || {}).name] || 12));
 function serviceInfo() {
   const st = S.status || {}, u = st.unit || {};
+  if (S.offline) return { dot: "err", label: S.offline.status === 401 ? T("Сессия UniFi истекла") : S.offline.status ? T("Панель на роутере не отвечает") : T("Нет связи с роутером"), offline: true,
+    detail: S.offline.status ? httpMessage(S.offline.status) : T("Проверьте сеть. Панель сама проверяет связь каждые 10 секунд.") };
   switch (st.service) {
     case "active": return coreMissing()
       ? { dot: "warn", label: T("Работает, но ядро не установлено"), detail: T("Служба работает на уже запущенном процессе; следующий «Применить» или перезапуск не удастся."), install: true }
@@ -1374,10 +1455,46 @@ document.addEventListener("input", (e) => {
     if (over > 0) scrollBy(0, over);  // the bar that just appeared is over the field being typed into
   });
 });
+// 0.5.9: «Работает» in green stood over «Работает · 2 проблемы» of «Обзор»: the same count, a way to it.
+function topState() {
+  const si = serviceInfo(), n = si.dot === "ok" ? issueCount() : 0;
+  return { dot: n ? "warn" : si.dot, label: si.label, n };
+}
+let topKey = "", topRest = "";
+const topSig = (t) => [t.dot, t.label, t.n].join("|");
+const topRestSig = () => [S.page, !!S.status.config_changed, !!S.status.applied_at].join("|");
+const topStateNode = (si) => {
+  const dot = h("span", { class: "dot " + si.dot, "aria-hidden": "true" });
+  return si.n ? h("button", { class: "state link-btn", type: "button", "data-focus-key": "top-state", onclick: () => go("overview") }, dot,
+      h("span", {}, h("span", { class: "hide-sm" }, si.label + " · "), plural(si.n, "проблема", "проблемы", "проблем")))
+    : h("span", { class: "state" }, dot, si.label);
+};
+// The header alone, when what it says changed: only the state in it, the draft's list stays open as it is.
+function refreshTop() {
+  if (go.settling || !S.cfg || !S.status || !render.page) return;  // the page that is coming draws its own
+  const si = topState(), same = topRest === topRestSig();
+  if (same && topKey === topSig(si)) return;
+  const node = $("top-actions").querySelector(".state"), had = document.activeElement === node;
+  if (same && (node || S.page === "overview") && !document.body.classList.contains("embed")) {
+    topKey = topSig(si);
+    if (node) { const next = topStateNode(si); node.replaceWith(next); if (had) focusEl(next.matches("button") ? next : $("title")); }
+    return;
+  }
+  if (changesOpen) { renderOwed = true; return; }
+  const a = document.activeElement, key = a && a.closest("#top-actions,#savebar") && a.dataset.focusKey;
+  renderTop();
+  if (key) focusKey(key);
+}
+// The menu's count of failures, in place.
+function refreshNav() {
+  const nc = document.querySelector('.nav [data-page="monitor"] .count');
+  if (nc) nc.replaceWith(navCount(PAGES.find((x) => x[0] === "monitor")));
+}
 function renderTop() {
-  const si = serviceInfo();
+  const si = topState();
+  topKey = topSig(si); topRest = topRestSig();
   // «Обзор» opens with the service card, which says the same and more: the header does not repeat it.
-  const kids = S.page === "overview" ? [] : [h("span", { class: "state" }, h("span", { class: "dot " + si.dot, "aria-hidden": "true" }), si.label)];
+  const kids = S.page === "overview" ? [] : [topStateNode(si)];
   const n = topShown = changes().length;
   if (n) {
     kids.push(changesButton("on-bar", n), applyButton("on-bar"));
@@ -1410,12 +1527,18 @@ function renderTop() {
 
 function noticeBanner() {
   const n = S.notice;
-  if (!n) return null;
+  if (!n || (S.offline && n.kind === "ok")) return null;  // not «служба работает» over a router that does not answer
   const close = h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: () => { S.notice = null; render(); } }, icon("close"));
   const sec = n.section && S.cfg.sections.find((s) => s.name === n.section);
-  const open = (s, step) => () => { if (S.page !== "sections") go("sections"); editSection(s, null, undefined, step); };
+  const open = (s, step, err) => () => { if (S.page !== "sections") go("sections"); editSection(s, null, undefined, step, { err }); };
   const btn = (label, onclick, cls) => h("button", { class: "btn small" + (cls ? " " + cls : ""), type: "button", onclick }, label);
   let body = [];
+  if (n.mini) {
+    // 0.5.9: read once on the page it came to; on the next pages one line, and what needs an action
+    return h("div", { class: "banner mini " + n.kind, role: "status", tabindex: "-1", "data-focus-key": "notice" },
+      h("div", { class: "grow" }, h("div", { class: "title" }, n.title), n.probe ? probeLead(n) : null),
+      h("div", { class: "banner-acts" }, h("button", { class: "btn link-btn", type: "button", "data-focus-key": "notice-more", onclick: () => { n.mini = false; render(); focusKey("notice"); } }, T("Подробнее")), close));
+  }
   if (n.draft) {
     body = [h("div", {}, T("Правки из прошлого раза не применены: ") + plural(n.draft.count, "изменение", "изменения", "изменений") + T(". Они хранятся только в этом браузере.")),
       h("div", { class: "toolbar" }, btn(T("Восстановить"), () => restoreDraft(n.draft.data), "primary"),
@@ -1451,7 +1574,7 @@ function noticeBanner() {
       n.applyErr ? h("div", { class: "hint" }, T("Почему не запустилось — в журнале:"), " ", cmd("journalctl -u unikop -n 50")) : null,
       sec || n.applyErr || n.reload || (n.snapshot && !S.busy) ? h("div", { class: "toolbar" },
         n.snapshot && !S.busy ? undoButton(n.snapshot, n.snapshotAt) : null,
-        sec ? btn(T("Открыть секцию ") + q(sec.name), open(sec)) : null,
+        sec ? btn(T("Открыть секцию ") + q(sec.name), open(sec, undefined, n.kind === "err" && n.secWas === JSON.stringify(sec) ? n.warnings[0] : null)) : null,
         n.reload ? btn(T("Обновить состояние"), reloadState, "primary") : null,
         n.applyErr ? btn(T("Применить"), () => saveAndApply(true)) : null) : null];
   }
@@ -1471,7 +1594,8 @@ const acState = () => (S.status && S.status.apply_check) || null;
 // The router says how many seconds are left: a phone whose clock is off still counts the right time.
 function acSet(ac) {
   if (ac && ac.left != null) ac.until = Date.now() / 1000 + ac.left;
-  if (S.status) S.status.apply_check = ac || null;
+  // 0.5.9: a new object: an answer asked for before this is older than it (beat)
+  if (S.status) S.status = Object.assign({}, S.status, { apply_check: ac || null });
 }
 const acLeft = (ac) => Math.max(0, Math.round((ac.until || ac.deadline || 0) - Date.now() / 1000));
 function acWatch() {
@@ -1491,20 +1615,41 @@ function acWatch() {
   acTimer = setInterval(async () => {
     let r;
     try { r = await api("applycheck"); } catch (_) { return; }  // the tunnel the apply broke: try again
-    const was = acState() || {}, now = r.apply_check;
-    acSet(now);
-    if (!now || now.state !== was.state) {
-      if (now && now.state === "rolled_back") { try { await load(); await loadRuntime(); } catch (_) { /* shown on the next refresh */ } }
-      acWatch(); render();
-      // the choice to make: the banner takes the focus once, its buttons are a Tab away
-      // (not out of a field being typed in: the banner is an alert and is read out anyway)
-      if (now && now.state === "failed" && !(document.activeElement && document.activeElement.matches("input,textarea,select,[contenteditable]"))) focusKey("notice-ac");
-    }
+    if (!S.acBusy) await acTurn(acState(), r.apply_check);
   }, 3000);
+}
+// The check moved on, seen by its own poll or (0.5.9) first by the question about the state: an apply from
+// another tab or a phone waking up. Whoever sees it first shows it.
+async function acTurn(was, now) {
+  was = was || {};
+  acSet(now);
+  if (!now || (now.state === was.state && now.id === was.id)) { acWatch(); return; }
+  if (now.state === "rolled_back") { try { await loadKeeping(); await loadRuntime(); } catch (_) { /* shown on the next refresh */ } }
+  acWatch(); render();
+  // the choice to make: the banner takes the focus once, its buttons are a Tab away
+  // (not out of a field being typed in: the banner is an alert and is read out anyway)
+  if (now.state === "failed" && !(document.activeElement && document.activeElement.matches("input,textarea,select,[contenteditable]"))) focusKey("notice-ac");
+}
+// The router's configuration read again under a draft (or a card open on it), which stays on top of it.
+// A card alone, nothing edited, holds the old one only while it is open: kept longer, the configuration the
+// router has just put away would turn into a draft nobody made.
+let heldFor = null;  // {cfg, base}
+async function loadKeeping() {
+  const { cfg, base } = await load(), edited = JSON.stringify(cfg) !== base;
+  if (!edited && !topDrawer()) return;
+  S.cfg = cfg; retag(base);
+  heldFor = edited ? null : { cfg, base };
+}
+function dropHeld() {
+  if (!heldFor || topDrawer()) return;
+  const mine = S.cfg === heldFor.cfg && JSON.stringify(S.cfg) === heldFor.base;
+  heldFor = null;
+  if (!mine) return;
+  S.cfg = JSON.parse(S.saved); tagSections(); render();
 }
 async function acAction(what) {
   S.acBusy = what; render();
-  try { acSet((await api("applycheck/" + what, { method: "POST", body: {} })).apply_check); if (what === "rollback") { await load(); await loadRuntime(); } }
+  try { acSet((await api("applycheck/" + what, { method: "POST", body: {} })).apply_check); if (what === "rollback") { await loadKeeping(); await loadRuntime(); } }
   catch (e) { toast(plainError(e.message).text, "err"); }
   S.acBusy = null; acWatch(); render(); focusKey("notice-ac");
 }
@@ -1569,7 +1714,7 @@ function render() {
   const bannerH = () => { const f = $("content").firstElementChild; return f && f.classList.contains("banner") ? f.offsetHeight : 0; };
   const samePage = render.page === S.page, wasH = bannerH();
   fill($("content"), noticeBanner(), applyCheckBanner(), ...[].concat(VIEWS[S.page]()), pageFoot());
-  render.page = S.page;
+  render.page = S.page; renderOwed = false;
   const dh = bannerH() - wasH;
   if (samePage && dh && window.scrollY > 0) window.scrollBy(0, dh);
   keepDraft();
@@ -1642,6 +1787,7 @@ function go(page, replace, also) {
   if (!VIEWS[page]) { page = "overview"; full = "overview"; }  // #tunnels and other old or mistyped addresses
   if (page === "monitor") applyMonHash(full);
   if (page !== S.page) draftsDrop();
+  if (page !== S.page && S.notice && S.notice.kind === "ok" && !S.busy) S.notice.mini = true;
   S.page = page;
   if (page === "settings") S.setTab = full === "settings/system" ? "system" : "routing";  // before closeDrawer: pageHash() names the tab
   closeDrawer(true);  // the cards' step is rewritten to the new page (closeDrawer), which takes it
@@ -1684,6 +1830,9 @@ function go(page, replace, also) {
     ready.push(loadUpdate().then(() => S.page === "settings" && render()), loadLists());
     ready.push(refreshTab());
   }
+  // 0.5.9: the menu's count of failures on a page opened by its address: without this it came only after
+  // «Обзор», «Трафик» or «Серверы». Only the menu is drawn again, nothing on the page.
+  if (!S.connlog && !["monitor", "overview", "servers"].includes(page) && S.status && S.status.service === "active") loadConnlog().then(renderNav);
   if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); ready.push(loadLogs().then(() => S.page === "logs" && render())); }
   // 0.4.6: with the journal too, for the errors beside each server
   if (page === "servers" && S.status && S.status.service === "active") ready.push(Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "servers" && !topDrawer() && render()));

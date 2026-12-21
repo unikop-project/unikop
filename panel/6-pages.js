@@ -75,7 +75,8 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         if (!String(c.link || "").trim()) throw new FieldError("link", T("Вставьте ссылку"));
         if (linkKind(c.link)) { kindNote(); throw new FieldError("link", T("Нужна ссылка одного сервера: vless://, trojan://, ss://…")); }
         const r = await api("parse-link", { method: "POST", body: { link: String(c.link || "").trim(), allow_insecure: !!c.allow_insecure } });
-        say(true, r.type + " · " + r.server + ":" + r.server_port + (r.name ? " · " + r.name : "") + (r.sidecar ? T(" · через sing-box-forkop") : ""));
+        say(true, T("Ссылка распознана: ") + r.type + " · " + r.server + ":" + r.server_port + (r.name ? " · " + r.name : "") + (r.sidecar ? T(" · через sing-box-forkop") : ""),
+          h("div", { class: "muted" }, T("Отвечает ли сервер, станет видно после «Применить», когда он выбран в секции.")));  // 0.5.9
         // The name comes from the link («#NL»), or from its host when the link has none.
         if (!String(c.name || "").trim() && (r.name || r.server)) { c.name = String(r.name || r.server).replace(/\//g, "-").slice(0, 40); nameInput.value = c.name; }
       } else if (c.type === "wireguard") {
@@ -602,7 +603,7 @@ VIEWS.entries = () => {
       h("td", { class: "tunnel" }, tunnelCell(e.id)),
       h("td", { class: "mono hide-sm" }, "127.0.0.1:" + e.port),
       h("td", { class: "actions" }, saved(e) ? h("a", { class: "btn small", href: "api/entries/" + encodeURIComponent(e.id) + "/conf", download: "unikop-" + e.id + ".conf", title: T("Скачать .conf"), "aria-label": T("Скачать .conf") + ": " + (e.name || e.id), onclick: (ev) => ev.stopPropagation() },
-        icon("download"), h("span", { class: "hide-sm" }, ".conf")) : h("span", { class: "muted" }, T("сохраните, чтобы скачать")))))));
+        icon("download"), h("span", { class: "hide-sm" }, ".conf")) : h("span", { class: "muted hide-sm" }, T("скачать можно после «Применить»")))))));
   return [
     card(T("Все точки входа"), T("Точка входа — WireGuard-сервер unikop на самом роутере. В UniFi он подключён как VPN Client, и через него Policy Engine отправляет устройства в секции. Обычно хватает одной, до четырёх — если удобнее делить по сетям или VLAN."),
       h("div", { class: "toolbar" }, h("button", { class: "btn", type: "button", onclick: () => go("setup") }, icon("plug"), T("Подключение к UniFi")),
@@ -624,6 +625,7 @@ function editEntry(e) {
       // 0.5.0: kept as a number, the way it is stored: the same port typed again made the card «изменена»
       oninput: (ev) => { w.port = ev.target.value !== "" && Number.isFinite(+ev.target.value) ? +ev.target.value : ev.target.value; } }), T("Не занимайте порты VPN-сервера и Teleport UniFi.")),
   ], {
+    draft: true,
     isDirty: () => JSON.stringify(w) !== initial,
     onDelete: isNew || S.cfg.entries.length === 1 ? null : () => {
       const i = S.cfg.entries.indexOf(e);
@@ -1433,10 +1435,12 @@ const dotsStay = (s) => s.replace(/ · /g, "\u00a0· ");
 
 // The service state, said the same way on both views; the numbers below it may be old. Not knowing
 // the state and knowing it is stopped are two different sentences.
+const devErrText = (sure, maybe) => (sure ? plural(sure, "ошибка", "ошибки", "ошибок") + T(" за 15 мин") + (maybe ? T(", ещё ") + maybe + T(" — возможно, этого устройства") : "")
+  : T("возможно, ") + plural(maybe, "ошибка", "ошибки", "ошибок") + T(" за 15 мин: устройство определено предположительно"));
 function serviceBanner() {
-  const st = S.status || {};
+  const st = S.status || {}, si = serviceInfo();
+  if (si.offline) return h("div", { class: "banner err conn-down", role: "status" }, h("span", {}, si.label + T(": цифры ниже — до ") + fmtClock(S.offline.since) + "."), retryLink("link-retry"));  // 0.5.9
   if (st.service === "active") return null;
-  const si = serviceInfo();
   const text = !st.service || st.service === "unknown" ? T("Не удаётся узнать состояние службы — цифры ниже могут быть устаревшими.")
     : st.service === "activating" || st.service === "reloading" ? T("Служба запускается — свежие цифры появятся через несколько секунд.")
     : si.label + T(": трафик сейчас идёт мимо unikop. Ниже — то, что было до остановки.");
@@ -1809,8 +1813,7 @@ function devicesTable(devs) {
     // Only errors known to be this device's are counted: a guessed one is «possibly» on each candidate, and
     // summing those would show more errors than the journal has.
     const sure = e.filter((c) => c.source === ip && !c.guess).length, maybe = e.length - sure;
-    const full = (sure ? plural(sure, "ошибка", "ошибки", "ошибок") + T(" за 15 мин") + (maybe ? T(", ещё ") + maybe + T(" — возможно, этого устройства") : "")
-      : T("возможно, ") + plural(maybe, "ошибка", "ошибки", "ошибок") + T(" за 15 мин: устройство определено предположительно"));
+    const full = devErrText(sure, maybe);
     return h("button", { type: "button", class: "err-badge" + (sure ? "" : " maybe"), "data-focus-key": "deverr:" + ip, title: full + ". " + T("Показать ошибки устройства"), "aria-label": full,
       onclick: (ev) => { ev.stopPropagation(); Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connDev: ip, connSrv: "", connOnly: "", filter: "", connWindow: "15" }); connAnnounce = true; render(); focusKey("conn-filter"); } },
       // one text beside the dot: as two flex items «за 15 мин» stood apart as a column in a narrow table
@@ -1926,7 +1929,7 @@ function deviceDrawer(ip) {
     if (tip) tipOn(row.querySelector(".hb-track"), tip);
     return row;
   };
-  const errs = recentErrors().filter((c) => touches(c, ip));
+  const errs = recentErrors().filter((c) => touches(c, ip)), sureErrs = errs.filter((c) => c.source === ip && !c.guess).length;
   const up = serviceUp();
   const at = S.clients && S.clients.live_at;
   const chartBox = h("div", {}), legend = h("div", { class: "chart-tools" });
@@ -1937,8 +1940,9 @@ function deviceDrawer(ip) {
     info && (info.mac || info.vendor) ? h("p", { class: "muted dev-meta" }, [info.vendor, info.mac ? "MAC " + info.mac : ""].filter(Boolean).join(" · ")) : null,
     // Red only for what repeats or spreads; a one-off failure is amber, as on «Что не работает».
     errs.length ? h("div", { class: "banner dev-errs " + (errs.some((c) => errSeverity(c, recentErrors()) === "high") ? "err" : "warn") }, h("div", { class: "grow" },
-      h("div", { class: "title" }, plural(errs.length, "ошибка", "ошибки", "ошибок") + T(" за 15 минут")),
-      h("div", {}, errDiagnosis(errs[0]).title + " · " + fmtStamp(errs[0].start) + (errs.some((c) => c.source !== ip || c.guess) ? T(" · для части ошибок устройство определено предположительно") : ""))),
+      // 0.5.9: counted as in the device's row: the ones only guessed to be its own apart
+      h("div", { class: "title" }, devErrText(sureErrs, errs.length - sureErrs)),
+      h("div", {}, errDiagnosis(errs[0]).title + " · " + fmtStamp(errs[0].start))),
       h("button", { class: "btn small", type: "button", onclick: () => showAll("error") }, T("Показать ошибки"))) : null,
     orderHint(ip, d.cats),
     h("div", { class: "stats dev-stats" },
@@ -2463,6 +2467,7 @@ function searchPaint() {
   searchTimer = setTimeout(() => { if (S.page === "monitor") { paintMonitor(true); syncMonHash(); } }, 150);
 }
 function paintMonitor(force) {
+  if (renderOwed && calmPage() && !typing()) return render();
   refill("fail-summary", failuresCard());
   // 0.4.6: the menu's count is redrawn with the summary: «Трафик 2» beside «3 ошибки» on the same screen
   const nc = document.querySelector('.nav [data-page="monitor"] .count'), mp = PAGES.find((x) => x[0] === "monitor");
@@ -2625,7 +2630,7 @@ function connectionsView() {
   return [serviceBanner(), card(T("Соединения"), h("span", { id: "monitor-total" }, monitorTotal(S.runtime)), h("div", { class: "mon-tools" }, filterInput, clearBtn),
     [ask, h("div", { id: "monitor-body" }, monitorRows())], { help: helpLink("journal", T("Соединения")) }),
     h("p", { class: "muted fine" }, h("span", { id: "journal-cov" }, journalCoverage()),
-      T("Время конца — с точностью до 10 секунд; устройство у ошибки сервера угадано по соседним соединениям. Клавиши: ↑/↓ — строки, E — следующая ошибка, D и C — виды."))];
+      T("Время конца — с точностью до 10 секунд; устройство у ошибки сервера угадано по соседним соединениям."), h("span", { class: "keys-hint" }, " ", T("Клавиши: ↑/↓ — строки, E — следующая ошибка, D и C — виды.")))];
 }
 
 // ------------------------------------------------------------------ boot
@@ -2822,6 +2827,7 @@ function boot() {
     // the first paint, not a notice pushing the page down a moment later
     const upd = loadUpdate();
     go(!hash && !d && !setupDone() && needsSetup() ? "setup" : hash || "overview", true, [upd]);
+    beatIn(BEAT_MS);
     upd.then((ok) => { if (ok && (updNewer() || S.page === "settings" || (S.page === "overview" && persistWarn()))) render(); });
   }).catch((e) => {
     $("title").textContent = T("Панель не загрузилась");
