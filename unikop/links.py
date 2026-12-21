@@ -842,10 +842,10 @@ def _check_xhttp_params(q, scheme):
 def check_forkop_link(link, allow_insecure=False, core=None):
     """An xhttp link goes to sing-box-forkop's own parser as it is, so it passes the same checks a
     link for sing-box does first (insecure TLS, REALITY key and id, no encryption, refused hardening
-    options). Returns the link to hand on: Trojan without security= gets security=tls, and TLS or
-    REALITY without fp= gets fp=chrome — what parse_link does too (REALITY needs uTLS: without a
-    fingerprint sing-box-extended refuses the link). core "extended": its parser's own rules for mode=
-    and extra= too (sing-box-forkop reads past what it does not know)."""
+    options). Returns the link to hand on: TLS or REALITY without fp= gets fp=chrome — what parse_link
+    does too (REALITY needs uTLS: without a fingerprint sing-box-extended refuses the link). core
+    "extended": its parser's own rules for mode= and extra= too (sing-box-forkop reads past what it does
+    not know)."""
     link = link.strip()
     scheme = link.split("://", 1)[0].lower()
     if scheme != "vless":
@@ -853,25 +853,10 @@ def check_forkop_link(link, allow_insecure=False, core=None):
         # dialled as plain VMess/Trojan over TLS (sni and allowInsecure of a vmess link ignored too), and
         # the xhttp server answers with an HTTP error. Checked on sing-box-extended 1.14.6-extended-2.7.4.
         raise LinkError(tr("%s поверх xhttp ядро не поддерживает: xhttp работает только с VLESS") % XHTTP_NAMES[scheme])
-    if scheme == "vmess":
-        v = json.loads(_b64decode(link[len("vmess://"):]))
-        q = {"security": "tls" if str(v.get("tls", "")) == "tls" else "none", "sni": str(v.get("sni", "")),
-             "alpn": str(v.get("alpn", "")), "fp": str(v.get("fp", "")),
-             "allowInsecure": str(v.get("allowInsecure", v.get("skip-cert-verify", "")))}
-        host = str(v.get("add", "")).strip()
-        if not host:
-            raise LinkError(tr("vmess: не указан адрес сервера"))
-        scy = str(v.get("scy", "") or "auto").lower()
-        if scy not in VMESS_SECURITY:
-            raise LinkError(tr("vmess: шифрование scy=%s не поддерживается sing-box") % scy[:24])
-        insecure = _check_insecure(q, allow_insecure, "vmess")
-        if _apply_security({}, q, host, insecure, "vmess") == "none" and scy in ("none", "zero"):
-            _check_plain(allow_insecure, "vmess", tr("scy=%s без TLS") % scy)
-        return link
     parts = urlsplit(link)
     q = _query(parts)
     host, _ = _host_port(parts, scheme)
-    if not (parts.username if scheme == "vless" else parts.netloc.rpartition("@")[0]):
+    if not parts.username:
         raise LinkError(tr("%s: не указан UUID или пароль") % scheme)
     insecure = _check_insecure(q, allow_insecure, scheme)
     _refuse_unsupported_security(q, scheme)
@@ -884,8 +869,6 @@ def check_forkop_link(link, allow_insecure=False, core=None):
         raise LinkError(tr("%s: flow не работает с xhttp") % scheme)
     if core == "extended":
         _check_xhttp_params(q, scheme)
-    if scheme == "trojan" and not q.get("security"):
-        q["security"] = "tls"
     out = {}
     security = _apply_security(out, q, host, insecure, scheme)
     if security == "none":

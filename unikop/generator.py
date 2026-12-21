@@ -141,7 +141,7 @@ def section_target_tag(s):
 # Outbound types a JSON connection or a subscription patch may produce. Tor (executable_path, torrc,
 # data_directory) and the legacy WireGuard outbound are left out: the first starts a program, the second
 # has its own connection type.
-JSON_OUTBOUND_TYPES = ("direct", "block", "socks", "http", "shadowsocks", "vmess", "trojan", "naive",
+JSON_OUTBOUND_TYPES = ("direct", "block", "socks", "http", "shadowsocks", "vmess", "trojan",
                        "hysteria", "hysteria2", "shadowtls", "tuic", "vless", "anytls", "ssh")
 # Fields that make the core read files or run programs. The core runs as root, and a UniFi administrator
 # who edits the panel has no shell: the panel must not become one.
@@ -658,6 +658,47 @@ def route_resolver(settings, resolver, dns=None):
     return resolver
 
 
+def _server_hosts(x):
+    """The names an outbound or endpoint dials: its server, its peers', the host of a parser's link."""
+    if x.get("type") == "parser":
+        try:
+            return [urlsplit(x.get("link") or "").hostname]
+        except ValueError:
+            return []
+    return [x.get("server")] + [p.get("address") for p in x.get("peers") or []]
+
+
+def dns_section_servers_resolver(config, resolver):
+    """0.5.8: «DNS через секцию» with the devices' DNS in sing-box. The core resolves a server's name by
+    default_domain_resolver, dns-main, and dns-main goes through that very section: a server of it named by
+    a domain was never reached ("DNS resolution loop detected") and the whole section stayed dead. Its
+    servers, and whatever they go through, resolve with the gateway's resolver (or bootstrap), as with the
+    router's DNS; the servers of other sections keep the DNS of the settings."""
+    main = next((x for x in config["dns"]["servers"] if x.get("tag") == "dns-main" and x.get("detour")), None)
+    if not main or config["route"].get("default_domain_resolver") != "dns-main":
+        return
+    endpoints = {x["tag"] for x in config.get("endpoints", []) if x.get("tag")}
+    by_tag = {x["tag"]: x for x in config.get("outbounds", []) + config.get("endpoints", []) if x.get("tag")}
+    seen, todo = set(), [main["detour"]]
+    while todo:
+        tag = todo.pop()
+        if tag in seen or tag not in by_tag:
+            continue
+        seen.add(tag)
+        x = by_tag[tag]
+        detour = x.get("detour")
+        todo += list(x.get("outbounds") or []) + ([detour] if detour else [])
+        # A chained outbound (a JSON connection or a patch with a detour) hands its name on to the next
+        # hop unresolved, and the far side resolves it: no resolver, or the name would resolve here.
+        # Not the mask relay (the 0.5.6 resolver it needs) nor a WireGuard endpoint (resolves here anyway).
+        chained = detour and tag not in endpoints and not str(detour).startswith(MASK_TAG) and \
+            by_tag.get(detour, {}).get("type") != "direct"
+        hosts = [h for h in _server_hosts(x) if h]
+        if hosts and not chained and x.get("domain_resolver") in (None, "dns-main") and \
+                not all(_is_ip(h) for h in hosts):
+            x["domain_resolver"] = resolver
+
+
 # ---------------------------------------------------------------- failover wrapper
 
 def failover_tag(settings, target):
@@ -925,10 +966,10 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
     # 0.5.6: a server with a mask is dialed through the relay; sing-box hands a name on to a detour
     # unresolved unless the outbound has its own resolver. The relay then asked the gateway's resolver,
     # not the DNS of the settings (DoH, the strategy) that resolves every other server.
-    # Not when that DNS goes through a section ("DNS через секцию"): the server may be one of its own,
-    # and a name it needs resolved through itself never resolves — the gateway's resolver (or bootstrap) then.
-    main_detoured = any(x.get("tag") == "dns-main" and x.get("detour") for x in dns.get("servers", []))
-    mask_resolver = resolver if main_detoured else route_resolver(settings, resolver, dns)
+    # 0.5.8: with "DNS через секцию" too: dns_section_servers_resolver gives the gateway's resolver (or
+    # bootstrap) to the servers of that section only; a masked server of another section keeps the DNS
+    # of the settings, as its other servers do.
+    mask_resolver = route_resolver(settings, resolver, dns)
     for ob in b.outbounds:
         if str(ob.get("detour") or "").startswith(MASK_TAG) and not ob.get("domain_resolver") and not _is_ip(ob.get("server")):
             ob["domain_resolver"] = mask_resolver
@@ -960,6 +1001,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             "clash_api": {"external_controller": "%s:9090" % host, "secret": clash_secret, "default_mode": "Rule"},
         },
     }
+    dns_section_servers_resolver(config, resolver)
     if inbounds:
         config["inbounds"] = inbounds
     if rule_sets:

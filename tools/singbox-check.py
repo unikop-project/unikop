@@ -66,6 +66,9 @@ def scenarios():
     variant("dpi-tcp", lambda c: _section(c, "bypass").update(tls_fragment="tcp"))
     variant("on-failure-block", lambda c: c["settings"].update(on_failure="block"))
     variant("dns-singbox", lambda c: c["settings"].update(dns_mode="singbox", fakeip=False))
+    # 0.5.8: the section's own servers resolve with the gateway's resolver (domain_resolver), not dns-main
+    variant("dns-section", lambda c: c["settings"].update(dns_mode="singbox", fakeip=False,
+                                                           dns_detour_section=_section(c, "connection")["name"]))
     variant("fakeip", lambda c: c["settings"].update(dns_mode="singbox", fakeip=True, dns_devices=["192.168.0.0/24"]))
 
     def fallback(c):

@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/unikop-project/unikop/actions/workflows/ci.yml/badge.svg)](https://github.com/unikop-project/unikop/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/unikop-project/unikop?include_prereleases&label=version)](https://github.com/unikop-project/unikop/releases) [![License](https://img.shields.io/badge/license-GPL--2.0-blue)](LICENSE)
 
-> The current version is `0.5.7`. The installed one is shown at the bottom of every panel page and in Settings → System → "About".
+> The current version is `0.5.8`. The installed one is shown at the bottom of every panel page and in Settings → System → "About".
 >
 > **Tested on:** UDM SE (UniFi OS 6.1.7) · UniFi Network 11.1.61.
 >
@@ -93,8 +93,8 @@ The same from the panel: "Check and turn on" (on the device-conditions warning, 
 The check runs on the gateway, installs nothing and changes no system files:
 
 ```sh
-cd /tmp && curl -fsSLO https://github.com/unikop-project/unikop/releases/download/v0.5.7/unikop-0.5.7.tar.gz
-tar -xzf unikop-0.5.7.tar.gz && python3 unikop/tools/preflight.py
+cd /tmp && curl -fsSLO https://github.com/unikop-project/unikop/releases/download/v0.5.8/unikop-0.5.8.tar.gz
+tar -xzf unikop-0.5.8.tar.gz && python3 unikop/tools/preflight.py
 ```
 
 What it does:
@@ -111,15 +111,15 @@ It ends with a summary. On errors the script exits with code 1. The temporary fo
 On the gateway over SSH, as root, run the installer from a [release](https://github.com/unikop-project/unikop/releases):
 
 ```sh
-curl -fsSL https://github.com/unikop-project/unikop/releases/download/v0.5.7/install.sh | UNIKOP_LANG=en sh
+curl -fsSL https://github.com/unikop-project/unikop/releases/download/v0.5.8/install.sh | UNIKOP_LANG=en sh
 ```
 
-A release's `install.sh` knows its version and the archive's SHA-256: it downloads that release's `unikop-<version>.tar.gz` and checks the hash. Everything goes into `/data/unikop`. The core (sing-box-extended 1.14.9-extended-2.7.5) is downloaded from its author's GitHub and verified by SHA-256 as well (`unikop core ensure`). If the gateway already uses another core, an update keeps it.
+A release's `install.sh` knows its version and the archive's SHA-256: it downloads that release's `unikop-<version>.tar.gz` and checks the hash. Everything goes into `/data/unikop`. The core (sing-box-extended 1.14.10-extended-2.7.6) is downloaded from its author's GitHub and verified by SHA-256 as well (`unikop core ensure`). If the gateway already uses another core, an update keeps it.
 
 **If GitHub is unreachable or very slow from the router**, use a mirror and/or an HTTP proxy:
 
 ```sh
-curl -fsSL https://gh-proxy.com/https://github.com/unikop-project/unikop/releases/download/v0.5.7/install.sh | UNIKOP_LANG=en sh -s -- --mirror https://gh-proxy.com/
+curl -fsSL https://gh-proxy.com/https://github.com/unikop-project/unikop/releases/download/v0.5.8/install.sh | UNIKOP_LANG=en sh -s -- --mirror https://gh-proxy.com/
 ```
 
 The mirror is used only when GitHub does not give a file, and only for files whose SHA-256 is known beforehand: the release archive (its hash is written into `install.sh`) and the core (its hash is in unikop's code). `--proxy http://host:port` is for every request to GitHub. Both are kept for updates from the panel (Settings → System → "If GitHub is unreachable", or `unikop source`). An `install.sh` downloaded through a mirror cannot be checked itself — use a mirror you trust.
@@ -128,8 +128,8 @@ The mirror is used only when GitHub does not give a file, and only for files who
 
 **Updating from the panel**: Settings → "unikop updates":
 
-- **Update channel**: "Releases (main)" — published releases, checked with SHA-256 (the default); "Beta (dev)" — the newest commit of the `dev` branch, i.e. everything done but not yet released. A dev build shows as `0.5.7 · dev 1a2b3c4` and is offered while the router has a different commit. To go back to releases, switch the channel back: the panel offers "Switch to release …".
-- **Check for updates**: the router asks GitHub for releases itself (and once a day from the maintenance timer); a new version shows in the card and at the bottom of every page ("available: 0.5.7") with "What's new" from the CHANGELOG. Betas are offered only while a beta is installed.
+- **Update channel**: "Releases (main)" — published releases, checked with SHA-256 (the default); "Beta (dev)" — the newest commit of the `dev` branch, i.e. everything done but not yet released. A dev build shows as `0.5.8 · dev 1a2b3c4` and is offered while the router has a different commit. To go back to releases, switch the channel back: the panel offers "Switch to release …".
+- **Check for updates**: the router asks GitHub for releases itself (and once a day from the maintenance timer); a new version shows in the card and at the bottom of every page ("available: 0.5.8") with "What's new" from the CHANGELOG. Betas are offered only while a beta is installed.
 - **Update to …**: the router downloads the release archive, checks its SHA-256 against the release's `SHA256SUMS` and runs the same `install.sh` as a unit of its own (`unikop-update`), since the installer restarts the panel API. The panel shows the progress and reloads itself on the new version.
 - **Install from a file…**: a release archive (`.tar.gz`) or a test build (`.zip`) straight from the browser, no scp. The panel shows the version in the file before installing.
 - **Going back**: the previous version stays in `/data/unikop/app.prev`. If an install fails after the new code was put in place, the previous one comes back by itself. "Go back" in the card switches to the previous version and back.
@@ -231,7 +231,7 @@ To repeat the check on a Linux computer (not the gateway): `python3 tools/format
 
 This checks the core itself and how unikop translates links. Compatibility with Xray-core servers (3x-ui, Marzban) was not checked here. On the gateway only VLESS REALITY has been checked. gRPC in this core build is sing-box's lightweight implementation (no `with_grpc` tag), which is meant to be compatible with Xray servers.
 
-**REALITY and servers on a new Xray.** Since September 2026, REALITY servers on Xray 26.9 and newer accept only connections with the post-quantum key exchange (X25519MLKEM768). sing-box-extended sends it only when asked to, so such servers "do not answer" although they work in other apps. A link and a subscription have a switch under "Advanced", "REALITY for new servers" (`"reality_pq": true`): it turns the exchange on for all their REALITY servers, REALITY + xhttp included. Only the chrome, firefox and safari fingerprints carry the exchange, so another `fp` of a link (ios, edge, android, qq, 360, random) becomes chrome while the switch is on. It is off by default: servers on Xray older than 25.6 may stop answering with it on. When one subscription holds both new and old servers, the subscription can say below the switch which servers it is for: "All", "All except" or "Only", by name or by a regular expression, as in "Server filter" (`"reality_pq_filter"`); servers that share a name are named as on the tiles: "DE" is all of them, "DE #2" only the second. It works with the sing-box-extended core; the official sing-box 1.13 has no such option (the panel warns), and sing-box-forkop always sends the exchange. Checked on one machine with Xray-core as the server: extended 2.7.4 and 2.7.5 against Xray 26.2.6, 26.9.9 and 26.11.9 — REALITY + TCP (with and without Vision) and REALITY + xhttp, links with `fp=ios`, `edge` and `android` included.
+**REALITY and servers on a new Xray.** Since September 2026, REALITY servers on Xray 26.9 and newer accept only connections with the post-quantum key exchange (X25519MLKEM768). sing-box-extended sends it only when asked to, so such servers "do not answer" although they work in other apps. A link and a subscription have a switch under "Advanced", "REALITY for new servers" (`"reality_pq": true`): it turns the exchange on for all their REALITY servers, REALITY + xhttp included. Only the chrome, firefox and safari fingerprints carry the exchange, so another `fp` of a link (ios, edge, android, qq, 360, random) becomes chrome while the switch is on. It is off by default: servers on Xray older than 25.6 may stop answering with it on. When one subscription holds both new and old servers, the subscription can say below the switch which servers it is for: "All", "All except" or "Only", by name or by a regular expression, as in "Server filter" (`"reality_pq_filter"`); servers that share a name are named as on the tiles: "DE" is all of them, "DE #2" only the second. It works with the sing-box-extended core; the official sing-box 1.13 has no such option (the panel warns), and sing-box-forkop always sends the exchange. Checked on one machine with Xray-core as the server: extended 2.7.4, 2.7.5 and 2.7.6 against Xray 26.2.6, 26.9.9 and 26.11.9 — REALITY + TCP (with and without Vision) and REALITY + xhttp, links with `fp=ios`, `edge` and `android` included.
 
 **TCP mask from Xray JSON subscriptions.** Some providers send servers with Xray's `finalmask` of type `header-custom`: before REALITY or TLS, the server and the client trade agreed bytes (say, the server first sends `00`). sing-box has no such option, so unikop dials these servers through its own mask relay: it does the exchange with the server and then hands the connection to the core as it is. The relay runs in the panel service on `127.0.0.1:5397`, takes connections only from the gateway itself and the core, and never dials the gateway's own addresses (loopback, link-local, its interfaces' addresses), even when a subscription names them. What a client side of `header-custom` holds is supported: `packet`, `rand` with `randRange`, `delay`; for VLESS, Trojan and VMess, except xhttp. The whole mask, packed, fits in 255 bytes (about 80 bytes of data), and the client's delays together in 10 s. What the core cannot do — another mask, `sockopt.dialerProxy`, `mldsa65Verify`, `pinnedPeerCertSha256`, `verifyPeerCertByName`, `echConfigList` — unikop does not drop quietly: such a server is skipped and "Apply" names the reason. In a link the mask is the `fm=` parameter with the `finalmask` JSON.
 
@@ -269,7 +269,7 @@ The script asks for a link (one or several) or a subscription URL without echoin
 
 | Core | Version | Used for |
 |---|---|---|
-| `extended` | [sing-box-extended](https://github.com/shtorm-7/sing-box-extended) 1.14.9-extended-2.7.5 | the default; one core with AmneziaWG (2.0 too) and xhttp built in; runs in its own network namespace |
+| `extended` | [sing-box-extended](https://github.com/shtorm-7/sing-box-extended) 1.14.10-extended-2.7.6 | the default; one core with AmneziaWG (2.0 too) and xhttp built in; runs in its own network namespace |
 | `sing-box` | [sing-box](https://github.com/SagerNet/sing-box) 1.13.21, official build | an alternative, downloaded when chosen |
 | `forkop` | [sing-box-forkop](https://github.com/ushan0v/sing-box-forkop) 1.14.4-r1, base | downloaded with `sing-box` when there are AmneziaWG or xhttp servers |
 

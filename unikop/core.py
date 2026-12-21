@@ -2241,12 +2241,12 @@ def service_restarts():
 DEFAULT_CORE = "extended"
 CORES = {
     "extended": {
-        "title": "sing-box 1.14.9 · extended 2.7.5",
-        "version": "1.14.9-extended-2.7.5",
+        "title": "sing-box 1.14.10 · extended 2.7.6",
+        "version": "1.14.10-extended-2.7.6",
         "file": "sing-box-extended",
-        "url": "https://github.com/shtorm-7/sing-box-extended/releases/download/v1.14.9-extended-2.7.5/"
-               "sing-box-1.14.9-extended-2.7.5-linux-arm64.tar.gz",
-        "sha256": "d381951c3eb097b07834efee58683290dfa8d0f1299a7848e55ce07d3cd695b1",
+        "url": "https://github.com/shtorm-7/sing-box-extended/releases/download/v1.14.10-extended-2.7.6/"
+               "sing-box-1.14.10-extended-2.7.6-linux-arm64.tar.gz",
+        "sha256": "f87f39da5377e2311726f78dd66cc3825028c4e4c66f116e311d65731b636d29",
         "format": "tgz",
     },
     "sing-box": {

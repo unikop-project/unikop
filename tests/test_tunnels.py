@@ -286,7 +286,7 @@ class Cores(unittest.TestCase):
         os.chmod(path, 0o755)
 
     def test_new_install_gets_extended_and_nothing_else(self):
-        script = b"#!/bin/sh\necho 'sing-box version 1.14.9-extended-2.7.5'\n"
+        script = b"#!/bin/sh\necho 'sing-box version 1.14.10-extended-2.7.6'\n"
         blob = _tgz({"pkg/sing-box": script})
         core.CORES["extended"] = dict(core.CORES["extended"], sha256=hashlib.sha256(blob).hexdigest())
         fetched = []
