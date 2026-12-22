@@ -12,6 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, REPO)
 
+from tests.test_uipatch import embedded  # noqa: E402
 from unikop import api, core, system  # noqa: E402
 
 
@@ -328,7 +329,8 @@ class Api(unittest.TestCase):
         self.assertEqual(os.path.getmtime(core.P.config), mtime)
         code, body, _ = self.req("GET", "/api/state")
         self.assertEqual(body["config"]["settings"]["language"], "en")
-        code, body, _ = self.req("GET", "/refresh")  # opened by address: the config's language
+        with embedded():
+            code, body, _ = self.req("GET", "/refresh")  # opened by address: the config's language
         self.assertIn("Updating the UniFi interface", body)
         code, body, _ = self.req("PUT", "/api/language", {"language": "de"})
         self.assertEqual(code, 400)
@@ -341,7 +343,8 @@ class Api(unittest.TestCase):
         self.assertIn("frame-ancestors 'self'", resp.getheader("Content-Security-Policy"))
 
     def test_refresh_clears_browser_cache(self):
-        code, body, resp = self.req("GET", "/refresh")
+        with embedded():
+            code, body, resp = self.req("GET", "/refresh")
         self.assertEqual(code, 200)
         self.assertEqual(resp.getheader("Clear-Site-Data"), '"cache"')
         self.assertIn("/network/default/settings/vpn/sections", body)

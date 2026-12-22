@@ -105,11 +105,12 @@ class Switching(unittest.TestCase):
         self.assertEqual(i18n.language(), "ru")
 
     def test_card_title_in_english(self):
-        from tests.test_uipatch import LAYOUT, SETTINGS
+        from tests.test_uipatch import LAYOUT, SETTINGS, embedded
         i18n.set_language("en")
         self.assertIn('{title:"Unikop",description:"' + EN["VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard и AmneziaWG для UniFi"] + '"', uipatch.patch_layout(LAYOUT))
         self.assertIn('"aria-label":"Unikop"', uipatch.patch_settings(SETTINGS))
-        self.assertIn(EN["Обновляю интерфейс UniFi…"], uipatch.refresh_html())
+        with embedded():
+            self.assertIn(EN["Обновляю интерфейс UniFi…"], uipatch.refresh_html())
 
     def test_settings_language_checked(self):
         cfg = model.normalize({"version": 2, "sections": []})

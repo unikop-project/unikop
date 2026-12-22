@@ -420,7 +420,7 @@ Turn IPv6 off for the networks routed to unikop: **Settings → Networks → net
 
 - Insertion points are found by the code's structure, not by variable names. If any of them isn't found exactly once, embedding is not turned on.
 - After a Network update the chunks get new names. The timer notices and patches the new files. If the structure changed, it removes the embedding, and the panel stays available at the direct link.
-- UniFi serves the chunks with `expires max`, so after turning it on, open `https://<gateway IP>/proxy/network/unikop/refresh` once. That page clears the browser cache (`Clear-Site-Data`) and opens "Unikop".
+- UniFi serves the chunks with `expires max`, so after turning it on, open `https://<gateway IP>/proxy/network/unikop/refresh` once. That page clears the browser cache (`Clear-Site-Data`), fetches both chunks anew and opens "Unikop". If the card is not there, the page says why.
 - Tested on UniFi Network 11.1.61: the patch applies to the real chunks, and the result passes `node --check`.
 - `unikop ui disable` removes the embedding.
 

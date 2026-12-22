@@ -17,7 +17,7 @@ import re
 
 from . import core
 from .core import UnikopError, run, write_atomic
-from .i18n import tr
+from .i18n import language, tr
 
 JS_DIR = os.environ.get("UNIKOP_UI_JS_DIR", "/usr/lib/unifi/webapps/ROOT/app-unifi/react/js")
 URL_PREFIX = "/app-assets/network/react/js/"
@@ -297,12 +297,56 @@ def relabel():
     return None
 
 
-def refresh_html():
-    """The page behind /refresh: Clear-Site-Data drops the cached chunks, then it opens the card."""
-    return ('<!DOCTYPE html><meta charset="utf-8"><title>%s</title>\n'
-            '<p style="font:14px system-ui;padding:24px">%s</p>\n'
-            '<script>setTimeout(function(){location.replace("/network/default/settings/vpn/sections")},400)</script>\n'
-            % (html.escape(CARD_TITLE), html.escape(tr("Обновляю интерфейс UniFi…"))))
+# The chunks are asked past the browser's cache ("reload" also replaces what it kept for that address), and
+# the card is opened only when what came back is the embedded copy.
+REFRESH_JS = """
+(async () => {
+  const say = (id) => { document.getElementById("wait").hidden = true; document.getElementById(id).hidden = false; };
+  try {
+    for (const url of %(urls)s) {
+      const res = await fetch(url, { cache: "reload", credentials: "same-origin" });
+      if (!res.ok) { say("failed"); return; }
+      if (!(await res.text()).includes(%(mark)s)) { say("vendor"); return; }
+    }
+  } catch (_) { say("failed"); return; }
+  location.replace(%(to)s);
+})();
+"""
+
+
+def refresh_html(js_dir=None):
+    """The page behind /refresh: gets the browser to drop the UniFi chunks it kept, then opens the card.
+    0.5.10: Clear-Site-Data alone left the old chunks in some browsers, and UniFi answered «Страница не
+    найдена»; the page now fetches the two chunks anew, and says what is wrong when there is no card."""
+    st = status(js_dir)
+    if not st["enabled"]:
+        return _refresh_page(note=tr("Карточка «Unikop» не встроена в интерфейс UniFi. Включить: Настройки → Система → «Интерфейс UniFi»."))
+    if not st["current"] or not st["active"]:
+        if os.path.exists(_failure_path()):
+            return _refresh_page(note=tr("В эту версию UniFi Network карточка «Unikop» не встраивается: интерфейс UniFi изменился. "
+                                         "Обновите unikop, а пока открывайте панель по прямой ссылке."))
+        return _refresh_page(note=tr("UniFi Network обновился, карточка «Unikop» встраивается заново. Повторите через минуту."), again=True)
+    with open(manifest_path(), encoding="utf-8") as f:
+        return _refresh_page([URL_PREFIX + v["name"] for v in json.load(f).values()])
+
+
+def _refresh_page(urls=(), note=None, again=False):
+    links = '<p>%s<a href="%s">%s</a></p>' % (
+        '<a href="%srefresh">%s</a> · ' % (PANEL_URL, html.escape(tr("Повторить"))) if again or not note else "",
+        PANEL_URL + ("#settings/system" if note and not again else ""), html.escape(tr("Открыть панель")))
+    if note:
+        body = '<div role="status"><p>%s</p>%s</div>' % (html.escape(note), links)
+    else:
+        body = ('<p id="wait">%s</p><div role="status"><div id="vendor" hidden><p>%s</p>%s</div><div id="failed" hidden><p>%s</p>%s</div></div>\n'
+                '<noscript><p>%s</p></noscript>\n<script>%s</script>') % (
+            html.escape(tr("Обновляю интерфейс UniFi…")),
+            html.escape(tr("Роутер отдаёт интерфейс UniFi без карточки «Unikop». Уберите её и встройте снова: Настройки → Система → «Интерфейс UniFi».")), links,
+            html.escape(tr("Не удалось загрузить интерфейс UniFi. Проверьте, что вы вошли в UniFi, и повторите.")), links,
+            html.escape(tr("Включите JavaScript, чтобы обновить интерфейс UniFi.")),
+            REFRESH_JS % {"urls": _js(list(urls)), "mark": _js(MARK), "to": _js("/network/default/settings/vpn/sections")})
+    return ('<!DOCTYPE html><html lang="%s"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<title>%s</title>\n<style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui;max-width:36em;margin:0;padding:24px}'
+            'a{display:inline-block;padding:8px 0}</style>\n%s\n' % (language(), html.escape(CARD_TITLE), body))
 
 
 def _js(text):

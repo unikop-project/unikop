@@ -1,9 +1,12 @@
+import contextlib
+import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -25,6 +28,18 @@ LAYOUT = ('"use strict";(self.w=self.w||[]).push([[2],{1(e,t,n){var J=n(1);'
           'flex:1,overflowY:"auto",children:e})]});}}]);')
 
 PROBE = "/home/claude/probe2/bundles"  # real UDM-SE chunks, if present on this machine (never committed)
+
+
+@contextlib.contextmanager
+def embedded():
+    """The card is in place, as uipatch.status() sees it on a router."""
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "manifest.json")
+        with open(path, "w") as f:
+            json.dump({"settings": {"name": "settings.0123.js"}, "layout": {"name": "settings-vpn-layout.4567.js"}}, f)
+        with mock.patch.object(uipatch, "status", lambda js_dir=None: {"enabled": True, "active": True, "current": True, "error": None}), \
+                mock.patch.object(uipatch, "manifest_path", lambda: path):
+            yield
 
 
 def node():
@@ -175,6 +190,31 @@ class Enable(unittest.TestCase):
         note = uipatch.maint(self.js)
         self.assertIn("выключено", note)
         self.assertFalse(os.path.exists(uipatch.NGINX_UI_CONF))
+
+    def test_refresh_page_says_what_is_wrong(self):
+        """0.5.10: /refresh opened the card's address even with no card there: UniFi's «Страница не найдена»."""
+        card = "/network/default/settings/vpn/sections"
+        page = uipatch.refresh_html(self.js)
+        self.assertNotIn(card, page)
+        self.assertIn("не встроена", page)
+        self.assertIn('href="/proxy/network/unikop/#settings/system"', page)
+        uipatch.enable(self.js)
+        page = uipatch.refresh_html(self.js)
+        self.assertIn(card, page)
+        for name in ("settings.0123456789abcdef0123.js", "settings-vpn-layout.fedcba9876543210fedc.js"):
+            self.assertIn('"/app-assets/network/react/js/%s"' % name, page)
+        self.write_chunks("1111111111111111aaaa", "2222222222222222bbbb")  # Network updated, the timer has not come yet
+        page = uipatch.refresh_html(self.js)
+        self.assertNotIn(card, page)
+        self.assertIn("через минуту", page)
+        uipatch.maint(self.js)
+        self.assertIn("settings.1111111111111111aaaa.js", uipatch.refresh_html(self.js))
+        with open(os.path.join(self.js, "settings.1111111111111111aaaa.js"), "w") as f:
+            f.write(SETTINGS.replace("vpn/client", "vpn/clients"))
+        self.assertIn("выключено", uipatch.maint(self.js))
+        page = uipatch.refresh_html(self.js)
+        self.assertNotIn(card, page)
+        self.assertIn("интерфейс UniFi изменился", page)
 
     def test_disable(self):
         uipatch.enable(self.js)
