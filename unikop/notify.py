@@ -1,4 +1,4 @@
-"""0.4.8: alerts in Telegram — only alerts, no bot to talk to.
+"""0.4.8: alerts in Telegram. 0.6.0: the bot also answers with charts and buttons (bot.py).
 
 The maintenance timer (every 30 s) looks at what the router already knows and writes when it changes:
 
@@ -15,7 +15,7 @@ The first look after alerts are turned on only notes the state: no flood of «н
 Quiet hours: messages still come, without a sound.
 
 Settings in /data/unikop/telegram.json (0600): {"token", "chat_id", "events": [...], "quiet": "23-8",
-"api": "https://api.telegram.org"}. The token never goes back to the panel or into a log: errors are
+"api": "https://api.telegram.org", "menu": the bot answers, "theme": of its pictures}. The token never goes back to the panel or into a log: errors are
 told without the request's URL. Where api.telegram.org is blocked, the message goes through the
 section of «Скачивать через секцию» when the direct way fails, then (0.5.11) through the servers of the
 sections, or through an «api» of one's own (a Bot API proxy). The way that worked is tried first next time.
@@ -33,6 +33,10 @@ from . import catalog, core
 from .core import UnikopError
 from .i18n import tr
 
+# Sent once: another way after an answer that was cut off would send it twice
+ONCE = ("sendMessage", "sendPhoto")
+THEMES = ("dark", "light")
+CAPTION = 1000  # Telegram takes 1024 under a picture
 EVENTS = ("server", "subscription", "dns", "service", "rollback", "update", "summary")
 API = "https://api.telegram.org"
 TOKEN_RE = re.compile(r"^\d{5,12}:[A-Za-z0-9_-]{30,50}$")
@@ -47,6 +51,10 @@ LOOP_WINDOW, LOOP_RESTARTS = 600, 3  # 0.5.0: restarted by systemd this many tim
 SUMMARY_WEEKDAY, SUMMARY_HOUR = 0, 10  # Monday, 10:00: after the night's quiet hours, at the week's start
 WEEK = 7 * 86400
 TOP = 5
+
+
+class TelegramRefused(UnikopError):
+    """Telegram answered, with a refusal: no other way or later try of the same request changes it."""
 
 
 def path():
@@ -88,7 +96,33 @@ def info():
             "events": s.get("events") if isinstance(s.get("events"), list) else list(EVENTS),
             "quiet": s.get("quiet") or "", "api": s.get("api") or "", "all_events": list(EVENTS),
             "last_error": st.get("error"), "last_sent": st.get("sent_at"),
-            "way": _last_way()[0], "bot_name": s.get("bot_name") or "", "chat_name": s.get("chat_name") or ""}
+            "way": _last_way()[0], "menu": menu_on(s), "theme": theme(s), "bot_error": _bot_error(),
+            # 0.6.0: its own way through the VPN is in the config from the next «Применить» on
+            "need_apply": bool(tok and s.get("chat_id") and menu_on(s) and _last_way()[0] == "server" and not core.has_bot_way()), "bot_name": s.get("bot_name") or "", "chat_name": s.get("chat_name") or ""}
+
+
+def menu_on(s):
+    """The bot answers. Off until said for a bot saved before 0.6.0: that one may be read by another program
+    too, and two readers take each other's messages; a bot added since then starts with it on."""
+    return s.get("menu") is True
+
+
+def _buttons(s):
+    """The keyboard under an alert. None in a channel, where any subscriber could press it; a chat with a
+    negative id is one until «Найти чат» has said what it is."""
+    from . import bot
+    if not menu_on(s) or (not str(s.get("chat_id")).isdigit() and s.get("chat_type") not in ("group", "supergroup")):
+        return None
+    return bot.keyboard("status", fresh=True)
+
+
+def theme(s):
+    return s.get("theme") if s.get("theme") in THEMES else THEMES[0]
+
+
+def _bot_error():
+    from . import bot
+    return bot.STATE.get("error")
 
 
 def _clean_api(v):
@@ -101,7 +135,7 @@ def _clean_api(v):
     return v
 
 
-def save(token=None, chat_id=None, events=None, quiet=None, api=None):
+def save(token=None, chat_id=None, events=None, quiet=None, api=None, menu=None, theme=None):
     """None: keep. token "": remove everything (alerts off)."""
     s = settings()
     if token is not None:
@@ -119,6 +153,8 @@ def save(token=None, chat_id=None, events=None, quiet=None, api=None):
             if s.get("token") and chat_id is None and token.split(":", 1)[0] != s["token"].split(":", 1)[0]:
                 s.pop("chat_id", None)
                 s.pop("chat_name", None)
+            if not s.get("token"):
+                s.setdefault("menu", True)
             s["token"] = token
             s["bind_code"] = _new_code()
             s.pop("bot_name", None)
@@ -130,6 +166,7 @@ def save(token=None, chat_id=None, events=None, quiet=None, api=None):
             raise UnikopError(tr("чат: число (id) или @имя канала"))
         if chat_id != s.get("chat_id"):
             s.pop("chat_name", None)
+            s.pop("chat_type", None)
         s["chat_id"] = chat_id
     if events is not None:
         if not isinstance(events, list) or any(e not in EVENTS for e in events):
@@ -143,6 +180,12 @@ def save(token=None, chat_id=None, events=None, quiet=None, api=None):
         s["quiet"] = quiet
     if api is not None:
         s["api"] = _clean_api(api)
+    if menu is not None:
+        s["menu"] = bool(menu)
+    if theme is not None:
+        if theme not in THEMES:
+            raise UnikopError(tr("тема картинок: dark или light"))
+        s["theme"] = theme
     if not s.get("token"):
         raise UnikopError(tr("сначала токен бота"))
     os.makedirs(core.P.root, exist_ok=True)
@@ -217,9 +260,11 @@ def _last_way():
         return None, None
 
 
-def _ways():
+def _ways(own=False):
     """((name, server), context manager of an opener) of each way to Telegram; the one that worked last goes first,
-    or a blocked direct way would cost every message its timeout."""
+    or a blocked direct way would cost every message its timeout. own: a request of the bot's
+    loop (0.6.0). Its open question must not hold the selector the speed test needs, so through a server it
+    goes by its own one only; an alert, often from the timer's process, never touches that one."""
     def direct():
         yield ("direct", None), contextlib.nullcontext(urllib.request.build_opener(core._HttpsOnlyRedirects))
 
@@ -236,9 +281,11 @@ def _ways():
             tags = list(core.working_servers()) if core.service_state() == "active" else []
         except Exception:
             tags = []
+        if own and not core.has_bot_way():
+            return
         tags.sort(key=lambda tag: tag != last[1])
         for tag in tags[:WAY_SERVERS]:
-            yield ("server", tag), core.through_server(tag, wait=5)
+            yield ("server", tag), core.bot_way(tag) if own else core.through_server(tag, wait=5)
     order = [direct, lists, server]
     last = _last_way()
     order.sort(key=lambda way: way.__name__ != last[0])
@@ -246,18 +293,30 @@ def _ways():
         yield from way()
 
 
-def _call(method, body=None, s=None, timeout=10):
+def _multipart(body, photo):
+    """The request with a picture: (bytes, content type)."""
+    mark = "unikop" + os.urandom(16).hex()
+    out = []
+    for k, v in body.items():
+        v = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+        out.append(('--%s\r\nContent-Disposition: form-data; name="%s"\r\n\r\n%s\r\n' % (mark, k, v)).encode("utf-8"))
+    out += [('--%s\r\nContent-Disposition: form-data; name="photo"; filename="unikop.png"\r\nContent-Type: image/png\r\n\r\n'
+             % mark).encode(), photo, ("\r\n--%s--\r\n" % mark).encode()]
+    return b"".join(out), "multipart/form-data; boundary=" + mark
+
+
+def _call(method, body=None, s=None, timeout=10, photo=None, own=False):
     """One Bot API request: directly, through «Скачивать через секцию», through a section's server."""
     s = s or settings()
     if not s.get("token"):
         raise UnikopError(tr("уведомления не настроены: нет токена бота"))
     url = "%s/bot%s/%s" % (s.get("api") or API, s["token"], method)
-    data = json.dumps(body or {}).encode()
+    data, kind = _multipart(body or {}, photo) if photo else (json.dumps(body or {}).encode(), "application/json")
     last, t0 = None, time.monotonic()
-    for name, way in _ways():
+    for name, way in _ways(own):
         if time.monotonic() - t0 > CALL_BUDGET:
             break
-        req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+        req = urllib.request.Request(url, data=data, headers={"Content-Type": kind})
         try:
             with way as op, op.open(req, timeout=timeout) as resp:
                 answer = json.loads(resp.read(1024 * 1024).decode("utf-8"))
@@ -267,7 +326,7 @@ def _call(method, body=None, s=None, timeout=10):
                 desc = json.loads(exc.read(4096).decode("utf-8")).get("description")
             except Exception:
                 desc = None
-            raise UnikopError(tr("Telegram ответил %s: %s") % (exc.code, str(desc or "—")[:200].replace(s["token"], "…")))
+            raise TelegramRefused(tr("Telegram ответил %s: %s") % (exc.code, str(desc or "—")[:200].replace(s["token"], "…")))
         except urllib.error.URLError as exc:  # no connection: the request did not reach Telegram
             last = last or getattr(exc, "reason", exc)
             continue
@@ -278,10 +337,10 @@ def _call(method, body=None, s=None, timeout=10):
             # 0.4.8: cut mid-answer, a broken middlebox, not JSON. The message may have gone out already:
             # another way would send it twice, so only a read-only call tries one.
             last = exc
-            if method == "sendMessage":
+            if method in ONCE:
                 break
             continue
-        if not isinstance(answer, dict):
+        if not isinstance(answer, dict) or answer.get("ok") is not True:
             raise UnikopError(tr("Telegram ответил не так, как ожидалось — проверьте адрес Bot API"))
         if name != _last_way():
             try:
@@ -302,6 +361,59 @@ def send(text, now=None, s=None):
                           "disable_notification": _quiet_now(s.get("quiet"), now or time.time())}, s)
 
 
+def send_photo(png, caption, now=None, s=None, keyboard=None):
+    s = s or settings()
+    if not s.get("chat_id"):
+        raise UnikopError(tr("не выбран чат: напишите боту и нажмите «Найти чат»"))
+    body = {"chat_id": s["chat_id"], "caption": clip("unikop: " + caption),
+            "disable_notification": _quiet_now(s.get("quiet"), now or time.time())}
+    if keyboard:
+        body["reply_markup"] = {"inline_keyboard": keyboard}
+    _call("sendPhoto", body, s, 20, photo=png)
+
+
+def clip(text):
+    """The text as a caption: whole lines while they fit."""
+    if len(text.encode("utf-16-le")) // 2 <= CAPTION:
+        return text
+    out = ""
+    for line in text.split("\n"):
+        if len((out + line).encode("utf-16-le")) // 2 > CAPTION - 2:
+            break
+        out += line + "\n"
+    return (out or text[:CAPTION // 2]).rstrip() + "\n…"
+
+
+def send_news(key, text, now=None, s=None, plain=False, asked=False):
+    """0.6.0: an alert, with its picture where there is one to draw. The words matter more: whatever goes
+    wrong with the picture, they go alone — unless it may have been sent already. plain: the last try
+    failed; on a line too weak for a picture the words still get through. asked: from the panel, where
+    twice is better than an error."""
+    s, png = s or settings(), None
+    try:
+        from . import bot
+        png = None if plain else bot.news_picture(key, now or time.time(), theme(s))
+    except Exception:
+        png = None
+    if png:
+        whole = "unikop: " + text
+        if clip(whole) != whole:  # more than fits under a picture: all the words first, then the picture
+            send(text, now, s)
+            try:
+                send_photo(png, text.split("\n")[0], now, s, _buttons(s))
+            except UnikopError:
+                pass
+            return
+        try:
+            return send_photo(png, text, now, s, _buttons(s))
+        except TelegramRefused:
+            pass
+        except UnikopError:
+            if not asked:
+                raise
+    send(text, now, s)
+
+
 def _code_in(text, code):
     """«/start 123456» (Telegram's «Запустить» from a t.me/bot?start= link), «/start@bot 123456» in a
     group, or the code alone."""
@@ -319,8 +431,11 @@ def find_chat():
         raise UnikopError(tr("сначала отправьте боту код из панели и нажмите ещё раз"))
     # review of 0.5.0: the newest 100, not the oldest unconfirmed ones (kept by Telegram for 24 h): a bot
     # that got more than 100 messages, or was flooded on purpose, still finds the code just sent
+    from . import bot
     try:
-        upd = _call("getUpdates", {"offset": -100, "limit": 100, "timeout": 0,
+        # 0.6.0: while the bot answers its chat, its loop reads every message: it has noted who sent the code
+        upd = [{"message": m} for m in bot.STATE["codes"]] if bot.STATE["listening"] and bot.STATE["listening"] == s.get("token") else \
+            _call("getUpdates", {"offset": -100, "limit": 100, "timeout": 0,
                                    "allowed_updates": ["message", "channel_post"]})
     except UnikopError as exc:
         if "webhook" in str(exc).lower():
@@ -334,6 +449,7 @@ def find_chat():
         s = settings()
         who = chat.get("title") or " ".join(str(x) for x in (chat.get("first_name"), chat.get("last_name")) if x) or chat.get("username")
         s["chat_id"], s["chat_name"] = str(chat["id"]), str(who or "")[:64]
+        s["chat_type"] = str(chat.get("type") or "")[:20]
         s["bind_code"] = _new_code()  # used once: the next «Найти чат заново» asks for a new one
         if not s.get("bot_name"):  # 0.5.11: Telegram did not answer when the token was saved
             _ask_name(s)
@@ -345,7 +461,7 @@ def find_chat():
 
 
 def test():
-    send(tr("проверка уведомлений — всё работает"))
+    send_news("test", tr("проверка уведомлений — всё работает"), asked=True)
     _retry_now(sent=True)
     return info()
 
@@ -447,6 +563,7 @@ def tick(now=None, send_fn=None):
             log = []  # the counter starts again when the unit is reset
         st["restart_log"] = (log + [[int(now), n]])[-40:]
     _note_outages(st, now)
+    _note_quota(st, now)
     _write_state(st)
     if now < (st.get("retry_at") or 0):
         return 0  # 0.4.8: Telegram did not answer a moment ago: not 20 s of waiting on every run
@@ -496,7 +613,10 @@ def tick(now=None, send_fn=None):
             unsent = msgs[i:]  # 0.4.8: a slow Telegram does not hold the timer; the rest go on the next run
             break
         try:
-            (send_fn or send)(text, now, s)
+            if send_fn:
+                send_fn(text, now, s)
+            else:
+                send_news(key, text, now, s, bool(st.get("fails")))
             sent += 1
             if key.startswith("summary:"):
                 _mark_summary(key.split(":", 1)[1])
@@ -580,6 +700,42 @@ def _note_outages(st, now):
             if not o[2] and o[0] not in health and o[0] not in watched:
                 o[2] = int(now)
     st["outages"] = out[-200:]
+
+
+def _note_quota(st, now):
+    """0.6.0: what each subscription has used, the last figure of every day for a month: from it the bot
+    says how long the rest will last."""
+    if now - (st.get("quota_at") or 0) < 600 and now >= (st.get("quota_at") or 0):
+        return
+    st["quota_at"] = int(now)
+    try:
+        subs = core.subscription_info(core.load_config())
+    except (UnikopError, OSError, ValueError):
+        return
+    log, day = st.get("quota") if isinstance(st.get("quota"), dict) else {}, time.strftime("%Y-%m-%d", time.localtime(now))
+    out = {}
+    for key, i in subs.items():
+        days = [x for x in log.get(key) or [] if isinstance(x, list) and len(x) == 3 and x[0] != day]
+        ui = i.get("userinfo") or {}
+        if ui.get("total"):
+            # when the provider said it, not now: a subscription read twice a day has no newer figure
+            days.append([day, int(i.get("userinfo_at") or now), int(ui.get("used") or 0)])
+        if days:
+            out[key] = days[-31:]
+    st["quota"] = out
+
+
+def quota_days(log, left):
+    """Days the rest of the traffic will last at the pace of the last two weeks; None: too early to say.
+    Only since the counter was last reset (a new month of the subscription)."""
+    pts = [(x[1], x[2]) for x in log or []][-14:]
+    for i in range(len(pts) - 1, 0, -1):
+        if pts[i][1] < pts[i - 1][1]:
+            pts = pts[i:]
+            break
+    if len(pts) < 2 or pts[-1][0] - pts[0][0] < 1.5 * 86400 or pts[-1][1] <= pts[0][1]:
+        return None
+    return left / ((pts[-1][1] - pts[0][1]) / ((pts[-1][0] - pts[0][0]) / 86400.0))
 
 
 def _week_key(now):
@@ -752,6 +908,6 @@ def send_summary():
     text = summary()
     if not text:
         raise UnikopError(tr("за неделю нечего сообщить: трафика не было, серверы не отказывали, у подписок нет остатка"))
-    send(text)
+    send_news("summary", text, asked=True)
     _retry_now(sent=True)
     return info()

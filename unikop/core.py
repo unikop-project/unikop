@@ -22,7 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .generator import DNS_TWIN_TAG, NS_CORES, NS_IP, SPEED_PORT, SPEED_TAG, ConfigError, client_conf as _client_conf, generate, validate_entries
+from .generator import BOT_PORT, BOT_TAG, DNS_TWIN_TAG, NS_CORES, NS_IP, OWN_SELECTORS, SPEED_PORT, SPEED_TAG, ConfigError, client_conf as _client_conf, generate, validate_entries
 from .links import parse_subscription
 from .formats import counts as format_counts, link_format, outbound_format
 from . import __version__, i18n
@@ -2064,7 +2064,7 @@ def runtime():
 
     groups = []
     for tag, p in proxies.items():
-        if tag.startswith("fo:") or tag == SPEED_TAG:  # 0.5.0: the speed test's, not a section's
+        if tag.startswith("fo:") or tag in OWN_SELECTORS:  # 0.5.0: the speed test's and the bot's, not a section's
             continue
         if p.get("type") in ("URLTest", "Selector"):
             kind = "urltest" if p["type"] == "URLTest" else "fallback" if tag.startswith("fb:") else "selector"
@@ -2364,6 +2364,27 @@ def through_server(tag, wait=0):
                     pass
     finally:
         _speed_lock.release()
+
+
+def has_bot_way():
+    """0.6.0: the running config has the Telegram bot's own way out (it appears with the first «Применить»
+    after the update)."""
+    try:
+        sb = read_json(P.run_config, {}) if os.path.exists(P.run_config) else {}
+        return any(i.get("tag") == "bot-in" for i in sb.get("inbounds") or [])
+    except (UnikopError, AttributeError):
+        return False
+
+
+@contextlib.contextmanager
+def bot_way(tag):
+    """0.6.0: like through_server, by the bot's own selector: it stays on the server, so an open long poll
+    holds nobody up, and a request that is under way keeps its connection when another one switches."""
+    path = "/proxies/" + urllib.parse.quote(BOT_TAG, safe="")
+    if clash(path).get("now") != tag:
+        clash(path, "PUT", {"name": tag})
+    proxy = "http://%s:%d" % (core_host(), BOT_PORT)
+    yield urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}), _HttpsOnlyRedirects)
 
 
 def working_servers():
@@ -2829,7 +2850,7 @@ def watched_targets(sb=None):
     out = []
     for r in rules if isinstance(rules, list) else ():
         t = r.get("outbound") if isinstance(r, dict) else None
-        if isinstance(t, str) and t and t != "direct" and t != SPEED_TAG and not t.startswith("fo:") and t not in out:
+        if isinstance(t, str) and t and t != "direct" and t not in OWN_SELECTORS and not t.startswith("fo:") and t not in out:
             out.append(t)
     return out
 

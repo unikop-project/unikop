@@ -462,7 +462,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send(200, notify.info())
 
     def h_post_notify(self, rest):
-        """{"token"?, "chat_id"?, "events"?, "quiet"?, "api"?} | find-chat | test | summary | names {"names": {ip: name}}"""
+        """{"token"?, "chat_id"?, "events"?, "quiet"?, "api"?, "menu"?, "theme"?} | find-chat | test | summary | names {"names": {ip: name}}"""
         from . import notify
         if rest == ["find-chat"]:
             found = notify.find_chat()
@@ -476,7 +476,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if rest:
             return self.fail(404, tr("не найдено"))
         b = self.body()
-        self.send(200, notify.save(b.get("token"), b.get("chat_id"), b.get("events"), b.get("quiet"), b.get("api")))
+        self.send(200, notify.save(b.get("token"), b.get("chat_id"), b.get("events"), b.get("quiet"), b.get("api"),
+                                   b.get("menu"), b.get("theme")))
 
     def h_get_lists(self, rest):
         """The downloaded lists and rule sets of the running config: file, last attempt, next update."""
@@ -682,6 +683,8 @@ def serve(path):
     server.history = History(os.path.join(core.P.run, "history.json"))
     server.history.start()
     server.history.start_logs()
+    from . import bot
+    bot.start(server.history)  # 0.6.0: the Telegram bot answers its chat
     from . import dnsrelay
     dnsrelay.start()  # the core in the namespace asks the gateway's resolver through it
     from . import maskrelay

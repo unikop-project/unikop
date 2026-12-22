@@ -1206,6 +1206,7 @@ html.shot :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),text
 .ntf-steps li{margin:4px 0}
 .ntf-events{display:grid;gap:6px;margin:0 0 16px}
 .ntf .toolbar+.ntf-more{margin-top:16px}
+.ntf .svc-warn{margin-bottom:14px}
 .ntf-more{margin:4px 0 14px}
 .ntf-more>summary{cursor:pointer}
 .upd-source{border-top:1px solid var(--border);margin-top:14px;padding-top:10px}
@@ -1471,6 +1472,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "REALITY для новых серверов (Xray 26.9 и новее)": "REALITY for new servers (Xray 26.9 and newer)",
 "Setup — File, загрузите скачанный .conf.": "Setup — File, upload the downloaded .conf.",
 "Source — устройства или сеть (VLAN), которые пойдут через unikop. Destination — Internet.": "Source — the devices or network (VLAN) that go through unikop. Destination — Internet.",
+"Telegram доступен только через VPN, и боту нужен свой канал в нём. Нажмите «Применить» один раз — бот начнёт отвечать.": "Telegram is reachable only through the VPN, and the bot needs its own channel in it. Press \"Apply\" once and the bot starts answering.",
 "Telegram не принимает токен: бота удалили или токен сменили. Нажмите «Другой бот» и вставьте новый токен.": "Telegram does not accept the token: the bot was deleted or its token changed. Press \"Another bot\" and paste the new token.",
 "Telegram просит подождать: сообщения уйдут чуть позже сами.": "Telegram asks to wait: the messages will go out a little later on their own.",
 "Type — WireGuard, имя любое, например unikop.": "Type — WireGuard, any name, e.g. unikop.",
@@ -1558,6 +1560,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Блокировки в России": "Blocking in Russia",
 "Блокируется": "Blocked",
 "Бот заблокирован в Telegram. Разблокируйте его (откройте бота → «Разблокировать») и нажмите «Отправить проверку».": "The bot is blocked in Telegram. Unblock it (open the bot → \"Unblock\") and press \"Send a test\".",
+"Бот пока не отвечает: ": "The bot is not answering yet: ",
 "Бот сохранён. Осталось связать его с вашим чатом: отправьте боту код — так никто другой не подключится к уведомлениям.": "The bot is saved. Now link it to your chat: send the bot the code — this way nobody else can hook into the alerts.",
 "Будет скачано ~%s МБ.": "About %s MB will be downloaded.",
 "Быстрые исправления": "Quick fixes",
@@ -1571,6 +1574,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "В названии не может быть «/» и «:»": "The name can't contain \"/\" or \":\"",
 "В начало списка": "Move to top",
 "В объекте нет поля type": "The object has no type field",
+"В ответах бота, сводке за неделю и сообщениях о серверах.": "In the bot's answers, the weekly summary and server messages.",
 "В секции пока нет серверов. Добавьте хотя бы один — или выберите «Напрямую».": "No servers in the section yet. Add at least one, or choose \"Direct\".",
 "В секцию": "To section",
 "В сетях ": "The networks ",
@@ -1605,6 +1609,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Вкладка Policy Table, Create New Policy.": "The Policy Table tab, Create New Policy.",
 "Вкладка VPN Client.": "The VPN Client tab.",
 "Включено": "On",
+"Включите — и на /status бот пришлёт карточку с кнопками: трафик, серверы, устройства, подписки. Если сообщения этого бота читает ещё одна программа, заведите для unikop отдельного.": "Turn it on, and to /status the bot sends a card with buttons: traffic, servers, devices, subscriptions. If another program reads this bot's messages, make a separate one for unikop.",
 "Включите, если серверы с REALITY не отвечают, а в других приложениях работают. Серверы на Xray старше 25.6 с этой настройкой могут перестать отвечать.": "Turn it on if REALITY servers do not answer here but work in other apps. Servers on Xray older than 25.6 may stop answering with it on.",
 "Включить": "Enable",
 "Включить найденные": "Enable found",
@@ -1685,6 +1690,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Готово к установке: ": "Ready to install: ",
 "Готово: после обновления прошивки unikop вернётся сам": "Done: unikop will come back by itself after a firmware update",
 "Готовые списки трёх проектов; роутер скачивает их сам и обновляет по расписанию из «Настройки → Списки и наборы правил». Чтобы YouTube или Telegram шли иначе, чем остальной большой список, вынесите их в отдельную секцию выше.": "Ready-made lists from three projects; the router downloads them itself and updates them on the schedule in Settings → Lists and rule sets. To route YouTube or Telegram differently from the rest of a big list, put them in a separate section above.",
+"Графики в чате": "Charts in the chat",
 "Группа": "Group",
 "Группа с таким именем уже есть": "A group with this name already exists",
 "Группировать": "Group",
@@ -1845,6 +1851,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Какие серверы участвуют": "Servers to use",
 "Какой сервер работает сейчас и с какой задержкой; в режиме «Вручную» — выбор нажатием.": "Which server works now and with what delay; in \"Manual\" mode a click picks one.",
 "Канал обновлений": "Update channel",
+"Картинки": "Pictures",
 "Карточка устройства": "Device card",
 "Кбит/с": "kbit/s",
 "Клавиша ": "Key ",
@@ -1912,6 +1919,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Найти чат": "Find chat",
 "Найти чат заново": "Find the chat again",
 "Найти: имя, адрес, формат": "Find: name, address, format",
+"Напишите боту /status — придёт карточка с кнопками: трафик, серверы, устройства, подписки. Отвечает только этому чату, в группе — всем её участникам; изменить что-либо на роутере из него нельзя.": "Send the bot /status to get a card with buttons: traffic, servers, devices, subscriptions. It answers this chat only (in a group, all its members), and nothing on the router can be changed from it.",
 "Направление": "Direction",
 "Например, игровые сервисы — только по выходным, рабочие — по будням днём.": "For example, games only at weekends, work services on weekdays during the day.",
 "Напрямую": "Direct",
@@ -2033,6 +2041,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Отвечает ли сервер, станет видно после «Применить», когда он выбран в секции.": "Whether the server answers shows after \"Apply\", once a section uses it.",
 "Отвечает на проверку, но за 15 мин ": "Answers the check, but in 15 min: ",
 "Отвечает, ": "Responds, ",
+"Отвечать на команды и кнопки": "Answer commands and buttons",
 "Отдано": "Sent",
 "Отдельный процесс для AmneziaWG и xhttp (с ядром sing-box 1.13)": "A separate process for AmneziaWG and xhttp (with the sing-box 1.13 core)",
 "Отключить": "Turn off",
@@ -2297,7 +2306,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Роутер не нашёл адрес сайта: проверены только правила по имени.": "The router did not find the site's address: only rules by name were checked.",
 "Роутер не принял — причина ниже": "The router refused this — the reason is below",
 "Роутер не скачал её: ": "The router did not download it: ",
-"Роутер пишет, когда что-то сломалось: сервер секции не отвечает, подписка не скачалась или кончается, служба остановилась. Только оповещения — команд бот не принимает.": "The router writes when something breaks: a section's server does not answer, a subscription did not download or is running out, the service stopped. Alerts only — the bot takes no commands.",
+"Роутер пишет, когда что-то сломалось: сервер секции не отвечает, подписка не скачалась или кончается, служба остановилась. А по кнопкам в чате показывает графики: трафик, серверы, устройства, подписки.": "The router writes when something breaks: a section's server is not answering, a subscription did not download or is running out, the service stopped. And by buttons in the chat it shows charts: traffic, servers, devices, subscriptions.",
 "Роутер работает с новой конфигурацией. Проверьте «Трафик», что всё идёт как ожидалось.": "The router runs the new config. Check \"Traffic\" that everything flows as expected.",
 "Роутер раз в 10 секунд смотрит открытые соединения и складывает их по устройствам и минутам; график — средняя скорость за 5 минут, «сейчас» — последний замер. Мини-графики в таблице в одном масштабе. Соединение короче 10 секунд может не попасть в цифры.": "Every 10 seconds the router looks at open connections and adds them up by device and minute; the chart is the average speed over 5 minutes, \"now\" is the latest sample. The mini charts in the table share one scale. A connection shorter than 10 seconds may be missed.",
 "Роутер сам в сети — значит, дело в новой конфигурации. Через ": "The router itself is online, so the new configuration is to blame. In ",
@@ -2326,6 +2335,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Сбросить фильтры": "Clear filters",
 "Сброшено: ": "Discarded: ",
 "Свернуть": "Collapse",
+"Светлые": "Light",
 "Сводка за неделю: трафик устройств и секций, отказы серверов, остаток подписок — по понедельникам в 10:00": "Weekly summary: traffic by device and section, server outages, subscription limits — Mondays at 10:00",
 "Свои домены и IP": "Own domains and IPs",
 "Свои списки: sing-box .srs или .json, или текст — по домену или подсети на строку.": "Your own lists: sing-box .srs or .json, or text with one domain or subnet per line.",
@@ -2542,6 +2552,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Трафик через unikop": "Traffic through unikop",
 "Трафика пока нет": "No traffic yet",
 "Туннель между UniFi и unikop несёт только IPv4. Если в сети включён IPv6, устройства открывают по нему YouTube, Google и сайты за Cloudflare напрямую — секции, блокировки и DNS через sing-box этот трафик не видят. Выключите IPv6 для сетей, которые направлены в unikop.": "The tunnel between UniFi and unikop carries IPv4 only. If a network has IPv6 on, devices open YouTube, Google and Cloudflare-fronted sites over it directly — sections, blocks and DNS through sing-box never see that traffic. Turn IPv6 off for the networks routed to unikop.",
+"Тёмные": "Dark",
 "У секции нет условий: она не поймает трафик. Без условий её оставляют, только если она нужна для «DNS через секцию» или «Скачивать через секцию».": "The section has no conditions, so it won't match any traffic. Keep it without conditions only if it serves \"DNS through section\" or \"Download through section\".",
 "У секции один сервер. Добавьте запасной: unikop будет переключаться на него сам, пока этот не отвечает. Или временно отправьте секцию напрямую.": "The section has one server. Add a backup: unikop will switch to it on its own while this one is not answering. Or send the section direct for now.",
 "Убирать неактивные через": "Remove inactive after",
@@ -3566,6 +3577,7 @@ async function saveAndApply(force, back) {
   const at = T("Применено в ") + fmtClock(Date.now() / 1000);
   try {
     await load(); await loadRuntime();
+    refreshNotify(); // 0.6.0: the Telegram bot's own way out comes with an «Применить»
     const live = S.status.service === "active";
     const warnings = res.warnings || [];
     const ran = (back ? T("Прежняя конфигурация возвращена в ") + fmtClock(Date.now() / 1000) : at) + T(" — служба работает") + (warnings.length ? ", " + plural(warnings.length, "замечание", "замечания", "замечаний") : "");
@@ -7316,6 +7328,14 @@ async function ntfAction(path, body, busy, fields) {
   catch (e) { if (fields) draftFail(plainError(e.message).text, fields); else toast(plainError(e.message).text, "err"); return null; }
   finally { N.busy = null; render(); }
 }
+function refreshNotify() {
+  const N = S.ntf;
+  if (!N.data || !(N.data.need_apply || N.data.bot_error)) return;
+  for (const ms of [0, 8000]) setTimeout(() => {
+    if (N.busy || !N.data || N.data.error) return;
+    api("notify").then((r) => { if (N.busy) return; N.data = r; if (S.page === "settings" && S.setTab === "system") render(); }, () => {});
+  }, ms);
+}
 function loadNotify() {
   const N = S.ntf;
   if (N.data) return null;
@@ -7345,7 +7365,7 @@ function notifyCard() {
       if (await ntfAction("", { token: input.value }, "token", ["ntf-token"])) { N.tokenEdit = false; focusKey("ntf-find"); }
     };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
-    body.append(h("p", {}, T("Роутер пишет, когда что-то сломалось: сервер секции не отвечает, подписка не скачалась или кончается, служба остановилась. Только оповещения — команд бот не принимает.")),
+    body.append(h("p", {}, T("Роутер пишет, когда что-то сломалось: сервер секции не отвечает, подписка не скачалась или кончается, служба остановилась. А по кнопкам в чате показывает графики: трафик, серверы, устройства, подписки.")),
       h("ol", { class: "ntf-steps" },
         h("li", {}, T("В Telegram откройте "), h("a", { href: "https://t.me/BotFather", target: "_blank", rel: "noopener" }, "@BotFather"), T(", отправьте /newbot и придумайте боту имя.")),
         h("li", {}, T("Скопируйте токен, который он пришлёт, сюда:"))),
@@ -7405,6 +7425,15 @@ function notifyCard() {
       toggle(events.has(k), (v) => setEvents(k, v), { inLabel: true }), label()))),
     field(T("Тихие часы"), select(d.quiet || "", NTF_QUIET.map(([v, t]) => ({ v, t: t() })), { "data-focus-key": "ntf-quiet", onchange: (e) => ntfAction("", { quiet: e.target.value }, "quiet") }),
       T("Сообщения приходят и ночью, но без звука.")),
+    h("div", { class: "sub-h" }, T("Графики в чате")),
+    h("div", { class: "ntf-events" }, h("label", { class: "checks" }, toggle(d.menu, async (v) => { if (await ntfAction("", { menu: v }, "menu")) toast(T("Сохранено"), "ok"); },
+      { inLabel: true, key: "ntf-menu" }), T("Отвечать на команды и кнопки"))),
+    d.menu ? h("p", { class: "hint" }, T("Напишите боту /status — придёт карточка с кнопками: трафик, серверы, устройства, подписки. Отвечает только этому чату, в группе — всем её участникам; изменить что-либо на роутере из него нельзя."))
+      : h("p", { class: "hint" }, T("Включите — и на /status бот пришлёт карточку с кнопками: трафик, серверы, устройства, подписки. Если сообщения этого бота читает ещё одна программа, заведите для unikop отдельного.")),
+    d.menu && d.need_apply ? h("div", { class: "svc-warn" }, h("span", { class: "grow" }, T("Telegram доступен только через VPN, и боту нужен свой канал в нём. Нажмите «Применить» один раз — бот начнёт отвечать.")), applyNowButton(T("Применить")))
+      : d.menu && d.bot_error ? h("div", { class: "svc-warn" }, h("span", { class: "grow" }, T("Бот пока не отвечает: "), ntfError(d.bot_error))) : null,
+    field(T("Картинки"), select(d.theme || "dark", [{ v: "dark", t: T("Тёмные") }, { v: "light", t: T("Светлые") }], { "data-focus-key": "ntf-theme", onchange: (e) => ntfAction("", { theme: e.target.value }, "theme") }),
+      T("В ответах бота, сводке за неделю и сообщениях о серверах.")),
     blocked(),
     N.ask === "off" ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Отключить уведомления?") },
       h("p", {}, h("b", {}, T("Отключить уведомления?")), " ", T("Токен бота удалится с роутера.")),

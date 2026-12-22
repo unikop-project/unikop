@@ -249,12 +249,12 @@ class Telegram(Root):
         # no real Bot API in tests: getMe (asked when a token is saved) answers from here
         self.real_call, self.me = self.n._call, None
 
-        def call(method, body=None, s=None, timeout=10):
+        def call(method, body=None, s=None, timeout=10, **kw):
             if method == "getMe":
                 if self.me is None:
                     raise core.UnikopError("нет связи с Telegram")
                 return self.me
-            return self.real_call(method, body, s, timeout)
+            return self.real_call(method, body, s, timeout, **kw)
         self.n._call = call
 
     def tearDown(self):

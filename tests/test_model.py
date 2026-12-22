@@ -165,7 +165,7 @@ class Generate(unittest.TestCase):
     def test_rules_in_forkop_order(self):
         sb, warnings, items = self.gen()
         guard, rules = sb["route"]["rules"][:2], sb["route"]["rules"][2:]
-        self.assertEqual(guard[0], {"inbound": ["in-main", "in-tv", "speed-in"], "invert": True, "action": "reject"})
+        self.assertEqual(guard[0], {"inbound": ["in-main", "in-tv", "speed-in", "bot-in"], "invert": True, "action": "reject"})
         self.assertIn("127.0.0.0/8", guard[1]["ip_cidr"])
         self.assertEqual(rules[0], {"action": "sniff"})
         self.assertEqual(rules[1]["action"], "hijack-dns")
@@ -174,6 +174,9 @@ class Generate(unittest.TestCase):
         self.assertEqual(rules.pop(3), {"inbound": ["speed-in"], "action": "route", "outbound": "speedtest"})
         speed = [o for o in sb["outbounds"] if o["tag"] == "speedtest"][0]
         self.assertEqual((speed["type"], speed["default"], speed["outbounds"][0]), ("selector", "direct", "direct"))
+        # 0.6.0: the Telegram bot's own way out: the same servers, a selector of its own
+        self.assertEqual(rules.pop(3), {"inbound": ["bot-in"], "action": "route", "outbound": "unikop-bot"})
+        self.assertEqual([o for o in sb["outbounds"] if o["tag"] == "unikop-bot"][0], dict(speed, tag="unikop-bot"))
         self.assertTrue(all(t in speed["outbounds"] for t in ("Заблокированное/NL", "Заблокированное/DE")), speed["outbounds"])
         self.assertFalse([t for t in speed["outbounds"] if t.startswith(("ut:", "fo:", "s:"))])
         # 0.4.7: «Всё напрямую» (the core's Clash mode) before every section

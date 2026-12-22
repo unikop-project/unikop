@@ -35,6 +35,10 @@ LISTS_PROXY_PORT = 9091
 # one server for the length of a test (core.speed_test) and back to direct after it
 SPEED_PORT = 9097
 SPEED_TAG = "speedtest"
+# 0.6.0: the Telegram bot's own way out: its long poll stays open, so it cannot share the speed test's selector
+BOT_PORT = 9098
+BOT_TAG = "unikop-bot"
+OWN_SELECTORS = (SPEED_TAG, BOT_TAG)  # unikop's own, no section's
 DNS_PORT = 5399  # dns_mode "singbox": devices' port 53 to the gateway is redirected here
 # Names only the gateway's own resolver knows: DHCP hostnames, local zones, reverse lookups.
 # Reverse zones only of private ranges: a public address's name is no business of the ISP's resolver.
@@ -720,13 +724,13 @@ def failover_selectors(rules):
              "default": t[len(FAILOVER_PREFIX):], "interrupt_exist_connections": True} for t in used]
 
 
-def speed_selector(b):
-    """Every server of every section, and direct to compare with (see SPEED_TAG)."""
+def own_selector(b, tag):
+    """Every server of every section, and direct to compare with (see SPEED_TAG, BOT_TAG)."""
     # 0.5.4: not the mask relay's SOCKS outbounds (Built.mask_detour): a way to servers, not one
     servers = [o["tag"] for o in b.outbounds if o.get("type") not in ("selector", "urltest")
                and not o["tag"].startswith(MASK_TAG)] + \
         [e["tag"] for e in b.endpoints]
-    return {"type": "selector", "tag": SPEED_TAG, "outbounds": ["direct"] + [t for t in servers if t != "direct"],
+    return {"type": "selector", "tag": tag, "outbounds": ["direct"] + [t for t in servers if t != "direct"],
             "default": "direct"}
 
 
@@ -825,7 +829,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
     # server (or another client of that server) opens towards us must not leave through the gateway.
     dns_in = settings.get("dns_mode") == "singbox"
     own = [inbound_tag(e) for e in entry_ids] + (["lists-in"] if settings.get("lists_via_section") else []) + \
-        (["dns-in"] if dns_in else []) + ["speed-in"]
+        (["dns-in"] if dns_in else []) + ["speed-in", "bot-in"]
     rules = [{"inbound": own, "invert": True, "action": "reject", "_note": {"kind": "foreign"}}]
     inbounds = []
     if dns_in:
@@ -858,6 +862,8 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
                                  "скачиваются напрямую (при сбое: напрямую)") % via)
     inbounds.append({"type": "mixed", "tag": "speed-in", "listen": host, "listen_port": SPEED_PORT})
     rules.append({"inbound": ["speed-in"], "action": "route", "outbound": SPEED_TAG, "_note": {"kind": "speedtest"}})
+    inbounds.append({"type": "mixed", "tag": "bot-in", "listen": host, "listen_port": BOT_PORT})
+    rules.append({"inbound": ["bot-in"], "action": "route", "outbound": BOT_TAG, "_note": {"kind": "bot"}})
     # 0.4.7: «Всё напрямую» on «Отладка» switches the core's Clash mode to Direct for a while (fixes.py):
     # every section is passed by, the lists above keep their own way.
     rules.append({"clash_mode": "Direct", "action": "route", "outbound": "direct", "_note": {"kind": "direct-mode"}})
@@ -993,7 +999,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         "endpoints": endpoints + b.endpoints,
         # DNS servers can go through a section that no route rule uses (one with no conditions)
         "outbounds": [{"type": "direct", "tag": "direct"}] + b.outbounds + failover_selectors(
-            rules + [{"outbound": srv.get("detour", "")} for srv in dns["servers"]]) + [speed_selector(b)],
+            rules + [{"outbound": srv.get("detour", "")} for srv in dns["servers"]]) + [own_selector(b, tag) for tag in OWN_SELECTORS],
         "route": {"rules": strip_notes(rules, meta), "final": "direct", "default_domain_resolver": route_resolver(settings, resolver, dns)},
         "experimental": {
             # store_fakeip: devices keep a fake address for its TTL, a restarted core must still know it

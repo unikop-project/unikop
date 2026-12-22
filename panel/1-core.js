@@ -629,6 +629,7 @@ async function saveAndApply(force, back) {
   const at = T("Применено в ") + fmtClock(Date.now() / 1000);
   try {
     await load(); await loadRuntime();
+    refreshNotify(); // 0.6.0: the Telegram bot's own way out comes with an «Применить»
     const live = S.status.service === "active";
     const warnings = res.warnings || [];
     // Success reads as success: the caveats get their own block under it, not the banner's colour.

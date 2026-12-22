@@ -343,6 +343,15 @@ async function ntfAction(path, body, busy, fields) {
   finally { N.busy = null; render(); }
 }
 // 0.5.6: asked with the tab's data (refreshTab), so «Система» is painted with it
+// 0.6.0: «Применить» gives the bot its own way through the VPN; it takes it within a few seconds
+function refreshNotify() {
+  const N = S.ntf;
+  if (!N.data || !(N.data.need_apply || N.data.bot_error)) return;
+  for (const ms of [0, 8000]) setTimeout(() => {
+    if (N.busy || !N.data || N.data.error) return;
+    api("notify").then((r) => { if (N.busy) return; N.data = r; if (S.page === "settings" && S.setTab === "system") render(); }, () => {});
+  }, ms);
+}
 function loadNotify() {
   const N = S.ntf;
   if (N.data) return null;
@@ -373,7 +382,7 @@ function notifyCard() {
       if (await ntfAction("", { token: input.value }, "token", ["ntf-token"])) { N.tokenEdit = false; focusKey("ntf-find"); }
     };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
-    body.append(h("p", {}, T("Роутер пишет, когда что-то сломалось: сервер секции не отвечает, подписка не скачалась или кончается, служба остановилась. Только оповещения — команд бот не принимает.")),
+    body.append(h("p", {}, T("Роутер пишет, когда что-то сломалось: сервер секции не отвечает, подписка не скачалась или кончается, служба остановилась. А по кнопкам в чате показывает графики: трафик, серверы, устройства, подписки.")),
       h("ol", { class: "ntf-steps" },
         h("li", {}, T("В Telegram откройте "), h("a", { href: "https://t.me/BotFather", target: "_blank", rel: "noopener" }, "@BotFather"), T(", отправьте /newbot и придумайте боту имя.")),
         h("li", {}, T("Скопируйте токен, который он пришлёт, сюда:"))),
@@ -439,6 +448,16 @@ function notifyCard() {
       toggle(events.has(k), (v) => setEvents(k, v), { inLabel: true }), label()))),
     field(T("Тихие часы"), select(d.quiet || "", NTF_QUIET.map(([v, t]) => ({ v, t: t() })), { "data-focus-key": "ntf-quiet", onchange: (e) => ntfAction("", { quiet: e.target.value }, "quiet") }),
       T("Сообщения приходят и ночью, но без звука.")),
+    // 0.6.0: the bot answers with charts; it changes nothing on the router
+    h("div", { class: "sub-h" }, T("Графики в чате")),
+    h("div", { class: "ntf-events" }, h("label", { class: "checks" }, toggle(d.menu, async (v) => { if (await ntfAction("", { menu: v }, "menu")) toast(T("Сохранено"), "ok"); },
+      { inLabel: true, key: "ntf-menu" }), T("Отвечать на команды и кнопки"))),
+    d.menu ? h("p", { class: "hint" }, T("Напишите боту /status — придёт карточка с кнопками: трафик, серверы, устройства, подписки. Отвечает только этому чату, в группе — всем её участникам; изменить что-либо на роутере из него нельзя."))
+      : h("p", { class: "hint" }, T("Включите — и на /status бот пришлёт карточку с кнопками: трафик, серверы, устройства, подписки. Если сообщения этого бота читает ещё одна программа, заведите для unikop отдельного.")),
+    d.menu && d.need_apply ? h("div", { class: "svc-warn" }, h("span", { class: "grow" }, T("Telegram доступен только через VPN, и боту нужен свой канал в нём. Нажмите «Применить» один раз — бот начнёт отвечать.")), applyNowButton(T("Применить")))
+      : d.menu && d.bot_error ? h("div", { class: "svc-warn" }, h("span", { class: "grow" }, T("Бот пока не отвечает: "), ntfError(d.bot_error))) : null,
+    field(T("Картинки"), select(d.theme || "dark", [{ v: "dark", t: T("Тёмные") }, { v: "light", t: T("Светлые") }], { "data-focus-key": "ntf-theme", onchange: (e) => ntfAction("", { theme: e.target.value }, "theme") }),
+      T("В ответах бота, сводке за неделю и сообщениях о серверах.")),
     blocked(),
     N.ask === "off" ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Отключить уведомления?") },
       h("p", {}, h("b", {}, T("Отключить уведомления?")), " ", T("Токен бота удалится с роутера.")),

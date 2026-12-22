@@ -477,11 +477,14 @@ class Api(unittest.TestCase):
         saved = api.make_server, api.History, dnsrelay.start, maskrelay.start
         api.make_server, api.History = (lambda path: Fake()), Fake
         dnsrelay.start, maskrelay.start = (lambda: started.append("dns")), (lambda: started.append("mask"))
+        from unikop import bot
+        saved_bot, bot.start = bot.start, lambda history: started.append("bot")  # 0.6.0: a real one would outlive the test
         try:
             api.serve("/nonexistent/unikop-test.sock")
         finally:
             api.make_server, api.History, dnsrelay.start, maskrelay.start = saved
-        self.assertEqual(started, ["dns", "mask", "served"])
+            bot.start = saved_bot
+        self.assertEqual(started, ["bot", "dns", "mask", "served"])
 
 
 if __name__ == "__main__":

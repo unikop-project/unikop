@@ -8,8 +8,9 @@ read are added to its device (source IP), to where it went (the route target) an
 and summed into one point per minute. 6 h are kept per device. A connection that opens and
 closes between two reads is not seen: the numbers are a lower bound, as in any sampling.
 
-Days (0.5.0): the same bytes summed per local day, per device and per target, for 8 days: the
-weekly summary in Telegram reads them from run/history.json.
+Days (0.5.0): the same bytes summed per local day, per device and per target: the weekly summary in
+Telegram reads them from run/history.json. 0.6.0: 35 of them, and the last 48 hours the same way: the
+bot's month and day. The delay of a section's only server (no group, so no series) is kept in "singles".
 
 Connection log: a connection that was open at one read and gone at the next is kept, with its
 start, end, addresses and bytes (the last 1000). Errors come from the core's log stream (warnings
@@ -34,7 +35,8 @@ IDLE_CHOICES = (30, 60, 180, 360)  # minutes
 IDLE_DEFAULT = 360
 ACTIVE_SECONDS = 600  # traffic in the last 10 minutes, or an open connection: the device is active
 KEEP_HOSTS = 100
-KEEP_DAYS = 8
+KEEP_DAYS = 35
+KEEP_HOURS = 48
 KEEP_EVENTS = 200
 KEEP_CLOSED = 1000
 KEEP_ERRORS = 300
@@ -56,6 +58,8 @@ class History:
         # ip -> {"series": [[minute, up, down, {target: bytes}]], "hosts": {host: [bytes, last_ts]}}
         self.clients = {}
         self.days = {}     # 0.5.0: "YYYY-MM-DD" -> {"devices": {ip: [up, down]}, "targets": {target: bytes}}
+        self.hours = {}    # 0.6.0: str(start of the hour, epoch) -> the same shape as a day
+        self.singles = {}  # 0.6.0: a section's only server -> [[ts, tag, delay_ms_or_null], ...]
         self.conn_seen = None  # connection id -> [up, down] at the last read; None before the first
         self.bucket, self.bucket_minute = {}, None
         self.live, self.last_read = {}, None  # ip -> {"up", "down" (bytes/s), "count"}, time of that read
@@ -81,10 +85,16 @@ class History:
             # review: a day of another shape (a hand-edited or cut file) would stop _flush for good
             self.days = {k: v for k, v in days.items() if isinstance(v, dict) and isinstance(v.get("devices"), dict)
                          and isinstance(v.get("targets"), dict)} if isinstance(days, dict) else {}
+            hours = data.get("hours")
+            self.hours = {k: v for k, v in hours.items() if k.isdigit() and isinstance(v, dict) and isinstance(v.get("devices"), dict)
+                          and isinstance(v.get("targets"), dict)} if isinstance(hours, dict) else {}
+            singles = data.get("singles")
+            self.singles = {k: v[-KEEP_POINTS:] for k, v in singles.items() if isinstance(v, list)} if isinstance(singles, dict) else {}
             idle = data.get("idle_minutes", IDLE_DEFAULT)
             self.idle_minutes = idle if idle in IDLE_CHOICES else IDLE_DEFAULT
         except (OSError, ValueError, IndexError, TypeError, AttributeError):
             self.series, self.events, self.last_now, self.clients, self.days = {}, [], {}, {}, {}
+            self.hours, self.singles = {}, {}
 
     def save(self):
         """Snapshot and write in one step for every caller: a background save that took its snapshot
@@ -92,17 +102,31 @@ class History:
         if not self.path:
             return
         with self.save_lock:
-            with self.lock:
-                data = json.dumps({"series": self.series, "events": self.events, "clients": self.clients,
-                                   "days": self.days, "idle_minutes": self.idle_minutes}, ensure_ascii=False)
-            core.write_atomic(self.path, data, 0o600)
+            core.write_atomic(self.path, self._dump(), 0o600)
 
-    def record(self, proxies, now=None):
-        """proxies: the Clash API /proxies mapping."""
+    def _dump(self):
+        with self.lock:
+            return json.dumps({"series": self.series, "events": self.events, "clients": self.clients,
+                               "days": self.days, "hours": self.hours, "singles": self.singles,
+                               "idle_minutes": self.idle_minutes}, ensure_ascii=False)
+
+    def data(self):
+        """0.6.0: a copy of what the file holds, as of now: the bot draws from it without the lock."""
+        return json.loads(self._dump())
+
+    def record(self, proxies, now=None, singles=()):
+        """proxies: the Clash API /proxies mapping; singles: the sections' servers that are in no group."""
         ts = int(now if now is not None else time.time())
         with self.lock:
+            for tag in singles:
+                if tag in proxies and proxies[tag].get("type") not in ("URLTest", "Selector"):
+                    pts = self.singles.setdefault(tag, [])
+                    pts.append([ts, tag, self._delay(proxies, tag)])
+                    del pts[:-KEEP_POINTS]
+            for tag in [t for t in self.singles if t not in proxies]:
+                del self.singles[tag]
             for tag, p in proxies.items():
-                if p.get("type") not in ("URLTest", "Selector") or tag.startswith("fo:") or tag == core.SPEED_TAG:
+                if p.get("type") not in ("URLTest", "Selector") or tag.startswith("fo:") or tag in core.OWN_SELECTORS:
                     continue
                 current = p.get("now")
                 delay = self._delay(proxies, current)
@@ -152,7 +176,7 @@ class History:
                 du, dd = max(0, up - before[0]), max(0, down - before[1])
                 meta = c.get("metadata") or {}
                 # review of 0.5.0: the router's own — a speed test, the lists through a section — is no device
-                if core.SPEED_TAG in (c.get("chains") or []) or str(meta.get("type") or "").endswith(("/speed-in", "/lists-in")):
+                if set(core.OWN_SELECTORS) & set(c.get("chains") or []) or str(meta.get("type") or "").endswith(("/speed-in", "/lists-in", "/bot-in")):
                     continue
                 ip = meta.get("sourceIP") or ""
                 if ip:
@@ -185,13 +209,17 @@ class History:
     def _flush(self, minute):
         """The finished minute's bucket becomes one point per device; old points and hosts go."""
         keep_from = minute - KEEP_CLIENT_SECONDS
-        day = self.days.setdefault(time.strftime("%Y-%m-%d", time.localtime(minute)), {"devices": {}, "targets": {}})
+        lt = time.localtime(minute)
+        day = self.days.setdefault(time.strftime("%Y-%m-%d", lt), {"devices": {}, "targets": {}})
+        # 0.6.0: by the local clock: some zones are half an hour off
+        hour = self.hours.setdefault(str(int(minute) - lt.tm_min * 60), {"devices": {}, "targets": {}})
         for ip, (up, down, targets, hosts) in self.bucket.items():
-            d = day["devices"].setdefault(ip, [0, 0])
-            d[0] += up
-            d[1] += down
-            for k, n in targets.items():
-                day["targets"][k] = day["targets"].get(k, 0) + n
+            for total in (day, hour):
+                d = total["devices"].setdefault(ip, [0, 0])
+                d[0] += up
+                d[1] += down
+                for k, n in targets.items():
+                    total["targets"][k] = total["targets"].get(k, 0) + n
             cl = self.clients.setdefault(ip, {"series": [], "hosts": {}})
             cl["series"].append([minute, up, down, targets])
             for host, n in hosts.items():
@@ -201,6 +229,8 @@ class History:
         self.bucket = {}
         for k in sorted(self.days)[:-KEEP_DAYS]:
             del self.days[k]
+        for k in sorted(self.hours, key=int)[:-KEEP_HOURS]:
+            del self.hours[k]
         idle_from = minute - min(self.idle_minutes * 60, KEEP_CLIENT_SECONDS)
         for ip in list(self.clients):
             cl = self.clients[ip]
@@ -230,7 +260,7 @@ class History:
                 del self.clients[k]
                 self.bucket.pop(k, None)
                 if ip:  # 0.5.0: «Забыть» this one: out of the weekly totals too
-                    for day in self.days.values():
+                    for day in list(self.days.values()) + list(self.hours.values()):
                         (day.get("devices") or {}).pop(k, None)
         self.save()
         return gone
@@ -396,7 +426,7 @@ class History:
 
     def tick(self):
         try:
-            self.record(core.clash("/proxies").get("proxies", {}))
+            self.record(core.clash("/proxies").get("proxies", {}), singles=core.failover_targets())
         except core.UnikopError:
             return  # service down: a gap in the chart says so
         self.ticks += 1
