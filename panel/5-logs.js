@@ -330,7 +330,7 @@ function ntfError(e) {
   if (/chat not found|bot was kicked|not a member|can.t initiate conversation/i.test(e)) return T("Чат недоступен боту. Нажмите «Найти чат заново» и отправьте боту новый код.");
   if (/\b401\b|unauthorized/i.test(e)) return T("Telegram не принимает токен: бота удалили или токен сменили. Нажмите «Другой бот» и вставьте новый токен.");
   if (/\b429\b|too many requests/i.test(e)) return T("Telegram просит подождать: сообщения уйдут чуть позже сами.");
-  if (/нет связи с Telegram|cannot reach Telegram/i.test(e)) return T("Нет связи с Telegram. Если он недоступен у провайдера, задайте «Скачивать через секцию» или свой адрес Bot API ниже.");
+  if (/нет связи с Telegram|cannot reach Telegram/i.test(e)) return plainError(e).text;
   return T("Последнее не отправилось: ") + plainError(e).text;
 }
 // fields: the drafts the request saves — its refusal goes under the first of them instead of a toast
@@ -382,6 +382,13 @@ function notifyCard() {
         d.set ? btn(T("Отмена"), () => { draftDone("ntf-token"); N.tokenEdit = false; render(); }) : null));
     return card(title, null, null, body);
   }
+  // 0.5.11: with the code step too: where Telegram is blocked, the chat could not be found and there was nowhere to say another way
+  const blocked = () => {
+    const url = draftInput("ntf-api", d.api, { type: "url", placeholder: "https://api.telegram.org", spellcheck: "false" });
+    return h("details", { class: "ntf-more", open: N.moreOpen || null, ontoggle: (e) => { N.moreOpen = e.currentTarget.open; } }, h("summary", {}, T("Если Telegram недоступен")),
+      h("p", { class: "hint" }, T("Роутер сам ищет путь: напрямую, через секцию из «Скачивать через секцию» (если задана), через серверы ваших секций. Дальше пишет тем, который сработал. Ещё можно указать свой адрес Bot API (прокси к api.telegram.org).")),
+      field(T("Адрес Bot API"), url), h("div", { class: "toolbar" }, btn(T("Сохранить"), () => ntfAction("", { api: url.value }, "api", ["ntf-api"]), "", "ntf-api-save", "api")));
+  };
   // 0.5.0: the chat is the one that sends this router's code: a stranger who found the bot cannot take the alerts
   const bindStep = (again) => {
     const link = d.bot_name ? "https://t.me/" + d.bot_name + "?start=" + d.code : null;
@@ -409,7 +416,7 @@ function notifyCard() {
           : btn(T("Другой бот"), () => { N.tokenEdit = true; render(); focusKey("ntf-token"); }))];
   };
   if (!d.chat_id || N.rebind) {
-    body.append(...bindStep(!!d.chat_id));
+    body.append(...bindStep(!!d.chat_id), blocked());
     return card(title, null, null, body);
   }
   const events = new Set(d.events || []);
@@ -421,6 +428,7 @@ function notifyCard() {
     h("p", { class: "ntf-who" }, h("span", { class: "dot " + (err ? "warn" : "ok"), "aria-hidden": "true" }), " ",
       err ? T("Сообщения не доходят") : T("Включено"), " · ", T("чат "), d.chat_name ? q(d.chat_name) : h("code", {}, d.chat_id),
       d.bot_name ? [T(" · бот "), h("a", { href: "https://t.me/" + d.bot_name, target: "_blank", rel: "noopener" }, "@" + d.bot_name)] : null,
+      ["lists", "server"].includes(d.way) ? T(" · через VPN") : null,
       d.last_sent ? h("span", { class: "muted" }, " · " + T("последнее сообщение ") + fmtAgo(d.last_sent)) : null),
     err ? h("div", { class: "svc-warn" }, h("span", { class: "grow" }, err)) : null,
     h("div", { class: "toolbar wrap" }, btn(T("Отправить проверку"), async () => { if (await ntfAction("test", {}, "test")) toast(T("Отправлено — проверьте Telegram"), "ok"); }, "", "ntf-test", "test"),
@@ -431,12 +439,7 @@ function notifyCard() {
       toggle(events.has(k), (v) => setEvents(k, v), { inLabel: true }), label()))),
     field(T("Тихие часы"), select(d.quiet || "", NTF_QUIET.map(([v, t]) => ({ v, t: t() })), { "data-focus-key": "ntf-quiet", onchange: (e) => ntfAction("", { quiet: e.target.value }, "quiet") }),
       T("Сообщения приходят и ночью, но без звука.")),
-    h("details", { class: "ntf-more", open: N.moreOpen || null, ontoggle: (e) => { N.moreOpen = e.currentTarget.open; } }, h("summary", {}, T("Если Telegram недоступен")),
-      h("p", { class: "hint" }, T("Сначала роутер пишет напрямую, затем — через секцию из «Скачивать через секцию» (Настройки → Маршрутизация), если она задана. Ещё можно указать свой адрес Bot API (прокси к api.telegram.org).")),
-      (() => {
-        const api = draftInput("ntf-api", d.api, { type: "url", placeholder: "https://api.telegram.org", spellcheck: "false" });
-        return [field(T("Адрес Bot API"), api), h("div", { class: "toolbar" }, btn(T("Сохранить"), () => ntfAction("", { api: api.value }, "api", ["ntf-api"]), "", "ntf-api-save", "api"))];
-      })()),
+    blocked(),
     N.ask === "off" ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Отключить уведомления?") },
       h("p", {}, h("b", {}, T("Отключить уведомления?")), " ", T("Токен бота удалится с роутера.")),
       h("div", { class: "toolbar" }, h("button", { class: "btn danger", type: "button", "data-focus-key": "ntf-off-yes", onclick: () => { N.ask = null; ntfAction("", { token: "" }, "off"); } }, T("Отключить")),

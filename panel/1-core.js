@@ -367,6 +367,8 @@ const q = (name) => T("«") + name + T("»");
 function plainError(msg) {
   const m = String(msg || "");
   const rules = [
+    // 0.5.11: before the network rules below: «адрес недоступен с роутера» did not say that it is Telegram
+    [/нет связи с Telegram|cannot reach Telegram/i, T("Нет связи с Telegram: роутер не достучался ни напрямую, ни через серверы секций. Проверьте страницу «Серверы» или задайте свой адрес Bot API (внизу карточки).")],
     // 0.5.9: the core on the router itself, not a server out there
     [/Clash API.*(refused|reset|unreachable|disconnected|closed|timed? ?out)/i, T("Ядро не отвечает: служба unikop запускается или упала.")],
     [/Tunnel connection failed|Connection refused|timed? ?out|Name or service not known|getaddrinfo|Network is unreachable|No route to host|urlopen error/i,

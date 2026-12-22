@@ -17,9 +17,10 @@ Quiet hours: messages still come, without a sound.
 Settings in /data/unikop/telegram.json (0600): {"token", "chat_id", "events": [...], "quiet": "23-8",
 "api": "https://api.telegram.org"}. The token never goes back to the panel or into a log: errors are
 told without the request's URL. Where api.telegram.org is blocked, the message goes through the
-section of «Скачивать через секцию» when the direct way fails, or through an «api» of one's own (a
-Bot API proxy).
+section of «Скачивать через секцию» when the direct way fails, then (0.5.11) through the servers of the
+sections, or through an «api» of one's own (a Bot API proxy). The way that worked is tried first next time.
 """
+import contextlib
 import json
 import os
 import re
@@ -37,6 +38,8 @@ API = "https://api.telegram.org"
 TOKEN_RE = re.compile(r"^\d{5,12}:[A-Za-z0-9_-]{30,50}$")
 QUIET_RE = re.compile(r"^(\d{1,2})-(\d{1,2})$")
 CODE_RE = re.compile(r"^\d{6}$")
+CALL_BUDGET = 25  # 0.5.11: one request starts no new way after this many seconds
+WAY_SERVERS = 3  # servers tried for one request
 SEND_BUDGET = 25  # after this many seconds of a timer run no new message is started (one may take ~20 s)
 MAX_PER_TICK = 6
 SERVICE_GRACE = 120  # a restart or an apply takes the core down for seconds: not an alert
@@ -85,7 +88,7 @@ def info():
             "events": s.get("events") if isinstance(s.get("events"), list) else list(EVENTS),
             "quiet": s.get("quiet") or "", "api": s.get("api") or "", "all_events": list(EVENTS),
             "last_error": st.get("error"), "last_sent": st.get("sent_at"),
-            "bot_name": s.get("bot_name") or "", "chat_name": s.get("chat_name") or ""}
+            "way": _last_way()[0], "bot_name": s.get("bot_name") or "", "chat_name": s.get("chat_name") or ""}
 
 
 def _clean_api(v):
@@ -119,12 +122,7 @@ def save(token=None, chat_id=None, events=None, quiet=None, api=None):
             s["token"] = token
             s["bind_code"] = _new_code()
             s.pop("bot_name", None)
-            try:  # 0.4.8: the bot's @name, so the panel can say which bot to open; not a reason to refuse
-                me = _call("getMe", s=s)
-                if isinstance(me, dict) and re.match(r"^[A-Za-z0-9_]{5,32}$", str(me.get("username") or "")):
-                    s["bot_name"] = me["username"]
-            except UnikopError:
-                pass
+            _ask_name(s)
             _write_state({})  # a new bot: the state is noted again, not sent
     if chat_id is not None:
         chat_id = str(chat_id).strip()
@@ -151,6 +149,16 @@ def save(token=None, chat_id=None, events=None, quiet=None, api=None):
     core.write_atomic(path(), json.dumps(s, ensure_ascii=False) + "\n", 0o600)
     _retry_now()
     return info()
+
+
+def _ask_name(s):
+    """0.4.8: the bot's @name, so the panel can say which bot to open; not a reason to refuse."""
+    try:
+        me = _call("getMe", s=s)
+        if isinstance(me, dict) and re.match(r"^[A-Za-z0-9_]{5,32}$", str(me.get("username") or "")):
+            s["bot_name"] = me["username"]
+    except UnikopError:
+        pass
 
 
 def _retry_now(sent=False, clear=False):
@@ -194,25 +202,64 @@ def _quiet_now(quiet, now):
     return a <= hour < b if a < b else hour >= a or hour < b
 
 
+def _way_path():
+    return os.path.join(core.P.run, "notify-way")
+
+
+def _last_way():
+    """("direct" | "lists" | "server", the server's tag or None): what the last answered request went
+    through; (None, None) before one did."""
+    try:
+        with open(_way_path(), encoding="utf-8") as f:
+            way, _, tag = f.read().strip().partition(" ")
+        return (way, tag or None) if way in ("direct", "lists", "server") else (None, None)
+    except (OSError, ValueError):
+        return None, None
+
+
+def _ways():
+    """((name, server), context manager of an opener) of each way to Telegram; the one that worked last goes first,
+    or a blocked direct way would cost every message its timeout."""
+    def direct():
+        yield ("direct", None), contextlib.nullcontext(urllib.request.build_opener(core._HttpsOnlyRedirects))
+
+    def lists():
+        try:
+            via = core._proxy_opener()
+        except Exception:  # no running core: only the direct way
+            via = None
+        if via is not None:
+            yield ("lists", None), contextlib.nullcontext(via)
+
+    def server():
+        try:
+            tags = list(core.working_servers()) if core.service_state() == "active" else []
+        except Exception:
+            tags = []
+        tags.sort(key=lambda tag: tag != last[1])
+        for tag in tags[:WAY_SERVERS]:
+            yield ("server", tag), core.through_server(tag, wait=5)
+    order = [direct, lists, server]
+    last = _last_way()
+    order.sort(key=lambda way: way.__name__ != last[0])
+    for way in order:
+        yield from way()
+
+
 def _call(method, body=None, s=None, timeout=10):
-    """One Bot API request: directly, then through «Скачивать через секцию» if the core has that way."""
+    """One Bot API request: directly, through «Скачивать через секцию», through a section's server."""
     s = s or settings()
     if not s.get("token"):
         raise UnikopError(tr("уведомления не настроены: нет токена бота"))
     url = "%s/bot%s/%s" % (s.get("api") or API, s["token"], method)
     data = json.dumps(body or {}).encode()
-    openers = [urllib.request.build_opener(core._HttpsOnlyRedirects)]
-    try:
-        via = core._proxy_opener()
-    except Exception:  # no running core: only the direct way
-        via = None
-    if via is not None:
-        openers.append(via)
-    last = None
-    for op in openers:
+    last, t0 = None, time.monotonic()
+    for name, way in _ways():
+        if time.monotonic() - t0 > CALL_BUDGET:
+            break
         req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
         try:
-            with op.open(req, timeout=timeout) as resp:
+            with way as op, op.open(req, timeout=timeout) as resp:
                 answer = json.loads(resp.read(1024 * 1024).decode("utf-8"))
         except urllib.error.HTTPError as exc:
             # Telegram's own answer (a wrong token, chat, a bot not started): no other way changes it
@@ -222,7 +269,10 @@ def _call(method, body=None, s=None, timeout=10):
                 desc = None
             raise UnikopError(tr("Telegram ответил %s: %s") % (exc.code, str(desc or "—")[:200].replace(s["token"], "…")))
         except urllib.error.URLError as exc:  # no connection: the request did not reach Telegram
-            last = getattr(exc, "reason", exc)
+            last = last or getattr(exc, "reason", exc)
+            continue
+        except UnikopError as exc:  # the way itself is not there: a speed test runs, the core restarts
+            last = last or exc
             continue
         except Exception as exc:
             # 0.4.8: cut mid-answer, a broken middlebox, not JSON. The message may have gone out already:
@@ -233,6 +283,12 @@ def _call(method, body=None, s=None, timeout=10):
             continue
         if not isinstance(answer, dict):
             raise UnikopError(tr("Telegram ответил не так, как ожидалось — проверьте адрес Bot API"))
+        if name != _last_way():
+            try:
+                os.makedirs(core.P.run, mode=0o700, exist_ok=True)
+                core.write_atomic(_way_path(), " ".join(filter(None, name)) + "\n")
+            except OSError:
+                pass
         return answer.get("result")
     # never the URL: it holds the token
     raise UnikopError(tr("нет связи с Telegram: %s") % str(last or "—").replace(s["token"], "…"))
@@ -279,6 +335,8 @@ def find_chat():
         who = chat.get("title") or " ".join(str(x) for x in (chat.get("first_name"), chat.get("last_name")) if x) or chat.get("username")
         s["chat_id"], s["chat_name"] = str(chat["id"]), str(who or "")[:64]
         s["bind_code"] = _new_code()  # used once: the next «Найти чат заново» asks for a new one
+        if not s.get("bot_name"):  # 0.5.11: Telegram did not answer when the token was saved
+            _ask_name(s)
         core.write_atomic(path(), json.dumps(s, ensure_ascii=False) + "\n", 0o600)
         # 0.4.8: the panel suggests this button for «chat not found»: the old error and pause go with the old chat
         _retry_now(clear=True)

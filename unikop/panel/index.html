@@ -1205,6 +1205,7 @@ html.shot :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),text
 .ntf-steps{margin:8px 0 14px;padding-left:20px}
 .ntf-steps li{margin:4px 0}
 .ntf-events{display:grid;gap:6px;margin:0 0 16px}
+.ntf .toolbar+.ntf-more{margin-top:16px}
 .ntf-more{margin:4px 0 14px}
 .ntf-more>summary{cursor:pointer}
 .upd-source{border-top:1px solid var(--border);margin-top:14px;padding-top:10px}
@@ -1303,6 +1304,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 " · секции выбирают их в шаге «Куда отправлять»": " · sections pick them in the \"Where to send\" step",
 " · снова активны и оставлены: ": " · active again and kept: ",
 " · цель не ответила": " · the target did not answer",
+" · через VPN": " · through VPN",
 " · через sing-box-forkop": " · via sing-box-forkop",
 " в ": " at ",
 " в «": " to \"",
@@ -1962,7 +1964,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Нет маршрута до адреса": "No route to the address",
 "Нет ответа": "No answer",
 "Нет рукопожатия": "No handshake",
-"Нет связи с Telegram. Если он недоступен у провайдера, задайте «Скачивать через секцию» или свой адрес Bot API ниже.": "Cannot reach Telegram. If your provider blocks it, set \"Download through section\" or your own Bot API address below.",
+"Нет связи с Telegram: роутер не достучался ни напрямую, ни через серверы секций. Проверьте страницу «Серверы» или задайте свой адрес Bot API (внизу карточки).": "Cannot reach Telegram: neither directly nor through the sections' servers. Check the \"Servers\" page or set your own Bot API address (at the bottom of the card).",
 "Нет связи с роутером": "No connection to the router",
 "Нет связи с роутером. Проверьте сеть и нажмите «Повторить».": "No connection to the router. Check the network and click \"Retry\".",
 "Нет связи с этой сетью: проверьте подключение роутера или IPv6.": "That network is unreachable: check the router's uplink or IPv6.",
@@ -2299,6 +2301,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Роутер работает с новой конфигурацией. Проверьте «Трафик», что всё идёт как ожидалось.": "The router runs the new config. Check \"Traffic\" that everything flows as expected.",
 "Роутер раз в 10 секунд смотрит открытые соединения и складывает их по устройствам и минутам; график — средняя скорость за 5 минут, «сейчас» — последний замер. Мини-графики в таблице в одном масштабе. Соединение короче 10 секунд может не попасть в цифры.": "Every 10 seconds the router looks at open connections and adds them up by device and minute; the chart is the average speed over 5 minutes, \"now\" is the latest sample. The mini charts in the table share one scale. A connection shorter than 10 seconds may be missed.",
 "Роутер сам в сети — значит, дело в новой конфигурации. Через ": "The router itself is online, so the new configuration is to blame. In ",
+"Роутер сам ищет путь: напрямую, через секцию из «Скачивать через секцию» (если задана), через серверы ваших секций. Дальше пишет тем, который сработал. Ещё можно указать свой адрес Bot API (прокси к api.telegram.org).": "The router finds a way itself: directly, through the section of \"Download through section\" (if set), through your sections' servers. After that it uses the one that worked. You can also give your own Bot API address (a proxy to api.telegram.org).",
 "Роутер скачивает тестовый файл Cloudflare через этот сервер около 8 секунд — на это время канал занят. Скорость устройства может отличаться: Wi-Fi и сам сервер тоже ограничивают.": "The router downloads a Cloudflare test file through this server for about 8 seconds — the line is busy meanwhile. A device's speed may differ: Wi-Fi and the server itself limit it too.",
 "Сайт или IP-адрес": "Site or IP address",
 "Сайт, IP, устройство": "Site, IP, device",
@@ -2429,7 +2432,6 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Сначала «Готово» (Ctrl+Enter) в этой панели.": "First \"Done\" (Ctrl+Enter) in this panel.",
 "Сначала нажмите «Готово»: дублируется сохранённая секция.": "Click \"Done\" first: the saved section is what gets duplicated.",
 "Сначала посмотреть изменения": "Review the changes first",
-"Сначала роутер пишет напрямую, затем — через секцию из «Скачивать через секцию» (Настройки → Маршрутизация), если она задана. Ещё можно указать свой адрес Bot API (прокси к api.telegram.org).": "The router writes directly first, then through the section of \"Download through section\" (Settings → Routing), if one is set. You can also give your own Bot API address (a proxy to api.telegram.org).",
 "Сначала создайте секции и нажмите «Применить».": "First create sections and press Apply.",
 "Сначала сохраните или отмените изменения": "Save or discard your changes first",
 "Сначала сохраните точку входа: «Точки входа» → «Добавить», затем «Применить».": "First save an entry point: Entry points → Add, then Apply.",
@@ -3335,6 +3337,7 @@ const q = (name) => T("«") + name + T("»");
 function plainError(msg) {
   const m = String(msg || "");
   const rules = [
+    [/нет связи с Telegram|cannot reach Telegram/i, T("Нет связи с Telegram: роутер не достучался ни напрямую, ни через серверы секций. Проверьте страницу «Серверы» или задайте свой адрес Bot API (внизу карточки).")],
     [/Clash API.*(refused|reset|unreachable|disconnected|closed|timed? ?out)/i, T("Ядро не отвечает: служба unikop запускается или упала.")],
     [/Tunnel connection failed|Connection refused|timed? ?out|Name or service not known|getaddrinfo|Network is unreachable|No route to host|urlopen error/i,
       T("Роутер не достучался до сервера: адрес недоступен с роутера или закрыт сетью.")],
@@ -7302,7 +7305,7 @@ function ntfError(e) {
   if (/chat not found|bot was kicked|not a member|can.t initiate conversation/i.test(e)) return T("Чат недоступен боту. Нажмите «Найти чат заново» и отправьте боту новый код.");
   if (/\b401\b|unauthorized/i.test(e)) return T("Telegram не принимает токен: бота удалили или токен сменили. Нажмите «Другой бот» и вставьте новый токен.");
   if (/\b429\b|too many requests/i.test(e)) return T("Telegram просит подождать: сообщения уйдут чуть позже сами.");
-  if (/нет связи с Telegram|cannot reach Telegram/i.test(e)) return T("Нет связи с Telegram. Если он недоступен у провайдера, задайте «Скачивать через секцию» или свой адрес Bot API ниже.");
+  if (/нет связи с Telegram|cannot reach Telegram/i.test(e)) return plainError(e).text;
   return T("Последнее не отправилось: ") + plainError(e).text;
 }
 async function ntfAction(path, body, busy, fields) {
@@ -7351,6 +7354,12 @@ function notifyCard() {
         d.set ? btn(T("Отмена"), () => { draftDone("ntf-token"); N.tokenEdit = false; render(); }) : null));
     return card(title, null, null, body);
   }
+  const blocked = () => {
+    const url = draftInput("ntf-api", d.api, { type: "url", placeholder: "https://api.telegram.org", spellcheck: "false" });
+    return h("details", { class: "ntf-more", open: N.moreOpen || null, ontoggle: (e) => { N.moreOpen = e.currentTarget.open; } }, h("summary", {}, T("Если Telegram недоступен")),
+      h("p", { class: "hint" }, T("Роутер сам ищет путь: напрямую, через секцию из «Скачивать через секцию» (если задана), через серверы ваших секций. Дальше пишет тем, который сработал. Ещё можно указать свой адрес Bot API (прокси к api.telegram.org).")),
+      field(T("Адрес Bot API"), url), h("div", { class: "toolbar" }, btn(T("Сохранить"), () => ntfAction("", { api: url.value }, "api", ["ntf-api"]), "", "ntf-api-save", "api")));
+  };
   const bindStep = (again) => {
     const link = d.bot_name ? "https://t.me/" + d.bot_name + "?start=" + d.code : null;
     const found = (r) => { N.rebind = false; toast(T("Чат найден: ") + r.found.name, "ok"); render(); focusKey("ntf-test"); };
@@ -7375,7 +7384,7 @@ function notifyCard() {
           : btn(T("Другой бот"), () => { N.tokenEdit = true; render(); focusKey("ntf-token"); }))];
   };
   if (!d.chat_id || N.rebind) {
-    body.append(...bindStep(!!d.chat_id));
+    body.append(...bindStep(!!d.chat_id), blocked());
     return card(title, null, null, body);
   }
   const events = new Set(d.events || []);
@@ -7385,6 +7394,7 @@ function notifyCard() {
     h("p", { class: "ntf-who" }, h("span", { class: "dot " + (err ? "warn" : "ok"), "aria-hidden": "true" }), " ",
       err ? T("Сообщения не доходят") : T("Включено"), " · ", T("чат "), d.chat_name ? q(d.chat_name) : h("code", {}, d.chat_id),
       d.bot_name ? [T(" · бот "), h("a", { href: "https://t.me/" + d.bot_name, target: "_blank", rel: "noopener" }, "@" + d.bot_name)] : null,
+      ["lists", "server"].includes(d.way) ? T(" · через VPN") : null,
       d.last_sent ? h("span", { class: "muted" }, " · " + T("последнее сообщение ") + fmtAgo(d.last_sent)) : null),
     err ? h("div", { class: "svc-warn" }, h("span", { class: "grow" }, err)) : null,
     h("div", { class: "toolbar wrap" }, btn(T("Отправить проверку"), async () => { if (await ntfAction("test", {}, "test")) toast(T("Отправлено — проверьте Telegram"), "ok"); }, "", "ntf-test", "test"),
@@ -7395,12 +7405,7 @@ function notifyCard() {
       toggle(events.has(k), (v) => setEvents(k, v), { inLabel: true }), label()))),
     field(T("Тихие часы"), select(d.quiet || "", NTF_QUIET.map(([v, t]) => ({ v, t: t() })), { "data-focus-key": "ntf-quiet", onchange: (e) => ntfAction("", { quiet: e.target.value }, "quiet") }),
       T("Сообщения приходят и ночью, но без звука.")),
-    h("details", { class: "ntf-more", open: N.moreOpen || null, ontoggle: (e) => { N.moreOpen = e.currentTarget.open; } }, h("summary", {}, T("Если Telegram недоступен")),
-      h("p", { class: "hint" }, T("Сначала роутер пишет напрямую, затем — через секцию из «Скачивать через секцию» (Настройки → Маршрутизация), если она задана. Ещё можно указать свой адрес Bot API (прокси к api.telegram.org).")),
-      (() => {
-        const api = draftInput("ntf-api", d.api, { type: "url", placeholder: "https://api.telegram.org", spellcheck: "false" });
-        return [field(T("Адрес Bot API"), api), h("div", { class: "toolbar" }, btn(T("Сохранить"), () => ntfAction("", { api: api.value }, "api", ["ntf-api"]), "", "ntf-api-save", "api"))];
-      })()),
+    blocked(),
     N.ask === "off" ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Отключить уведомления?") },
       h("p", {}, h("b", {}, T("Отключить уведомления?")), " ", T("Токен бота удалится с роутера.")),
       h("div", { class: "toolbar" }, h("button", { class: "btn danger", type: "button", "data-focus-key": "ntf-off-yes", onclick: () => { N.ask = null; ntfAction("", { token: "" }, "off"); } }, T("Отключить")),

@@ -2307,12 +2307,7 @@ def speed_test(tag, seconds=SPEED_SECONDS):
     sel = clash("/proxies/" + urllib.parse.quote(SPEED_TAG, safe=""))
     if tag != "direct" and tag not in (sel.get("all") or []):
         raise UnikopError(tr("сервера %s нет в работающей конфигурации — нажмите «Применить» и попробуйте снова") % tag)
-    if not _speed_lock.acquire(blocking=False):
-        raise UnikopError(tr("уже идёт замер — дождитесь его"))
-    try:
-        clash("/proxies/" + urllib.parse.quote(SPEED_TAG, safe=""), "PUT", {"name": tag})
-        proxy = "http://%s:%d" % (core_host(), SPEED_PORT)
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+    with through_server(tag) as opener:
         req = urllib.request.Request(SPEED_URL % SPEED_BYTES, headers={"User-Agent": "unikop"})
         t0 = time.monotonic()
         got, first = 0, None
@@ -2336,12 +2331,61 @@ def speed_test(tag, seconds=SPEED_SECONDS):
         took = max(1e-3, time.monotonic() - (first or t0))
         return {"tag": tag, "bytes": got, "seconds": round(took, 2), "mbps": round(got * 8 / took / 1e6, 1),
                 "ttfb_ms": round(((first or t0) - t0) * 1000)}
+
+
+@contextlib.contextmanager
+def through_server(tag, wait=0):
+    """A urllib opener whose requests leave through one server of the running config, while the context is
+    open. 0.5.11: Telegram alerts use it too, from the timer's process as well as the panel's: a file lock,
+    or one would switch the selector under the other. wait: seconds to wait for the other one."""
+    until = time.monotonic() + wait
+    if not _speed_lock.acquire(timeout=wait) if wait else not _speed_lock.acquire(blocking=False):
+        raise UnikopError(tr("уже идёт замер — дождитесь его"))
+    try:
+        os.makedirs(P.run, mode=0o700, exist_ok=True)
+        with open(os.path.join(P.run, "speed.lock"), "a") as f:
+            while True:
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except OSError:
+                    if time.monotonic() >= until:
+                        raise UnikopError(tr("уже идёт замер — дождитесь его"))
+                    time.sleep(0.2)
+            try:
+                clash("/proxies/" + urllib.parse.quote(SPEED_TAG, safe=""), "PUT", {"name": tag})
+                proxy = "http://%s:%d" % (core_host(), SPEED_PORT)
+                yield urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}),
+                                                  _HttpsOnlyRedirects)
+            finally:
+                try:
+                    clash("/proxies/" + urllib.parse.quote(SPEED_TAG, safe=""), "PUT", {"name": "direct"})
+                except UnikopError:
+                    pass
     finally:
-        try:
-            clash("/proxies/" + urllib.parse.quote(SPEED_TAG, safe=""), "PUT", {"name": "direct"})
-        except UnikopError:
-            pass
         _speed_lock.release()
+
+
+def working_servers():
+    """0.5.11: servers to reach something the provider blocks, best first: the one each section uses now
+    (sections in their order, those whose server does not answer last), then the other servers."""
+    proxies = clash("/proxies").get("proxies") or {}
+    usable = [t for t in (proxies.get(SPEED_TAG) or {}).get("all") or [] if t != "direct"]
+    try:
+        rules = ((read_json(P.run_config, {}) or {}).get("route") or {}).get("rules") or []
+    except (UnikopError, AttributeError):
+        rules = []
+    health, good, bad = failover_health(), [], []
+    for r in rules:
+        tag = target = re.sub(r"^fo:", "", str(r.get("outbound") or ""))
+        for _ in range(5):  # a group's choice may be a group: fb: → ut: → the server
+            now = (proxies.get(tag) or {}).get("now")
+            if not now:
+                break
+            tag = now
+        if tag in usable and tag not in good + bad:
+            (bad if health.get(target) == "down" else good).append(tag)
+    return good + [t for t in usable if t not in good + bad] + bad
 
 
 def core_host():
