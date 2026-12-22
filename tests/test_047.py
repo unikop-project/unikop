@@ -219,7 +219,7 @@ class ApplyCheck(unittest.TestCase):
         core.load_config = lambda: self.cfg_saved
         core.applied_config = lambda: {"v": "new"}
 
-        def save_snapshot(cfg):
+        def save_snapshot(cfg, draft=False):
             self.snaps.append(cfg)
             return "333"
         core.save_snapshot = save_snapshot

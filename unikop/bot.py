@@ -1,8 +1,8 @@
 """0.6.0: the Telegram bot answers its chat: charts of what the router knows, with buttons under them.
 
 Runs in the panel API service, beside the history it draws from. One long getUpdates at a time; only the
-chat bound in the panel is answered, everybody else gets silence. It only shows: nothing on the router can
-be changed from the chat. One message is one screen: a button redraws it in place (editMessageMedia).
+chat bound in the panel is answered, everybody else gets silence. It only shows, unless «Управление из
+чата» is on (0.7.0, botctl.py). One message is one screen: a button redraws it in place (editMessageMedia).
 
 Where Telegram is blocked, the open request goes through the VPN by the bot's own inbound (core.bot_way);
 before the first «Применить» after the update there is none, and the panel says so.
@@ -14,13 +14,14 @@ import sys
 import threading
 import time
 
-from . import charts, core, notify
+from . import botctl, charts, core, notify
 from .core import UnikopError
 from .i18n import set_language, tr
 
 POLL = 25        # seconds Telegram holds a request with nothing to say
 CONFLICT = 900   # another program reads the same bot: how long to leave it alone, at most
 STALE = 600      # a command older than this waited out an outage: not answered
+RETRY = 5        # times the outcome of an action is said, 3 s apart
 IDLE = 3         # how soon settings saved in the panel are noticed
 MAX_ROWS = 8
 MAX_SERVERS = 6
@@ -337,7 +338,7 @@ def card(tab, period, now, theme):
 
 # ---------------------------------------------------------------- the chat
 
-def keyboard(tab, period="day", fresh=False):
+def keyboard(tab, period="day", fresh=False, control=False):
     """fresh: under an alert: a button there sends a new message, the alert stays as it was."""
     c = "n" if fresh else "c"
     names = {"status": tr("Статус"), "traffic": tr("Трафик"), "servers": tr("Серверы"), "devices": tr("Устройства"), "subs": tr("Подписки")}
@@ -348,23 +349,26 @@ def keyboard(tab, period="day", fresh=False):
         spans = {"day": tr("Сутки"), "week": tr("Неделя"), "month": tr("Месяц")}
         rows.insert(0, [{"text": ("✓ " if p == period else "") + spans[p], "callback_data": "%s:%s:%s" % (c, tab, p)} for p in PERIODS])
     rows[-1].append({"text": "🔄 " + tr("Обновить"), "callback_data": "%s:%s:%s" % (c, tab, period)})
+    if control:
+        rows.append([{"text": "🎛 " + tr("Управление"), "callback_data": "x:new" if fresh else "x:menu"}])
     return rows
 
 
 COMMANDS = {"start": "status", "menu": "status", "status": "status", "traffic": "traffic", "servers": "servers",
-            "devices": "devices", "subs": "subs"}
+            "devices": "devices", "subs": "subs", "control": "control"}
 
 
-def commands():
+def commands(control=False):
     return [{"command": c, "description": d} for c, d in (
         ("status", tr("Что с VPN сейчас")), ("traffic", tr("Трафик по часам, дням и секциям")),
-        ("servers", tr("Задержка и отказы серверов")), ("devices", tr("Кто сколько скачал")), ("subs", tr("Остаток и срок подписок")))]
+        ("servers", tr("Задержка и отказы серверов")), ("devices", tr("Кто сколько скачал")), ("subs", tr("Остаток и срок подписок"))) + ((("control", tr("Сервер, скорость, пауза, перезапуск")),) if control else ())]
 
 
 def parse(update, s):
     """What the chat wants: ("show", tab, period, None) for a command, ("redraw", tab, period, message id) for
     a button, None for everything else. Only the bound chat is heard, and no channel: any subscriber can press a
-    button there, and the answer would be for all of them."""
+    button there, and the answer would be for all of them. 0.7.0: ("control", operation, arguments, message
+    id) for what changes something, from the owner's private chat only."""
     cq = update.get("callback_query")
     msg = (cq.get("message") if isinstance(cq, dict) else update.get("message") or update.get("channel_post")) or {}
     chat = msg.get("chat") if isinstance(msg, dict) and isinstance(msg.get("chat"), dict) else {}
@@ -373,6 +377,12 @@ def parse(update, s):
     if not ours or chat.get("type") == "channel":
         return None
     if isinstance(cq, dict):
+        m = botctl.DATA_RE.match(str(cq.get("data") or ""))
+        if m:
+            if not msg.get("message_id") or chat.get("type") != "private":
+                return None
+            at = None if m.group(1) in botctl.ALERT else msg["message_id"]  # under an alert: the alert stays as it was
+            return ("control",) + ((m.group(1), m.groups()[1:]) if botctl.allowed(s, chat, cq.get("from")) else ("off", ())) + (at,)
         m = re.match(r"^([cn]):(\w+):(\w+)$", str(cq.get("data") or ""))
         if not (m and m.group(2) in TABS and m.group(3) in PERIODS and msg.get("message_id")):
             return None
@@ -389,13 +399,18 @@ def parse(update, s):
         if chat.get("type") != "private" or not text:
             return None
         tab = "status"  # in a private chat any word opens the menu
+    if tab == "control":
+        if chat.get("type") != "private":
+            return None
+        return "control", "new" if botctl.allowed(s, chat, msg.get("from")) else "off", (), None
     return "show", tab, "day", None
 
 
 class Bot:
     def __init__(self):
         self.token, self.offset, self.ok, self.fails = None, None, False, 0
-        self.named, self.conflicts = False, 0
+        self.named, self.conflicts = None, 0
+        self.unsaid = None  # 0.7.0: the outcome of an action Telegram has not taken yet
 
     def step(self):
         """One look at Telegram. Returns the seconds to wait before the next."""
@@ -407,7 +422,7 @@ class Bot:
         set_language(core.configured_language())
         if s["token"] != self.token:
             self.token, self.offset, self.ok, self.fails = s["token"], None, False, 0
-            self.named, self.conflicts = False, 0
+            self.named, self.conflicts = None, 0
             STATE.update(codes=[], listening=None)
         # After a failure a short question first: a dead way would eat the whole long one again. Not after a
         # conflict: a short one goes through between the other program's, and takes its messages.
@@ -430,13 +445,15 @@ class Bot:
         if updates:
             self.offset = max(u["update_id"] for u in updates) + 1
         if fresh.get("token") == s["token"] and notify.menu_on(fresh):
+            self.say_late(fresh)
             self.answer(updates, fresh)
-            if not self.named:  # only once its messages are ours: another program's bot keeps its own menu
-                self.named = True
+            names = commands(notify.control_on(fresh))
+            if self.named != names:  # only once its messages are ours: another program's bot keeps its own menu
                 try:
-                    notify._call("setMyCommands", {"commands": commands()}, s, own=True)
+                    notify._call("setMyCommands", {"commands": names}, s, own=True)
+                    self.named = names
                 except UnikopError:
-                    self.named = False
+                    pass
         # a proxy that does not hold the question would be asked without a pause
         return 3 if hold and not updates and time.monotonic() - t0 < 1 else 0
 
@@ -451,7 +468,7 @@ class Bot:
         return min(60, 5 * 2 ** min(self.fails - 1, 4))
 
     def answer(self, updates, s):
-        code, wants = str(s.get("bind_code") or ""), {}
+        code, wants, sure = str(s.get("bind_code") or ""), {}, []
         for u in updates:
             msg = u.get("message") or u.get("channel_post")
             if isinstance(msg, dict) and notify.CODE_RE.match(code) and notify._code_in(msg.get("text"), code):
@@ -461,34 +478,101 @@ class Bot:
             if isinstance(cq, dict) and want:
                 try:  # the button stops spinning at once; drawing takes a moment more
                     notify._call("answerCallbackQuery", {"callback_query_id": str(cq.get("id"))}, s, own=True)
+                except notify.TelegramRefused as exc:
+                    # 0.7.0: a tap has no date of its own; one that waited out an outage changes nothing
+                    if want[0] == "control" and ("too old" in str(exc) or "invalid" in str(exc)):
+                        want = ("control", "old", (), want[3])
                 except UnikopError:
-                    pass
+                    if want[0] == "control" and want[1] in botctl.ACTS:
+                        want = ("control", "old", (), want[3])  # cannot tell how old it is
             if not want or (isinstance(msg, dict) and time.time() - (msg.get("date") or time.time()) > STALE):
                 continue
-            wants.pop(want[3], None)
-            wants[want[3]] = want  # tapped several times while one was drawn: only the last counts
-        for _, tab, period, message in wants.values():
+            if want[:2] == ("control", "do"):
+                sure.append(want)  # confirmed: a later tap on something else does not take it back
+                continue
+            place = (want[0] == "control", want[3])
+            wants.pop(place, None)
+            wants[place] = want  # tapped several times while one was drawn: only the last counts
+        for kind, what, more, message in sure + list(wants.values()):
             try:
-                self.show(s, tab, period, message)
+                if kind == "control":
+                    now = notify.settings()  # an action takes a while: turned off in the panel, or another chat, meanwhile
+                    if (now.get("token"), now.get("chat_id")) != (s["token"], s["chat_id"]):
+                        return
+                    if not notify.control_on(now):
+                        what, more = "off", ()
+                    self.control(now, what, more, message)
+                else:
+                    self.show(s, what, more, message)
             except UnikopError as exc:
                 print("telegram: %s" % exc, file=sys.stderr)
 
     def show(self, s, tab, period, message=None):
         png, text = card(tab, period, time.time(), notify.theme(s))
-        chat, keys = s["chat_id"], {"inline_keyboard": keyboard(tab, period)}
+        self.put(s, message, text, keyboard(tab, period, control=notify.control_on(s)), png)
+
+    @staticmethod
+    def put(s, message, text, keys, png=None):
+        """A screen: in place of the message, or as a new one. Without a picture the one there stays."""
+        chat, keys = {"chat_id": s["chat_id"]}, {"inline_keyboard": keys}
         try:
             if message:
+                at = dict(chat, message_id=message, reply_markup=keys)
                 media = {"type": "photo", "media": "attach://photo", "caption": notify.clip(text)}
-                try:
-                    return notify._call("editMessageMedia", {"chat_id": chat, "message_id": message, "media": media,
-                                                             "reply_markup": keys}, s, 20, photo=png, own=True)
-                except notify.TelegramRefused as exc:
-                    if "not modified" in str(exc):
-                        return None
-                    # deleted meanwhile, or too old to change: a new one
-            return notify._call("sendPhoto", {"chat_id": chat, "caption": notify.clip(text), "reply_markup": keys}, s, 20, photo=png, own=True)
+                tries = [("editMessageMedia", {"media": media})] if png else \
+                    [("editMessageCaption", {"caption": notify.clip(text)}), ("editMessageText", {"text": text})]
+                for method, what in tries:
+                    try:
+                        return notify._call(method, dict(at, **what), s, 20, photo=png, own=True)
+                    except notify.TelegramRefused as exc:
+                        if "not modified" in str(exc):
+                            return None
+                        # deleted meanwhile, too old to change, or words alone with no caption: a new one
+            if png:
+                return notify._call("sendPhoto", dict(chat, caption=notify.clip(text), reply_markup=keys), s, 20, photo=png, own=True)
         except UnikopError:  # a line too weak for the picture, or no pictures allowed in the chat: its words
-            return notify._call("sendMessage", {"chat_id": chat, "text": text, "reply_markup": keys}, s, own=True)
+            if not png:
+                raise
+        return notify._call("sendMessage", dict(chat, text=text, reply_markup=keys), s, own=True)
+
+    def control(self, s, op, args, message):
+        """0.7.0: a button or a command that changes something (botctl.py)."""
+        if op == "do" and args and args[0] in botctl.DONE:
+            return None
+        self.unsaid = None
+        if op in botctl.BUSY:
+            try:
+                sent = self.put(s, message, botctl.BUSY[op](), [])
+                message = message or (sent.get("message_id") if isinstance(sent, dict) else None)
+            except UnikopError:
+                pass
+        text, keys, tab = botctl.screen(op, *args)
+        try:
+            png = card(tab, "day", time.time(), notify.theme(s))[0] if tab else None
+        except Exception:
+            png = None
+        for i in range(RETRY):  # the way to Telegram may have just been restarted
+            try:
+                return self.put(s, message, text, keys, png)
+            except notify.TelegramRefused:
+                raise
+            except UnikopError as exc:
+                if i == RETRY - 1:
+                    if op in botctl.ACTS or op == "do":
+                        self.unsaid = ((s["token"], s["chat_id"]), time.monotonic() + STALE, message, text, keys)
+                    raise
+                time.sleep(getattr(exc, "wait", 3))
+
+    def say_late(self, s):
+        """What an action came to, once Telegram answers again."""
+        late, self.unsaid = self.unsaid, None
+        if late and late[0] == (s["token"], s.get("chat_id")) and time.monotonic() < late[1]:
+            try:
+                self.put(s, *late[2:])
+            except notify.TelegramRefused:
+                pass
+            except UnikopError:
+                self.unsaid = late
 
 
 def _seen():

@@ -462,7 +462,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send(200, notify.info())
 
     def h_post_notify(self, rest):
-        """{"token"?, "chat_id"?, "events"?, "quiet"?, "api"?, "menu"?, "theme"?} | find-chat | test | summary | names {"names": {ip: name}}"""
+        """{"token"?, "chat_id"?, "events"?, "quiet"?, "api"?, "menu"?, "theme"?, "control"?} | find-chat | test | summary | names {"names": {ip: name}}"""
         from . import notify
         if rest == ["find-chat"]:
             found = notify.find_chat()
@@ -477,7 +477,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.fail(404, tr("не найдено"))
         b = self.body()
         self.send(200, notify.save(b.get("token"), b.get("chat_id"), b.get("events"), b.get("quiet"), b.get("api"),
-                                   b.get("menu"), b.get("theme")))
+                                   b.get("menu"), b.get("theme"), b.get("control")))
 
     def h_get_lists(self, rest):
         """The downloaded lists and rule sets of the running config: file, last attempt, next update."""

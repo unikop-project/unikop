@@ -53,6 +53,11 @@ WEEK = 7 * 86400
 TOP = 5
 
 
+class TelegramBusy(UnikopError):
+    """0.7.0: Telegram (or a proxy before it) answered that it cannot now: the same request later may do."""
+    wait = 3
+
+
 class TelegramRefused(UnikopError):
     """Telegram answered, with a refusal: no other way or later try of the same request changes it."""
 
@@ -96,7 +101,7 @@ def info():
             "events": s.get("events") if isinstance(s.get("events"), list) else list(EVENTS),
             "quiet": s.get("quiet") or "", "api": s.get("api") or "", "all_events": list(EVENTS),
             "last_error": st.get("error"), "last_sent": st.get("sent_at"),
-            "way": _last_way()[0], "menu": menu_on(s), "theme": theme(s), "bot_error": _bot_error(),
+            "way": _last_way()[0], "menu": menu_on(s), "control": control_on(s), "can_control": _private(s), "theme": theme(s), "bot_error": _bot_error(),
             # 0.6.0: its own way through the VPN is in the config from the next «Применить» on
             "need_apply": bool(tok and s.get("chat_id") and menu_on(s) and _last_way()[0] == "server" and not core.has_bot_way()), "bot_name": s.get("bot_name") or "", "chat_name": s.get("chat_name") or ""}
 
@@ -107,13 +112,28 @@ def menu_on(s):
     return s.get("menu") is True
 
 
-def _buttons(s):
+def _private(s):
+    """A chat with one person: its id is theirs. A group's or a channel's is negative or a @name."""
+    return bool(re.match(r"^[1-9]\d*$", str(s.get("chat_id") or "")))
+
+
+def control_on(s):
+    """0.7.0: the chat may change things on the router (botctl.py). Only when said so, and in a private chat."""
+    return s.get("control") is True and menu_on(s) and _private(s)
+
+
+def _buttons(s, key=""):
     """The keyboard under an alert. None in a channel, where any subscriber could press it; a chat with a
     negative id is one until «Найти чат» has said what it is."""
     from . import bot
     if not menu_on(s) or (not str(s.get("chat_id")).isdigit() and s.get("chat_type") not in ("group", "supergroup")):
         return None
-    return bot.keyboard("status", fresh=True)
+    rows = bot.keyboard("status", fresh=True, control=control_on(s))
+    if control_on(s):
+        from . import botctl
+        first = botctl.alert_row(key)
+        rows = [first] + rows if first else rows
+    return rows
 
 
 def theme(s):
@@ -135,7 +155,7 @@ def _clean_api(v):
     return v
 
 
-def save(token=None, chat_id=None, events=None, quiet=None, api=None, menu=None, theme=None):
+def save(token=None, chat_id=None, events=None, quiet=None, api=None, menu=None, theme=None, control=None):
     """None: keep. token "": remove everything (alerts off)."""
     s = settings()
     if token is not None:
@@ -153,6 +173,7 @@ def save(token=None, chat_id=None, events=None, quiet=None, api=None, menu=None,
             if s.get("token") and chat_id is None and token.split(":", 1)[0] != s["token"].split(":", 1)[0]:
                 s.pop("chat_id", None)
                 s.pop("chat_name", None)
+                s.pop("control", None)
             if not s.get("token"):
                 s.setdefault("menu", True)
             s["token"] = token
@@ -167,6 +188,7 @@ def save(token=None, chat_id=None, events=None, quiet=None, api=None, menu=None,
         if chat_id != s.get("chat_id"):
             s.pop("chat_name", None)
             s.pop("chat_type", None)
+            s.pop("control", None)  # 0.7.0: another chat, another person: said again
         s["chat_id"] = chat_id
     if events is not None:
         if not isinstance(events, list) or any(e not in EVENTS for e in events):
@@ -182,6 +204,14 @@ def save(token=None, chat_id=None, events=None, quiet=None, api=None, menu=None,
         s["api"] = _clean_api(api)
     if menu is not None:
         s["menu"] = bool(menu)
+        if not menu:
+            s.pop("control", None)  # 0.7.0: not back by itself with the menu
+    if control is not None:
+        if control is True and not menu_on(s):
+            raise UnikopError(tr("сначала включите «Отвечать на команды и кнопки»"))
+        if control is True and not _private(s):
+            raise UnikopError(tr("управлять можно только из личного чата с ботом: в группе кнопку нажмёт любой участник"))
+        s["control"] = control is True
     if theme is not None:
         if theme not in THEMES:
             raise UnikopError(tr("тема картинок: dark или light"))
@@ -323,10 +353,19 @@ def _call(method, body=None, s=None, timeout=10, photo=None, own=False):
         except urllib.error.HTTPError as exc:
             # Telegram's own answer (a wrong token, chat, a bot not started): no other way changes it
             try:
-                desc = json.loads(exc.read(4096).decode("utf-8")).get("description")
+                said = json.loads(exc.read(4096).decode("utf-8"))
+                desc = said.get("description")
             except Exception:
-                desc = None
-            raise TelegramRefused(tr("Telegram ответил %s: %s") % (exc.code, str(desc or "—")[:200].replace(s["token"], "…")))
+                said, desc = {}, None
+            text = tr("Telegram ответил %s: %s") % (exc.code, str(desc or "—")[:200].replace(s["token"], "…"))
+            if exc.code == 429 or exc.code >= 500:
+                busy = TelegramBusy(text)
+                try:
+                    busy.wait = min(30, max(1, int(said["parameters"]["retry_after"])))
+                except (KeyError, TypeError, ValueError):
+                    pass
+                raise busy
+            raise TelegramRefused(text)
         except urllib.error.URLError as exc:  # no connection: the request did not reach Telegram
             last = last or getattr(exc, "reason", exc)
             continue
@@ -400,12 +439,12 @@ def send_news(key, text, now=None, s=None, plain=False, asked=False):
         if clip(whole) != whole:  # more than fits under a picture: all the words first, then the picture
             send(text, now, s)
             try:
-                send_photo(png, text.split("\n")[0], now, s, _buttons(s))
+                send_photo(png, text.split("\n")[0], now, s, _buttons(s, key))
             except UnikopError:
                 pass
             return
         try:
-            return send_photo(png, text, now, s, _buttons(s))
+            return send_photo(png, text, now, s, _buttons(s, key))
         except TelegramRefused:
             pass
         except UnikopError:
@@ -448,6 +487,8 @@ def find_chat():
             continue
         s = settings()
         who = chat.get("title") or " ".join(str(x) for x in (chat.get("first_name"), chat.get("last_name")) if x) or chat.get("username")
+        if s.get("chat_id") != str(chat["id"]):
+            s.pop("control", None)  # 0.7.0
         s["chat_id"], s["chat_name"] = str(chat["id"]), str(who or "")[:64]
         s["chat_type"] = str(chat.get("type") or "")[:20]
         s["bind_code"] = _new_code()  # used once: the next «Найти чат заново» asks for a new one

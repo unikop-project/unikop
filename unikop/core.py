@@ -1253,12 +1253,13 @@ def save_and_apply(cfg=None, base=None, force_subs=False, log=print):
 SNAPSHOTS_KEEP = 10
 
 
-def save_snapshot(cfg, now=None):
+def save_snapshot(cfg, now=None, draft=False):
+    """draft: edits that were saved and never ran (0.7.0): kept to be opened, not to be gone back to."""
     now = int(now if now is not None else time.time())
     sid = str(now)
     while os.path.exists(os.path.join(P.snapshots, sid + ".json")):
         sid = str(int(sid) + 1)
-    write_atomic(os.path.join(P.snapshots, sid + ".json"), json.dumps({"at": now, "config": cfg}, ensure_ascii=False))
+    write_atomic(os.path.join(P.snapshots, sid + ".json"), json.dumps(dict({"at": now, "config": cfg}, **({"draft": True} if draft else {})), ensure_ascii=False))
     for old in list_snapshot_ids()[SNAPSHOTS_KEEP:]:
         try:
             os.unlink(os.path.join(P.snapshots, old + ".json"))
@@ -1758,6 +1759,25 @@ def _comparable(cfg):
         (cfg.get("settings") or {}).pop(k, None)
     cfg.pop("core", None)  # switched from the panel at once (use_core)
     return cfg
+
+
+def with_immediate(cfg, saved):
+    """0.7.0: an older config about to run again without anybody looking at it: what the panel switches at
+    once (the language, the core) stays as it is now."""
+    cfg = json.loads(json.dumps(cfg))
+    for k in IMMEDIATE_SETTINGS:
+        if k in (saved.get("settings") or {}):
+            cfg.setdefault("settings", {})[k] = saved["settings"][k]
+    if saved.get("core"):
+        cfg["core"] = saved["core"]
+    return cfg
+
+
+def snapshot_is_draft(sid):
+    try:
+        return bool(read_json(os.path.join(P.snapshots, sid + ".json")).get("draft"))
+    except (OSError, ValueError, AttributeError, UnikopError):
+        return False
 
 
 def config_pending(cfg=None):

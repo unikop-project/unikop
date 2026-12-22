@@ -448,16 +448,23 @@ function notifyCard() {
       toggle(events.has(k), (v) => setEvents(k, v), { inLabel: true }), label()))),
     field(T("Тихие часы"), select(d.quiet || "", NTF_QUIET.map(([v, t]) => ({ v, t: t() })), { "data-focus-key": "ntf-quiet", onchange: (e) => ntfAction("", { quiet: e.target.value }, "quiet") }),
       T("Сообщения приходят и ночью, но без звука.")),
-    // 0.6.0: the bot answers with charts; it changes nothing on the router
+    // 0.6.0: the bot answers with charts
     h("div", { class: "sub-h" }, T("Графики в чате")),
     h("div", { class: "ntf-events" }, h("label", { class: "checks" }, toggle(d.menu, async (v) => { if (await ntfAction("", { menu: v }, "menu")) toast(T("Сохранено"), "ok"); },
       { inLabel: true, key: "ntf-menu" }), T("Отвечать на команды и кнопки"))),
-    d.menu ? h("p", { class: "hint" }, T("Напишите боту /status — придёт карточка с кнопками: трафик, серверы, устройства, подписки. Отвечает только этому чату, в группе — всем её участникам; изменить что-либо на роутере из него нельзя."))
+    d.menu ? h("p", { class: "hint" }, T("Напишите боту /status — придёт карточка с кнопками: трафик, серверы, устройства, подписки. Отвечает только этому чату, в группе — всем её участникам."))
       : h("p", { class: "hint" }, T("Включите — и на /status бот пришлёт карточку с кнопками: трафик, серверы, устройства, подписки. Если сообщения этого бота читает ещё одна программа, заведите для unikop отдельного.")),
     d.menu && d.need_apply ? h("div", { class: "svc-warn" }, h("span", { class: "grow" }, T("Telegram доступен только через VPN, и боту нужен свой канал в нём. Нажмите «Применить» один раз — бот начнёт отвечать.")), applyNowButton(T("Применить")))
       : d.menu && d.bot_error ? h("div", { class: "svc-warn" }, h("span", { class: "grow" }, T("Бот пока не отвечает: "), ntfError(d.bot_error))) : null,
     field(T("Картинки"), select(d.theme || "dark", [{ v: "dark", t: T("Тёмные") }, { v: "light", t: T("Светлые") }], { "data-focus-key": "ntf-theme", onchange: (e) => ntfAction("", { theme: e.target.value }, "theme") }),
       T("В ответах бота, сводке за неделю и сообщениях о серверах.")),
+    // 0.7.0: off until said, and only in a private chat: whoever has the chat has the VPN
+    d.menu ? h("div", { class: "sub-h" }, T("Управление из чата")) : null,
+    d.menu ? h("div", { class: "ntf-events" }, h("label", { class: "checks" }, toggle(d.control, async (v) => { if (await ntfAction("", { control: v }, "control")) toast(T("Сохранено"), "ok"); },
+      { inLabel: true, key: "ntf-control", disabled: !d.can_control && !d.control }), T("Разрешить управлять VPN"))) : null,
+    d.menu ? h("p", { class: "hint" }, !d.can_control ? T("Доступно только в личном чате с ботом: в группе кнопку нажмёт любой участник.")
+      : T("По команде /control: сменить сервер секции, замерить скорость, пустить всё напрямую на время, перезапустить службу, вернуть прежнюю конфигурацию. Любой, кто откроет ваш Telegram, сможет сделать то же — включите в нём двухэтапную аутентификацию.")
+        + (d.api ? " " + T("Команды идут через ваш адрес Bot API: его владелец тоже сможет их отправлять.") : "")) : null,
     blocked(),
     N.ask === "off" ? h("div", { class: "svc-ask", role: "group", "aria-label": T("Отключить уведомления?") },
       h("p", {}, h("b", {}, T("Отключить уведомления?")), " ", T("Токен бота удалится с роутера.")),

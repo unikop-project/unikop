@@ -13,7 +13,7 @@ panel's server check after «Применить» shows it with a way to switch.
 The state is one file, run/applycheck.json:
   {"state": "checking" | "ok" | "failed" | "kept" | "rolled_back" | "rollback_failed",
    "at", "snapshot" (the config to go back to), "revision" (of the apply being checked),
-   "before", "after" (probe results), "failed" (["core", "dns"]), "deadline", "error", "bad" (snapshot
+   "broke" (0.7.0: the snapshot of the config taken back, whatever "bad" is), "before", "after" (probe results), "failed" (["core", "dns"]), "deadline", "error", "bad" (snapshot
    of the config taken back, so it can be opened again)}
 """
 import json
@@ -157,11 +157,11 @@ def rollback(st, reason="auto"):
             # «Открыть правки снова» opens them, not only the config taken back.
             saved, edits = core.load_config(), None
             if core._comparable(saved) != core._comparable(core.applied_config() or {}):
-                edits = core.save_snapshot(saved)
-            res = core.save_and_apply(core.snapshot(str(cur["snapshot"])), log=lambda *_: None)
+                edits = core.save_snapshot(saved, draft=True)
+            res = core.save_and_apply(core.with_immediate(core.snapshot(str(cur["snapshot"])), saved), log=lambda *_: None)
         except (UnikopError, OSError) as exc:
             return _write(dict(cur, state="rollback_failed", error=str(exc)[:300]))
-        return _write(dict(cur, state="rolled_back", by=reason, bad=edits or res.get("snapshot"),
+        return _write(dict(cur, state="rolled_back", by=reason, bad=edits or res.get("snapshot"), broke=res.get("snapshot"),
                            back_at=int(time.time())))
 
 
@@ -225,6 +225,27 @@ def rollback_now():
     if not st or st.get("state") not in ("failed", "checking"):
         raise UnikopError(tr("возвращать нечего: проверки после «Применить» нет"))
     return rollback(st, reason="owner")
+
+
+class Changed(UnikopError):
+    """Something else was applied since the owner was asked."""
+
+
+def back(sid, revision):
+    """0.7.0: the config of a snapshot runs again, asked from the Telegram chat: as «Применить» in the panel
+    does it, with the same look at the internet afterwards. revision: what ran when the owner was asked."""
+    before = probe()
+    with core.locked():
+        if core.applied_revision() != revision:
+            raise Changed(tr("конфигурацию за это время изменили — посмотрите ещё раз"))
+        cfg = core.snapshot(str(sid))
+        saved = core.load_config()
+        if core._comparable(saved) != core._comparable(core.applied_config() or {}):
+            core.save_snapshot(saved, draft=True)  # edits saved and not applied stay to be opened again
+        res = core.save_and_apply(core.with_immediate(cfg, saved), log=lambda *_: None)
+        if res.get("snapshot") and core.service_state() == "active":
+            start(before, res["snapshot"], core.applied_revision())
+        return res
 
 
 def shown(now=None):
