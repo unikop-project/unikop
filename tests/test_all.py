@@ -156,7 +156,7 @@ class Links(unittest.TestCase):
         self.assertNotIn("utls", ob["tls"])
 
     def test_tuic(self):
-        _, ob = parse_link("tuic://uuid-3:pw@tuic.example:443?congestion_control=cubic&disable_sni=1#TU")
+        _, ob = parse_link("tuic://33333333-4444-5555-6666-777777777777:pw@tuic.example:443?congestion_control=cubic&disable_sni=1#TU")
         self.assertEqual(ob["congestion_control"], "cubic")
         self.assertEqual(ob["tls"]["alpn"], ["h3"])
         self.assertTrue(ob["tls"]["disable_sni"])

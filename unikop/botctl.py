@@ -279,12 +279,13 @@ def pick(key, member):
     g = _group(key)
     if not delay:
         return group(g, note=tr("Переключил, но «%s» не ответил на проверку. Лучше выбрать другой.") % _name(g, tag))
-    return group(g, note=tr("Готово: «%s» теперь через «%s».") % (g["name"], _name(g, tag)) + (" " + _soon(g) if down else ""))
+    return group(g, note=tr("Готово: «%s» теперь через «%s».") % (g["name"], _name(g, tag)) + (_soon(g) if down else ""))
 
 
 def _soon(g):
-    """The health check takes a section back from «direct» after OKS_TO_RETURN good checks, 30 s apart."""
-    return tr("Трафик вернётся в секцию через минуту-полторы, после нескольких удачных проверок.")
+    """The health check takes a section back from «direct» after OKS_TO_RETURN good checks, 30 s apart.
+    0.7.1: with «Блокировать» there is nothing to wait for: its rules lead straight to the servers."""
+    return "" if g["tag"] in core.watched_targets() else " " + tr("Трафик вернётся в секцию через минуту-полторы, после нескольких удачных проверок.")
 
 
 def other(key, failed):
@@ -304,7 +305,7 @@ def other(key, failed):
         return group(_group(key), note=tr("Проверил другие серверы секции (%d), ни один не отвечает — оставил как есть.") % len(rest))
     delay, tag = alive[0]
     choose(g, tag)
-    return group(_group(key), note=tr("Готово: «%s» теперь через «%s».") % (g["name"], _name(g, tag)) + " " + _soon(g))
+    return group(_group(key), note=tr("Готово: «%s» теперь через «%s».") % (g["name"], _name(g, tag)) + _soon(g))
 
 
 def speed(key):

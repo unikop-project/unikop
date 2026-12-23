@@ -28,6 +28,8 @@ def size(n):
         return tr("%.1f ТБ") % (n / 1024 ** 4)
     if n >= 1024 ** 3:
         return tr("%.1f ГБ") % (n / 1024 ** 3)
+    if 0 < n < 1023.5 * 1024:  # 0.7.1: not «0 МБ» under a column that is there
+        return tr("%d КБ") % max(1, round(n / 1024))
     return tr("%d МБ") % round(n / 1024 ** 2)
 
 
@@ -139,9 +141,9 @@ class Card:
 
     def columns(self, bars, height=112):
         """bars: [(label under it or "", bytes)]; the highest one is named, the axis tells the rest."""
-        gb = 1024.0 ** 3 if max(v for _, v in bars) >= 1024 ** 3 else 1024.0 ** 2
-        unit = tr("%s ГБ") if gb > 1024 ** 2 else tr("%s МБ")
-        most = max(v for _, v in bars) / gb
+        most = max(v for _, v in bars)
+        gb, unit = (1024.0 ** 3, tr("%s ГБ")) if most >= 1024 ** 3 else (1024.0 ** 2, tr("%s МБ")) if most >= 1024 ** 2 else (1024.0, tr("%s КБ"))
+        most = max(1.0, most / gb)
         step = _nice(most)
         high = step * max(1, math.ceil(most / step - 0.001))
         fmt = lambda v: "0" if not v else unit % ("%g" % round(v, 2))

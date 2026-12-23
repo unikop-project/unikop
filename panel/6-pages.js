@@ -21,7 +21,8 @@ function appLinkUrl(text) {
   const dec = (x) => { try { return decodeURIComponent(x); } catch (_) { return x; } };
   // the fragment as typed: URL() percent-encodes a Cyrillic one, and the address must lose it as it stands
   const hi = t.indexOf("#"), frag = hi >= 0 ? t.slice(hi + 1) : "", name = dec(frag);
-  if (u) for (const k of ["url", "config", "remote", "sub", "link"]) {
+  // 0.7.1: an address right after the verb is the subscription's, whatever url= of its own it carries (a converter)
+  if (u && !/https?(:\/\/|%3A%2F%2F)/i.test(rest.split("?")[0])) for (const k of ["url", "config", "remote", "sub", "link"]) {
     const v = u.searchParams.get(k);
     if (v && /^https?:\/\//i.test(v)) return { url: v.trim(), name };
   }
@@ -253,8 +254,8 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
           try {
             const r = await api("subscriptions/refresh", { method: "POST", body: { key } });
             if (r.warnings.length) { S.subErr[key] = r.warnings.join("; "); r.warnings.forEach((x) => toast(noteParts(x).lead, "err")); }
-            else { delete S.subErr[key]; toast(r.changed ? T("Подписка скачана, список изменился — нажмите «Применить»") : T("Подписка скачана, изменений нет"), "ok"); }
-            S.status = (await api("state")).status;
+            else { delete S.subErr[key]; toast(subLoadedText(r), "ok"); }
+            await setStatus((await api("state")).status);
           } catch (er) { toast(plainError(er.message).text, "err"); }
           release(b);
         } }, T("Обновить серверы"))) : null);
@@ -289,6 +290,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
           if (!ok) { preview.scrollIntoView({ block: "nearest" }); return false; }
         }
       } else if (!(await check())) return false;
+      if (!topDrawer() || !topDrawer().contains(nameInput)) return false;  // 0.7.1: cancelled while the check ran
       if (!c.name) throw new FieldError("name", T("Укажите имя"));
       if (c.name.includes("/")) throw new FieldError("name", T("В имени не может быть «/»"));
       if (w.connections.some((x) => x !== orig && x.name === c.name)) throw new FieldError("name", T("В «Серверах» уже есть сервер ") + q(c.name));
@@ -308,9 +310,10 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       if (isNew) w.connections.push(c); else w.connections[w.connections.indexOf(orig)] = c;
       if (isNew && st.onAdd) st.onAdd(c);
       // The sections follow a renamed shared server.
-      if (renamed) users.forEach((x) => x.connections.forEach((y) => { if (y.type === "server" && y.name === orig.name) y.name = c.name; }));
+      const names = new Map(renamed ? [[orig.name, c.name]] : []), inFilters = c.type === "subscription" ? new Map() : names;
+      if (renamed) { users.forEach((x) => renameServerRefs(x, names, inFilters)); noteRename(orig.name, c.name); }
       // 0.5.0: so does a section editor open underneath: it works on a copy that still held the old name.
-      if (renamed && st.onRename) st.onRename(orig.name, c.name);
+      if (renamed && st.onRename) st.onRename(names, inFilters);
       paint();
     },
   });
@@ -484,6 +487,11 @@ function sharedServerState(c) {
   }
   return best;
 }
+// 0.7.1: the timer takes a new list of what runs by itself: with nothing edited there is no «Применить» to press.
+function subLoadedText(r) {
+  return !r.changed ? T("Подписка скачана, изменений нет") : r.auto ? T("Подписка скачана, список изменился: роутер применит его сам в течение минуты")
+    : T("Подписка скачана, список изменился");
+}
 function stateText(x) {
   if (x.unused) return T("Не используется ни в одной секции — ядро его не проверяет.");
   const age = x.at ? T(" · проверка ") + fmtAgo(x.at) : "";
@@ -519,10 +527,10 @@ VIEWS.servers = () => {
             toast(noteParts(r.warnings[0]).lead, "err", { label: T("Открыть сервер"), key: "server:" + c.name, run: () => editSharedServer(c, render) });
           } else {
             delete S.subErr[key];
-            toast(users.length ? T("Подписка скачана — нажмите «Применить», чтобы секции получили её серверы.")
+            toast(r.auto ? subLoadedText(r) : users.length ? T("Подписка скачана — нажмите «Применить», чтобы секции получили её серверы.")
               : T("Подписка скачана. Чтобы трафик пошёл через её серверы, выберите её в секции: шаг «Куда отправлять»."), "ok");
           }
-          S.status = (await api("state")).status;
+          await setStatus((await api("state")).status);
         } catch (er) { S.subErr[key] = plainError(er.message).text; toast(S.subErr[key], "err"); }
         render(); focusKey("sub-load:" + i);
       } }, failed || (info && info.updated) ? T("Обновить серверы") : T("Загрузить серверы"));
@@ -572,6 +580,7 @@ VIEWS.servers = () => {
   const testAll = groups.length ? h("button", { class: "btn small", type: "button", "data-focus-key": "srv-test-all", onclick: async (e) => {
     const b = e.currentTarget; if (!hold(b, T("Проверяю…"))) return;
     const res = await Promise.allSettled(groups.map((g) => api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} })));
+    res.forEach((x, i) => { if (x.status === "fulfilled") noteTested(groups[i], x.value); });  // 0.7.1: a silent one reads «нет ответа»
     try { await loadRuntime(); } catch (_) { /* the rows keep the last delays */ }
     const bad = res.filter((x) => x.status === "rejected");
     render(); focusKey("srv-test-all");
@@ -630,14 +639,20 @@ function editEntry(e) {
     onDelete: isNew || S.cfg.entries.length === 1 ? null : () => {
       const i = S.cfg.entries.indexOf(e);
       S.cfg.entries.splice(i, 1);
-      const refs = S.cfg.sections.filter((s) => (s.entries || []).includes(e.id));
-      refs.forEach((s) => { s.entries = s.entries.filter((x) => x !== e.id); });
-      toast(T("Точка входа ") + q(e.name || e.id) + T(" удалена.") + (refs.length ? " " + T("Убрана из секций: ") + refs.map((s) => s.name).join(", ") : ""), "", {
+      const refs = S.cfg.sections.filter((s) => (s.entries || []).includes(e.id)), had = refs.map((s) => ({ entries: s.entries, enabled: s.enabled }));
+      const off = keepEntries(S.cfg.sections, S.cfg.entries), left = refs.map((s) => JSON.stringify(s.entries));
+      toast(T("Точка входа ") + q(e.name || e.id) + T(" удалена.") + (refs.length ? " " + T("Убрана из секций: ") + refs.map((s) => s.name).join(", ") + "." : "") + offText(off), "", {
         label: T("Вернуть"), draft: true, run: () => {
           if (S.cfg.entries.some((x) => x.id === e.id)) return;
           S.cfg.entries.splice(Math.min(i, S.cfg.entries.length), 0, e);
           // the sections as they are now: one edited since is a new object with the same id
-          S.cfg.sections.forEach((s) => { if (refs.some((r) => r === s || r._uid === s._uid) && !(s.entries || []).includes(e.id)) (s.entries = s.entries || []).push(e.id); });
+          S.cfg.sections.forEach((s) => {
+            const k = refs.findIndex((r) => r === s || r._uid === s._uid);
+            if (k < 0 || (s.entries || []).includes(e.id)) return;
+            if (JSON.stringify(s.entries) === left[k]) s.entries = had[k].entries; else (s.entries = s.entries || []).push(e.id);
+            // 0.7.1: on again only what this deletion switched off
+            if (s.enabled === false && off.includes(refs[k].name)) { if (had[k].enabled === undefined) delete s.enabled; else s.enabled = had[k].enabled; }
+          });
           render();
         } });
     },
@@ -828,11 +843,14 @@ function importConfig() {
     const setup = file && file.kind === SETUP_KIND;
     const cfg = setup ? file.config : file;  // a configuration alone: the file of 0.4.6–0.4.8
     if (!cfg || typeof cfg !== "object" || !Array.isArray(cfg.sections)) { toast(T("Это не конфигурация unikop: в файле нет списка секций."), "err"); return; }
-    let missing = [];
+    let missing = [], off = [];
     if (setup && !file.servers) {
       // a section of the same name keeps this router's servers; the shared list comes along for them
       const cur = JSON.parse(S.saved || "{}");
       cfg.servers = clone(cur.servers || []);
+      // 0.7.1: and its entry points: UniFi's VPN Client is set up with their ports, those of the file lead nowhere
+      cfg.entries = clone(cur.entries || []);
+      off = keepEntries(cfg.sections, cfg.entries);
       cfg.sections.forEach((s) => {
         if (s.action !== "connection" || (s.connections || []).length) return;
         const mine = (cur.sections || []).find((x) => x.name === s.name && (x.connections || []).length);
@@ -840,7 +858,7 @@ function importConfig() {
       });
     }
     openConfig(cfg, T("Конфигурация из файла ") + q(f.name) + T(" открыта как черновик: проверьте изменения и нажмите «Применить».") +
-      (missing.length ? " " + T("Без серверов: ") + firstN(missing.map(q), 3) + T(" — добавьте их в секциях.") : ""));
+      (missing.length ? " " + T("Без серверов: ") + firstN(missing.map(q), 3) + T(" — добавьте их в секциях.") : "") + offText(off));
     if (setup && (file.telegram || file.download)) {
       // the addresses are named: through them go the bot token and the downloads
       const tg = file.telegram || {}, dl = file.download || {};
@@ -1025,10 +1043,14 @@ function coreCard() {
     if (dirty()) { toast(T("Сначала сохраните или отмените изменения"), "warn"); return; }
     if (btn && !hold(btn, name === cur ? T("Устанавливаю…") : T("Переключаю…"))) return;
     try {
-      const r = await api("core", { method: "POST", body: { name } });
+      const r = await postCore(name);
       r.warnings.forEach((w) => toast(w, "warn"));
       toast(name === cur ? T("Ядро установлено") : T("Ядро переключено"), "ok");
-      coreAsk = null; await load(); await loadRuntime();
+      coreAsk = null;
+      await loadKeeping();  // 0.7.1: a slow download takes minutes and the panel stays usable: what was edited meanwhile stays
+      const ran = JSON.parse(S.saved).core;
+      if (ran) S.cfg.core = ran;  // the switch is made; the draft must not undo it
+      await loadRuntime();
     } catch (e) { toast(plainError(e.message).text, "err"); }
     render();
   };
@@ -1049,7 +1071,7 @@ function coreCard() {
     h("p", {}, h("b", {}, T("Переключить на ") + ask.title + "?"), " ",
       T("Служба unikop перезапустится, соединения устройств оборвутся на несколько секунд.") + (ask.installed ? "" : " " + T("Будет скачано ~%s МБ.").replace("%s", sizes[ask.name] || 12)) + " " + T("Если новое ядро не запустится, вернётся прежнее.")),
     h("div", { class: "toolbar" },
-      h("button", { class: "btn primary", type: "button", "data-focus-key": "core-yes", onclick: (e) => run(ask.name, e.currentTarget) }, T("Переключить")),
+      h("button", { class: "btn primary", type: "button", "data-focus-key": "core-yes", ...waitAttr(S.coreBusy), onclick: (e) => run(ask.name, e.currentTarget) }, T("Переключить")),
       h("button", { class: "btn", type: "button", onclick: () => { coreAsk = null; render(); focusKey("core-pick:" + ask.name); } }, T("Отмена")))) : null;
   const more = h("details", { class: "more", open: coreAsk ? true : null }, h("summary", {}, T("Дополнительно: другое ядро")),
     options.map((c) => h("div", { class: "radio-card" + (c.name === cur ? " on" : "") },
@@ -1068,16 +1090,70 @@ function coreCard() {
 // The rule and the chain in the panel's words: which section caught it and which server carries it.
 // sing-box's own text stays in the details. A direct or blocked connection is matched back to the
 // first section whose lists or own domains the rule names.
-const reEsc = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-function ruleSection(rule) {
-  const r = String(rule || "");
-  const strip = (d) => d.toLowerCase().replace(/^(full:|keyword:|regex:|domain:|\.)/, "");
-  return S.cfg.sections.find((s) => s.enabled !== false && s.action !== "connection" &&
-    // 0.5.0: a list's rule sets are list-<id with ":" as "-"> and that with -ip; list-ru is not list-ru-blocked
-    ((s.lists || []).some((l) => new RegExp("(^|[^\\w-])" + reEsc("list-" + l.replace(/:/g, "-")) + "(-ip)?(?![\\w-])").test(r)) ||
-     condLines(s.destinations).some((d) => { const x = strip(d.split(/\s/)[0]); return x.length > 2 && r.toLowerCase().includes(x); }))) || null;
+// sing-box prints a rule as «domain_suffix=[ru xn--p1ai] port=443 => route(direct)», a long list cut at three.
+// 0.7.1: whole items are compared, in the form the router writes them (generator.py), and the action counts:
+// a section «Напрямую» did not block. The same as _rule_section in notify.py.
+const RULE_CATCHES = [["rule_set"], ["domain", "domain_suffix", "domain_keyword", "domain_regex", "ip_cidr"], ["port", "port_range"], ["source_ip_cidr"], ["inbound"]];
+function netText(x) {  // 10.0.0.5/24 → 10.0.0.0/24, an address → /32 or /128; not an address → null
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)(?:\/(\d+))?$/.exec(x);
+  if (m) {
+    const bits = m[5] === undefined ? 32 : +m[5], size = 2 ** (32 - bits), n = ((+m[1] * 256 + +m[2]) * 256 + +m[3]) * 256 + +m[4], net = n - (n % size);
+    return [24, 16, 8, 0].map((b) => Math.floor(net / 2 ** b) % 256).join(".") + "/" + bits;
+  }
+  if (!x.includes(":")) return null;
+  const [a, bits = 128] = x.split("/");
+  try { return new URL("http://[" + a + "]").hostname.slice(1, -1) + "/" + bits; } catch (_) { return null; }
 }
-const routeTarget = (c) => (String(c.rule || "").match(/=>\s*route\(([^)]*)\)/) || [])[1] || (/=>\s*reject/.test(c.rule || "") ? "block" : "") || (c.chain || [])[0] || "";
+const destMemo = new WeakMap();  // section → its parsed «Домены и IP», until the text changes
+function destItems(s) {
+  let v = destMemo.get(s);
+  if (v && v.text === s.destinations) return v;
+  v = { text: s.destinations, domain: [], domain_suffix: [], domain_keyword: [], domain_regex: [], ip_cidr: [] };
+  const host = (d) => { try { return /[^\x00-\x7f]/.test(d) ? new URL("http://" + d).hostname : d; } catch (_) { return d; } };
+  for (const line of condLines(s.destinations)) {
+    if (/^regex:/i.test(line)) { v.domain_regex.push(line.slice(6).replace(/\s*(#|\/\/).*$/, "").trim()); continue; }
+    const d = line.split(/\s/)[0].toLowerCase(), net = netText(d);
+    if (net) v.ip_cidr.push(net);
+    else if (d.startsWith("full:")) v.domain.push(host(d.slice(5)));
+    else if (d.startsWith("keyword:")) v.domain_keyword.push(d.slice(8));
+    else v.domain_suffix.push(host(d.replace(/^domain:/, "").replace(/^\.+/, "")));
+  }
+  destMemo.set(s, v);
+  return v;
+}
+function ruleSection(rule, block = /=>\s*reject/.test(rule || "")) {
+  const head = String(rule || "").split("=>")[0], said = {};
+  if (head.startsWith("!")) return null;  // «only our own inbounds»
+  for (const m of head.matchAll(/([a-z_]+)=(\[[^\]]*\]|\S+)/g)) said[m[1]] = m[2].replace(/^\[|(\.\.\.)?\]$/g, "").split(/\s+/);
+  const group = RULE_CATCHES.find((g) => g.some((k) => said[k]));
+  if (!group) return null;
+  const nets = (xs) => (xs || []).map((x) => netText(String(x).replace(/\s*#.*$/, "").trim())).filter(Boolean);
+  const like = (a, b) => (a || []).join() === b.join();
+  const all = S.cfg.sections.filter((s) => s.enabled !== false && s.action !== "connection" && (s.action === "block") === block);
+  const ownSets = all.filter((s) => (s.rule_sets || []).length);
+  let best = null, top = -1;
+  for (const s of all) {
+    const dest = destItems(s), devices = nets(s.devices), entries = (s.entries || []).map((x) => "in-" + x);
+    // 0.5.0: a list's rule sets are list-<id with ":" as "-"> and that with -ip; list-ru is not list-ru-blocked
+    const lists = (s.lists || []).map((l) => "list-" + l.replace(/:/g, "-"));
+    const ports = String(s.ports || "").split(/[\s,;]+/).filter(Boolean).map((p) => p.replace(/^(\d+)-\1$/, "$1"));
+    const own = Object.assign({}, dest, { port: ports.filter((p) => !p.includes("-")), port_range: ports.filter((p) => p.includes("-")).map((p) => p.replace("-", ":")),
+      source_ip_cidr: nets(s.all_traffic_devices).concat(s.all_traffic ? devices : []), inbound: entries });
+    if (group[0] === "port" && (lists.length || (s.rule_sets || []).length || condLines(s.destinations).length)) continue;  // there the ports only narrow
+    const has = (k, v) => (k === "rule_set" ? lists.includes(v.replace(/-ip$/, "")) || lists.includes(v)
+        || (v.startsWith("rs-") && ownSets.length === 1 && ownSets[0] === s)  // named by a hash of its address: told only when one section has any
+      : k === "inbound" ? !!s.all_traffic && (entries.length ? entries.includes(v) : v.startsWith("in-")) : own[k].includes(v));
+    const known = group.filter((k) => k !== "domain_regex").flatMap((k) => (said[k] || []).map((v) => has(k, v)));
+    if (!known.some(Boolean) && !dest.domain_regex.some((x) => x && head.includes(x))) continue;
+    // sections that share a site differ in what else the rule says
+    const score = (known.every(Boolean) ? 8 : 0) + like(said.source_ip_cidr, devices.slice(0, 3)) + like(said.port, own.port) + like(said.port_range, own.port_range)
+      + (like(said.inbound, entries) ? 2 : entries.length ? 0 : 1);
+    if (score > top) { best = s; top = score; }
+  }
+  return best;
+}
+// route(direct,tls-fragment): the action's own options are no part of the tag
+const routeTarget = (c) => (String(c.rule || "").match(/=>\s*route\((direct(?=,)|[^)]*)/) || [])[1] || (/=>\s*reject/.test(c.rule || "") ? "block" : "") || (c.chain || [])[0] || "";
 // Where a connection went, as {label, sec (the section object or null), server (null for direct/block)}.
 function connRoute(c) {
   const target = routeTarget(c), chain = c.chain || [];
@@ -1089,10 +1165,11 @@ function connRoute(c) {
     if (!sec && target !== "block" && !/=>/.test(c.rule || "")) return { label: T("Всё остальное"), act, rest: true, sec: null, server: null };
     return { label: sec ? sec.name : target === "block" ? T("Блокировать") : T("Напрямую (правило)"), act: sec ? act : "", sec, server: null };
   }
-  const name = tagSection(target), sec = S.cfg.sections.find((s) => s.name === name) || null;
+  // 0.7.1: the draft's own name for it, as on the chart; deleted in the draft, it is still named while it runs
+  const name = tagSection(target), sec = sectionByRunning(name);
   // A tag the config no longer has (changed after the start, or a leftover of an old run).
-  if (!sec) return { label: T("секция не найдена"), lost: target, sec: null, server: chain.length ? chain[chain.length - 1] : null };
-  return { label: name, sec, server: chain.length ? chain[chain.length - 1] : null };
+  if (!sec) return { label: name || T("секция не найдена"), lost: target, sec: null, server: chain.length ? chain[chain.length - 1] : null };
+  return { label: sec.name, sec, server: chain.length ? chain[chain.length - 1] : null };
 }
 const routeText = (r) => r.label + (r.act ? " → " + r.act : r.server ? " → " + tagLabel(r.server) : "");
 const connSection = (c) => routeText(connRoute(c));
@@ -1191,11 +1268,12 @@ function serverDrawer(secName, tag) {
   };
   const draw = () => {
     const rt = S.runtime && !S.runtime.error ? S.runtime : null;
-    const groups = rt ? rt.groups.filter((g) => g.section === secName) : [];
+    const runs = tagSection(tag) || secName;  // 0.7.1: the draft may have renamed the section
+    const groups = rt ? rt.groups.filter((g) => g.section === runs) : [];
     const now = Date.now() / 1000;
     const all = connEntries();
     const errs = all.filter((c) => c.state === "error" && c.outbound === tag && c.start >= now - RECENT);
-    const sec = S.cfg.sections.find((s) => s.name === secName);
+    const sec = sectionByRunning(runs) || S.cfg.sections.find((s) => s.name === secName);
     // Its last measured delay: the health check probes every server, a group also measures its members.
     const member = groups.flatMap((g) => g.members).find((m) => m.tag === tag);
     const last = rt && rt.delays && tag in rt.delays ? rt.delays[tag] : member ? member.delay : undefined;
@@ -1256,7 +1334,9 @@ function serverDrawer(secName, tag) {
       item(T("Затронуты"), devs.length ? h("span", {}, devs.map((ip, i) => [i ? ", " : "", h("button", { type: "button", class: "link-btn", onclick: () => deviceDrawer(ip) }, deviceName(ip) || ip)])) : T("устройство не определено"));
       item(T("Сайты"), hosts.slice(0, 5).join(", ") + (hosts.length > 5 ? T(" и ещё ") + (hosts.length - 5) : ""));
     }
-    const single = !groups.length;
+    // 0.7.1: by the configuration when nothing runs: without the service there are no groups at all
+    const conns = (sec && sec.connections) || [];
+    const single = !groups.length && conns.length < 2 && !conns.some((c) => resolveConn(c).type === "subscription");
     fill(body,
       h("div", { class: "srv-state" }, state, test),
       speedRow,
@@ -1267,7 +1347,7 @@ function serverDrawer(secName, tag) {
       groups.map((g) => h("div", { class: "srv-group" },
         h("div", { class: "sub-h" }, h("span", {}, T("Режим секции: ") + T(MODES[g.type]).toLowerCase()), h("button", { class: "btn small", type: "button", "data-focus-key": "srv-group:" + g.tag, onclick: async (ev) => {
           const b = ev.currentTarget; if (!hold(b, T("Проверяю…"))) return;
-          try { await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} }); await loadRuntime(); paint(); toast(T("Задержка проверена"), "ok"); }
+          try { noteTested(g, await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} })); await loadRuntime(); paint(); toast(T("Задержка проверена"), "ok"); }
           catch (er) { toast(plainError(er.message).text, "err"); release(b); } } }, T("Проверить все"))),
         h("table", { class: "fit" }, h("thead", { class: "visually-hidden" }, h("tr", {}, h("th", {}, T("Сервер")), h("th", {}, T("Задержка")), h("th", {}, T("Действие")))),
           h("tbody", {}, g.members.map((m) => h("tr", { class: m.tag === g.now ? "now" : null },
@@ -1300,7 +1380,7 @@ function serverDrawer(secName, tag) {
 // core and on whether «REALITY для новых серверов» is already on for the server that failed.
 function realityPqOf(tag) {
   const sec = tagSection(tag), name = sec ? String(tag).slice(sec.length + 1) : "";
-  const s = sec && S.cfg.sections.find((x) => x.name === sec);
+  const s = sec && sectionByRunning(sec);
   const conns = s ? (s.connections || []).map(resolveConn) : [];
   const own = conns.find((c) => c.name === name);
   if (own) return !!own.reality_pq;
@@ -1396,8 +1476,16 @@ function deviceName(ip) {
 }
 const deviceInfo = (ip) => (clientsCache && clientsCache.find((x) => x.ip === ip)) || null;
 // 0.5.6: asked with the page's data (go), for «Обзор» too — its failures named IPs until «Трафик» was opened
-let clientsAsk = null;
+let clientsAsk = null, clientsAskAt = 0;
 function loadDeviceNames() {
+  // 0.7.1: now and then again, behind the page: it does not wait, and is painted only if a name changed
+  if (clientsAsk && Date.now() - clientsAskAt > CLIENTS_MS) {
+    const was = clientsCache;
+    clientsAskAt = Date.now();
+    unifiClients().then(() => { if (clientsCache === was) return; clientsFailed = false; if (S.page === "monitor" && !selecting()) paintMonitor(true); else if (S.page === "overview") renderSoon(); }, () => {});
+    return null;
+  }
+  if (!clientsAsk) clientsAskAt = Date.now();
   if (!clientsAsk) clientsAsk = unifiClients().then(() => true, () => { clientsFailed = true; return false; }).then((named) => {
     if (S.page === "monitor") paintMonitor(true);
     else if (named && S.page === "overview" && calmPage()) render();  // names to show, and not under an open help or a selection
@@ -1462,14 +1550,19 @@ function targetCat(key) {
     catMemo = new Map(); catMemoCfg = S.cfg; catMemoSaved = S.saved; catMemoN = S.cfg.sections.length;
   }
   let v = catMemo.get(key);
-  if (v === undefined) { v = targetCatOf(key); catMemo.set(key, v); }
-  return v;
+  const at = S.cfg.sections[(v || {}).i];
+  if (v === undefined || (at && at.name !== v.cat)) {  // 0.7.1: renamed or moved in the draft since
+    const cat = targetCatOf(key), i = S.cfg.sections.findIndex((s) => s.name === cat);
+    v = { cat, i }; catMemo.set(key, v);
+  }
+  return v.cat;
 }
 function targetCatOf(key) {
   const m = /^(direct|block)\|([\s\S]*)$/.exec(key);
   let name;
-  if (m) { const sec = /=>/.test(m[2]) ? ruleSection(m[2]) : null; if (!sec) return m[1] === "block" ? CAT.block : CAT.direct; name = sec.name; }
-  else name = tagSection(key);
+  // 0.7.1: «=», not «=>»: the router keeps 160 characters of a rule; «final» has neither
+  if (m) { const sec = /=/.test(m[2]) ? ruleSection(m[2], m[1] === "block") : null; if (!sec) return m[1] === "block" ? CAT.block : CAT.direct; name = sec.name; }
+  else name = (sectionByRunning(tagSection(key)) || {}).name;
   const i = S.cfg.sections.findIndex((s) => s.name === name);
   return i < 0 || i >= CAT_SLOTS ? CAT.other : name;
 }

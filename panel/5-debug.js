@@ -163,11 +163,11 @@ function routeReason(v) {
   }
 }
 // The path over the sections, drawn like «Как идёт трафик»: what each one said to this connection.
-const TRAIL_WORD = { hit: "забирает", miss: "не подошла", device: "только для устройств", after: "не дошло", off: "выключена" };
+const TRAIL_WORD = { hit: "забирает", miss: "не подошла", device: "только для устройств", after: "не дошло", off: "выключена", paused: "сейчас выключена по расписанию" };
 function routeTrail(r) {
   const v = r.verdict, special = !v.section && v.kind !== "final";
   const rows = (r.trail || []).map((t, i) => {
-    const color = t.state === "off" || i >= CAT_SLOTS ? null : "--sec:" + catInfo(t.section).color;
+    const color = t.state === "off" || t.state === "paused" || i >= CAT_SLOTS ? null : "--sec:" + catInfo(t.section).color;
     const word = t.state === "device" && r.device_ignored ? T("по устройствам — не срабатывает") : T(TRAIL_WORD[t.state] || t.state);
     return h("li", { class: "trail-" + t.state },
       h("span", { class: "flow-n", style: color }, i + 1),
@@ -189,7 +189,7 @@ function routeVerdict(r) {
     h("b", {}, r.shown || r.host), " → ", v.section ? [swatch(v.section), h("b", {}, v.section), " · "] : null, where);
   const facts = [];
   facts.push(h("li", {}, T("Почему: "), routeReason(v), "."));
-  if (r.ips && r.ips.length && r.domain) facts.push(h("li", { class: "muted" }, T("Адрес по DNS роутера: ") + r.ips.join(", ") + T(" · порт ") + r.port));
+  if (r.ips && r.ips.length && r.domain) facts.push(h("li", { class: "muted" }, (r.ips_via === "singbox" ? T("Адрес по DNS sing-box: ") : T("Адрес по DNS роутера: ")) + r.ips.join(", ") + T(" · порт ") + r.port));
   if (r.domain && !(r.ips || []).length) facts.push(h("li", { class: "muted" }, T("Роутер не нашёл адрес сайта: проверены только правила по имени.")));
   if (r.device_ignored) facts.push(h("li", { class: "dbg-warn" }, T("Устройство не учтено: выключено «Сохранять IP устройств», и служба видит у всех устройств один адрес туннеля — секции по устройствам и исключения сейчас не срабатывают. "),
     h("button", { class: "btn small", type: "button", onclick: () => srcipRun(() => runRoute()) }, T("Проверить и включить"))));
@@ -262,7 +262,7 @@ function cmdSummary(o) {
       : s.received ? T("ответил ") + s.received + T(" из ") + s.sent + (s.avg_ms != null ? T(", в среднем ") + Math.round(s.avg_ms) + T(" мс") : "")
         : T("не ответил ни на один из ") + s.sent;
   }
-  if (o.tool === "traceroute") return o.hops ? plural(o.hops, "узел", "узла", "узлов") + T(" до цели") + (o.ok ? "" : T(" · цель не ответила")) : T("маршрут не построен");
+  if (o.tool === "traceroute") return !o.hops ? T("маршрут не построен") : o.ok ? plural(o.hops, "узел", "узла", "узлов") + T(" до цели") : T("последним ответил узел ") + o.hops;
   if (o.tool === "port") return o.ok ? T("порт ") + o.port + T(" открыт: ") + (o.address || "") + T(", соединение за ") + o.ms + T(" мс")
     : T("порт ") + o.port + T(" не ответил") + (o.address ? " (" + o.address + ")" : "") + ": " + o.error;
   return "";
@@ -286,7 +286,7 @@ function cmdOutput(o) {
   }
   const good = o.ok || (o.summary && o.summary.received);
   const head = h("p", { class: "dbg-sum", tabindex: "-1", "data-focus-key": "dbg-out" },
-    h("span", { class: "chip " + (good ? "green" : "red") }, good ? T("Есть ответ") : T("Нет ответа")), " ", cmdSummary(o));
+    h("span", { class: "chip " + (good ? "green" : "red") }, good ? T("Есть ответ") : o.tool === "traceroute" && o.hops ? T("Цель не ответила") : T("Нет ответа")), " ", cmdSummary(o));
   if (o.tool === "traceroute" && (o.rows || []).length) {
     const silent = o.rows.some((x) => !x.addr);
     return [head,
@@ -294,6 +294,7 @@ function cmdOutput(o) {
         h("tbody", {}, o.rows.map((x) => h("tr", {}, h("td", { class: "num" }, x.n), x.addr ? h("td", { class: "mono" }, x.addr) : h("td", { class: "muted" }, T("не отвечает на проверку")),
           h("td", { class: "num" }, x.ms != null ? Math.round(x.ms * 10) / 10 + T(" мс") : "—")))))),
       silent ? h("p", { class: "hint muted" }, T("Узел, который не отвечает на проверку, — обычно норма, если дальше ответы есть. Если после какого-то узла ответов нет совсем, маршрут теряется там.")) : null,
+      o.ok ? null : h("p", { class: "hint muted" }, T("Многие сайты не отвечают на такую проверку, хотя открываются: проверьте ещё «Порт».")),
       raw];
   }
   return [head, raw];
@@ -331,7 +332,8 @@ async function runFix(name, body) {
   try {
     const r = await api("fix/" + name, { method: "POST", body: body || {} });
     S.fix.note = { ok: true, text: r.note };
-    if ("direct_until" in r && S.status) S.status.direct_until = r.direct_until;
+    // 0.7.1: a new object: an answer about the state asked for before this one is older than it (beat)
+    if ("direct_until" in r && S.status) S.status = Object.assign({}, S.status, { direct_until: r.direct_until });
   } catch (e) { S.fix.note = { ok: false, text: plainError(e.message).text }; }
   S.fix.busy = null; render(); focusKey("fix-" + name);
 }

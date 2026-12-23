@@ -7,7 +7,8 @@
 What it touches for ~20 seconds and removes in the end (also on error or Ctrl+C):
 network namespace unikop-awg, veth pair unikop-awg0/unikop-awg1 (169.254.77.1-2), iptables chains
 UNIKOP_AWG_FWD (FORWARD) and UNIKOP_AWG_NAT (nat POSTROUTING), one INPUT rule accepting replies from
-unikop-awg0, a temporary folder.
+unikop-awg0, a temporary folder. The core of a running unikop uses the same namespace: the check
+refuses to start then (0.7.1).
 """
 import json
 import os
@@ -89,6 +90,9 @@ def main():
                           "h1": "1000-2000", "h2": 3000, "h3": 4000, "h4": 5000}}
         print(tr("Конфиг: тестовый пир 203.0.113.10 (никто не ответит — смотрим, уходят ли пакеты)"))
 
+    busy = sidecar.busy_note()
+    if busy:
+        sys.exit(busy)
     work = tempfile.mkdtemp(prefix="unikop-awgdiag-")
     core.set_root(work)
     proc = None

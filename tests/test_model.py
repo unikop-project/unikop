@@ -312,7 +312,9 @@ class Generate(unittest.TestCase):
         self.assertEqual(servers["dns-main"], {"type": "https", "tag": "dns-main", "server": "dns.google",
                                                "domain_resolver": "bootstrap", "detour": "fo:ut:Заблокированное"})
         self.assertEqual(servers["hosts"]["predefined"], {"nas.home": ["192.168.0.20"]})
-        self.assertEqual(sb["dns"]["rules"], [{"domain": ["nas.home"], "action": "route", "server": "hosts"}])
+        self.assertEqual(sb["dns"]["rules"], [
+            {"domain": ["nas.home"], "query_type": ["A", "AAAA"], "action": "route", "server": "hosts"},
+            {"domain": ["nas.home"], "action": "predefined", "rcode": "NOERROR"}])
         self.assertEqual(sb["dns"]["final"], "dns-main")
         self.assertEqual(sb["route"]["default_domain_resolver"], "bootstrap")
         default, _, _ = self.gen(normalize({"version": 2, "sections": []}))

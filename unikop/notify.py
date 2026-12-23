@@ -21,9 +21,11 @@ section of «Скачивать через секцию» when the direct way fa
 sections, or through an «api» of one's own (a Bot API proxy). The way that worked is tried first next time.
 """
 import contextlib
+import functools
 import json
 import os
 import re
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -31,7 +33,9 @@ import urllib.request
 
 from . import catalog, core
 from .core import UnikopError
+from .generator import rule_set_key
 from .i18n import tr
+from .model import parse_destinations, parse_devices, parse_ports
 
 # Sent once: another way after an answer that was cut off would send it twice
 ONCE = ("sendMessage", "sendPhoto")
@@ -50,6 +54,7 @@ SERVICE_GRACE = 120  # a restart or an apply takes the core down for seconds: no
 LOOP_WINDOW, LOOP_RESTARTS = 600, 3  # 0.5.0: restarted by systemd this many times in 10 minutes: a loop
 SUMMARY_WEEKDAY, SUMMARY_HOUR = 0, 10  # Monday, 10:00: after the night's quiet hours, at the week's start
 WEEK = 7 * 86400
+UNSEEN = 600  # 0.7.1: no look for this long: the router was off, what happened meanwhile is not known
 TOP = 5
 
 
@@ -335,6 +340,26 @@ def _multipart(body, photo):
     return b"".join(out), "multipart/form-data; boundary=" + mark
 
 
+def _moved(s, new):
+    """0.7.1: Telegram gave the group a new id (it became a supergroup): kept, here and in s. True when the
+    chat of s is the new one now. Once: a supergroup does not move again."""
+    old = str(s.get("chat_id") or "")
+    if isinstance(new, bool) or not isinstance(new, int) or new >= 0 or not old.startswith("-") or \
+            str(new) == old or s.get("chat_type") == "supergroup":
+        return False
+    now = settings()  # not s: the panel may have saved something meanwhile
+    if str(now.get("chat_id") or "") == old:
+        now.update(chat_id=str(new), chat_type="supergroup")
+        try:
+            core.write_atomic(path(), json.dumps(now, ensure_ascii=False) + "\n", 0o600)
+        except OSError:
+            pass
+    elif str(now.get("chat_id") or "") != str(new):
+        return False  # another chat is set by now
+    s.update(chat_id=str(new), chat_type="supergroup")
+    return True
+
+
 def _call(method, body=None, s=None, timeout=10, photo=None, own=False):
     """One Bot API request: directly, through «Скачивать через секцию», through a section's server."""
     s = s or settings()
@@ -365,6 +390,10 @@ def _call(method, body=None, s=None, timeout=10, photo=None, own=False):
                 except (KeyError, TypeError, ValueError):
                     pass
                 raise busy
+            to = said.get("parameters") if isinstance(said, dict) else None
+            if body and body.get("chat_id") and str(body["chat_id"]) == str(s.get("chat_id")) and \
+                    isinstance(to, dict) and _moved(s, to.get("migrate_to_chat_id")):
+                return _call(method, dict(body, chat_id=s["chat_id"]), s, timeout, photo=photo, own=own)  # refused, so not sent yet
             raise TelegramRefused(text)
         except urllib.error.URLError as exc:  # no connection: the request did not reach Telegram
             last = last or getattr(exc, "reason", exc)
@@ -513,6 +542,14 @@ def _target_name(tag):
     return re.sub(r"^(ut|fb|sel|s):", "", str(tag))
 
 
+def saved_config():
+    """0.7.1: config.json, or while it cannot be read (a typo of a hand edit) what runs, as the panel shows it."""
+    try:
+        return core.load_config()
+    except (UnikopError, OSError, ValueError):
+        return core.applied_config() or {}
+
+
 def facts(now=None):
     """{key: (value, text when it becomes this value or None)} of everything alerts look at."""
     now = now or time.time()
@@ -527,7 +564,10 @@ def facts(now=None):
                 if health == "down" else ("up", None)
         dns = core.dns_health() if core.run_dns_port() else None
         if dns:
-            out["dns"] = ("down", tr("DNS ядра для устройств перестал отвечать — устройства пока на DNS UniFi")) \
+            # 0.7.1: «Не переключать»: there is nothing they went back to
+            out["dns"] = ("down", tr("DNS ядра для устройств перестал отвечать — у них не открываются сайты (при сбое DNS: не переключать)")
+                          if core.dns_fallback() == "none" else
+                          tr("DNS ядра для устройств перестал отвечать — устройства пока на DNS UniFi")) \
                 if dns == "down" else ("up", None)
     # 0.5.0: a core that crashes and comes back every few seconds is «active» at most looks, and its
     # «down since» starts again each time: the restarts systemd counted tell it (tick keeps the log)
@@ -541,8 +581,7 @@ def facts(now=None):
         since = _read_state().get("service_down_since") or now
         out["service"] = ("down" if now - since >= SERVICE_GRACE else "starting", tr("служба unikop не работает — трафик не идёт через секции"))
     try:
-        cfg = core.load_config()
-        subs = core.subscription_info(cfg)
+        subs = core.subscription_info(saved_config())
     except (UnikopError, OSError, ValueError):
         subs = {}
     for key, i in subs.items():
@@ -553,10 +592,10 @@ def facts(now=None):
         total, used, expire = ui.get("total") or 0, ui.get("used") or 0, ui.get("expire") or 0
         if total and total - used < total / 10:
             left = max(0, total - used) / 1024 ** 3
-            out["quota:" + key] = ("low", tr("подписка «%s»: осталось %.1f ГБ трафика") % (name, left) if left else
+            out["quota:" + key] = ("low" if left else "out", tr("подписка «%s»: осталось %.1f ГБ трафика") % (name, left) if left else
                                    tr("подписка «%s»: трафик закончился") % name)
         if expire and expire - now < 3 * 86400:
-            out["expire:" + key] = ("soon", tr("подписка «%s» заканчивается %s") % (name, time.strftime("%d.%m %H:%M", time.localtime(expire)))
+            out["expire:" + key] = ("soon" if expire > now else "expired", tr("подписка «%s» заканчивается %s") % (name, time.strftime("%d.%m %H:%M", time.localtime(expire)))
                                     if expire > now else tr("подписка «%s»: срок истёк") % name)
     try:
         from . import applycheck
@@ -581,6 +620,9 @@ KIND = {"server": "server", "dns": "dns", "service": "service", "sub": "subscrip
 BACK = {"server": lambda tag: tr("сервер секции «%s» снова отвечает") % _target_name(tag),
         "dns": lambda _: tr("DNS ядра для устройств снова отвечает"),
         "service": lambda tag: tr("служба unikop больше не перезапускается") if tag == "loop" else tr("служба unikop снова работает")}
+
+
+OVER = {"out": "low", "expired": "soon"}  # 0.7.1: what is over, and the value 0.7.0 has for it
 
 
 def tick(now=None, send_fn=None):
@@ -609,6 +651,15 @@ def tick(now=None, send_fn=None):
     if now < (st.get("retry_at") or 0):
         return 0  # 0.4.8: Telegram did not answer a moment ago: not 20 s of waiting on every run
     cur = facts(now)
+    # 0.7.1: «over» is said apart from «running out». 0.7.0 has one value for both and would say either again after
+    # a return to it, so seen keeps its value and ends has ours. A key without one was written by 0.7.0: what is
+    # over was said, or is old news. Asked only about what is over: 0.7.0 leaves ends as it was, so after a renewal
+    # there it is out of date.
+    ends = st.get("ends") if isinstance(st.get("ends"), dict) else {}
+    for key, value in list(seen.items()):
+        if value in OVER.values():
+            now_is = cur.get(key, (None,))[0]
+            seen[key] = ends.get(key, now_is) if OVER.get(now_is) == value else value
     wanted = set(s.get("events") if isinstance(s.get("events"), list) else EVENTS)
     msgs = []  # (key, text, recovery)
     quiet_values = ("starting", "up")  # states, not news
@@ -642,10 +693,14 @@ def tick(now=None, send_fn=None):
     if week and first:
         _mark_summary(week)  # alerts just turned on, on a Monday: the summary starts next week
     elif week:
-        text = summary(now)
+        try:
+            text = summary(now)
+        except Exception as exc:  # 0.7.1: the summary must not cost the other alerts
+            print(tr("предупреждение: ") + tr("уведомления: %s") % type(exc).__name__, file=sys.stderr)
+            text = ""
         if text:
             msgs.insert(0, ("summary:" + week, text, False))  # first: never folded into «и ещё N»
-        else:
+        elif text is None:
             _mark_summary(week)  # nothing to tell this week: not asked again every 30 s
     sent, error, unsent = 0, None, []
     t0 = time.monotonic()
@@ -678,7 +733,8 @@ def tick(now=None, send_fn=None):
         else:
             new_seen.pop(key, None)
     st = _read_state()
-    st.update(seen=new_seen, error=error)
+    st.update(seen={k: OVER.get(v, v) for k, v in new_seen.items()}, error=error,
+              ends={k: v for k, v in new_seen.items() if v in OVER or v in OVER.values()})
     if error:
         st["fails"] = n = min(int(st.get("fails") or 0) + 1, 6)
         st["retry_at"] = int(now) + 60 * 2 ** (n - 1)  # 1, 2, 4 … 32 minutes
@@ -725,6 +781,18 @@ def device_names():
 def _note_outages(st, now):
     """Server outages for the summary, whatever alerts are chosen: [[target, start, end or 0]], 8 days."""
     out = [o for o in st.get("outages") or [] if isinstance(o, list) and len(o) == 3 and (not o[2] or now - o[2] <= WEEK + 86400)]
+    # 0.7.1: an outage goes on only while somebody looks: it ends where the router went off or the service
+    # stopped for long. A server still dead afterwards begins a new one.
+    end, looked, down = None, st.get("looked_at"), st.get("service_down_since")
+    if looked and now - looked > UNSEEN:
+        end = looked
+    elif core.service_state() != "active" and (os.path.exists(core.stopped_path()) or (down and now - down >= SERVICE_GRACE)):
+        end = min(now, down or now)
+    if end is not None:
+        for o in out:
+            if not o[2]:
+                o[2] = max(o[1], int(end))
+    st["looked_at"] = int(now)
     if core.service_state() == "active":
         health = core.failover_health()
         for tag, h in health.items():
@@ -750,7 +818,7 @@ def _note_quota(st, now):
         return
     st["quota_at"] = int(now)
     try:
-        subs = core.subscription_info(core.load_config())
+        subs = core.subscription_info(saved_config())
     except (UnikopError, OSError, ValueError):
         return
     log, day = st.get("quota") if isinstance(st.get("quota"), dict) else {}, time.strftime("%Y-%m-%d", time.localtime(now))
@@ -807,27 +875,87 @@ def _gb(n):
     return tr("%d МБ") % round(n / 1024 ** 2)
 
 
+def running_names():
+    """The sections the core runs: a rename or a deletion only saved is not there yet (runningSectionNames in the panel)."""
+    return {s["name"] for s in (core.applied_config() or {}).get("sections") or []}
+
+
+def _traffic_of(key, sections, running=()):
+    """0.7.1: _section_of for what the history holds: the traffic of a section renamed or deleted since is said by
+    its old name (as tagLabel in the panel does), not mixed into «Другое». running: running_names()."""
+    m = re.match(r"^(?:fo:|watch:)?(?:(?:ut|fb|sel|s):([^/:|]+)$|([^/:|]+)/.)", key)
+    name = m and (m.group(1) or m.group(2))
+    if not name or any(x["name"] == name for x in sections):
+        return _section_of(key, sections)
+    return name if name in running else tr("%s (секции больше нет)") % name
+
+
+@functools.lru_cache(maxsize=64)
+def _destinations(text):
+    return parse_destinations(text)
+
+
+# What a rule catches, the main thing first (generator.py): a rule with a list or a site is that section's
+# whatever ports and devices narrow it.
+RULE_CATCHES = (("rule_set",), ("domain", "domain_suffix", "domain_keyword", "domain_regex", "ip_cidr"),
+                ("port", "port_range"), ("source_ip_cidr",), ("inbound",))
+
+
+def _conditions(sec):
+    """A section's conditions under the names a rule has them; None where it means any."""
+    out = dict(_destinations(str(sec.get("destinations") or "")))
+    out["rule_set"] = [catalog.key(x) + ip for x in sec.get("lists") or [] for ip in ("", "-ip")] + \
+        [rule_set_key(x.get("url") or "", bool(x.get("with_ips"))) for x in sec.get("rule_sets") or []]
+    ports, ranges = parse_ports(sec.get("ports"))
+    out["port"], out["port_range"] = [str(p) for p in ports], ranges
+    out["devices"] = parse_devices(sec.get("devices"))
+    out["entries"] = ["in-%s" % e for e in sec.get("entries") or []]
+    out["source_ip_cidr"] = parse_devices(sec.get("all_traffic_devices")) + (out["devices"] if sec.get("all_traffic") else [])
+    out["inbound"] = (out["entries"] or None) if sec.get("all_traffic") else []
+    return out
+
+
+def _rule_section(rule, block, sections):
+    """The «Напрямую» or «Блокировать» section a rule was made from (ruleSection in the panel), or None.
+    sing-box prints a rule as «domain_suffix=[ru xn--p1ai] port=443 => route(direct)», a long list cut at three."""
+    head = rule.split("=>")[0]
+    if head.startswith("!"):  # «only our own inbounds»
+        return None
+    said = {k: re.sub(r"^\[|(\.\.\.)?\]$", "", v).split() for k, v in re.findall(r"([a-z_]+)=(\[[^\]]*\]|\S+)", head)}
+    group = next((g for g in RULE_CATCHES if any(k in said for k in g)), ())
+    best, top = None, -1
+    for sec in sections:
+        # 0.7.1: a section that lets through did not block, and the other way round
+        if sec.get("enabled", True) is False or sec.get("action") == "connection" or (sec.get("action") == "block") != block:
+            continue
+        try:
+            own = _conditions(sec)
+        except ValueError:  # edited over SSH: nothing to compare with
+            continue
+        if group == ("port", "port_range") and (own["rule_set"] or sec.get("destinations")):
+            continue  # there the ports only narrow
+        known = [v in own.get(k, []) if own.get(k, []) is not None else v.startswith("in-")
+                 for k in group if k != "domain_regex" for v in said.get(k, [])]
+        if not any(known) and not any(x in head for x in own.get("domain_regex", [])):
+            continue
+        # sections that share a site differ in what else the rule says
+        score = 8 * all(known) + sum(said.get(k, []) == own[of][:cut] for k, of, cut in (
+            ("source_ip_cidr", "devices", 3), ("port", "port", None), ("port_range", "port_range", None))) + \
+            (2 if said.get("inbound", []) == own["entries"] else not own["entries"])
+        if score > top:
+            best, top = sec, score
+    return best
+
+
 def _section_of(key, sections):
     """A traffic target as the panel says it (ruleSection, tagSection in the panel): the section, or
     «Напрямую, без секции» / «Блокировать»."""
     m = re.match(r"^(direct|block)\|(.*)$", key, re.S)
     if m:
-        rule = m.group(2)
-        if "=>" in rule:
-            for sec in sections:
-                if sec.get("enabled", True) is False or sec.get("action") == "connection":
-                    continue
-                # a list's rule sets: catalog.key(id), and key-ip for its addresses
-                if any(re.search(r"(?<![\w-])%s(-ip)?(?![\w-])" % re.escape(catalog.key(l)), rule)
-                       for l in sec.get("lists") or []):
-                    return sec["name"]
-                for line in str(sec.get("destinations") or "").splitlines():
-                    line = line.strip()
-                    if not line or line.startswith(("#", "//")):
-                        continue
-                    x = re.sub(r"^(full:|keyword:|regex:|domain:|\.)", "", line.split()[0].lower())
-                    if len(x) > 2 and x in rule.lower():
-                        return sec["name"]
+        # the rule may be cut before its «=>» (History.target_of); «final» names nothing
+        sec = _rule_section(m.group(2), m.group(1) == "block", sections)
+        if sec:
+            return sec["name"]
         return tr("Блокировать") if m.group(1) == "block" else tr("Напрямую, без секции")
     t = re.sub(r"^(fo:|watch:)", "", key)
     t = re.sub(r"^(ut|fb|sel|s):", "", t)
@@ -869,10 +997,7 @@ def summary(now=None):
         for k, n in (tgts.items() if isinstance(tgts, dict) else ()):
             if isinstance(n, (int, float)):
                 targets[k] = targets.get(k, 0) + int(n)
-    try:
-        cfg = core.load_config()
-    except (UnikopError, OSError, ValueError):
-        cfg = {"sections": []}
+    cfg = saved_config()
     sections = cfg.get("sections") or []
     lines = []
     total = sum(u + d for u, d in devices.values())
@@ -887,9 +1012,9 @@ def summary(now=None):
             lines.append("  %s — %s" % ("%s (%s)" % (names[ip], ip) if names.get(ip) else ip, _gb(u + d)))
         if len(top) > TOP:
             lines.append("  " + tr("ещё %d — %s") % (len(top) - TOP, _gb(sum(u + d for _, (u, d) in top[TOP:]))))
-        by_section = {}
+        by_section, running = {}, running_names()
         for k, n in targets.items():
-            name = _section_of(k, sections)
+            name = _traffic_of(k, sections, running)
             by_section[name] = by_section.get(name, 0) + n
         lines.append("")
         lines.append(tr("Секции:"))

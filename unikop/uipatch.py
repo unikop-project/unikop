@@ -2,7 +2,7 @@
 
 Nothing of UniFi's is modified. Two Network UI chunks are read, patched copies are written to
 /data/unikop/ui/, and nginx serves those copies at the original URLs through exact-match
-locations in our own shared-runnable-unikop-ui.conf. Remove that file and UniFi is as before.
+locations in our own shared-runnable-unikop-ui.conf. `unikop ui disable` removes it and UniFi is as before.
 
 Anchors are matched by structure, never by minified names or file hashes: each must match
 exactly once, or nothing is embedded (the panel stays reachable at /proxy/network/unikop/).
@@ -34,6 +34,11 @@ CHUNKS = {
 
 class UiPatchError(UnikopError):
     pass
+
+
+class NginxRefused(UiPatchError):
+    """0.7.1: `nginx -t` failed. Says nothing about UniFi's interface (another file may be half-written at
+    that moment), so the timer tries again instead of taking this Network version for an unsupported one."""
 
 
 def _one(pattern, text, what):
@@ -148,7 +153,7 @@ def _sha(path):
 
 
 def build(js_dir=None, check_js=True):
-    """Patch current chunks into ui/. Returns the manifest {key: {name, vendor_sha256}}."""
+    """Patch current chunks into ui/. Returns the manifest {key: {name, vendor_sha256}}; enable() saves it."""
     chunks = find_chunks(js_dir)
     out_dir = ui_dir()
     os.makedirs(out_dir, exist_ok=True)
@@ -168,7 +173,6 @@ def build(js_dir=None, check_js=True):
             p = run(_node(), "--check", dest, check=False)
             if p.returncode != 0:
                 raise UiPatchError(tr("пропатченный %s не прошёл проверку синтаксиса: %s") % (key, p.stdout[-300:]))
-    write_atomic(manifest_path(), json.dumps(manifest, indent=2), 0o644)
     return manifest
 
 
@@ -187,7 +191,7 @@ def nginx_text(manifest):
                        for n in ("security.conf", "auth.conf")
                        if os.path.exists(os.path.join(NGINX_INCLUDES, n)))
     blocks = ["# UNIKOP-UI-BEGIN — unikop: patched copies of two Network UI chunks.",
-              "# Delete this file (or run `unikop ui disable`) and UniFi serves its own files again."]
+              "# Take it away with `unikop ui disable`: the timer puts a deleted file back."]
     for entry in manifest.values():
         blocks.append(
             "location = %s%s {\n%s    alias %s;\n    default_type application/javascript;\n"
@@ -197,7 +201,15 @@ def nginx_text(manifest):
     return "\n".join(blocks)
 
 
+def off_marker():
+    """0.7.1: the owner took the card away: install.sh leaves it off. A missing ui.enabled alone does not
+    say so: a card UniFi's interface did not take is tried again by every update."""
+    return os.path.join(core.P.root, "ui.disabled")
+
+
 def enable(js_dir=None):
+    if os.path.exists(off_marker()):
+        os.unlink(off_marker())
     manifest = build(js_dir)
     previous = None
     if os.path.exists(NGINX_UI_CONF):
@@ -211,8 +223,10 @@ def enable(js_dir=None):
                 os.unlink(NGINX_UI_CONF)
             else:
                 write_atomic(NGINX_UI_CONF, previous, 0o644)
-            raise UiPatchError(tr("nginx -t не прошёл, встраивание откатано"))
+            raise NginxRefused(tr("nginx -t не прошёл, встраивание откатано"))
         run("nginx", "-s", "reload")
+    # 0.7.1: only now, or status() would call copies nginx does not serve current, and maint() would stop
+    write_atomic(manifest_path(), json.dumps(manifest, indent=2), 0o644)
     write_atomic(os.path.join(core.P.root, "ui.enabled"), "1\n", 0o600)
     _clear_failure()
     return manifest
@@ -244,6 +258,9 @@ def disable():
     marker = os.path.join(core.P.root, "ui.enabled")
     if os.path.exists(marker):
         os.unlink(marker)
+    write_atomic(off_marker(), "1\n", 0o600)
+    if os.path.exists(manifest_path()):  # install.sh reads one left without ui.enabled as "taken away before 0.7.1"
+        os.unlink(manifest_path())
     if os.path.exists(NGINX_UI_CONF):
         os.unlink(NGINX_UI_CONF)
         run("nginx", "-s", "reload", check=False)
@@ -266,7 +283,11 @@ def status(js_dir=None):
 def maint(js_dir=None):
     """Network updated (chunks renamed or changed): re-patch, or step aside if anchors moved."""
     st = status(js_dir)
-    if not st["enabled"] or st["current"]:
+    if not st["enabled"] or (st["current"] and st["active"]):
+        return None
+    # 0.7.1: no folder at all is UniFi still putting Network back after a firmware update: not a new
+    # interface. The card stays as it was; the next runs see what comes.
+    if not os.path.isdir(js_dir or JS_DIR):
         return None
     signature = _chunk_signature(js_dir)
     try:
@@ -278,6 +299,9 @@ def maint(js_dir=None):
     try:
         enable(js_dir)
         return tr("встраивание обновлено под новую версию Network")
+    except NginxRefused:
+        _clear_failure()  # of other chunks: /refresh must not say that this interface is not supported
+        raise
     except UiPatchError as exc:
         if os.path.exists(NGINX_UI_CONF):
             os.unlink(NGINX_UI_CONF)

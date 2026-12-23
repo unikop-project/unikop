@@ -406,6 +406,18 @@ WantedBy=multi-user.target
 """
 
 
+def busy_note():
+    """0.7.1: for tools/diag-*.py, which bring this very namespace up and remove it at the end: a core at
+    work in it would lose its network until a restart. The text to stop with, or None. Before core.set_root()."""
+    units = [SERVICE] + ([core.SERVICE] if core.ns_core() else [])
+    states = [(run("systemctl", "is-active", u, check=False).stdout or "").strip() for u in units]
+    if not (_exists_ns() or _link_exists(VETH_ROOT) or {"active", "activating", "reloading"} & set(states)):
+        return None
+    return tr("сетевое пространство %s уже занято: в нём работает ядро unikop, и эта проверка оборвала бы VPN. "
+              "Проверьте серверы в панели (кнопка «Проверить») — или остановите VPN (Настройки → Система → «Остановить»), выполните "
+              "unikop awg-netns down и повторите; потом запустите VPN снова.") % NS
+
+
 def unit_text():
     ip = "/usr/sbin/ip" if os.path.exists("/usr/sbin/ip") else "/sbin/ip"
     return UNIT.format(ip=ip, ns=NS, app=core.P.app_bin, core=core.core_path("forkop"), config=config_path(),

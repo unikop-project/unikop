@@ -28,6 +28,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+import zlib
 
 from . import __version__, core
 from .core import UnikopError
@@ -271,6 +272,9 @@ def check(now=None):
         out["newer"] = _is_update(out["latest"])
     except UnikopError as exc:
         out["error"] = str(exc)
+        # 0.7.1: the release already known stays: forgotten, it left the panel and was announced again
+        out["latest"] = (cached() or {}).get("latest")
+        out["newer"] = _is_update(out["latest"])
     _write_json(_p("release.json"), out)
     return out
 
@@ -297,7 +301,7 @@ def maint(now=None):
     if info and age < (RETRY_AFTER if info.get("error") else CHECK_EVERY):
         return None
     info = check(now)
-    if info.get("newer"):
+    if info.get("newer") and not info.get("error"):
         return tr("доступна новая версия unikop: %s") % info["latest"]["label"]
     return None
 
@@ -337,7 +341,17 @@ def _unpack(data, dest):
                     with tf.extractfile(m) as src, open(path, "wb") as f:
                         shutil.copyfileobj(src, f)
                     os.chmod(path, 0o755 if m.mode & 0o111 else 0o644)
-        except (tarfile.TarError, EOFError, OSError) as exc:
+                # 0.7.1: tarfile stops at the end mark of the tar; gzip checks its CRC only at the end of the
+                # stream, so an archive damaged on the way was installed. Read to the end, within the limit.
+                left = MAX_UNPACKED
+                while left > 0:
+                    chunk = tf.fileobj.read(65536)
+                    if not chunk:
+                        break
+                    left -= len(chunk)
+                else:
+                    raise UnikopError(tr("архив распаковывается слишком большим"))
+        except (tarfile.TarError, EOFError, OSError, zlib.error) as exc:
             raise UnikopError(tr("архив повреждён: %s") % exc)
     elif data[:4] == b"PK\x03\x04":
         try:
@@ -360,7 +374,7 @@ def _unpack(data, dest):
                     with zf.open(info) as src, open(path, "wb") as f:
                         shutil.copyfileobj(src, f)
                     os.chmod(path, 0o755 if (info.external_attr >> 16) & 0o111 else 0o644)
-        except (zipfile.BadZipFile, OSError, RuntimeError) as exc:
+        except (zipfile.BadZipFile, EOFError, OSError, RuntimeError, zlib.error) as exc:
             raise UnikopError(tr("архив повреждён: %s") % exc)
     else:
         raise UnikopError(tr("это не архив unikop: нужен .tar.gz или .zip"))

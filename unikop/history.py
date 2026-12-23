@@ -43,7 +43,8 @@ KEEP_ERRORS = 300
 SAVE_EVERY = 5
 # Switch reasons are stored as the Russian message id and translated when shown: the language can change.
 REASON_DOWN, REASON_FASTER, REASON_MANUAL = "предыдущий не отвечает", "быстрее", "выбран вручную"
-REASONS = (REASON_DOWN, REASON_FASTER, REASON_MANUAL)
+REASON_BACK = "снова отвечает сервер выше по порядку"
+REASONS = (REASON_DOWN, REASON_FASTER, REASON_MANUAL, REASON_BACK)
 
 
 class History:
@@ -138,6 +139,12 @@ class History:
                     prev_delay = self._delay(proxies, before)
                     reason = REASON_DOWN if prev_delay in (None, 0) else (
                         REASON_FASTER if p.get("type") == "URLTest" else REASON_MANUAL)
+                    if tag.startswith("fb:"):
+                        # 0.7.1: only the health check moves a Fallback group: down from a silent server, up to
+                        # one that answers again. «direct» is not measured: no delay there says nothing.
+                        order = p.get("all") or []
+                        up = current in order and before in order and order.index(current) < order.index(before)
+                        reason = REASON_BACK if up and (prev_delay or before == "direct") else REASON_DOWN
                     self.events.append({"ts": ts, "group": tag, "from": before, "to": current, "reason": reason})
                     del self.events[:-KEEP_EVENTS]
                 self.last_now[tag] = current
@@ -426,7 +433,9 @@ class History:
 
     def tick(self):
         try:
-            self.record(core.clash("/proxies").get("proxies", {}), singles=core.failover_targets())
+            proxies = core.clash("/proxies").get("proxies", {})
+            core.note_silent(proxies)
+            self.record(proxies, singles=core.failover_targets())
         except core.UnikopError:
             return  # service down: a gap in the chart says so
         self.ticks += 1
@@ -439,6 +448,7 @@ class History:
             while True:
                 try:
                     if n % (INTERVAL // TRAFFIC_EVERY) == 0:
+                        time.tzset()  # 0.7.1: the console's time zone may have changed: days and hours follow it
                         self.tick()
                     self.tick_traffic()
                 except Exception as exc:  # a full disk or odd Clash reply must not freeze the chart for good

@@ -324,7 +324,7 @@ body.drawer-open .toasts{bottom:84px}
 .toast .dot{margin:0}
 @media (min-width:1100px){body.drawer-open .toasts{right:auto;left:20px;bottom:20px}}
 .toast .dot:not(.ok):not(.warn):not(.err){background:var(--blue)}
-.toast>span:not(.dot){flex:1}
+.toast>span:not(.dot){flex:1;min-width:0;overflow-wrap:anywhere}
 .toolbar{display:flex;gap:10px;align-items:center}
 .srv-help .toolbar,.srv-state{flex-wrap:wrap}
 .toolbar.wrap{flex-wrap:wrap;gap:8px}
@@ -359,7 +359,7 @@ body.drawer-open .toasts{bottom:84px}
 .sub-h:first-child{margin-top:0}
 .sub-h small{display:block;font-weight:400;color:var(--faint);font-size:var(--fs-s)}
 .sub-title{display:inline-flex;align-items:center;gap:4px}
-.banner .probe{display:grid;gap:10px;margin-top:10px}
+.banner .probe{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:10px}
 .banner .probe-head{font-weight:500}
 .banner .probe ul{list-style:none;padding:0;margin:4px 0 0;max-width:560px}
 .banner .probe li{display:flex;align-items:center;gap:8px;padding:2px 0;font-size:var(--fs-m)}
@@ -868,7 +868,7 @@ kbd{opacity:1}.btn.primary kbd{border-color:rgba(255,255,255,.55)}
 .skel-row{display:flex;gap:24px;padding:12px 0;border-bottom:1px solid var(--border)}
 /* cards */
 .srv-state{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:12px}
-.chip.sched-chip{white-space:nowrap}.sched{display:grid;gap:10px}.sched-days{display:flex;flex-wrap:wrap;gap:6px 16px}.sched-time{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap}.sched-at{display:inline-flex;align-items:center;gap:8px}.sched-time input{width:auto;min-width:7.5em}
+.chip.sched-chip{white-space:nowrap}.flow-name .sched-chip{margin-left:6px}.sched{display:grid;gap:10px}.sched-days{display:flex;flex-wrap:wrap;gap:6px 16px}.sched-time{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap}.sched-at{display:inline-flex;align-items:center;gap:8px}.sched-time input{width:auto;min-width:7.5em}
 /* 0.5.0: seven days side by side under a thumb: each day a 40px row to hit */
 @media (pointer:coarse){.sched-days{gap:0 6px}.sched-days label{min-height:40px;padding:0 6px}
   /* a 40px switch beside its words: the words in its middle, not at its top edge */
@@ -1014,7 +1014,7 @@ pre.dbg-out{margin:0;padding:12px 14px;font:12.5px/1.5 var(--mono);background:va
 .dbg-trail li.trail-hit .flow-name{font-weight:600}
 .dbg-trail li.trail-hit .trail-word{color:var(--blue);font-weight:500;display:inline-flex;align-items:center;gap:2px}
 .dbg-trail li.trail-hit .trail-word svg{width:14px;height:14px}
-.dbg-trail li.trail-after .flow-name,.dbg-trail li.trail-off .flow-name{color:var(--faint)}
+.dbg-trail li.trail-after .flow-name,.dbg-trail li.trail-off .flow-name,.dbg-trail li.trail-paused .flow-name{color:var(--faint)}
 .dbg-trail li.trail-device .trail-word{color:var(--muted)}
 .ok-text svg{width:14px;height:14px;vertical-align:-2px}
 .dbg-raw{margin-top:10px}.dbg-raw>summary{font-size:var(--fs-m);color:var(--muted);cursor:pointer;width:max-content}
@@ -1304,7 +1304,6 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 " · сейчас ↓ ": " · now ↓ ",
 " · секции выбирают их в шаге «Куда отправлять»": " · sections pick them in the \"Where to send\" step",
 " · снова активны и оставлены: ": " · active again and kept: ",
-" · цель не ответила": " · the target did not answer",
 " · через VPN": " · through VPN",
 " · через sing-box-forkop": " · via sing-box-forkop",
 " в ": " at ",
@@ -1452,6 +1451,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "DNS только для устройств": "DNS only for devices",
 "DNS устройств": "Devices' DNS",
 "DNS устройств через ядро перестал отвечать": "The devices' DNS through the core stopped answering",
+"DNS через sing-box не отвечает — у устройств не открываются сайты: в настройках выбрано «Не переключать». Проверьте DNS-сервер, включите «DNS через секцию» или разрешите на время сбоя DNS UniFi.": "DNS through sing-box does not answer, so sites do not open on the devices: \"Do not switch\" is chosen in Settings. Check the DNS server, turn on \"DNS through a section\", or allow UniFi DNS during a failure.",
 "DNS через sing-box не отвечает — устройства временно спрашивают DNS UniFi, FakeIP не выдаётся. Вернутся сами, когда DNS-сервер из настроек снова ответит. Если так подолгу — проверьте DNS-сервер или включите «DNS через секцию».": "DNS through sing-box is not answering: devices ask UniFi's DNS for now, and no FakeIP is given out. They come back by themselves once the DNS server of the settings answers again. If it lasts, check the DNS server or turn on \"DNS through section\".",
 "DNS через секцию": "DNS through section",
 "DNS-сервер не ответил": "DNS server did not answer",
@@ -1529,6 +1529,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Адрес не ответил вовремя": "The address did not answer in time",
 "Адрес не ответил напрямую": "Address did not answer directly",
 "Адрес отказал в соединении": "The address refused the connection",
+"Адрес по DNS sing-box: ": "Address from sing-box's DNS: ",
 "Адрес по DNS роутера: ": "Address from the router's DNS: ",
 "Адрес подписки": "Subscription URL",
 "Адрес подписки взят из ссылки приложения.": "The subscription address was taken from the app link.",
@@ -1567,7 +1568,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "В Telegram откройте ": "In Telegram, open ",
 "В «Серверах» уже есть сервер ": "\"Servers\" already has a server ",
 "В «Серверах»: ": "In \"Servers\": ",
-"В архиве версии, состояние службы и конфиги. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны. Без логов разобрать сбой труднее, но домены сайтов в архив не попадут.": "The archive holds versions, the service state and the configs. Links, keys, passwords, HWID, server addresses and public IPs are taken out. Without the logs a failure is harder to work out, but no site domains go in.",
+"В архиве версии, состояние службы и конфиги. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны. Без логов разобрать сбой труднее, но сайты, которые открывают устройства, в архив не попадут.": "The archive holds versions, the service state and the configs. Links, keys, passwords, HWID, server addresses and public IPs are taken out. Without the logs a failure is harder to work out, but the sites your devices open do not go in.",
 "В другое время секции как будто нет. В момент переключения ядро перезапускается — связь прерывается на несколько секунд. Время — роутера.": "At other times the section is as if it were not there. At each switch the core restarts — the connection drops for a few seconds. The router's clock is used.",
 "В имени не может быть «/»": "The name can't contain \"/\"",
 "В конец списка": "Move to bottom",
@@ -1582,6 +1583,8 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "В ссылке нет адреса подписки: возьмите у провайдера ссылку https://": "The link holds no subscription address: get the https:// link from the provider",
 "В старых версиях UniFi Network это Settings → Routing → Policy-Based Routes (или Traffic Routes).": "In older UniFi Network versions this is Settings → Routing → Policy-Based Routes (or Traffic Routes).",
 "В файле ещё настройки уведомлений Telegram и загрузки обновлений. Они действуют сразу, без «Применить».": "The file also holds Telegram alert and update download settings. They take effect at once, without \"Apply\".",
+"В файле ошибка, обычно опечатка после правки по SSH, а работающей конфигурации ещё нет: панель показывает пустую, сохранить и применить пока ничего нельзя. Исправьте файл или начните с пустой — прежний файл останется рядом, в config.json.broken.": "The file has an error, usually a typo after an edit over SSH, and there is no running configuration yet: the panel shows an empty one, and nothing can be saved or applied for now. Fix the file, or start with an empty one — the old file stays beside it as config.json.broken.",
+"В файле ошибка, обычно опечатка после правки по SSH. Панель показывает работающую конфигурацию; сохранить и применить пока ничего нельзя. Исправьте файл или замените его работающей конфигурацией — прежний файл останется рядом, в config.json.broken.": "The file has an error, usually a typo after an edit over SSH. The panel shows the running configuration; nothing can be saved or applied for now. Fix the file, or replace it with the running configuration — the old file stays beside it as config.json.broken.",
 "В файле — закрытый ключ туннеля. Он работает только внутри роутера, но пересылать файл всё равно не нужно. Ключ не меняется при «Применить», так что VPN Client настраивается один раз.": "The file holds the tunnel's private key. It only works inside the router, but there is still no need to pass the file around. Apply does not change the key, so the VPN Client is set up once.",
 "В черновике уже есть другие изменения (": "The draft already has other changes (",
 "Ваш VPN": "Your VPN",
@@ -1595,6 +1598,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Вернуть как было": "Restore previous",
 "Вернуть как было?": "Restore the previous state?",
 "Вернуть конфигурацию, работавшую до ": "Restore the configuration that ran before ",
+"Вернуть правки": "Bring edits back",
 "Вернуть прежний": "Restore the old one",
 "Вернуть работающую, правки — в черновик": "Restore the running one, keep edits as a draft",
 "Вернуть сейчас": "Roll back now",
@@ -1673,6 +1677,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Вывод команды": "Command output",
 "Выключен": "Off",
 "Выключено «Сохранять IP устройств», поэтому не сработают: ": "\"Keep device IPs\" is off, so these will not work: ",
+"Выключено, иначе ловило бы трафик всех точек входа: ": "Switched off, or it would catch the traffic of every entry point: ",
 "Выключено: ": "Turned off: ",
 "Выключить": "Disable",
 "Выключить найденные": "Disable found",
@@ -1787,6 +1792,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Закрыть без сохранения": "Close without saving",
 "Закрыть панель или меню": "Close the panel or menu",
 "Заменить": "Replace",
+"Заменить работающей": "Replace with the running one",
 "Замерить скорость": "Measure speed",
 "Замеряю…": "Measuring…",
 "Запас скорости": "Speed margin",
@@ -1830,6 +1836,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Используется в секциях: ": "Used in sections: ",
 "Используется первый сервер из списка.": "The first server in the list is used.",
 "Используется первый сервер из списка. Пусто — резолвер самого роутера: надёжнее, не зависит от внешнего DNS.": "The first server in the list is used. Empty: the router's own resolver, more reliable, does not depend on external DNS.",
+"Исправил, проверить снова": "I fixed it, check again",
 "История его трафика удалится, вернуть её нельзя.": "Its traffic history is deleted and cannot be brought back.",
 "История очищена, разорвано соединений: ": "History cleared, connections closed: ",
 "История соединений не загрузилась": "Connection history did not load",
@@ -1896,6 +1903,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Мбит/с": "Mbit/s",
 "Место в списке": "Position in the list",
 "Место в списке: ": "Place in the list: ",
+"Многие сайты не отвечают на такую проверку, хотя открываются: проверьте ещё «Порт».": "Many sites do not answer this check and still open: try \"Port\" as well.",
 "На роутере нет этой команды": "The router does not have this command",
 "На роутере сохранена конфигурация, которая не запущена: правка по SSH или неудачное применение. Работает прежняя.": "The router holds a saved configuration that isn't running: an edit over SSH or a failed apply. The previous one is running.",
 "На роутере: ": "On the router: ",
@@ -1937,6 +1945,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Настройки проверки": "Check settings",
 "Начало": "Start",
 "Начало и конец совпадают — весь день. ": "Start and end are the same — the whole day. ",
+"Начать с пустой": "Start with an empty one",
 "Начать с шаблона": "Start from a template",
 "Не JSON: ": "Not JSON: ",
 "Не включён: укажите устройства выше.": "Off: list the devices above.",
@@ -1948,6 +1957,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Не открывается напрямую: ": "Does not open directly: ",
 "Не переключать": "Do not switch",
 "Не похоже на домен или адрес: ": "Not a domain or an address: ",
+"Не применено: адрес проверки задержки не подходит": "Not applied: the latency test address does not work",
 "Не применено: конфигурацию изменили в другом месте": "Not applied: the config was changed elsewhere",
 "Не применено: работает прежняя конфигурация": "Not applied: the previous configuration is still running",
 "Не проверены списки: ": "Lists not checked: ",
@@ -1999,6 +2009,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Новых серьёзных ошибок нет уже несколько минут; проблема уйдёт из списка, когда её ошибки выйдут из окна 15 минут.": "No new serious errors for a few minutes; the problem leaves the list once its errors are older than 15 minutes.",
 "Новых соединений через точку входа не было. Откройте сайт на устройстве из правила и проверьте снова.": "No new connections came through the entry. Open a site on a device from the rule and check again.",
 "Нужен https-адрес подписки": "A subscription https URL is required",
+"Нужен адрес с https:// и именем сайта латиницей, например https://cp.cloudflare.com/generate_204. По http:// ядро проверяет другой сайт.": "Enter an address with https:// and a site name in Latin letters, for example https://cp.cloudflare.com/generate_204. With http:// the core checks another site.",
 "Нужен аккаунт GitHub. Отчёт виден всем: приложите архив и не вставляйте ссылки подписок.": "Needs a GitHub account. The report is public: attach the archive and do not paste subscription links.",
 "Нужен, если провайдер привязывает подписку к устройствам: без него такой провайдер отвечает 404. Роутер займёт одно место в лимите устройств.": "Needed when the provider binds the subscription to devices: without it such a provider answers 404. The router takes one place in the device limit.",
 "Нужна ссылка одного сервера: vless://, trojan://, ss://…": "A single-server link is needed: vless://, trojan://, ss://…",
@@ -2158,7 +2169,8 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Подписка провайдера": "Provider subscription",
 "Подписка скачана — нажмите «Применить», чтобы секции получили её серверы.": "Subscription downloaded — press \"Apply\" so the sections get its servers.",
 "Подписка скачана, изменений нет": "Subscription downloaded, no changes",
-"Подписка скачана, список изменился — нажмите «Применить»": "Subscription downloaded, the list changed: press \"Apply\"",
+"Подписка скачана, список изменился": "Subscription downloaded, the list changed",
+"Подписка скачана, список изменился: роутер применит его сам в течение минуты": "Subscription downloaded, the list changed: the router will apply it by itself within a minute",
 "Подписка скачана. Чтобы трафик пошёл через её серверы, выберите её в секции: шаг «Куда отправлять».": "Subscription downloaded. To send traffic through its servers, pick it in a section: the \"Where to send\" step.",
 "Подписка: не скачалась, кончается трафик или срок": "Subscription: did not download, traffic or time running out",
 "Подробнее": "Details",
@@ -2345,6 +2357,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Свои списки: sing-box .srs или .json, или текст — по домену или подсети на строку.": "Your own lists: sing-box .srs or .json, or text with one domain or subnet per line.",
 "Свой адрес проверки": "Custom check address",
 "Свой адрес…": "Custom address…",
+"Связь медленная, загрузка идёт на роутере. Подождите и ничего не перезапускайте: перезапуск её оборвёт.": "The connection is slow; the router keeps downloading. Wait and do not restart anything: a restart would abort the download.",
 "Связь прервалась, но конфигурация применена": "The connection dropped, but the config is applied",
 "Связь с роутером восстановлена": "Connected to the router again",
 "Сейчас": "Current",
@@ -2504,6 +2517,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Ссылка распознана: ": "Link recognized: ",
 "Ссылка, WireGuard или JSON": "Link, WireGuard or JSON",
 "Статические записи": "Static records",
+"Страница обновится, когда вы закроете эту карточку.": "The page will reload once you close this card.",
 "Стратегия DNS": "DNS strategy",
 "Строю маршрут… до минуты": "Tracing the route… up to a minute",
 "Суффикс имён": "Name suffix",
@@ -2635,7 +2649,10 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Уточнить: порты, устройства, точки входа, расписание": "Narrow down: ports, devices, entries, schedule",
 "Уточнить: устройство, порт": "Refine: device, port",
 "Учитывается только с «Сохранять IP устройств».": "Only counts with \"Keep device IPs\" on.",
+"Файл настроек config.json не читается": "The settings file config.json cannot be read",
+"Файл настроек заменён, прежний — в config.json.broken": "The settings file is replaced; the old one is in config.json.broken",
 "Файл не JSON: ": "The file is not JSON: ",
+"Файл по-прежнему не читается": "The file still cannot be read",
 "Файл точки входа": "Entry point file",
 "Файл ядра не установлен: сначала он скачается, затем правки применятся": "The core file is not installed: it is downloaded first, then the edits are applied",
 "Фильтр серверов": "Server filter",
@@ -2646,6 +2663,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Формат": "Format",
 "Хостинги и CDN": "Hosting and CDN",
 "Хранится на роутере и в панель не возвращается.": "Kept on the router and never sent back to the panel.",
+"Цель не ответила": "The target did not answer",
 "Цепочка": "Chain",
 "Чат найден: ": "Chat found: ",
 "Чат недоступен боту. Нажмите «Найти чат заново» и отправьте боту новый код.": "The bot cannot reach the chat. Press \"Find the chat again\" and send the bot the new code.",
@@ -2662,6 +2680,9 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Через точку входа идёт трафик: VPN Client работает.": "Traffic is coming through the entry: the VPN Client works.",
 "Через точку входа пока ничего не идёт. Откройте любой сайт на устройстве из правила — проверяю каждые 3 секунды…": "Nothing goes through the entry point yet. Open any site on a device from the policy — checking every 3 seconds…",
 "Через эти адреса пойдут токен бота и загрузки — переносите, только если файл ваш: ": "The bot token and downloads would go through these addresses — move them over only if the file is yours: ",
+"Черновик сбросится: ": "The draft will be discarded: ",
+"Черновик сброшен.": "The draft was discarded.",
+"Черновик сброшен. Если вернуть его, в нём будет и то, что вы сейчас отменили.": "The draft was discarded. If you bring it back, it will also hold what you have just undone.",
 "Черновик: ": "Draft: ",
 "Чт": "Thu",
 "Что добавить: ": "What to add: ",
@@ -2687,8 +2708,10 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Этого сервера больше нет в «Серверах»: уберите его из секции.": "This server is no longer in \"Servers\": remove it from the section.",
 "Этот список": "This list",
 "Ядро": "Core",
+"Ядро ещё скачивается": "The core is still downloading",
 "Ядро не отвечает: служба unikop запускается или упала.": "The core does not answer: the unikop service is starting or has crashed.",
 "Ядро не получило ответ от DNS-сервера. Если так со многими адресами — проверьте настройку DNS и связь роутера.": "The core got no answer from the DNS server. If many addresses fail like this, check the DNS setting and the router's connection.",
+"Ядро не установилось. Попробуйте ещё раз или по SSH: unikop core ensure": "The core was not installed. Try again, or over SSH: unikop core ensure",
 "Ядро переключено": "Core switched",
 "Ядро продолжит работать, панель перезапустится на несколько секунд, страница обновится сама. Если установка не удастся, вернётся текущая версия.": "The core keeps running; the panel restarts for a few seconds and the page reloads by itself. If the install fails, the current version comes back.",
 "Ядро установлено": "Core installed",
@@ -2719,7 +2742,6 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "вернёт: ": "brings back: ",
 "вернётся сам": "comes back by itself",
 "весь день": "all day",
-"весь трафик": "all traffic",
 "весь трафик ": "all traffic of ",
 "весь трафик точек входа": "all entry point traffic",
 "весь трафик устройств": "all traffic of devices",
@@ -2909,6 +2931,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "последнее ": "last ",
 "последнее сообщение ": "last message ",
 "последний трафик ": "last traffic ",
+"последним ответил узел ": "the last answer came from hop ",
 "последняя · проверено ": "latest · checked ",
 "правило конфигурации": "a configuration rule",
 "правка": "edit",
@@ -2919,6 +2942,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "предупреждений": "warnings",
 "предупреждения": "warnings",
 "применено ": "applied ",
+"приоритет серверов": "server priority",
 "проблем": "problems",
 "проблема": "problem",
 "проблемы": "problems",
@@ -2940,7 +2964,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "раз в час": "once an hour",
 "раза": "times",
 "разово": "once",
-"резерв": "fallback",
+"расписание": "schedule",
 "рекомендуем": "recommended",
 "рекомендуется": "recommended",
 "роутер не принял сетевое правило": "the router did not accept a network rule",
@@ -2965,6 +2989,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "сейчас": "current",
 "сейчас ": "now ",
 "сейчас выбран ": "currently selected ",
+"сейчас выключена по расписанию": "off now by its schedule",
 "секции": "sections",
 "секции включены": "sections enabled",
 "секций": "sections",
@@ -3190,6 +3215,7 @@ async function beat() {
   if (!st || S.status !== was || linkExcused()) return;  // something newer came meanwhile
   S.status = st;
   await acTurn(was.apply_check || null, st.apply_check);
+  if ((st.direct_until || null) !== (was.direct_until || null)) renderSoon();
   if (st.service !== was.service) { await Promise.all([loadRuntime(), loadConnlog()]); renderSoon(); }
   else if (st.service === "active" && !["overview", "monitor"].includes(S.page)) await loadConnlog();
   refreshTop(); refreshNav();
@@ -3243,9 +3269,11 @@ async function api(path, opts = {}) {
   const timer = ctl ? setTimeout(() => ctl.abort(), opts.timeout || 130000) : 0;
   if (ctl) init.signal = ctl.signal;
   let res, text;
+  const pingCtl = ctl || new AbortController(), pingTimer = ctl ? 0 : setTimeout(() => pingCtl.abort(), 15000);
   try {
     if (init.method !== "GET") {
-      const ping = await fetch("api/ping", { credentials: "same-origin", cache: "no-store" });
+      const ping = await fetch("api/ping", { credentials: "same-origin", cache: "no-store", signal: pingCtl.signal });
+      clearTimeout(pingTimer);
       const fresh = ping.headers.get("X-Csrf-Token");
       if (fresh) S.csrf = fresh;
       init.headers["X-UNIKOP-Request"] = "1";
@@ -3253,7 +3281,7 @@ async function api(path, opts = {}) {
     }
     res = await fetch("api/" + path, init);
     text = await res.text();
-  } catch (_) { if (init.method === "GET") linkMissed(0, opts.beat); throw apiError(0); } finally { clearTimeout(timer); }
+  } catch (_) { if (init.method === "GET") linkMissed(0, opts.beat); throw apiError(0); } finally { clearTimeout(timer); clearTimeout(pingTimer); }
   const token = res.headers.get("X-Csrf-Token");
   if (token) S.csrf = token;
   let data = null;
@@ -3407,6 +3435,7 @@ async function load() {
   S.saved = JSON.stringify(st.config);
   S.revision = st.revision || null;  // sent back with a save: the router refuses it if config.json changed since
   S.applied = st.applied ? JSON.stringify(st.applied) : null;
+  S.cfgError = st.config_error || null;  // 0.7.1: config.json cannot be read; st.config is then what runs
   S.cfg = clone(st.config);
   tagSections();
   S.status = st.status;
@@ -3460,29 +3489,41 @@ function unredactDraft(cfg) {
   const base = baseStrings();
   return mapConnStrings(cfg, (v) => (v.startsWith(REF) ? base[+v.slice(REF.length)] : v));
 }
+let draftMine = null;
 function dropDraft() {
+  draftMine = null;
   try { localStorage.removeItem(DRAFT_KEY); } catch (_) { /* nothing kept */ }
   try { sessionStorage.removeItem(DRAFT_KEY); } catch (_) { /* nothing kept */ }
 }
+function dropMine() {
+  for (const store of [localStorage, sessionStorage]) if (draftMine !== null && store.getItem(DRAFT_KEY) === draftMine) store.removeItem(DRAFT_KEY);
+  draftMine = null;
+}
 function keepDraft() {
-  if (S.notice && S.notice.draft) return;  // the offer to restore it is still on screen
   try {
-    if (!dirty()) { dropDraft(); return; }
+    if (!dirty()) {
+      const offer = draftMine !== null && S.notice && S.notice.draft && S.notice.draft.data;
+      dropMine();
+      if (offer) (offer.own ? sessionStorage : localStorage).setItem(DRAFT_KEY, offer.text);
+      return;
+    }
     const r = redactDraft(S.cfg);
     const text = JSON.stringify({ base: hashText(S.saved || ""), cfg: r.cfg, uids: S.cfg.sections.map((s) => s._uid) });
-    if (r.fresh) {
-      sessionStorage.setItem(DRAFT_KEY, text);
-      localStorage.removeItem(DRAFT_KEY);
-    } else {
+    dropMine();
+    if (r.fresh) sessionStorage.setItem(DRAFT_KEY, text);
+    else {
       localStorage.setItem(DRAFT_KEY, text);
       sessionStorage.removeItem(DRAFT_KEY);
     }
+    draftMine = text;
   } catch (_) { /* private mode or full storage: the draft lives in this tab only */ }
 }
 function storedDraft() {
   try {
-    const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || localStorage.getItem(DRAFT_KEY) || "null");
+    const own = sessionStorage.getItem(DRAFT_KEY), text = own || localStorage.getItem(DRAFT_KEY);
+    const d = JSON.parse(text || "null");
     if (d && d.base === hashText(S.saved || "")) {
+      d.text = text; d.own = !!own;
       d.cfg = unredactDraft(d.cfg);
       if (JSON.stringify(d.cfg) !== S.saved) return d;
     }
@@ -3491,9 +3532,11 @@ function storedDraft() {
   return null;
 }
 function restoreDraft(d) {
+  const n = changes().length, was = S.cfg;
   S.cfg = d.cfg;
   S.cfg.sections.forEach((s, i) => tagUid(s, String(d.uids[i] || "").startsWith("saved:") ? d.uids[i] : undefined));
   S.notice = null; render();
+  if (n) toast(T("Сброшено: ") + plural(n, "правка", "правки", "правок") + ".", "", { label: T("Вернуть"), draft: true, run: () => { S.cfg = was; render(); } });
 }
 
 async function loadConnlog() {
@@ -3547,13 +3590,49 @@ async function runningBack(draft = S.cfg, base = S.saved) {
   await load();
   S.cfg = draft; retag(base);
 }
+async function replaceBroken(btn) {
+  if (!hold(btn)) return;
+  try {
+    await api("config", { method: "PUT", body: { config: JSON.parse(S.saved), base: S.revision, replace_broken: true } });
+    await loadKeeping();
+    if (!S.cfgError) toast(T("Файл настроек заменён, прежний — в config.json.broken"), "ok");
+  } catch (e) { toast(plainError(e.message).text, "err"); }
+  release(btn); render();
+}
+function cfgErrorBanner() {
+  if (!S.cfgError) return null;
+  const recheck = async (e) => {
+    if (!hold(e.currentTarget)) return;
+    try { await loadKeeping(); if (S.cfgError) toast(T("Файл по-прежнему не читается"), "warn"); } catch (err) { toast(plainError(err.message).text, "err"); }
+    render(); if (S.cfgError) focusKey("cfg-error");
+  };
+  return h("div", { class: "banner err", role: "alert", tabindex: "-1", "data-focus-key": "cfg-error" },
+    h("div", { class: "grow" }, h("div", { class: "title" }, T("Файл настроек config.json не читается")),
+      h("div", {}, h("code", {}, S.cfgError)),
+      h("div", {}, S.applied ? T("В файле ошибка, обычно опечатка после правки по SSH. Панель показывает работающую конфигурацию; сохранить и применить пока ничего нельзя. Исправьте файл или замените его работающей конфигурацией — прежний файл останется рядом, в config.json.broken.")
+        : T("В файле ошибка, обычно опечатка после правки по SSH, а работающей конфигурации ещё нет: панель показывает пустую, сохранить и применить пока ничего нельзя. Исправьте файл или начните с пустой — прежний файл останется рядом, в config.json.broken.")),
+      h("div", { class: "toolbar wrap" },
+        h("button", { class: "btn primary small", type: "button", "data-focus-key": "cfg-recheck", onclick: recheck }, T("Исправил, проверить снова")),
+        h("button", { class: "btn small", type: "button", "data-focus-key": "cfg-replace", onclick: (e) => replaceBroken(e.currentTarget) }, S.applied ? T("Заменить работающей") : T("Начать с пустой")))));
+}
 const pendingOnRouter = () => !!(S.applied && S.status && S.status.config_changed && S.applied !== S.saved);
 async function saveAndApply(force, back) {
   if (S.busy) return;
+  if (S.cfgError) {  // 0.7.1: it would replace a file nobody has read; the draft stays
+    showChanges(false); render(); focusKey("cfg-error");
+    return;
+  }
   if (coreMissing()) {
     showChanges(false);
     S.notice = { kind: "err", title: T("«Применить» не удастся: файл ядра не установлен"), core: true };
     render(); focusKey("notice");
+    return;
+  }
+  const bad = force !== true && ST().latency_test_url !== (JSON.parse(S.saved).settings || {}).latency_test_url && testUrlBad(ST().latency_test_url);
+  if (bad) {
+    showChanges(false);
+    S.notice = { kind: "err", title: T("Не применено: адрес проверки задержки не подходит"), lines: [bad] };
+    go("settings"); focusSoon("latency-url-own");
     return;
   }
   const pre = force === true ? [] : preflight();
@@ -3569,19 +3648,21 @@ async function saveAndApply(force, back) {
   if (ahead.length) { ahead.forEach((r) => { r.delays = null; r.after = true; }); S.notice.probe = ahead; }
   render();
   announce(T("Применяю…") + " " + S.notice.lines[0]);  // 0.5.0: the new banner alone was not read out
-  ensureColors(S.cfg);  // 0.4.6: the colours sections had on screen are written down with the config
-  const draft = S.cfg, base = S.saved, baseRev = S.revision;
+  const draft = S.cfg, base = S.saved, baseRev = S.revision, send = clone(draft);
+  ensureColors(send);
   let res;
+  const sent = { json: JSON.stringify(S.cfg), uids: S.cfg.sections.map((s) => s._uid) };
   try {
-    res = await api("apply", { method: "POST", body: { config: S.cfg, base: S.revision } });
+    res = await api("apply", { method: "POST", body: { config: send, base: S.revision } });
   } catch (e) {
-    await applyFailed(e, draft, base, baseRev);
+    await applyFailed(e, draft, base, baseRev, sent);
     S.busy = false; render(); focusKey("notice");
     return;
   }
   const at = T("Применено в ") + fmtClock(Date.now() / 1000);
+  let had = null;
   try {
-    await load(); await loadRuntime();
+    had = await load(); keepSince(had, sent); await loadRuntime();
     refreshNotify(); // 0.6.0: the Telegram bot's own way out comes with an «Применить»
     const live = S.status.service === "active";
     const warnings = res.warnings || [];
@@ -3591,12 +3672,36 @@ async function saveAndApply(force, back) {
     rememberApply(live ? res.snapshot : null);
     if (live) probeServers(S.notice);
   } catch (e) {
-    S.saved = JSON.stringify(draft); S.revision = res.revision || S.revision;  // what the router now holds
+    if (!had) { ensureColors(S.cfg); S.saved = JSON.stringify(send); retagSent(S.cfg, sent); S.revision = res.revision || S.revision; }  // what the router now holds
     S.notice = { kind: "warn", title: at, lines: [T("Конфигурация применена, но состояние роутера не загрузилось: ") + plainError(e.message).text], reload: true, warnings: res.warnings || [] };
     if (res.apply_check && S.status) { acSet(res.apply_check); acWatch(); }
   }
   S.busy = false; render();
   focusKey("notice");
+  return true;
+}
+function retagSent(cfg, sent) {
+  cfg.sections.forEach((s) => { const j = sent.uids.indexOf(s._uid); tagUid(s, j < 0 ? undefined : "saved:" + j); });
+}
+function keepSince(had, sent) {
+  const edited = JSON.stringify(had.cfg) !== sent.json;
+  if (!edited && !topDrawer()) return;
+  const { sections: was, ...wasRest } = JSON.parse(sent.json), { sections: now, ...nowRest } = JSON.parse(S.saved);
+  [...$("toasts").children].forEach((t) => { if (t._cfg) t.remove(); });  // a deleted section's «Вернуть» holds its old number
+  S.cfg = had.cfg;
+  retagSent(S.cfg, sent);
+  S.cfg.sections.forEach((s) => { const j = /^saved:/.test(s._uid) ? +s._uid.slice(6) : -1; if (now[j]) adopt(s, was[j], now[j]); });
+  adopt(S.cfg, wasRest, nowRest);
+  heldFor = edited ? null : { cfg: S.cfg, base: JSON.stringify(S.cfg) };
+}
+function adopt(mine, was, now) {
+  const obj = (v) => v && typeof v === "object", same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) {
+    const a = mine[k], b = was[k], c = now[k];
+    if (same(b, c)) continue;
+    if (obj(a) && obj(b) && obj(c) && (Array.isArray(a) ? same(a, b) && Array.isArray(c) && a.length === c.length : !Array.isArray(b) && !Array.isArray(c))) adopt(a, b, c);
+    else if (same(a, b)) { if (c === undefined) delete mine[k]; else mine[k] = c; }
+  }
 }
 const UNDO_KEY = "unikop.lastApply", UNDO_MIN = 15;
 function rememberApply(snapshot) {
@@ -3614,13 +3719,14 @@ function undoButton(snapshot, at, key = "undo-apply") {
   }
   const cancel = () => { S.undoAsk = null; render(); focusKey(key); };
   return h("div", { class: "svc-ask undo-ask", role: "group", "aria-label": T("Вернуть как было?") },
-    h("p", {}, h("b", {}, T("Вернуть конфигурацию, работавшую до ") + fmtClock(at) + "?"), " ", T("Служба перезапустится, открытые соединения прервутся на пару секунд.")),
+    h("p", {}, h("b", {}, T("Вернуть конфигурацию, работавшую до ") + fmtClock(at) + "?"), " ", T("Служба перезапустится, открытые соединения прервутся на пару секунд."),
+      dirty() ? " " + T("Черновик сбросится: ") + plural(changes().length, "изменение", "изменения", "изменений") + "." : null),
     h("div", { class: "toolbar wrap" },
       h("button", { class: "btn primary small", type: "button", "data-focus-key": key + "-yes", onclick: () => { S.undoAsk = null; openSnapshot(snapshot, at, true); } }, icon("undo"), T("Вернуть и применить")),
       h("button", { class: "btn small", type: "button", onclick: () => { S.undoAsk = null; openSnapshot(snapshot, at); } }, T("Сначала посмотреть изменения")),
       h("button", { class: "btn small", type: "button", onclick: cancel }, T("Отмена"))));
 }
-async function applyFailed(e, draft, base, baseRev) {
+async function applyFailed(e, draft, base, baseRev, sent) {
   S.cfg = draft;
   if (e.status === 409) {  // changed elsewhere: load what is there now, keep this draft on top of it
     try { await load(); S.cfg = draft; retag(base); } catch (_) { S.cfg = draft; }
@@ -3630,8 +3736,9 @@ async function applyFailed(e, draft, base, baseRev) {
   }
   if (e.status === 0 || e.status >= 500) {  // the answer was lost: ask the router what runs now
     try {
-      await load();
+      const had = await load();
       if (S.revision !== baseRev && !S.status.config_changed) {  // config.json moved on and is what runs
+        keepSince(had, sent);
         S.notice = { kind: "warn", title: T("Связь прервалась, но конфигурация применена"), lines: [T("Роутер работает с новой конфигурацией. Проверьте «Трафик», что всё идёт как ожидалось.")] };
         return;
       }
@@ -3654,7 +3761,11 @@ async function applyFailed(e, draft, base, baseRev) {
   S.notice.secWas = sec ? JSON.stringify(sec) : null;  // 0.5.9: once it is changed, the refusal is not about it
 }
 async function reloadState() {
-  try { await load(); await loadRuntime(); S.notice = null; } catch (e) { toast(plainError(e.message).text, "err"); }
+  try {
+    await loadKeeping();  // 0.7.1: the draft stays, as the banner with this button says
+    if (dirty() && !changes().length && !topDrawer()) { S.cfg = JSON.parse(S.saved); tagSections(); }
+    await loadRuntime(); S.notice = null;
+  } catch (e) { toast(plainError(e.message).text, "err"); }
   render();
 }
 
@@ -3725,10 +3836,20 @@ async function switchNow(n, r, g, best) {
 }
 function probeAlert(r) {
   if (!r.delays) return null;
-  const now = leafNow(r.section), best = r.tags.map((t) => ({ t, d: r.delays[t] || 0 })).filter((x) => x.d).sort((a, b) => a.d - b.d)[0];
-  if (!now || !r.tags.includes(now) || r.delays[now] || !best) return null;
+  const now = leafNow(r.section), fastest = (tags) => tags.map((t) => ({ t, d: r.delays[t] || 0 })).filter((x) => x.d).sort((a, b) => a.d - b.d)[0];
+  if (!now || !r.tags.includes(now) || r.delays[now]) return null;
   const g = groupOf(r.section, now);
-  return g ? { g, now, best } : null;
+  const best = g && (g.type === "fallback" ? firstUp(g, fastest) : fastest(r.tags));
+  return best ? { g, now, best } : null;
+}
+function firstUp(g, fastest) {
+  for (const m of g.members) {
+    if (m.tag === "direct") return null;
+    const sub = S.runtime.groups.find((x) => x.tag === m.tag);  // «Самый быстрый» as a step of the order
+    const best = fastest(sub ? sub.members.map((x) => x.tag) : [m.tag]);
+    if (best) return best;
+  }
+  return null;
 }
 function probeLead(n) {
   return (n.probe || []).map((r) => {
@@ -3739,7 +3860,7 @@ function probeLead(n) {
       h("span", { class: "grow" }, h("b", {}, r.section + ": "), a.g.type === "selector"
         ? label(a.now) + T(" выбран вручную и не отвечает. Отвечает ") + label(a.best.t) + " (" + a.best.d + T(" мс") + ")."
         : T("сейчас выбран ") + label(a.now) + T(", но он не отвечает. Секция сама перейдёт на ") + label(a.best.t) + T(" при следующей проверке.")),
-      h("button", { class: "btn small primary", type: "button", ...waitAttr(r.switching), onclick: () => switchNow(n, r, a.g, a.best.t) },
+      a.g.type === "fallback" ? null : h("button", { class: "btn small primary", type: "button", ...waitAttr(r.switching), onclick: () => switchNow(n, r, a.g, a.best.t) },
         r.switching ? T("Переключаю…") : T("Переключить на ") + label(a.best.t)),
       h("button", { class: "btn small", type: "button", ...waitAttr(r.switching), onclick: () => probeServers(n) }, T("Проверить снова")));
   });
@@ -3771,7 +3892,8 @@ async function openSnapshot(id, at, apply) {
   openConfig(cfg, T("Конфигурация, работавшая до ") + fmtTime(at) + T(", открыта как черновик: проверьте изменения и нажмите «Применить»."), apply);
 }
 function openConfig(cfg, opened, apply) {
-  const was = S.cfg, uids = S.cfg.sections.map((s) => s._uid), saved = JSON.parse(S.saved), used = new Set();
+  const was = S.cfg, uids = S.cfg.sections.map((s) => s._uid), base = S.saved, saved = JSON.parse(base), used = new Set();
+  const lost = changes().length;
   cfg.settings = Object.assign({}, cfg.settings);
   if ((S.cfg.settings || {}).language !== undefined) cfg.settings.language = S.cfg.settings.language; else delete cfg.settings.language;
   if ("core" in S.cfg) cfg.core = S.cfg.core; else delete cfg.core;  // switched at once, never part of a draft
@@ -3781,8 +3903,15 @@ function openConfig(cfg, opened, apply) {
     if (j >= 0) { used.add(j); tagUid(s, "saved:" + j); } else tagUid(s);
   });
   S.notice = null; render();
-  if (!dirty()) { toast(T("Эта конфигурация уже работает: менять нечего.")); return; }
-  if (apply) { saveAndApply(true, true); return; }  // it ran before: no preflight between the owner and the way back
+  if (!dirty()) {
+    if (lost) { S.cfg = was; render(); }  // 0.7.1: nothing to open, so nothing to lose the draft to
+    toast(T("Эта конфигурация уже работает: менять нечего.")); return;
+  }
+  if (apply) {  // it ran before: no preflight between the owner and the way back
+    saveAndApply(true, true).then((ok) => { if (lost) toast(ok ? T("Черновик сброшен. Если вернуть его, в нём будет и то, что вы сейчас отменили.") : T("Черновик сброшен."), "",
+      { label: T("Вернуть правки"), draft: true, run: () => { S.cfg = was; retag(base); render(); } }); });
+    return;
+  }
   showChanges(true);
   toast(opened, "",
     { label: T("Отменить"), run: () => { S.cfg = was; S.cfg.sections.forEach((s, i) => tagUid(s, uids[i])); render(); } });
@@ -3814,7 +3943,7 @@ function sectionChange(s) {
   return bare(saved[i]) === bare(s) ? null : "changed";
 }
 const SECTION_FIELDS = { destinations: "свои адреса", ports: "порты", devices: "устройства", all_traffic_devices: "весь трафик устройств",
-  urltest: "выбор серверов", entries: "точки входа", match_all: "весь трафик", rule_sets: "наборы правил", failover: "резерв", tls_fragment: "обход DPI" };
+  urltest: "выбор серверов", fallback: "приоритет серверов", entries: "точки входа", all_traffic: "весь трафик точек входа", rule_sets: "наборы правил", schedule: "расписание", tls_fragment: "обход DPI" };
 function sectionDiff(was, now) {
   const out = [], same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   if (was.name !== now.name) out.push(T("название: ") + was.name + " → " + now.name);
@@ -3835,10 +3964,34 @@ function sectionDiff(was, now) {
     const add = [...db].filter((x) => !da.has(x)).length, del = [...da].filter((x) => !db.has(x)).length;
     out.push(T("свои адреса") + (add || del ? ": " + [add ? "+" + add : "", del ? "−" + del : ""].filter(Boolean).join(" ") : T(" изменены")));
   }
-  const known = new Set(["name", "enabled", "action", "connections", "lists", "destinations"]);
+  const known = new Set(["name", "enabled", "action", "connections", "lists", "destinations", "color"]);  // 0.7.1: the colour is no change of the owner's
   const keys = [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((k) => !known.has(k) && k !== "_uid" && !same(was[k], now[k]));
   if (keys.length) out.push(keys.map((k) => T(SECTION_FIELDS[k] || k)).join(", ") + (keys.length === 1 ? T(" — изменено") : T(" — изменены")));
   return out;
+}
+function keepEntries(sections, entries) {
+  const ids = new Set(entries.map((e) => e.id)), off = [];
+  sections.forEach((s) => {
+    const left = (s.entries || []).filter((x) => ids.has(x));
+    if (left.length === (s.entries || []).length) return;
+    s.entries = left;
+    if (!left.length && s.enabled !== false) { s.enabled = false; off.push(s.name); }
+  });
+  return off;
+}
+const offText = (off) => (off.length ? " " + T("Выключено, иначе ловило бы трафик всех точек входа: ") + firstN(off.map(q), 3) + "." : "");
+function renameServerRefs(s, names, inFilters = names) {
+  (s.connections || []).forEach((c) => { if (c.type === "server" && names.has(c.name)) c.name = names.get(c.name); });
+  [(s.urltest || {}).filter, ...((s.fallback || {}).groups || [])].forEach((f) => ["include", "exclude"].forEach((k) => {
+    if (f && Array.isArray(f[k])) f[k] = f[k].map((x) => (inFilters.has(x) ? inFilters.get(x) : x));
+  }));
+}
+const renamedServers = new WeakMap();  // draft → Map
+function noteRename(was, now) {
+  const m = renamedServers.get(S.cfg) || new Map(), first = m.has(was) ? m.get(was) : was;
+  m.delete(was);
+  if (now !== first) m.set(now, first);
+  renamedServers.set(S.cfg, m);
 }
 function changes() {
   if (!dirty()) return [];
@@ -3869,11 +4022,16 @@ function changes() {
     const sorted = slots.map((i) => cur[i]).sort((a, b) => +a._uid.slice(6) - +b._uid.slice(6));
     slots.forEach((i, k) => { cur[i] = sorted[k]; });
   } });
-  if (JSON.stringify(saved.entries) !== JSON.stringify(S.cfg.entries)) out.push({ text: T("Точки входа"), go: "entries", undo: () => {
-    S.cfg.entries = clone(saved.entries);
-    const ids = new Set(S.cfg.entries.map((e) => e.id));
-    cur.forEach((s) => { if (s.entries) s.entries = s.entries.filter((x) => ids.has(x)); });
-  } });
+  if (JSON.stringify(saved.entries) !== JSON.stringify(S.cfg.entries)) {
+    const a = new Map((saved.entries || []).map((e) => [e.id, e])), b = new Map((S.cfg.entries || []).map((e) => [e.id, e])), called = (e) => e.name || e.id;
+    const detail = [...[...b.values()].filter((e) => !a.has(e.id)).map((e) => "+ " + called(e)), ...[...a.values()].filter((e) => !b.has(e.id)).map((e) => "− " + called(e)),
+      ...[...b.values()].filter((e) => a.has(e.id) && a.get(e.id).port !== e.port).map((e) => called(e) + ": " + T("порт ") + a.get(e.id).port + " → " + e.port)];
+    out.push({ text: T("Точки входа"), detail, go: "entries", undo: () => {
+      S.cfg.entries = clone(saved.entries);
+      const off = keepEntries(cur, S.cfg.entries);
+      if (off.length) toast(offText(off).trim(), "warn");
+    } });
+  }
   const keys = Object.keys(Object.assign({}, saved.settings, ST())).filter((k) => k !== "language" && JSON.stringify(saved.settings[k]) !== JSON.stringify(ST()[k]));
   const val = (v) => (v === undefined || v === "" ? T("по умолчанию") : v === true ? T("вкл.") : v === false ? T("выкл.") : typeof v === "object" ? null : String(v));
   if (keys.length) out.push({ text: T("Настройки"), detail: keys.map((k) => {
@@ -3889,6 +4047,10 @@ function changes() {
       ...[...b.keys()].filter((n) => a.has(n) && JSON.stringify(a.get(n)) !== JSON.stringify(b.get(n))).map((n) => n + T(" изменён"))];
     out.push({ text: T("Серверы"), detail, go: "servers", undo: () => {
       S.cfg.servers = clone(sa);
+      const ren = renamedServers.get(S.cfg) || new Map(), back = new Map([...ren].filter(([n, was]) => a.has(was) && b.has(n) && (!b.has(was) || ren.has(was))));
+      const nodes = new Map([...back].filter(([, was]) => a.get(was).type !== "subscription"));
+      cur.forEach((s) => renameServerRefs(s, back, nodes));
+      renamedServers.delete(S.cfg);
       cur.forEach((s) => { if (s.connections) s.connections = s.connections.filter((c) => c.type !== "server" || a.has(c.name)); });
     } });
   }
@@ -4050,6 +4212,7 @@ function coverage(s, above) {
   for (const d of condLines(s.destinations)) items["d:" + d.toLowerCase()] = 1;
   for (const r of s.rule_sets || []) if (r.url) items["r:" + r.url] = 1;
   for (const j of above) {
+    if (j.schedule && JSON.stringify(j.schedule) !== JSON.stringify(s.schedule)) continue;  // 0.7.1: outside its hours it catches nothing
     if (j.enabled === false || String(j.ports || "").trim() || (j.devices || []).length || (j.entries || []).length) continue;
     if (j.all_traffic) { for (const k in items) by[k] = by[k] || j.name; if (!s.all_traffic_devices || !s.all_traffic_devices.length) return { by, all: j.name }; continue; }
     for (const l of j.lists || []) {
@@ -4125,6 +4288,11 @@ function runningSectionNames() {
   }
   return runningNames.names;
 }
+function sectionByRunning(name) {
+  const at = name ? savedPlaces().get(name) : 0, uid = (s) => String(s._uid || "");
+  return (at && S.cfg.sections.find((s) => uid(s) === "saved:" + (at - 1)))
+    || S.cfg.sections.find((s) => s.name === name && !(at && uid(s).startsWith("saved:"))) || null;
+}
 function tagSection(tag) {
   const t = String(tag || "").replace(/^fo:/, "").replace(/^(ut|fb|s):/, "");
   return runningSectionNames().find((n) => t === n || t.startsWith(n + "/")) || null;
@@ -4143,12 +4311,33 @@ const memberLabel = (g, t) => (t === "direct" ? T("Напрямую") : t.starts
 
 const coreMissing = () => { const c = S.core && (S.core.available || []).find((x) => x.name === S.core.current); return c && !c.installed ? c : null; };
 const CORE_MB = { extended: 35 };
+const CORE_POLL_MS = 5000, CORE_WAIT_MS = 45 * 60000;
+async function postCore(name) {
+  try { return await api("core", { method: "POST", body: { name } }); }
+  catch (e) {
+    if (e.status && !(e.status >= 502 && e.status <= 504)) throw e;
+    let c;
+    try { c = (await api("state")).core; } catch (_) { throw e; }  // the panel service is really gone, or the network
+    S.coreBusy = true;
+    const mine = S.notice = { kind: "", title: T("Ядро ещё скачивается"), lines: [T("Связь медленная, загрузка идёт на роутере. Подождите и ничего не перезапускайте: перезапуск её оборвёт.")] };
+    if (c.busy) render();
+    try {
+      for (const until = Date.now() + CORE_WAIT_MS; c.busy && Date.now() < until;) {
+        await new Promise((r) => setTimeout(r, CORE_POLL_MS));
+        try { c = (await api("state")).core; } catch (_) { /* asked again */ }
+      }
+      if (c.failed) throw new Error(c.failed);
+      if (!c.busy && c.current === name && (c.available || []).some((x) => x.name === name && x.installed)) return { warnings: [] };
+      throw new Error(T("Ядро не установилось. Попробуйте ещё раз или по SSH: unikop core ensure"));
+    } finally { S.coreBusy = false; if (S.notice === mine) S.notice = null; }
+  }
+}
 async function installCore(btn) {
   const c = coreMissing();
   if (!c) return;
   if (btn) hold(btn, T("Устанавливаю…"));
   try {
-    const r = await api("core", { method: "POST", body: { name: c.name } });
+    const r = await postCore(c.name);
     (r.warnings || []).forEach((w) => toast(w, "warn"));
     const draft = dirty() ? S.cfg : null, base = S.saved;
     await load();
@@ -4159,7 +4348,7 @@ async function installCore(btn) {
   } catch (e) { toast(plainError(e.message).text, "err"); }
   render();
 }
-const installCoreButton = (cls) => h("button", { class: "btn small " + (cls || ""), type: "button", "data-focus-key": "core-install", onclick: (e) => installCore(e.currentTarget) },
+const installCoreButton = (cls) => h("button", { class: "btn small " + (cls || ""), type: "button", "data-focus-key": "core-install", ...waitAttr(S.coreBusy), onclick: (e) => installCore(e.currentTarget) },
   T("Установить ядро") + T(" (~%s МБ)").replace("%s", CORE_MB[(coreMissing() || {}).name] || 12));
 function serviceInfo() {
   const st = S.status || {}, u = st.unit || {};
@@ -4363,7 +4552,7 @@ function renderTop() {
   const n = topShown = changes().length;
   if (n) {
     kids.push(changesButton("on-bar", n), applyButton("on-bar"));
-  } else if (S.status && (S.status.config_changed || !S.status.applied_at) && S.cfg.sections.length) {
+  } else if (S.status && !S.cfgError && (S.status.config_changed || !S.status.applied_at) && S.cfg.sections.length) {
     kids.push(applyButton("", S.page === "monitor" ? T("Применить сохранённое") : null, S.page === "monitor"));
   }
   const quiet = si.dot === "ok" && kids.length <= 1 && !n && !shot.on;
@@ -4471,6 +4660,10 @@ async function acTurn(was, now) {
   acWatch(); render();
   if (now.state === "failed" && !(document.activeElement && document.activeElement.matches("input,textarea,select,[contenteditable]"))) focusKey("notice-ac");
 }
+async function setStatus(st, was = S.status) {
+  S.status = st;
+  await acTurn((was && was.apply_check) || null, st.apply_check);
+}
 let heldFor = null;  // {cfg, base}
 async function loadKeeping() {
   const { cfg, base } = await load(), edited = JSON.stringify(cfg) !== base;
@@ -4547,7 +4740,7 @@ function render() {
   if (!VIEWS[S.page]) S.page = "overview";
   const bannerH = () => { const f = $("content").firstElementChild; return f && f.classList.contains("banner") ? f.offsetHeight : 0; };
   const samePage = render.page === S.page, wasH = bannerH();
-  fill($("content"), noticeBanner(), applyCheckBanner(), ...[].concat(VIEWS[S.page]()), pageFoot());
+  fill($("content"), cfgErrorBanner(), noticeBanner(), applyCheckBanner(), ...[].concat(VIEWS[S.page]()), pageFoot());
   render.page = S.page; renderOwed = false;
   const dh = bannerH() - wasH;
   if (samePage && dh && window.scrollY > 0) window.scrollBy(0, dh);
@@ -4625,6 +4818,7 @@ function go(page, replace, also) {
             const bad = (S.runtime && S.runtime.error) || (third && S.connlog && S.connlog.error);
             fails = bad ? fails + 1 : 0; skip = bad ? Math.min(2 ** fails, 16) - 1 : 0;
             if (S.page === "monitor" && !selecting()) paintMonitor();
+            if (third) loadDeviceNames();
           }).finally(() => { inFlight = false; });
       }, 3000);
     } else {
@@ -4799,7 +4993,7 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
   const bodyEl = h("div", { class: "body" }, body);
   const save = async () => {
     clearErrors(el);
-    try { if ((await onSave()) !== false) { closeDrawer(); if (level === 1) render(); return true; } }
+    try { if ((await onSave()) !== false && topDrawer() === el) { closeDrawer(); if (level === 1) render(); return true; } }
     catch (e) { showError(el, e); }
     return false;
   };
@@ -4981,10 +5175,14 @@ const bSelect = (o, k, options, after) => select(o[k], options, { "data-focus-ke
 const bCheck = (o, k, label, after) => h("label", { class: "checks mb-12" }, toggle(!!o[k], (v) => { o[k] = v; if (after) after(); }, { inLabel: true, key: "set:" + k }), label);
 const TEST_URLS = [["https://www.gstatic.com/generate_204", "Google"], ["https://cp.cloudflare.com/generate_204", "Cloudflare"],
   ["https://captive.apple.com", "Apple"], ["https://connectivity-check.ubuntu.com", "Ubuntu"]];
-function testUrlField(o, k, { inherit = null, focusKey: fk = null, after = null } = {}) {
+const testUrlFix = (v) => { v = String(v || "").trim(); return v && !v.includes("://") ? "https://" + v.replace(/^\/+/, "") : v; };
+const testUrlBad = (v) => { v = testUrlFix(v); return v && !/^https:\/\/(\[[0-9a-f:.]+\]|[a-z0-9_.-]+)(:\d+)?([/?#]\S*)?$/i.test(v)
+  ? T("Нужен адрес с https:// и именем сайта латиницей, например https://cp.cloudflare.com/generate_204. По http:// ядро проверяет другой сайт.") : null; };
+function testUrlField(o, k, { inherit = null, focusKey: fk = null, after = null, field: key = null } = {}) {
   const known = (v) => TEST_URLS.some(([u]) => u === v);
   let custom = !!o[k] && !known(o[k]);
   const box = h("div", { class: "url-preset" });
+  const say = (el) => { const bad = testUrlBad(o[k]); if (bad) markField(el, bad); };
   const draw = () => {
     const opts = (inherit ? [{ v: "", t: inherit }] : []).concat(TEST_URLS.map(([u, n]) => ({ v: u, t: n + " — " + u.replace(/^https:\/\//, "") })),
       [{ v: "*", t: T("Свой адрес…") }]);
@@ -4993,8 +5191,12 @@ function testUrlField(o, k, { inherit = null, focusKey: fk = null, after = null 
         if (e.target.value === "*") { custom = true; draw(); const i = box.querySelector("input"); if (i) i.focus(); return; }
         custom = false; o[k] = e.target.value; draw(); if (after) after();
       } });
-    fill(box, pick, custom ? h("input", { type: "url", value: known(o[k]) ? "" : (o[k] || ""), placeholder: "https://…", "aria-label": T("Свой адрес проверки"),
-      oninput: (e) => { o[k] = e.target.value.trim(); }, onblur: () => { if (after) after(); } }) : null);
+    const own = custom ? h("input", { type: "url", value: known(o[k]) ? "" : (o[k] || ""), placeholder: "https://…", "aria-label": T("Свой адрес проверки"),
+      "data-field": key, "data-focus-key": fk && fk + "-own",
+      oninput: (e) => { o[k] = e.target.value.trim(); },
+      onblur: (e) => { const v = testUrlFix(o[k]); if (v !== (o[k] || "")) { o[k] = v; e.target.value = v; } if (after) after(); else say(e.target); } }) : null;
+    fill(box, pick, own);
+    if (own) setTimeout(() => { if (own.isConnected) say(own); });
   };
   draw();
   return box;
@@ -5088,9 +5290,13 @@ function srcipNote(after, w) {
     h("button", { class: "btn small", type: "button", onclick: () => srcipRun(after) }, T("Проверить и включить")));
 }
 
-let clientsCache = null;
-async function unifiClients() {
-  if (clientsCache) return clientsCache;
+const CLIENTS_MS = 5 * 60000;
+let clientsCache = null, clientsAt = 0, namesSent = "";
+async function unifiClients(fresh) {
+  if (clientsCache && !fresh && Date.now() - clientsAt < CLIENTS_MS) return clientsCache;
+  try { return await askClients(); } catch (e) { if (clientsCache) return clientsCache; throw e; }
+}
+async function askClients() {
   let res;
   const ctl = typeof AbortController === "function" ? new AbortController() : null;
   const timer = ctl && setTimeout(() => ctl.abort(), 6000);
@@ -5099,11 +5305,14 @@ async function unifiClients() {
   finally { if (timer) clearTimeout(timer); }
   if (!res.ok) throw new Error(T("UniFi не отдал список клиентов (HTTP ") + res.status + ")");
   const data = (await res.json()).data || [];
-  clientsCache = data.filter((c) => c.ip).map((c) => ({ ip: c.ip, name: c.name || c.hostname || c.oui || c.mac, fixed: !!c.use_fixedip, mac: c.mac || "", vendor: c.oui || "" }))
+  clientsAt = Date.now();
+  const list = data.filter((c) => c.ip).map((c) => ({ ip: c.ip, name: c.name || c.hostname || c.oui || c.mac, fixed: !!c.use_fixedip, mac: c.mac || "", vendor: c.oui || "" }))
     .sort((a, b) => a.name.localeCompare(b.name, locale()));
+  if (JSON.stringify(list) !== JSON.stringify(clientsCache)) clientsCache = list;
   const names = {};
   clientsCache.forEach((c) => { if (c.name) names[c.ip] = c.name; });
-  api("notify/names", { method: "POST", body: { names } }).catch(() => {});
+  const text = JSON.stringify(names);
+  if (text !== namesSent) { namesSent = text; api("notify/names", { method: "POST", body: { names } }).catch(() => { namesSent = ""; }); }
   return clientsCache;
 }
 function picker(title, intro, items, chosen, onPick) {
@@ -5126,7 +5335,7 @@ function devicesField(o, k, label, hint, key) {
     const btn = ev.currentTarget;
     let clients;
     if (!hold(btn)) return;
-    try { clients = await unifiClients(); } catch (e) { toast(plainError(e.message).text, "err"); release(btn); return; }
+    try { clients = await unifiClients(true); } catch (e) { toast(plainError(e.message).text, "err"); release(btn); return; }
     release(btn);
     const chosen = new Set((o[k] || []).map((v) => v.split("#")[0].trim()));
     picker(T("Клиенты UniFi"), T("Условие работает по IP-адресу: закрепите адрес устройства в UniFi (Fixed IP), иначе он может смениться."),
@@ -5143,8 +5352,9 @@ const SHOT_KEY = "unikop.shot";
 const SHOT_IP4 = /\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?:\/\d{1,2})?\b/g;
 const SHOT_IP6 = /(?<![0-9a-z:])(?<!\d\.)(?:[0-9a-f]{0,4}:){2,7}(?:(?:\d{1,3}\.){3}\d{1,3}|[0-9a-f]{0,4})/gi;
 const SHOT_MAC = /\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/gi;
-const SHOT_HOST = /\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(xn--[a-z0-9-]{2,30}|[a-z]{2,24})\b/gi;
-const SHOT_NOT_TLD = new Set(["json", "sh", "js", "conf", "py", "gz", "tgz", "tar", "zip", "html", "css", "txt", "log", "md", "db", "srs", "yaml", "yml", "service", "timer", "png", "svg", "lst"]);
+const SHOT_HOST = /(?<![\p{L}\p{N}_])(?:[\p{L}\p{N}_](?:[\p{L}\p{N}_-]{0,61}[\p{L}\p{N}_])?\.)+(xn--[a-z0-9-]{2,30}|[a-z]{2,24}|рф|рус|дети|онлайн|сайт|орг|ком|москва|укр|бел|срб|мкд|бг|мон|қаз)(?![\p{L}\p{N}_])/giu;
+const SHOT_NOT_TLD = new Set(["json", "js", "conf", "gz", "tgz", "tar", "html", "css", "txt", "log", "db", "srs", "yaml", "yml", "service", "timer", "png", "svg", "lst", "broken"]);
+const SHOT_FILE = /^(?:README(?:\.en)?\.md|CHANGELOG\.md|install\.sh|unikop-[\w.-]+\.zip)$/i;
 const shot = { on: false, seen: new Map(), back: new Map(), kinds: {}, nodes: new Map(), els: new Map(), obs: null, names: null, namesRe: null, unRe: null, unDev: "" };
 function shotToken(kind, value, make) {
   const key = kind + "\n" + value.toLowerCase();
@@ -5170,7 +5380,7 @@ function shotUnmask(text) {
   const dev = shotEsc(T("Устройство "));
   if (!shot.unRe || shot.unDev !== dev) {
     shot.unDev = dev;
-    shot.unRe = new RegExp("\\bhost\\d+\\.[a-z0-9-]+\\b|\\bIP-\\d+(?:/\\d{1,2})?|\\bIPv6-\\d+|\\bMAC-\\d+|" + dev + "\\d+", "g");
+    shot.unRe = new RegExp("\\bhost\\d+\\.[\\p{L}\\p{N}-]*[\\p{L}\\p{N}]|\\bIP-\\d+(?:/\\d{1,2})?|\\bIPv6-\\d+|\\bMAC-\\d+|" + dev + "\\d+", "gu");
   }
   return text.replace(shot.unRe, (m) => shot.back.has(m) ? shot.back.get(m) : m);
 }
@@ -5181,7 +5391,7 @@ function shotMask(text) {
   t = t.replace(SHOT_MAC, (m) => shotToken("mac", m, (i) => "MAC-" + i));
   t = t.replace(SHOT_IP6, (m) => m.includes("::") || m.split(":").length === 8 ? shotToken("ip6", m, (i) => "IPv6-" + i) : m);
   t = t.replace(SHOT_IP4, (m) => shotToken("ip", m, (i) => "IP-" + i + (m.includes("/") ? m.slice(m.indexOf("/")) : "")));
-  t = t.replace(SHOT_HOST, (m, tld) => SHOT_NOT_TLD.has(tld.toLowerCase()) || /^\d+(\.\d+)+$/.test(m) || shot.back.has(m) ? m
+  t = t.replace(SHOT_HOST, (m, tld) => SHOT_NOT_TLD.has(tld.toLowerCase()) || SHOT_FILE.test(m) || /^\d+(\.\d+)+$/.test(m) || shot.back.has(m) ? m
     : shotToken("host", m, (i) => "host" + i + "." + tld.toLowerCase()));
   return t;
 }
@@ -5273,6 +5483,10 @@ VIEWS.overview = () => {
   }
   if (st.dns_suspended) {
     out.push(h("div", { class: "banner warn" }, h("span", {}, T("DNS через sing-box не отвечает — устройства временно спрашивают DNS UniFi, FakeIP не выдаётся. Вернутся сами, когда DNS-сервер из настроек снова ответит. Если так подолгу — проверьте DNS-сервер или включите «DNS через секцию»."))));
+  }
+  if (st.dns_failing) {
+    out.push(h("div", { class: "banner warn" }, h("span", {}, T("DNS через sing-box не отвечает — у устройств не открываются сайты: в настройках выбрано «Не переключать». Проверьте DNS-сервер, включите «DNS через секцию» или разрешите на время сбоя DNS UniFi."), " ",
+      h("a", { href: "#settings" }, T("Настройки")))));
   }
   if ((st.ipv6_lan || []).length) {
     out.push(h("div", { class: "banner warn" }, h("span", {},
@@ -5382,7 +5596,7 @@ function sectionFailures() {
 
 function flowCard() {
   const rt = S.runtime;
-  const groupOf = (s) => rt && !rt.error ? (rt.groups || []).find((g) => g.section === s.name) : null;
+  const groupOf = (s) => rt && !rt.error ? (rt.groups || []).find((g) => sectionByRunning(g.section) === s) : null;  // 0.7.1: renamed in the draft, it still runs
   const where = (s, failing) => {
     if (s.action !== "connection") return actionChip(s);
     const g = groupOf(s);
@@ -5409,15 +5623,15 @@ function flowCard() {
   try { running = JSON.parse(S.applied || S.saved || "null"); } catch (_) { /* nothing applied yet */ }
   const runSecs = running && Array.isArray(running.sections) && (dirty() || S.applied !== S.saved) ? running.sections : null;
   const sameJson = (v) => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x);
-  const kept = runSecs ? runSecs.filter((r) => S.cfg.sections.some((s) => s.name === r.name)).map((r) => r.name) : [];
-  const keptNow = runSecs ? S.cfg.sections.filter((s) => runSecs.some((r) => r.name === s.name)).map((s) => s.name) : [];
+  const kept = runSecs ? runSecs.map((r) => sectionByRunning(r.name)).filter(Boolean) : [];
+  const keptNow = S.cfg.sections.filter((s) => kept.includes(s));
   const pendingMark = (s) => {
     if (!runSecs) return null;
-    const j = runSecs.findIndex((r) => r.name === s.name);
+    const j = runSecs.findIndex((r) => sectionByRunning(r.name) === s);
     if (j < 0) return h("span", { class: "chip mark" }, T("новая · после «Применить»"));
-    return kept.indexOf(s.name) !== keptNow.indexOf(s.name) || sameJson(runSecs[j]) !== sameJson(s) ? h("span", { class: "chip mark" }, T("изменена · после «Применить»")) : null;
+    return kept.indexOf(s) !== keptNow.indexOf(s) || sameJson(runSecs[j]) !== sameJson(s) ? h("span", { class: "chip mark" }, T("изменена · после «Применить»")) : null;
   };
-  const gone = runSecs ? runSecs.filter((r) => !S.cfg.sections.some((s) => s.name === r.name)).map((r) => "«" + r.name + "»") : [];
+  const gone = runSecs ? runSecs.filter((r) => !sectionByRunning(r.name)).map((r) => "«" + r.name + "»") : [];
   const off = S.cfg.sections.filter((s) => s.enabled === false).length;
   const entries = S.cfg.entries.map((e) => e.name || e.id).join(", ");
   const steps = [h("li", { class: "flow-src" }, h("span", { class: "muted" }, T("Устройства → правило UniFi (Policy Engine) → ")), entries || h("span", {}, T("точек входа нет · "), h("button", { class: "btn link-btn", type: "button", onclick: () => go("setup") }, T("Как подключить"))))];
@@ -5425,7 +5639,7 @@ function flowCard() {
     const isOff = s.enabled === false;
     steps.push(h("li", { class: isOff ? "off" : null }, h("button", { type: "button", class: "flow-step", "data-focus-key": "flow:" + i, onclick: () => { go("sections"); editSection(s); } },
       h("span", { class: "flow-n", style: isOff || i >= CAT_SLOTS ? null : "--sec:" + catInfo(s.name).color }, i + 1),
-      h("span", { class: "flow-what" }, h("span", { class: "flow-name" }, s.name, pendingMark(s)), h("span", { class: "muted" }, isOff ? T("выключена — пропускается") : condSummary(s))),
+      h("span", { class: "flow-what" }, h("span", { class: "flow-name" }, s.name, pendingMark(s), isOff ? null : schedChip(s)), h("span", { class: "muted" }, isOff ? T("выключена — пропускается") : condSummary(s))),
       h("span", { class: "flow-to" }, isOff ? null : ["→ ", where(s, !!fails[s.name])])), isOff ? null : issues(s, i)));
   });
   steps.push(h("li", { class: "flow-rest" }, h("span", { class: "flow-what" }, h("span", { class: "flow-name" }, T("Всё остальное"))), h("span", { class: "flow-to" }, "→ ", h("span", { class: "chip" }, T("Напрямую")))));
@@ -5459,6 +5673,10 @@ async function selectMember(g, tag) {
     await loadRuntime(); render(); focusKey("srv:" + g.tag + ":" + tag);
   } catch (er) { toast(plainError(er.message).text, "err"); }
 }
+function noteTested(g, r) {
+  const now = Date.now();
+  g.members.forEach((m) => { if (!m.tag.includes(":") || m.tag.includes("/")) S.tested[m.tag] = { delay: (r || {})[m.tag] || null, at: now }; });
+}
 async function testMember(g, tag, btn) {
   if (btn && !hold(btn)) return;
   try {
@@ -5472,8 +5690,7 @@ async function testGroup(g, btn) {
   if (btn && !hold(btn)) return;
   try {
     const r = await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} }) || {};
-    const now = Date.now();
-    g.members.forEach((m) => { if (!m.tag.includes(":") || m.tag.includes("/")) S.tested[m.tag] = { delay: r[m.tag] || null, at: now }; });
+    noteTested(g, r);
     const ok = g.members.filter((m) => r[m.tag]).length;
     announce(T("Задержка проверена: отвечают ") + ok + T(" из ") + g.members.length);
   } catch (er) { toast(plainError(er.message).text, "err"); }
@@ -5654,7 +5871,7 @@ VIEWS.sections = () => {
           h("td", {}, h("div", { class: "cell-main" }, sectionIco(s), h("div", { class: "cell-text" }, rowLink(s.name, () => editSection(s), "sec:" + i, keys(i)),
             change ? h("span", { class: "chip mark" }, change === "new" ? T("новая") : T("изменена")) : null,
             s.enabled === false ? h("span", { class: "chip" }, T("выключена")) : null,
-            s.enabled !== false && s.schedule ? h("span", { class: "chip sched-chip" }, h("span", { class: "visually-hidden" }, T("по расписанию") + ": "), schedText(s.schedule)) : null,
+            s.enabled !== false ? schedChip(s) : null,
             h("div", { class: "show-sm muted" }, condSummary(s)),
             h("div", { class: "show-sm" }, actionChip(s), warningChips(s, i)),
             h("div", { class: "show-md muted" }, condSummary(s), warningChips(s, i))))),
@@ -5718,6 +5935,7 @@ function schedText(sch) {
   const days = d.length === 7 ? T("каждый день") : runs.map(([a, b]) => a === b ? names[a] : names[a] + (b === a + 1 ? ", " : "–") + names[b]).join(", ");
   return days + " " + (sch.from === sch.to ? T("весь день") : sch.from + "–" + sch.to);
 }
+const schedChip = (s) => (s.schedule ? h("span", { class: "chip sched-chip" }, h("span", { class: "visually-hidden" }, T("по расписанию") + ": "), schedText(s.schedule)) : null);
 function scheduleField(w, paint) {
   const on = !!w.schedule;
   const tg = toggle(on, (v) => {
@@ -5822,8 +6040,8 @@ function editSection(orig, preset, at, step, { onCancel, focus, err } = {}) {
   const sig = () => JSON.stringify(isNew ? w : settle(clone(w), orig));
   st.fresh = () => st.isNew && (initial === undefined || sig() === initial);
   st.setStep = (k, focus) => { st.open = k; paint(); if (focus) focusKey("step:" + k); };
-  st.onRename = (was, now) => {
-    const fix = (o) => (o.connections || []).forEach((y) => { if (y.type === "server" && y.name === was) y.name = now; });
+  st.onRename = (names, inFilters) => {
+    const fix = (o) => renameServerRefs(o, names, inFilters);
     fix(w);
     if (initial !== undefined) { const o = JSON.parse(initial); fix(o); initial = JSON.stringify(o); }
   };
@@ -5866,6 +6084,7 @@ function editSection(orig, preset, at, step, { onCancel, focus, err } = {}) {
         if (!durationOk(ut.interval)) add("route", "ut-interval", T("Укажите целое число больше нуля"));
         if (!durationOk(ut.idle_timeout)) add("route", "ut-idle", T("Укажите целое число больше нуля"));
         if (ut.tolerance !== undefined && !(ut.tolerance >= 0 && ut.tolerance <= 10000)) add("route", "ut-tol", T("От 0 до 10000 мс"));
+        if (testUrlBad(ut.url) && !(orig && orig.urltest && orig.urltest.url === ut.url)) add("route", "ut-url", testUrlBad(ut.url));
       }
       const fb = w.fallback;
       if (fb.enabled) {
@@ -6159,7 +6378,7 @@ function routeStep(w, st, paint) {
           custom ? [" ", h("button", { class: "btn link-btn", type: "button", "data-focus-key": "ut-reset", onclick: () => {
             ["interval", "tolerance", "idle_timeout", "url", "interrupt"].forEach((k) => delete ut[k]); ut.filter = { mode: "all" }; paint(); focusKey("ut-reset");
           } }, T("Вернуть всё по умолчанию"))] : null),
-        field(T("Адрес проверки"), testUrlField(ut, "url", { inherit: T("Как в настройках") + " — " + String(ST().latency_test_url || TEST_URLS[0][0]).replace(/^https:\/\//, "") })),
+        field(T("Адрес проверки"), testUrlField(ut, "url", { field: "ut-url", inherit: T("Как в настройках") + " — " + String(ST().latency_test_url || TEST_URLS[0][0]).replace(/^https:\/\//, "") })),
         filterBox(ut, "filter", T("Какие серверы участвуют"), names),
         bCheck(ut, "interrupt", T("Обрывать текущие соединения при смене сервера"))));
     return det;
@@ -6384,11 +6603,11 @@ const SVC_DONE = { start: "Служба запущена", stop: "Служба �
 async function serviceAction(action) {
   S.svcBusy = action; S.svcAsk = false; render();
   try {
-    S.status = await api("service", { method: "POST", body: { action } });
+    await setStatus(await api("service", { method: "POST", body: { action } }));
     toast(T(SVC_DONE[action]), action === "stop" ? "warn" : "ok");
   } catch (e) {
     toast(plainError(e.message).text, "err");
-    try { S.status = await api("status"); } catch (_) { /* the state stays as it was shown */ }
+    try { await setStatus(await api("status")); } catch (_) { /* the state stays as it was shown */ }
   }
   S.svcBusy = null;
   await loadRuntime();
@@ -6450,9 +6669,14 @@ function setupPoll() {
   let last = JSON.stringify(setupChecks()) + (S.status && S.status.service);
   let inFlight = false;
   return setInterval(async () => {
-    if (document.hidden || S.page !== "setup" || topDrawer() || inFlight) return;
+    if (document.hidden || S.page !== "setup" || topDrawer() || inFlight || linkExcused()) return;
     inFlight = true;
-    try { S.status = await api("status"); await loadRuntime(); } catch (_) { return; } finally { inFlight = false; }
+    const was = S.status;
+    try {
+      const st = await api("status");
+      if (S.status === was && !linkExcused()) await setStatus(st);
+      await loadRuntime();
+    } catch (_) { return; } finally { inFlight = false; }
     const now = JSON.stringify(setupChecks()) + S.status.service;
     if (now !== last) { last = now; render(); }
     else { const live = $("setup-live"); if (live) fill(live, setupLive()); }
@@ -6830,11 +7054,11 @@ function routeReason(v) {
     default: return T("правило конфигурации");
   }
 }
-const TRAIL_WORD = { hit: "забирает", miss: "не подошла", device: "только для устройств", after: "не дошло", off: "выключена" };
+const TRAIL_WORD = { hit: "забирает", miss: "не подошла", device: "только для устройств", after: "не дошло", off: "выключена", paused: "сейчас выключена по расписанию" };
 function routeTrail(r) {
   const v = r.verdict, special = !v.section && v.kind !== "final";
   const rows = (r.trail || []).map((t, i) => {
-    const color = t.state === "off" || i >= CAT_SLOTS ? null : "--sec:" + catInfo(t.section).color;
+    const color = t.state === "off" || t.state === "paused" || i >= CAT_SLOTS ? null : "--sec:" + catInfo(t.section).color;
     const word = t.state === "device" && r.device_ignored ? T("по устройствам — не срабатывает") : T(TRAIL_WORD[t.state] || t.state);
     return h("li", { class: "trail-" + t.state },
       h("span", { class: "flow-n", style: color }, i + 1),
@@ -6856,7 +7080,7 @@ function routeVerdict(r) {
     h("b", {}, r.shown || r.host), " → ", v.section ? [swatch(v.section), h("b", {}, v.section), " · "] : null, where);
   const facts = [];
   facts.push(h("li", {}, T("Почему: "), routeReason(v), "."));
-  if (r.ips && r.ips.length && r.domain) facts.push(h("li", { class: "muted" }, T("Адрес по DNS роутера: ") + r.ips.join(", ") + T(" · порт ") + r.port));
+  if (r.ips && r.ips.length && r.domain) facts.push(h("li", { class: "muted" }, (r.ips_via === "singbox" ? T("Адрес по DNS sing-box: ") : T("Адрес по DNS роутера: ")) + r.ips.join(", ") + T(" · порт ") + r.port));
   if (r.domain && !(r.ips || []).length) facts.push(h("li", { class: "muted" }, T("Роутер не нашёл адрес сайта: проверены только правила по имени.")));
   if (r.device_ignored) facts.push(h("li", { class: "dbg-warn" }, T("Устройство не учтено: выключено «Сохранять IP устройств», и служба видит у всех устройств один адрес туннеля — секции по устройствам и исключения сейчас не срабатывают. "),
     h("button", { class: "btn small", type: "button", onclick: () => srcipRun(() => runRoute()) }, T("Проверить и включить"))));
@@ -6925,7 +7149,7 @@ function cmdSummary(o) {
       : s.received ? T("ответил ") + s.received + T(" из ") + s.sent + (s.avg_ms != null ? T(", в среднем ") + Math.round(s.avg_ms) + T(" мс") : "")
         : T("не ответил ни на один из ") + s.sent;
   }
-  if (o.tool === "traceroute") return o.hops ? plural(o.hops, "узел", "узла", "узлов") + T(" до цели") + (o.ok ? "" : T(" · цель не ответила")) : T("маршрут не построен");
+  if (o.tool === "traceroute") return !o.hops ? T("маршрут не построен") : o.ok ? plural(o.hops, "узел", "узла", "узлов") + T(" до цели") : T("последним ответил узел ") + o.hops;
   if (o.tool === "port") return o.ok ? T("порт ") + o.port + T(" открыт: ") + (o.address || "") + T(", соединение за ") + o.ms + T(" мс")
     : T("порт ") + o.port + T(" не ответил") + (o.address ? " (" + o.address + ")" : "") + ": " + o.error;
   return "";
@@ -6949,7 +7173,7 @@ function cmdOutput(o) {
   }
   const good = o.ok || (o.summary && o.summary.received);
   const head = h("p", { class: "dbg-sum", tabindex: "-1", "data-focus-key": "dbg-out" },
-    h("span", { class: "chip " + (good ? "green" : "red") }, good ? T("Есть ответ") : T("Нет ответа")), " ", cmdSummary(o));
+    h("span", { class: "chip " + (good ? "green" : "red") }, good ? T("Есть ответ") : o.tool === "traceroute" && o.hops ? T("Цель не ответила") : T("Нет ответа")), " ", cmdSummary(o));
   if (o.tool === "traceroute" && (o.rows || []).length) {
     const silent = o.rows.some((x) => !x.addr);
     return [head,
@@ -6957,6 +7181,7 @@ function cmdOutput(o) {
         h("tbody", {}, o.rows.map((x) => h("tr", {}, h("td", { class: "num" }, x.n), x.addr ? h("td", { class: "mono" }, x.addr) : h("td", { class: "muted" }, T("не отвечает на проверку")),
           h("td", { class: "num" }, x.ms != null ? Math.round(x.ms * 10) / 10 + T(" мс") : "—")))))),
       silent ? h("p", { class: "hint muted" }, T("Узел, который не отвечает на проверку, — обычно норма, если дальше ответы есть. Если после какого-то узла ответов нет совсем, маршрут теряется там.")) : null,
+      o.ok ? null : h("p", { class: "hint muted" }, T("Многие сайты не отвечают на такую проверку, хотя открываются: проверьте ещё «Порт».")),
       raw];
   }
   return [head, raw];
@@ -6992,7 +7217,7 @@ async function runFix(name, body) {
   try {
     const r = await api("fix/" + name, { method: "POST", body: body || {} });
     S.fix.note = { ok: true, text: r.note };
-    if ("direct_until" in r && S.status) S.status.direct_until = r.direct_until;
+    if ("direct_until" in r && S.status) S.status = Object.assign({}, S.status, { direct_until: r.direct_until });
   } catch (e) { S.fix.note = { ok: false, text: plainError(e.message).text }; }
   S.fix.busy = null; render(); focusKey("fix-" + name);
 }
@@ -7253,7 +7478,7 @@ function diagBox() {
         D.err ? h("p", { class: "fail-text", role: "alert" }, T("Архив не собрался: ") + D.err) : null),
       h("li", {}, h("a", { class: "btn", href: REPO_URL + "/issues/new/choose", target: "_blank", rel: "noopener" }, T("Сообщить об ошибке на GitHub")),
         h("p", { class: "hint muted" }, T("Нужен аккаунт GitHub. Отчёт виден всем: приложите архив и не вставляйте ссылки подписок.")))),
-    h("p", { class: "hint muted", id: "diag-note" }, T("В архиве версии, состояние службы и конфиги. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны. Без логов разобрать сбой труднее, но домены сайтов в архив не попадут.")),
+    h("p", { class: "hint muted", id: "diag-note" }, T("В архиве версии, состояние службы и конфиги. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны. Без логов разобрать сбой труднее, но сайты, которые открывают устройства, в архив не попадут.")),
     h("p", { class: "hint muted" }, T("То же по SSH:"), " ", cmd("unikop diag")));
 }
 const paintDiag = () => { const el = $("diag-box"); if (el) el.replaceWith(diagBox()); };
@@ -7342,9 +7567,8 @@ function refreshNotify() {
   }, ms);
 }
 function loadNotify() {
-  const N = S.ntf;
-  if (N.data) return null;
-  if (!N.loading) N.loading = api("notify").then((r) => { N.data = r; }, (e) => { N.data = { error: e.message }; })
+  const N = S.ntf, was = N.data, put = (d) => { if (!N.busy && (!N.data || N.data === was)) N.data = d; };
+  if (!N.loading) N.loading = api("notify").then(put, (e) => { if (!was || was.error) put({ error: e.message }); })
     .then(() => { N.loading = false; if (S.page === "settings" && S.setTab === "system") render(); });
   return N.loading;
 }
@@ -7357,7 +7581,11 @@ function notifyCard() {
     body.append(h("p", { class: "muted" }, T("Загрузка…")));
     return card(title, null, null, body);
   }
-  if (d.error) { body.append(h("p", { class: "field-error" }, plainError(d.error).text)); return card(title, null, null, body); }
+  if (d.error) {
+    body.append(h("p", { class: "field-error" }, plainError(d.error).text), h("div", { class: "toolbar" }, h("button", { class: "btn small", type: "button", "data-focus-key": "ntf-retry",
+      onclick: async (e) => { if (!hold(e.currentTarget)) return; await loadNotify(); focusKey(N.data && N.data.error ? "ntf-retry" : "notify"); } }, T("Повторить"))));
+    return card(title, null, null, body);
+  }
   const btn = (label, onclick, cls, key, busyKey) => h("button", { class: "btn" + (cls ? " " + cls : ""), type: "button", "data-focus-key": key, ...waitAttr(N.busy), onclick }, N.busy === busyKey ? T("Подождите…") : label);
   if (!d.set || N.tokenEdit) {
     const input = draftInput("ntf-token", "", { type: "password", autocomplete: "off", spellcheck: "false", placeholder: "123456789:AA…" });
@@ -7427,21 +7655,21 @@ function notifyCard() {
       btn(T("Найти чат заново"), () => { N.rebind = true; render(); focusKey("ntf-find"); }, "", "ntf-refind")),
     h("div", { class: "sub-h" }, T("О чём писать")),
     h("div", { class: "ntf-events" }, NTF_EVENTS.map(([k, label]) => h("label", { class: "checks" },
-      toggle(events.has(k), (v) => setEvents(k, v), { inLabel: true }), label()))),
-    field(T("Тихие часы"), select(d.quiet || "", NTF_QUIET.map(([v, t]) => ({ v, t: t() })), { "data-focus-key": "ntf-quiet", onchange: (e) => ntfAction("", { quiet: e.target.value }, "quiet") }),
+      toggle(events.has(k), (v) => setEvents(k, v), { inLabel: true, key: "ntf-ev-" + k, disabled: !!N.busy }), label()))),
+    field(T("Тихие часы"), select(d.quiet || "", NTF_QUIET.map(([v, t]) => ({ v, t: t() })), { "data-focus-key": "ntf-quiet", disabled: !!N.busy, onchange: (e) => ntfAction("", { quiet: e.target.value }, "quiet") }),
       T("Сообщения приходят и ночью, но без звука.")),
     h("div", { class: "sub-h" }, T("Графики в чате")),
     h("div", { class: "ntf-events" }, h("label", { class: "checks" }, toggle(d.menu, async (v) => { if (await ntfAction("", { menu: v }, "menu")) toast(T("Сохранено"), "ok"); },
-      { inLabel: true, key: "ntf-menu" }), T("Отвечать на команды и кнопки"))),
+      { inLabel: true, key: "ntf-menu", disabled: !!N.busy }), T("Отвечать на команды и кнопки"))),
     d.menu ? h("p", { class: "hint" }, T("Напишите боту /status — придёт карточка с кнопками: трафик, серверы, устройства, подписки. Отвечает только этому чату, в группе — всем её участникам."))
       : h("p", { class: "hint" }, T("Включите — и на /status бот пришлёт карточку с кнопками: трафик, серверы, устройства, подписки. Если сообщения этого бота читает ещё одна программа, заведите для unikop отдельного.")),
     d.menu && d.need_apply ? h("div", { class: "svc-warn" }, h("span", { class: "grow" }, T("Telegram доступен только через VPN, и боту нужен свой канал в нём. Нажмите «Применить» один раз — бот начнёт отвечать.")), applyNowButton(T("Применить")))
       : d.menu && d.bot_error ? h("div", { class: "svc-warn" }, h("span", { class: "grow" }, T("Бот пока не отвечает: "), ntfError(d.bot_error))) : null,
-    field(T("Картинки"), select(d.theme || "dark", [{ v: "dark", t: T("Тёмные") }, { v: "light", t: T("Светлые") }], { "data-focus-key": "ntf-theme", onchange: (e) => ntfAction("", { theme: e.target.value }, "theme") }),
+    field(T("Картинки"), select(d.theme || "dark", [{ v: "dark", t: T("Тёмные") }, { v: "light", t: T("Светлые") }], { "data-focus-key": "ntf-theme", disabled: !!N.busy, onchange: (e) => ntfAction("", { theme: e.target.value }, "theme") }),
       T("В ответах бота, сводке за неделю и сообщениях о серверах.")),
     d.menu ? h("div", { class: "sub-h" }, T("Управление из чата")) : null,
     d.menu ? h("div", { class: "ntf-events" }, h("label", { class: "checks" }, toggle(d.control, async (v) => { if (await ntfAction("", { control: v }, "control")) toast(T("Сохранено"), "ok"); },
-      { inLabel: true, key: "ntf-control", disabled: !d.can_control && !d.control }), T("Разрешить управлять VPN"))) : null,
+      { inLabel: true, key: "ntf-control", disabled: !!N.busy || (!d.can_control && !d.control) }), T("Разрешить управлять VPN"))) : null,
     d.menu ? h("p", { class: "hint" }, !d.can_control ? T("Доступно только в личном чате с ботом: в группе кнопку нажмёт любой участник.")
       : T("По команде /control: сменить сервер секции, замерить скорость, пустить всё напрямую на время, перезапустить службу, вернуть прежнюю конфигурацию. Любой, кто откроет ваш Telegram, сможет сделать то же — включите в нём двухэтапную аутентификацию.")
         + (d.api ? " " + T("Команды идут через ваш адрес Bot API: его владелец тоже сможет их отправлять.") : "")) : null,
@@ -7495,7 +7723,7 @@ function updWatch() {
       clearInterval(updTimer); updTimer = null; U.waiting = false;
       if (j.rc === 0) {
         toast(j.kind === "rollback" ? T("Возвращена версия ") + j.version : T("Установлена версия ") + j.version);
-        setTimeout(() => location.reload(), 1500);  // the panel itself is new
+        updReload();
       } else updRepaint();
       return;
     }
@@ -7503,6 +7731,13 @@ function updWatch() {
     updRepaint();
   }, 2000);
   updRepaint();
+}
+function updReload(said) {
+  setTimeout(() => {
+    if (![...document.querySelectorAll(".drawer")].some((d) => d._dirty && d._dirty())) { location.reload(); return; }
+    if (!said) toast(T("Страница обновится, когда вы закроете эту карточку."));
+    updReload(true);
+  }, 1500);
 }
 async function updInstall() {
   S.upd.ask = null;
@@ -7640,9 +7875,8 @@ function updateCard() {
     body.append(h("p", {}, h("span", { class: "dot ok", "aria-hidden": "true" }), " ",
       c.channel === "dev" ? T("Установлена последняя сборка dev") : T("Установлена последняя версия"),
       h("span", { class: "muted" }, " · " + T("проверено ") + fmtClock(c.checked_at))));
-  } else if (c && c.error) {
-    body.append(h("p", { class: "field-error" }, T("Не удалось проверить: ") + c.error));
   }
+  if (c && c.error) body.append(h("p", { class: "field-error" }, T("Не удалось проверить: ") + c.error));
   if (st) {
     body.append(h("div", { class: "upd-staged" },
       h("p", {}, T("Готово к установке: "), h("b", {}, "unikop " + (st.label || st.version)), " ", h("span", { class: "muted" }, T("из ") + st.name + T(" · сейчас ") + d.current)),
@@ -7681,7 +7915,7 @@ function appLinkUrl(text) {
   try { u = new URL(t); } catch (_) { /* the address is looked for in the text below */ }
   const dec = (x) => { try { return decodeURIComponent(x); } catch (_) { return x; } };
   const hi = t.indexOf("#"), frag = hi >= 0 ? t.slice(hi + 1) : "", name = dec(frag);
-  if (u) for (const k of ["url", "config", "remote", "sub", "link"]) {
+  if (u && !/https?(:\/\/|%3A%2F%2F)/i.test(rest.split("?")[0])) for (const k of ["url", "config", "remote", "sub", "link"]) {
     const v = u.searchParams.get(k);
     if (v && /^https?:\/\//i.test(v)) return { url: v.trim(), name };
   }
@@ -7893,8 +8127,8 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
           try {
             const r = await api("subscriptions/refresh", { method: "POST", body: { key } });
             if (r.warnings.length) { S.subErr[key] = r.warnings.join("; "); r.warnings.forEach((x) => toast(noteParts(x).lead, "err")); }
-            else { delete S.subErr[key]; toast(r.changed ? T("Подписка скачана, список изменился — нажмите «Применить»") : T("Подписка скачана, изменений нет"), "ok"); }
-            S.status = (await api("state")).status;
+            else { delete S.subErr[key]; toast(subLoadedText(r), "ok"); }
+            await setStatus((await api("state")).status);
           } catch (er) { toast(plainError(er.message).text, "err"); }
           release(b);
         } }, T("Обновить серверы"))) : null);
@@ -7927,6 +8161,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
           if (!ok) { preview.scrollIntoView({ block: "nearest" }); return false; }
         }
       } else if (!(await check())) return false;
+      if (!topDrawer() || !topDrawer().contains(nameInput)) return false;  // 0.7.1: cancelled while the check ran
       if (!c.name) throw new FieldError("name", T("Укажите имя"));
       if (c.name.includes("/")) throw new FieldError("name", T("В имени не может быть «/»"));
       if (w.connections.some((x) => x !== orig && x.name === c.name)) throw new FieldError("name", T("В «Серверах» уже есть сервер ") + q(c.name));
@@ -7945,8 +8180,9 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
       if (pqf) c.reality_pq_filter = pqf; else delete c.reality_pq_filter;
       if (isNew) w.connections.push(c); else w.connections[w.connections.indexOf(orig)] = c;
       if (isNew && st.onAdd) st.onAdd(c);
-      if (renamed) users.forEach((x) => x.connections.forEach((y) => { if (y.type === "server" && y.name === orig.name) y.name = c.name; }));
-      if (renamed && st.onRename) st.onRename(orig.name, c.name);
+      const names = new Map(renamed ? [[orig.name, c.name]] : []), inFilters = c.type === "subscription" ? new Map() : names;
+      if (renamed) { users.forEach((x) => renameServerRefs(x, names, inFilters)); noteRename(orig.name, c.name); }
+      if (renamed && st.onRename) st.onRename(names, inFilters);
       paint();
     },
   });
@@ -8091,6 +8327,10 @@ function sharedServerState(c) {
   }
   return best;
 }
+function subLoadedText(r) {
+  return !r.changed ? T("Подписка скачана, изменений нет") : r.auto ? T("Подписка скачана, список изменился: роутер применит его сам в течение минуты")
+    : T("Подписка скачана, список изменился");
+}
 function stateText(x) {
   if (x.unused) return T("Не используется ни в одной секции — ядро его не проверяет.");
   const age = x.at ? T(" · проверка ") + fmtAgo(x.at) : "";
@@ -8120,10 +8360,10 @@ VIEWS.servers = () => {
             toast(noteParts(r.warnings[0]).lead, "err", { label: T("Открыть сервер"), key: "server:" + c.name, run: () => editSharedServer(c, render) });
           } else {
             delete S.subErr[key];
-            toast(users.length ? T("Подписка скачана — нажмите «Применить», чтобы секции получили её серверы.")
+            toast(r.auto ? subLoadedText(r) : users.length ? T("Подписка скачана — нажмите «Применить», чтобы секции получили её серверы.")
               : T("Подписка скачана. Чтобы трафик пошёл через её серверы, выберите её в секции: шаг «Куда отправлять»."), "ok");
           }
-          S.status = (await api("state")).status;
+          await setStatus((await api("state")).status);
         } catch (er) { S.subErr[key] = plainError(er.message).text; toast(S.subErr[key], "err"); }
         render(); focusKey("sub-load:" + i);
       } }, failed || (info && info.updated) ? T("Обновить серверы") : T("Загрузить серверы"));
@@ -8166,6 +8406,7 @@ VIEWS.servers = () => {
   const testAll = groups.length ? h("button", { class: "btn small", type: "button", "data-focus-key": "srv-test-all", onclick: async (e) => {
     const b = e.currentTarget; if (!hold(b, T("Проверяю…"))) return;
     const res = await Promise.allSettled(groups.map((g) => api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} })));
+    res.forEach((x, i) => { if (x.status === "fulfilled") noteTested(groups[i], x.value); });  // 0.7.1: a silent one reads «нет ответа»
     try { await loadRuntime(); } catch (_) { /* the rows keep the last delays */ }
     const bad = res.filter((x) => x.status === "rejected");
     render(); focusKey("srv-test-all");
@@ -8220,13 +8461,18 @@ function editEntry(e) {
     onDelete: isNew || S.cfg.entries.length === 1 ? null : () => {
       const i = S.cfg.entries.indexOf(e);
       S.cfg.entries.splice(i, 1);
-      const refs = S.cfg.sections.filter((s) => (s.entries || []).includes(e.id));
-      refs.forEach((s) => { s.entries = s.entries.filter((x) => x !== e.id); });
-      toast(T("Точка входа ") + q(e.name || e.id) + T(" удалена.") + (refs.length ? " " + T("Убрана из секций: ") + refs.map((s) => s.name).join(", ") : ""), "", {
+      const refs = S.cfg.sections.filter((s) => (s.entries || []).includes(e.id)), had = refs.map((s) => ({ entries: s.entries, enabled: s.enabled }));
+      const off = keepEntries(S.cfg.sections, S.cfg.entries), left = refs.map((s) => JSON.stringify(s.entries));
+      toast(T("Точка входа ") + q(e.name || e.id) + T(" удалена.") + (refs.length ? " " + T("Убрана из секций: ") + refs.map((s) => s.name).join(", ") + "." : "") + offText(off), "", {
         label: T("Вернуть"), draft: true, run: () => {
           if (S.cfg.entries.some((x) => x.id === e.id)) return;
           S.cfg.entries.splice(Math.min(i, S.cfg.entries.length), 0, e);
-          S.cfg.sections.forEach((s) => { if (refs.some((r) => r === s || r._uid === s._uid) && !(s.entries || []).includes(e.id)) (s.entries = s.entries || []).push(e.id); });
+          S.cfg.sections.forEach((s) => {
+            const k = refs.findIndex((r) => r === s || r._uid === s._uid);
+            if (k < 0 || (s.entries || []).includes(e.id)) return;
+            if (JSON.stringify(s.entries) === left[k]) s.entries = had[k].entries; else (s.entries = s.entries || []).push(e.id);
+            if (s.enabled === false && off.includes(refs[k].name)) { if (had[k].enabled === undefined) delete s.enabled; else s.enabled = had[k].enabled; }
+          });
           render();
         } });
     },
@@ -8392,10 +8638,12 @@ function importConfig() {
     const setup = file && file.kind === SETUP_KIND;
     const cfg = setup ? file.config : file;  // a configuration alone: the file of 0.4.6–0.4.8
     if (!cfg || typeof cfg !== "object" || !Array.isArray(cfg.sections)) { toast(T("Это не конфигурация unikop: в файле нет списка секций."), "err"); return; }
-    let missing = [];
+    let missing = [], off = [];
     if (setup && !file.servers) {
       const cur = JSON.parse(S.saved || "{}");
       cfg.servers = clone(cur.servers || []);
+      cfg.entries = clone(cur.entries || []);
+      off = keepEntries(cfg.sections, cfg.entries);
       cfg.sections.forEach((s) => {
         if (s.action !== "connection" || (s.connections || []).length) return;
         const mine = (cur.sections || []).find((x) => x.name === s.name && (x.connections || []).length);
@@ -8403,7 +8651,7 @@ function importConfig() {
       });
     }
     openConfig(cfg, T("Конфигурация из файла ") + q(f.name) + T(" открыта как черновик: проверьте изменения и нажмите «Применить».") +
-      (missing.length ? " " + T("Без серверов: ") + firstN(missing.map(q), 3) + T(" — добавьте их в секциях.") : ""));
+      (missing.length ? " " + T("Без серверов: ") + firstN(missing.map(q), 3) + T(" — добавьте их в секциях.") : "") + offText(off));
     if (setup && (file.telegram || file.download)) {
       const tg = file.telegram || {}, dl = file.download || {};
       const where = [tg.api ? T("адрес Bot API ") + tg.api : "", dl.mirror ? T("зеркало ") + dl.mirror : "", dl.proxy ? T("прокси ") + dl.proxy : ""].filter(Boolean);
@@ -8570,10 +8818,14 @@ function coreCard() {
     if (dirty()) { toast(T("Сначала сохраните или отмените изменения"), "warn"); return; }
     if (btn && !hold(btn, name === cur ? T("Устанавливаю…") : T("Переключаю…"))) return;
     try {
-      const r = await api("core", { method: "POST", body: { name } });
+      const r = await postCore(name);
       r.warnings.forEach((w) => toast(w, "warn"));
       toast(name === cur ? T("Ядро установлено") : T("Ядро переключено"), "ok");
-      coreAsk = null; await load(); await loadRuntime();
+      coreAsk = null;
+      await loadKeeping();  // 0.7.1: a slow download takes minutes and the panel stays usable: what was edited meanwhile stays
+      const ran = JSON.parse(S.saved).core;
+      if (ran) S.cfg.core = ran;  // the switch is made; the draft must not undo it
+      await loadRuntime();
     } catch (e) { toast(plainError(e.message).text, "err"); }
     render();
   };
@@ -8592,7 +8844,7 @@ function coreCard() {
     h("p", {}, h("b", {}, T("Переключить на ") + ask.title + "?"), " ",
       T("Служба unikop перезапустится, соединения устройств оборвутся на несколько секунд.") + (ask.installed ? "" : " " + T("Будет скачано ~%s МБ.").replace("%s", sizes[ask.name] || 12)) + " " + T("Если новое ядро не запустится, вернётся прежнее.")),
     h("div", { class: "toolbar" },
-      h("button", { class: "btn primary", type: "button", "data-focus-key": "core-yes", onclick: (e) => run(ask.name, e.currentTarget) }, T("Переключить")),
+      h("button", { class: "btn primary", type: "button", "data-focus-key": "core-yes", ...waitAttr(S.coreBusy), onclick: (e) => run(ask.name, e.currentTarget) }, T("Переключить")),
       h("button", { class: "btn", type: "button", onclick: () => { coreAsk = null; render(); focusKey("core-pick:" + ask.name); } }, T("Отмена")))) : null;
   const more = h("details", { class: "more", open: coreAsk ? true : null }, h("summary", {}, T("Дополнительно: другое ядро")),
     options.map((c) => h("div", { class: "radio-card" + (c.name === cur ? " on" : "") },
@@ -8607,15 +8859,64 @@ function coreCard() {
   return card(T("Ядро"), null, null, h("div", { class: "card-body core-body" }, state, more), { help: helpLink("cores", T("Ядро")) });
 }
 
-const reEsc = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-function ruleSection(rule) {
-  const r = String(rule || "");
-  const strip = (d) => d.toLowerCase().replace(/^(full:|keyword:|regex:|domain:|\.)/, "");
-  return S.cfg.sections.find((s) => s.enabled !== false && s.action !== "connection" &&
-    ((s.lists || []).some((l) => new RegExp("(^|[^\\w-])" + reEsc("list-" + l.replace(/:/g, "-")) + "(-ip)?(?![\\w-])").test(r)) ||
-     condLines(s.destinations).some((d) => { const x = strip(d.split(/\s/)[0]); return x.length > 2 && r.toLowerCase().includes(x); }))) || null;
+const RULE_CATCHES = [["rule_set"], ["domain", "domain_suffix", "domain_keyword", "domain_regex", "ip_cidr"], ["port", "port_range"], ["source_ip_cidr"], ["inbound"]];
+function netText(x) {  // 10.0.0.5/24 → 10.0.0.0/24, an address → /32 or /128; not an address → null
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)(?:\/(\d+))?$/.exec(x);
+  if (m) {
+    const bits = m[5] === undefined ? 32 : +m[5], size = 2 ** (32 - bits), n = ((+m[1] * 256 + +m[2]) * 256 + +m[3]) * 256 + +m[4], net = n - (n % size);
+    return [24, 16, 8, 0].map((b) => Math.floor(net / 2 ** b) % 256).join(".") + "/" + bits;
+  }
+  if (!x.includes(":")) return null;
+  const [a, bits = 128] = x.split("/");
+  try { return new URL("http://[" + a + "]").hostname.slice(1, -1) + "/" + bits; } catch (_) { return null; }
 }
-const routeTarget = (c) => (String(c.rule || "").match(/=>\s*route\(([^)]*)\)/) || [])[1] || (/=>\s*reject/.test(c.rule || "") ? "block" : "") || (c.chain || [])[0] || "";
+const destMemo = new WeakMap();  // section → its parsed «Домены и IP», until the text changes
+function destItems(s) {
+  let v = destMemo.get(s);
+  if (v && v.text === s.destinations) return v;
+  v = { text: s.destinations, domain: [], domain_suffix: [], domain_keyword: [], domain_regex: [], ip_cidr: [] };
+  const host = (d) => { try { return /[^\x00-\x7f]/.test(d) ? new URL("http://" + d).hostname : d; } catch (_) { return d; } };
+  for (const line of condLines(s.destinations)) {
+    if (/^regex:/i.test(line)) { v.domain_regex.push(line.slice(6).replace(/\s*(#|\/\/).*$/, "").trim()); continue; }
+    const d = line.split(/\s/)[0].toLowerCase(), net = netText(d);
+    if (net) v.ip_cidr.push(net);
+    else if (d.startsWith("full:")) v.domain.push(host(d.slice(5)));
+    else if (d.startsWith("keyword:")) v.domain_keyword.push(d.slice(8));
+    else v.domain_suffix.push(host(d.replace(/^domain:/, "").replace(/^\.+/, "")));
+  }
+  destMemo.set(s, v);
+  return v;
+}
+function ruleSection(rule, block = /=>\s*reject/.test(rule || "")) {
+  const head = String(rule || "").split("=>")[0], said = {};
+  if (head.startsWith("!")) return null;  // «only our own inbounds»
+  for (const m of head.matchAll(/([a-z_]+)=(\[[^\]]*\]|\S+)/g)) said[m[1]] = m[2].replace(/^\[|(\.\.\.)?\]$/g, "").split(/\s+/);
+  const group = RULE_CATCHES.find((g) => g.some((k) => said[k]));
+  if (!group) return null;
+  const nets = (xs) => (xs || []).map((x) => netText(String(x).replace(/\s*#.*$/, "").trim())).filter(Boolean);
+  const like = (a, b) => (a || []).join() === b.join();
+  const all = S.cfg.sections.filter((s) => s.enabled !== false && s.action !== "connection" && (s.action === "block") === block);
+  const ownSets = all.filter((s) => (s.rule_sets || []).length);
+  let best = null, top = -1;
+  for (const s of all) {
+    const dest = destItems(s), devices = nets(s.devices), entries = (s.entries || []).map((x) => "in-" + x);
+    const lists = (s.lists || []).map((l) => "list-" + l.replace(/:/g, "-"));
+    const ports = String(s.ports || "").split(/[\s,;]+/).filter(Boolean).map((p) => p.replace(/^(\d+)-\1$/, "$1"));
+    const own = Object.assign({}, dest, { port: ports.filter((p) => !p.includes("-")), port_range: ports.filter((p) => p.includes("-")).map((p) => p.replace("-", ":")),
+      source_ip_cidr: nets(s.all_traffic_devices).concat(s.all_traffic ? devices : []), inbound: entries });
+    if (group[0] === "port" && (lists.length || (s.rule_sets || []).length || condLines(s.destinations).length)) continue;  // there the ports only narrow
+    const has = (k, v) => (k === "rule_set" ? lists.includes(v.replace(/-ip$/, "")) || lists.includes(v)
+        || (v.startsWith("rs-") && ownSets.length === 1 && ownSets[0] === s)  // named by a hash of its address: told only when one section has any
+      : k === "inbound" ? !!s.all_traffic && (entries.length ? entries.includes(v) : v.startsWith("in-")) : own[k].includes(v));
+    const known = group.filter((k) => k !== "domain_regex").flatMap((k) => (said[k] || []).map((v) => has(k, v)));
+    if (!known.some(Boolean) && !dest.domain_regex.some((x) => x && head.includes(x))) continue;
+    const score = (known.every(Boolean) ? 8 : 0) + like(said.source_ip_cidr, devices.slice(0, 3)) + like(said.port, own.port) + like(said.port_range, own.port_range)
+      + (like(said.inbound, entries) ? 2 : entries.length ? 0 : 1);
+    if (score > top) { best = s; top = score; }
+  }
+  return best;
+}
+const routeTarget = (c) => (String(c.rule || "").match(/=>\s*route\((direct(?=,)|[^)]*)/) || [])[1] || (/=>\s*reject/.test(c.rule || "") ? "block" : "") || (c.chain || [])[0] || "";
 function connRoute(c) {
   const target = routeTarget(c), chain = c.chain || [];
   if (!target && !c.rule) return { label: "—", sec: null, server: null };
@@ -8625,9 +8926,9 @@ function connRoute(c) {
     if (!sec && target !== "block" && !/=>/.test(c.rule || "")) return { label: T("Всё остальное"), act, rest: true, sec: null, server: null };
     return { label: sec ? sec.name : target === "block" ? T("Блокировать") : T("Напрямую (правило)"), act: sec ? act : "", sec, server: null };
   }
-  const name = tagSection(target), sec = S.cfg.sections.find((s) => s.name === name) || null;
-  if (!sec) return { label: T("секция не найдена"), lost: target, sec: null, server: chain.length ? chain[chain.length - 1] : null };
-  return { label: name, sec, server: chain.length ? chain[chain.length - 1] : null };
+  const name = tagSection(target), sec = sectionByRunning(name);
+  if (!sec) return { label: name || T("секция не найдена"), lost: target, sec: null, server: chain.length ? chain[chain.length - 1] : null };
+  return { label: sec.name, sec, server: chain.length ? chain[chain.length - 1] : null };
 }
 const routeText = (r) => r.label + (r.act ? " → " + r.act : r.server ? " → " + tagLabel(r.server) : "");
 const connSection = (c) => routeText(connRoute(c));
@@ -8714,11 +9015,12 @@ function serverDrawer(secName, tag) {
   };
   const draw = () => {
     const rt = S.runtime && !S.runtime.error ? S.runtime : null;
-    const groups = rt ? rt.groups.filter((g) => g.section === secName) : [];
+    const runs = tagSection(tag) || secName;  // 0.7.1: the draft may have renamed the section
+    const groups = rt ? rt.groups.filter((g) => g.section === runs) : [];
     const now = Date.now() / 1000;
     const all = connEntries();
     const errs = all.filter((c) => c.state === "error" && c.outbound === tag && c.start >= now - RECENT);
-    const sec = S.cfg.sections.find((s) => s.name === secName);
+    const sec = sectionByRunning(runs) || S.cfg.sections.find((s) => s.name === secName);
     const member = groups.flatMap((g) => g.members).find((m) => m.tag === tag);
     const last = rt && rt.delays && tag in rt.delays ? rt.delays[tag] : member ? member.delay : undefined;
     const via = all.filter((c) => c.state !== "error" && (c.down || 0) > 0 && (c.chain || []).includes(tag));
@@ -8776,7 +9078,8 @@ function serverDrawer(secName, tag) {
       item(T("Затронуты"), devs.length ? h("span", {}, devs.map((ip, i) => [i ? ", " : "", h("button", { type: "button", class: "link-btn", onclick: () => deviceDrawer(ip) }, deviceName(ip) || ip)])) : T("устройство не определено"));
       item(T("Сайты"), hosts.slice(0, 5).join(", ") + (hosts.length > 5 ? T(" и ещё ") + (hosts.length - 5) : ""));
     }
-    const single = !groups.length;
+    const conns = (sec && sec.connections) || [];
+    const single = !groups.length && conns.length < 2 && !conns.some((c) => resolveConn(c).type === "subscription");
     fill(body,
       h("div", { class: "srv-state" }, state, test),
       speedRow,
@@ -8787,7 +9090,7 @@ function serverDrawer(secName, tag) {
       groups.map((g) => h("div", { class: "srv-group" },
         h("div", { class: "sub-h" }, h("span", {}, T("Режим секции: ") + T(MODES[g.type]).toLowerCase()), h("button", { class: "btn small", type: "button", "data-focus-key": "srv-group:" + g.tag, onclick: async (ev) => {
           const b = ev.currentTarget; if (!hold(b, T("Проверяю…"))) return;
-          try { await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} }); await loadRuntime(); paint(); toast(T("Задержка проверена"), "ok"); }
+          try { noteTested(g, await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} })); await loadRuntime(); paint(); toast(T("Задержка проверена"), "ok"); }
           catch (er) { toast(plainError(er.message).text, "err"); release(b); } } }, T("Проверить все"))),
         h("table", { class: "fit" }, h("thead", { class: "visually-hidden" }, h("tr", {}, h("th", {}, T("Сервер")), h("th", {}, T("Задержка")), h("th", {}, T("Действие")))),
           h("tbody", {}, g.members.map((m) => h("tr", { class: m.tag === g.now ? "now" : null },
@@ -8815,7 +9118,7 @@ function serverDrawer(secName, tag) {
 
 function realityPqOf(tag) {
   const sec = tagSection(tag), name = sec ? String(tag).slice(sec.length + 1) : "";
-  const s = sec && S.cfg.sections.find((x) => x.name === sec);
+  const s = sec && sectionByRunning(sec);
   const conns = s ? (s.connections || []).map(resolveConn) : [];
   const own = conns.find((c) => c.name === name);
   if (own) return !!own.reality_pq;
@@ -8896,8 +9199,15 @@ function deviceName(ip) {
   return c ? c.name : null;
 }
 const deviceInfo = (ip) => (clientsCache && clientsCache.find((x) => x.ip === ip)) || null;
-let clientsAsk = null;
+let clientsAsk = null, clientsAskAt = 0;
 function loadDeviceNames() {
+  if (clientsAsk && Date.now() - clientsAskAt > CLIENTS_MS) {
+    const was = clientsCache;
+    clientsAskAt = Date.now();
+    unifiClients().then(() => { if (clientsCache === was) return; clientsFailed = false; if (S.page === "monitor" && !selecting()) paintMonitor(true); else if (S.page === "overview") renderSoon(); }, () => {});
+    return null;
+  }
+  if (!clientsAsk) clientsAskAt = Date.now();
   if (!clientsAsk) clientsAsk = unifiClients().then(() => true, () => { clientsFailed = true; return false; }).then((named) => {
     if (S.page === "monitor") paintMonitor(true);
     else if (named && S.page === "overview" && calmPage()) render();  // names to show, and not under an open help or a selection
@@ -8951,14 +9261,18 @@ function targetCat(key) {
     catMemo = new Map(); catMemoCfg = S.cfg; catMemoSaved = S.saved; catMemoN = S.cfg.sections.length;
   }
   let v = catMemo.get(key);
-  if (v === undefined) { v = targetCatOf(key); catMemo.set(key, v); }
-  return v;
+  const at = S.cfg.sections[(v || {}).i];
+  if (v === undefined || (at && at.name !== v.cat)) {  // 0.7.1: renamed or moved in the draft since
+    const cat = targetCatOf(key), i = S.cfg.sections.findIndex((s) => s.name === cat);
+    v = { cat, i }; catMemo.set(key, v);
+  }
+  return v.cat;
 }
 function targetCatOf(key) {
   const m = /^(direct|block)\|([\s\S]*)$/.exec(key);
   let name;
-  if (m) { const sec = /=>/.test(m[2]) ? ruleSection(m[2]) : null; if (!sec) return m[1] === "block" ? CAT.block : CAT.direct; name = sec.name; }
-  else name = tagSection(key);
+  if (m) { const sec = /=/.test(m[2]) ? ruleSection(m[2], m[1] === "block") : null; if (!sec) return m[1] === "block" ? CAT.block : CAT.direct; name = sec.name; }
+  else name = (sectionByRunning(tagSection(key)) || {}).name;
   const i = S.cfg.sections.findIndex((s) => s.name === name);
   return i < 0 || i >= CAT_SLOTS ? CAT.other : name;
 }

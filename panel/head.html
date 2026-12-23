@@ -324,7 +324,7 @@ body.drawer-open .toasts{bottom:84px}
 .toast .dot{margin:0}
 @media (min-width:1100px){body.drawer-open .toasts{right:auto;left:20px;bottom:20px}}
 .toast .dot:not(.ok):not(.warn):not(.err){background:var(--blue)}
-.toast>span:not(.dot){flex:1}
+.toast>span:not(.dot){flex:1;min-width:0;overflow-wrap:anywhere}
 .toolbar{display:flex;gap:10px;align-items:center}
 .srv-help .toolbar,.srv-state{flex-wrap:wrap}
 .toolbar.wrap{flex-wrap:wrap;gap:8px}
@@ -359,7 +359,7 @@ body.drawer-open .toasts{bottom:84px}
 .sub-h:first-child{margin-top:0}
 .sub-h small{display:block;font-weight:400;color:var(--faint);font-size:var(--fs-s)}
 .sub-title{display:inline-flex;align-items:center;gap:4px}
-.banner .probe{display:grid;gap:10px;margin-top:10px}
+.banner .probe{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:10px}
 .banner .probe-head{font-weight:500}
 .banner .probe ul{list-style:none;padding:0;margin:4px 0 0;max-width:560px}
 .banner .probe li{display:flex;align-items:center;gap:8px;padding:2px 0;font-size:var(--fs-m)}
@@ -868,7 +868,7 @@ kbd{opacity:1}.btn.primary kbd{border-color:rgba(255,255,255,.55)}
 .skel-row{display:flex;gap:24px;padding:12px 0;border-bottom:1px solid var(--border)}
 /* cards */
 .srv-state{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);margin-bottom:12px}
-.chip.sched-chip{white-space:nowrap}.sched{display:grid;gap:10px}.sched-days{display:flex;flex-wrap:wrap;gap:6px 16px}.sched-time{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap}.sched-at{display:inline-flex;align-items:center;gap:8px}.sched-time input{width:auto;min-width:7.5em}
+.chip.sched-chip{white-space:nowrap}.flow-name .sched-chip{margin-left:6px}.sched{display:grid;gap:10px}.sched-days{display:flex;flex-wrap:wrap;gap:6px 16px}.sched-time{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap}.sched-at{display:inline-flex;align-items:center;gap:8px}.sched-time input{width:auto;min-width:7.5em}
 /* 0.5.0: seven days side by side under a thumb: each day a 40px row to hit */
 @media (pointer:coarse){.sched-days{gap:0 6px}.sched-days label{min-height:40px;padding:0 6px}
   /* a 40px switch beside its words: the words in its middle, not at its top edge */
@@ -1014,7 +1014,7 @@ pre.dbg-out{margin:0;padding:12px 14px;font:12.5px/1.5 var(--mono);background:va
 .dbg-trail li.trail-hit .flow-name{font-weight:600}
 .dbg-trail li.trail-hit .trail-word{color:var(--blue);font-weight:500;display:inline-flex;align-items:center;gap:2px}
 .dbg-trail li.trail-hit .trail-word svg{width:14px;height:14px}
-.dbg-trail li.trail-after .flow-name,.dbg-trail li.trail-off .flow-name{color:var(--faint)}
+.dbg-trail li.trail-after .flow-name,.dbg-trail li.trail-off .flow-name,.dbg-trail li.trail-paused .flow-name{color:var(--faint)}
 .dbg-trail li.trail-device .trail-word{color:var(--muted)}
 .ok-text svg{width:14px;height:14px;vertical-align:-2px}
 .dbg-raw{margin-top:10px}.dbg-raw>summary{font-size:var(--fs-m);color:var(--muted);cursor:pointer;width:max-content}

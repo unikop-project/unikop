@@ -12,8 +12,12 @@ const SHOT_IP4 = /\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d
 // An IPv4 tail (64:ff9b::1.2.3.4) is part of the address: masked before IPv4, as one.
 const SHOT_IP6 = /(?<![0-9a-z:])(?<!\d\.)(?:[0-9a-f]{0,4}:){2,7}(?:(?:\d{1,3}\.){3}\d{1,3}|[0-9a-f]{0,4})/gi;
 const SHOT_MAC = /\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/gi;
-const SHOT_HOST = /\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(xn--[a-z0-9-]{2,30}|[a-z]{2,24})\b/gi;
-const SHOT_NOT_TLD = new Set(["json", "sh", "js", "conf", "py", "gz", "tgz", "tar", "zip", "html", "css", "txt", "log", "md", "db", "srs", "yaml", "yml", "service", "timer", "png", "svg", "lst"]);
+// 0.7.1: names in any letters (пример.рф was left readable), «_» too (my_nas.lan). The Cyrillic zones by name:
+// any two words with a dot and no space between them would pass for a site.
+const SHOT_HOST = /(?<![\p{L}\p{N}_])(?:[\p{L}\p{N}_](?:[\p{L}\p{N}_-]{0,61}[\p{L}\p{N}_])?\.)+(xn--[a-z0-9-]{2,30}|[a-z]{2,24}|рф|рус|дети|онлайн|сайт|орг|ком|москва|укр|бел|срб|мкд|бг|мон|қаз)(?![\p{L}\p{N}_])/giu;
+const SHOT_NOT_TLD = new Set(["json", "js", "conf", "gz", "tgz", "tar", "html", "css", "txt", "log", "db", "srs", "yaml", "yml", "service", "timer", "png", "svg", "lst", "broken"]);
+// 0.7.1: md, sh, py and zip are zones as well (999.md): only the files the panel itself names stay as they are
+const SHOT_FILE = /^(?:README(?:\.en)?\.md|CHANGELOG\.md|install\.sh|unikop-[\w.-]+\.zip)$/i;
 // back: stand-in → original, so a copy the panel makes of masked text (a crumb, a menu item) is masked
 // from the original again and comes back right when the mode is off.
 const shot = { on: false, seen: new Map(), back: new Map(), kinds: {}, nodes: new Map(), els: new Map(), obs: null, names: null, namesRe: null, unRe: null, unDev: "" };
@@ -42,7 +46,7 @@ function shotUnmask(text) {
   const dev = shotEsc(T("Устройство "));
   if (!shot.unRe || shot.unDev !== dev) {
     shot.unDev = dev;
-    shot.unRe = new RegExp("\\bhost\\d+\\.[a-z0-9-]+\\b|\\bIP-\\d+(?:/\\d{1,2})?|\\bIPv6-\\d+|\\bMAC-\\d+|" + dev + "\\d+", "g");
+    shot.unRe = new RegExp("\\bhost\\d+\\.[\\p{L}\\p{N}-]*[\\p{L}\\p{N}]|\\bIP-\\d+(?:/\\d{1,2})?|\\bIPv6-\\d+|\\bMAC-\\d+|" + dev + "\\d+", "gu");
   }
   return text.replace(shot.unRe, (m) => shot.back.has(m) ? shot.back.get(m) : m);
 }
@@ -54,7 +58,7 @@ function shotMask(text) {
   // an address has «::» or all eight groups: a time (22:24:05) or «host:port:» has neither
   t = t.replace(SHOT_IP6, (m) => m.includes("::") || m.split(":").length === 8 ? shotToken("ip6", m, (i) => "IPv6-" + i) : m);
   t = t.replace(SHOT_IP4, (m) => shotToken("ip", m, (i) => "IP-" + i + (m.includes("/") ? m.slice(m.indexOf("/")) : "")));
-  t = t.replace(SHOT_HOST, (m, tld) => SHOT_NOT_TLD.has(tld.toLowerCase()) || /^\d+(\.\d+)+$/.test(m) || shot.back.has(m) ? m
+  t = t.replace(SHOT_HOST, (m, tld) => SHOT_NOT_TLD.has(tld.toLowerCase()) || SHOT_FILE.test(m) || /^\d+(\.\d+)+$/.test(m) || shot.back.has(m) ? m
     : shotToken("host", m, (i) => "host" + i + "." + tld.toLowerCase()));
   return t;
 }

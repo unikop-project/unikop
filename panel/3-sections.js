@@ -28,6 +28,11 @@ VIEWS.overview = () => {
   if (st.dns_suspended) {
     out.push(h("div", { class: "banner warn" }, h("span", {}, T("DNS через sing-box не отвечает — устройства временно спрашивают DNS UniFi, FakeIP не выдаётся. Вернутся сами, когда DNS-сервер из настроек снова ответит. Если так подолгу — проверьте DNS-сервер или включите «DNS через секцию»."))));
   }
+  // 0.7.1: «Не переключать»: the devices stay without answers, and nothing said so
+  if (st.dns_failing) {
+    out.push(h("div", { class: "banner warn" }, h("span", {}, T("DNS через sing-box не отвечает — у устройств не открываются сайты: в настройках выбрано «Не переключать». Проверьте DNS-сервер, включите «DNS через секцию» или разрешите на время сбоя DNS UniFi."), " ",
+      h("a", { href: "#settings" }, T("Настройки")))));
+  }
   if ((st.ipv6_lan || []).length) {
     out.push(h("div", { class: "banner warn" }, h("span", {},
       T("В сетях ") + st.ipv6_lan.join(", ") + T(" включён IPv6. Туннель unikop только IPv4, поэтому IPv6-трафик устройств идёт мимо секций и блокировок: YouTube, Google и сайты за Cloudflare часто открываются по IPv6 напрямую. Выключите IPv6 для сетей, которые направлены в unikop (Settings → Networks → сеть → IPv6 → Off)."), " ",
@@ -150,7 +155,7 @@ function sectionFailures() {
 // The README's picture, live: devices → UniFi → entry points → sections in order → the rest.
 function flowCard() {
   const rt = S.runtime;
-  const groupOf = (s) => rt && !rt.error ? (rt.groups || []).find((g) => g.section === s.name) : null;
+  const groupOf = (s) => rt && !rt.error ? (rt.groups || []).find((g) => sectionByRunning(g.section) === s) : null;  // 0.7.1: renamed in the draft, it still runs
   const where = (s, failing) => {
     if (s.action !== "connection") return actionChip(s);
     const g = groupOf(s);
@@ -184,15 +189,16 @@ function flowCard() {
   // key order is no change
   const sameJson = (v) => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x);
   // Moved = its place among the sections both lists share: deleting or adding one does not move the rest.
-  const kept = runSecs ? runSecs.filter((r) => S.cfg.sections.some((s) => s.name === r.name)).map((r) => r.name) : [];
-  const keptNow = runSecs ? S.cfg.sections.filter((s) => runSecs.some((r) => r.name === s.name)).map((s) => s.name) : [];
+  // 0.7.1: a renamed section is the same one, not a new one beside a deleted one
+  const kept = runSecs ? runSecs.map((r) => sectionByRunning(r.name)).filter(Boolean) : [];
+  const keptNow = S.cfg.sections.filter((s) => kept.includes(s));
   const pendingMark = (s) => {
     if (!runSecs) return null;
-    const j = runSecs.findIndex((r) => r.name === s.name);
+    const j = runSecs.findIndex((r) => sectionByRunning(r.name) === s);
     if (j < 0) return h("span", { class: "chip mark" }, T("новая · после «Применить»"));
-    return kept.indexOf(s.name) !== keptNow.indexOf(s.name) || sameJson(runSecs[j]) !== sameJson(s) ? h("span", { class: "chip mark" }, T("изменена · после «Применить»")) : null;
+    return kept.indexOf(s) !== keptNow.indexOf(s) || sameJson(runSecs[j]) !== sameJson(s) ? h("span", { class: "chip mark" }, T("изменена · после «Применить»")) : null;
   };
-  const gone = runSecs ? runSecs.filter((r) => !S.cfg.sections.some((s) => s.name === r.name)).map((r) => "«" + r.name + "»") : [];
+  const gone = runSecs ? runSecs.filter((r) => !sectionByRunning(r.name)).map((r) => "«" + r.name + "»") : [];
   const off = S.cfg.sections.filter((s) => s.enabled === false).length;
   // Entry names only: the ports are the router's business and live on «Точки входа».
   const entries = S.cfg.entries.map((e) => e.name || e.id).join(", ");
@@ -202,7 +208,7 @@ function flowCard() {
     const isOff = s.enabled === false;
     steps.push(h("li", { class: isOff ? "off" : null }, h("button", { type: "button", class: "flow-step", "data-focus-key": "flow:" + i, onclick: () => { go("sections"); editSection(s); } },
       h("span", { class: "flow-n", style: isOff || i >= CAT_SLOTS ? null : "--sec:" + catInfo(s.name).color }, i + 1),
-      h("span", { class: "flow-what" }, h("span", { class: "flow-name" }, s.name, pendingMark(s)), h("span", { class: "muted" }, isOff ? T("выключена — пропускается") : condSummary(s))),
+      h("span", { class: "flow-what" }, h("span", { class: "flow-name" }, s.name, pendingMark(s), isOff ? null : schedChip(s)), h("span", { class: "muted" }, isOff ? T("выключена — пропускается") : condSummary(s))),
       h("span", { class: "flow-to" }, isOff ? null : ["→ ", where(s, !!fails[s.name])])), isOff ? null : issues(s, i)));
   });
   steps.push(h("li", { class: "flow-rest" }, h("span", { class: "flow-what" }, h("span", { class: "flow-name" }, T("Всё остальное"))), h("span", { class: "flow-to" }, "→ ", h("span", { class: "chip" }, T("Напрямую")))));
@@ -241,6 +247,11 @@ async function selectMember(g, tag) {
     await loadRuntime(); render(); focusKey("srv:" + g.tag + ":" + tag);
   } catch (er) { toast(plainError(er.message).text, "err"); }
 }
+// A group's check just now: sing-box answers with the servers that answered, the others get «нет ответа».
+function noteTested(g, r) {
+  const now = Date.now();
+  g.members.forEach((m) => { if (!m.tag.includes(":") || m.tag.includes("/")) S.tested[m.tag] = { delay: (r || {})[m.tag] || null, at: now }; });
+}
 async function testMember(g, tag, btn) {
   if (btn && !hold(btn)) return;
   try {
@@ -254,10 +265,8 @@ async function testMember(g, tag, btn) {
 async function testGroup(g, btn) {
   if (btn && !hold(btn)) return;
   try {
-    // sing-box answers with the servers that answered: the others get «нет ответа»
     const r = await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} }) || {};
-    const now = Date.now();
-    g.members.forEach((m) => { if (!m.tag.includes(":") || m.tag.includes("/")) S.tested[m.tag] = { delay: r[m.tag] || null, at: now }; });
+    noteTested(g, r);
     const ok = g.members.filter((m) => r[m.tag]).length;
     announce(T("Задержка проверена: отвечают ") + ok + T(" из ") + g.members.length);
   } catch (er) { toast(plainError(er.message).text, "err"); }
@@ -461,7 +470,7 @@ VIEWS.sections = () => {
           h("td", {}, h("div", { class: "cell-main" }, sectionIco(s), h("div", { class: "cell-text" }, rowLink(s.name, () => editSection(s), "sec:" + i, keys(i)),
             change ? h("span", { class: "chip mark" }, change === "new" ? T("новая") : T("изменена")) : null,
             s.enabled === false ? h("span", { class: "chip" }, T("выключена")) : null,
-            s.enabled !== false && s.schedule ? h("span", { class: "chip sched-chip" }, h("span", { class: "visually-hidden" }, T("по расписанию") + ": "), schedText(s.schedule)) : null,
+            s.enabled !== false ? schedChip(s) : null,
             h("div", { class: "show-sm muted" }, condSummary(s)),
             h("div", { class: "show-sm" }, actionChip(s), warningChips(s, i)),
             // 0.4.6: between phone and wide screen the conditions go under the name, so «Действие» and «Вкл.» stay in sight
@@ -537,6 +546,7 @@ function schedText(sch) {
   const days = d.length === 7 ? T("каждый день") : runs.map(([a, b]) => a === b ? names[a] : names[a] + (b === a + 1 ? ", " : "–") + names[b]).join(", ");
   return days + " " + (sch.from === sch.to ? T("весь день") : sch.from + "–" + sch.to);
 }
+const schedChip = (s) => (s.schedule ? h("span", { class: "chip sched-chip" }, h("span", { class: "visually-hidden" }, T("по расписанию") + ": "), schedText(s.schedule)) : null);
 function scheduleField(w, paint) {
   const on = !!w.schedule;
   const tg = toggle(on, (v) => {
@@ -655,8 +665,8 @@ function editSection(orig, preset, at, step, { onCancel, focus, err } = {}) {
   st.fresh = () => st.isNew && (initial === undefined || sig() === initial);
   st.setStep = (k, focus) => { st.open = k; paint(); if (focus) focusKey("step:" + k); };
   // 0.5.0: a server renamed from here keeps its place in this section; the rename is not the section's own change.
-  st.onRename = (was, now) => {
-    const fix = (o) => (o.connections || []).forEach((y) => { if (y.type === "server" && y.name === was) y.name = now; });
+  st.onRename = (names, inFilters) => {
+    const fix = (o) => renameServerRefs(o, names, inFilters);
     fix(w);
     if (initial !== undefined) { const o = JSON.parse(initial); fix(o); initial = JSON.stringify(o); }
   };
@@ -704,6 +714,7 @@ function editSection(orig, preset, at, step, { onCancel, focus, err } = {}) {
         if (!durationOk(ut.interval)) add("route", "ut-interval", T("Укажите целое число больше нуля"));
         if (!durationOk(ut.idle_timeout)) add("route", "ut-idle", T("Укажите целое число больше нуля"));
         if (ut.tolerance !== undefined && !(ut.tolerance >= 0 && ut.tolerance <= 10000)) add("route", "ut-tol", T("От 0 до 10000 мс"));
+        if (testUrlBad(ut.url) && !(orig && orig.urltest && orig.urltest.url === ut.url)) add("route", "ut-url", testUrlBad(ut.url));
       }
       const fb = w.fallback;
       if (fb.enabled) {
@@ -1020,7 +1031,7 @@ function routeStep(w, st, paint) {
           custom ? [" ", h("button", { class: "btn link-btn", type: "button", "data-focus-key": "ut-reset", onclick: () => {
             ["interval", "tolerance", "idle_timeout", "url", "interrupt"].forEach((k) => delete ut[k]); ut.filter = { mode: "all" }; paint(); focusKey("ut-reset");
           } }, T("Вернуть всё по умолчанию"))] : null),
-        field(T("Адрес проверки"), testUrlField(ut, "url", { inherit: T("Как в настройках") + " — " + String(ST().latency_test_url || TEST_URLS[0][0]).replace(/^https:\/\//, "") })),
+        field(T("Адрес проверки"), testUrlField(ut, "url", { field: "ut-url", inherit: T("Как в настройках") + " — " + String(ST().latency_test_url || TEST_URLS[0][0]).replace(/^https:\/\//, "") })),
         filterBox(ut, "filter", T("Какие серверы участвуют"), names),
         bCheck(ut, "interrupt", T("Обрывать текущие соединения при смене сервера"))));
     return det;

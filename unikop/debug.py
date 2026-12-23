@@ -153,8 +153,23 @@ def traceroute(host):
         return {"host": host, "ok": False, "output": str(exc), "hops": 0}
     text = p.stdout or ""
     rows = parse_hops(text)
-    return {"host": host, "ok": p.returncode == 0, "output": _clip(text), "hops": len({r["n"] for r in rows}),
-            "rows": rows[:40]}
+    last = next((r for r in reversed(rows) if r["addr"]), None)
+    return {"host": host, "ok": p.returncode == 0 and reached(text, host, rows, last), "output": _clip(text),
+            "hops": last["n"] if last else 0, "rows": rows[:40]}
+
+
+def reached(text, host, rows, last):
+    """0.7.1: whether the target itself answered. traceroute ends with code 0 also when only stars came
+    after some hop: a blocked site read «Есть ответ · 20 узлов до цели»."""
+    if not last:
+        return False
+    if re.search(r"^\s*\d+:.*\breached\b", text, re.M):  # tracepath says so
+        return True
+    m = re.search(r"^traceroute to \S+ \(([0-9a-fA-F:.]+)\)", text, re.M)
+    try:
+        return ipaddress.ip_address(last["addr"]) == ipaddress.ip_address(m.group(1) if m else host)
+    except ValueError:  # the target's address is not known: the last line has to be an answer
+        return rows[-1] is last and not re.search(r"^\s*\d+\??:", text, re.M)
 
 
 def parse_hops(text):
@@ -440,6 +455,22 @@ def binary_rule_set_match(path, queries):
     return False
 
 
+def device_ips(domain, cfg):
+    """(addresses, "singbox" | "system"): the IPv4 a device gets for the name. 0.7.1: with the devices' DNS in
+    sing-box its answer counts, not the router's resolver's: a provider's stub from that one (10.x, 127.0.0.1)
+    read as «адрес локальной сети — напрямую» while the site really went through its section."""
+    if (cfg.get("settings") or {}).get("dns_mode") == "singbox" and not core.dns_suspended():
+        from .generator import DNS_PORT, FAKEIP_RANGE
+        try:
+            got = dns_query(core.core_host(), domain, 1, DNS_PORT)
+        except (OSError, ValueError, IndexError, struct.error):  # the core is stopped, or has no answer
+            got = []
+        got = [a for a in got if not _in_net([a], FAKEIP_RANGE)]  # a fake address meets no rule by IP
+        if got:
+            return got, "singbox"
+    return resolve(domain, family=socket.AF_INET), "system"
+
+
 def present_rule_sets(cfg):
     """{key: path} of the sections' lists that are downloaded now (newest of .srs / .json)."""
     from .generator import wanted_rule_sets
@@ -487,6 +518,7 @@ def route(query, device=None, port_number=None, entry=None, cfg=None, matchers=N
     lists), with each rule's owner noted; rules that need what a lookup cannot know (the protocol of
     the stream) are passed over."""
     from .generator import ConfigError, generate_all, inbound_tag, validate_entries
+    from .model import schedule_on
     host = validate_host(query)
     port_number = _port(port_number)
     device = _ip(device)
@@ -510,11 +542,13 @@ def route(query, device=None, port_number=None, entry=None, cfg=None, matchers=N
         sb, _, _ = generate_all(cfg, keys, subs, "x", rule_set_files=files, meta=meta)
     except ConfigError as exc:
         raise DebugError(str(exc))
+    ips_via = None
     try:
         ipaddress.ip_address(host)
         domain, ips = None, [host]
     except ValueError:
-        domain, ips = host, resolve(host, family=socket.AF_INET)
+        domain = host
+        ips, ips_via = device_ips(host, cfg)
     unchecked = []
     cache = {}
     matchers = matchers or {"source": source_rule_set_match, "binary": binary_rule_set_match}
@@ -583,6 +617,8 @@ def route(query, device=None, port_number=None, entry=None, cfg=None, matchers=N
         name = s.get("name")
         if not s.get("enabled", True):
             state = "off"
+        elif not schedule_on(s):  # 0.7.1: not in the running config now; it read as «не подошла»
+            state = "paused"
         elif name == hit.get("section"):
             state = "hit"
         elif name in device_sections:
@@ -592,7 +628,8 @@ def route(query, device=None, port_number=None, entry=None, cfg=None, matchers=N
         else:
             state = "after" if hit.get("section") or hit["kind"] != "final" else "miss"
         trail.append({"section": name, "state": state})
-    return {"host": host, "shown": shown_host(host), "domain": domain, "ips": ips, "port": port_number,
+    return {"host": host, "shown": shown_host(host), "domain": domain, "ips": ips, "ips_via": ips_via,
+            "port": port_number,
             "device": device, "device_ignored": bool(device) and not preserve, "entry": entry,
             "applied": applied is not None, "verdict": hit, "device_sections": device_sections,
             "trail": trail, "unchecked": [titles.get(k, k) for k in unchecked]}

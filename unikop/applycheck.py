@@ -14,7 +14,8 @@ The state is one file, run/applycheck.json:
   {"state": "checking" | "ok" | "failed" | "kept" | "rolled_back" | "rollback_failed",
    "at", "snapshot" (the config to go back to), "revision" (of the apply being checked),
    "broke" (0.7.0: the snapshot of the config taken back, whatever "bad" is), "before", "after" (probe results), "failed" (["core", "dns"]), "deadline", "error", "bad" (snapshot
-   of the config taken back, so it can be opened again)}
+   of the config taken back, so it can be opened again), "restarts" (0.7.1: how many times systemd had restarted
+   the core), "crashed_at" (the last time that number grew), "late" (failed after it had passed: see maint)}
 """
 import json
 import os
@@ -30,8 +31,11 @@ GRACE = 90          # seconds from a failed check to the rollback
 SETTLE = 4          # the core's first seconds: its DNS and health checks start
 TRIES = 3           # a failed check is tried again before it counts
 TRY_GAP = 5
+STEADY = 30         # 0.7.1: a core that crashed counts as working again after this long without another crash
+LATE = 5 * 60       # 0.7.1: the timer looks for a crash loop this long after an apply that passed the check
 SHOWN_FOR = 15 * 60  # the panel shows a result this long after the apply
 CHECKS = ("core", "dns")
+CRASHED = ("activating", "failed")  # the core's unit states between and after crashes
 
 
 def state_path():
@@ -78,17 +82,47 @@ def _dns_ok(name="www.gstatic.com"):
         return False
 
 
+def _core_state():
+    """0.7.1: the core's unit state, once it says something: «deactivating» (ExecStopPost hands the DNS back,
+    a second or so) looks the same in the middle of a crash loop and of a stop by the owner."""
+    for _ in range(10):
+        state = core.service_state()
+        if state != "deactivating":
+            break
+        time.sleep(0.5)
+    return state
+
+
 def probe():
     """{"gateway", "core", "dns"}: True/False, None where it does not apply (core stopped, DNS via UniFi)."""
     url = core.health_url()
-    active = core.service_state() == "active"
+    state = _core_state()
     jobs = {"gateway": lambda: _gateway_ok(url)}
-    if active:
+    if state in CRASHED and not os.path.exists(core.stopped_path()):
+        jobs["core"] = lambda: False  # 0.7.1: between two starts of a crash loop: down, not «does not apply»
+    if state == "active":
         jobs["core"] = lambda: _core_ok(url)
         if core.run_dns_port() and not core.dns_suspended():
             jobs["dns"] = _dns_ok
     got = core._parallel(lambda k: jobs[k](), list(jobs))
     return {k: got.get(k) for k in ("gateway",) + CHECKS}
+
+
+def baseline():
+    """What works before an apply: probe(), but (0.7.1)
+    - DNS the timer has already taken the devices off did not work before: the new config is not blamed for it;
+    - while the last apply is still being checked, or has failed, and has not started working since, what
+      worked before that one counts, and its "snapshot" is what to go back to: a second «Применить» on top
+      of a broken config must neither call it off nor go back to the broken config."""
+    now = probe()
+    if core.run_dns_port() and core.dns_suspended():
+        now["dns"] = False
+    st = read_state() or {}
+    if (st.get("state") in ("checking", "failed") or _looping(st)) and st.get("snapshot") and st.get("before") \
+            and st.get("revision") == core.applied_revision() \
+            and (verdict(st["before"], now) != [] or _restarts_since(st) or time.time() - st.get("crashed_at", 0) < STEADY):
+        return dict(st["before"], snapshot=st["snapshot"])
+    return now
 
 
 def verdict(before, after):
@@ -106,13 +140,66 @@ def verdict(before, after):
 
 # ---------------------------------------------------------------- the watch after an apply
 
+def _restarts_since(st):
+    """The number of systemd's own restarts of the core, if it has grown since the state was written; else None."""
+    n = core.service_restarts()
+    return n if n is not None and st.get("restarts") is not None and n > st["restarts"] else None
+
+
+def _meant_to_run():
+    """The core runs, or crashes and is brought back: not stopped by the owner."""
+    return _core_state() in ("active",) + CRASHED and not os.path.exists(core.stopped_path())
+
+
+def _looping(st, now=None):
+    """0.7.1: a core that lives a little longer than the check looks and then dies, again and again: the count
+    of systemd's own restarts when it has grown by two within LATE of an apply that passed; else None. A stop or
+    a restart by the owner is not counted there."""
+    now = now or time.time()
+    if st.get("state") != "ok" or st.get("unchecked") or not 0 <= now - st.get("at", 0) < LATE \
+            or (st.get("before") or {}).get("core") is False or st.get("revision") != core.applied_revision():
+        return None
+    n = _restarts_since(st)
+    return n if n and n - st["restarts"] >= 2 and _meant_to_run() else None
+
+
+def begin(before, res):
+    """After «Применить» (the panel's or the chat's) with the answer of save_and_apply: starts the check when
+    there is something to go back to; None otherwise. 0.7.1: also when the core has crashed since the apply
+    looked at it, or such a config was never checked and never went back."""
+    before, restarts, lifted = dict(before), res.pop("restarts", None), res.pop("dns_lifted", False)
+    if not res.get("snapshot") or not _meant_to_run():
+        return None
+    if restarts is not None:
+        before["restarts"] = restarts
+    if lifted and before.get("dns") is False:
+        # 0.7.1: the devices were off a silent DNS and had names; this apply has put them back on the core's
+        before["dns"] = None
+    return start(before, res["snapshot"], core.applied_revision())
+
+
 def start(before, snapshot, revision, background=True):
-    """Called after a panel apply that has a config to go back to; revision: applied_revision() of it."""
-    st = _write({"state": "checking", "id": os.urandom(6).hex(), "at": int(time.time()), "snapshot": snapshot,
-                 "revision": revision, "before": before})
+    """Called after a panel apply that has a config to go back to; revision: applied_revision() of it.
+    before: of baseline(), whose own "snapshot" (the last config known to work) wins over `snapshot`; "restarts":
+    systemd's count at the start of the applied config, when begin() knows it."""
+    before = dict(before)
+    restarts = before.pop("restarts") if "restarts" in before else core.service_restarts()
+    known = before.pop("snapshot", None)
+    st = {"state": "checking", "id": os.urandom(6).hex(), "at": int(time.time()), "snapshot": known or snapshot,
+          "revision": revision, "before": before, "restarts": restarts}
+    if known and _runs(known):
+        return _write(dict(st, state="kept"))  # the owner went back to it by hand: nothing else to go back to
+    st = _write(st)
     if background:
         threading.Thread(target=watch, args=(st["id"],), daemon=True, name="applycheck").start()
     return st
+
+
+def _runs(sid):
+    try:
+        return core._comparable(core.snapshot(str(sid))) == core._comparable(core.applied_config() or {})
+    except (UnikopError, OSError):
+        return False
 
 
 def _current(cid):
@@ -131,6 +218,11 @@ def check(st, probe_fn=probe, sleep=time.sleep):
             break
         if i < TRIES - 1:
             sleep(TRY_GAP)
+    crashed = _restarts_since(st)
+    if failed == [] and crashed:  # 0.7.1: a crash loop caught while it was up
+        failed = ["core"]
+    if crashed:
+        st = dict(st, restarts=crashed, crashed_at=int(time.time()))
     with core.locked():
         if not _current(st["id"]):
             return None
@@ -138,6 +230,15 @@ def check(st, probe_fn=probe, sleep=time.sleep):
             return _write(dict(st, state="failed", after=after, failed=failed, deadline=int(time.time()) + GRACE))
         # Never reached the internet itself: a WAN down is no config's doing, nothing to act on.
         return _write(dict(st, state="ok", after=after, unchecked=failed is None or None))
+
+
+def _saved_config():
+    """config.json; what runs while it cannot be read (0.7.1): a typo made meanwhile must not stop the way
+    back. save_and_apply keeps a copy of the unreadable file."""
+    try:
+        return core.load_config()
+    except UnikopError:
+        return core.applied_config() or {}
 
 
 def rollback(st, reason="auto"):
@@ -150,12 +251,14 @@ def rollback(st, reason="auto"):
             return cur or st  # replaced, kept, or the other watcher went back already
         if core.applied_revision() not in (None, cur.get("revision")):
             return _write(dict(cur, state="kept"))  # applied again since: that one is what the owner wants now
-        if reason == "auto" and core.service_state() != "active":
+        # 0.7.1: a crash loop is «activating» between two starts and «failed» once systemd gives up: the very
+        # thing to go back from, not a stop by the owner
+        if reason == "auto" and not _meant_to_run():
             return _write(dict(cur, state="kept", stopped=True))  # stopped by the owner: not restarted for them
         try:
             # Edits saved meanwhile and not applied (config.json ≠ what runs) are kept as a snapshot too:
             # «Открыть правки снова» opens them, not only the config taken back.
-            saved, edits = core.load_config(), None
+            saved, edits = _saved_config(), None
             if core._comparable(saved) != core._comparable(core.applied_config() or {}):
                 edits = core.save_snapshot(saved, draft=True)
             res = core.save_and_apply(core.with_immediate(core.snapshot(str(cur["snapshot"])), saved), log=lambda *_: None)
@@ -176,9 +279,15 @@ def tick(st, now=None, probe_fn=probe):
         failed = verdict(st.get("before") or {}, probe_fn())
         if failed != []:
             return None  # still broken, or cannot tell (one slow answer from the WAN): the wait goes on
+        crashed = _restarts_since(st)
         with core.locked():
             if not (_current(st["id"]) or {}).get("state") == "failed":
                 return None
+            if crashed:
+                _write(dict(st, restarts=crashed, crashed_at=int(now)))
+                return None
+            if now - st.get("crashed_at", 0) < STEADY:
+                return None  # up for a moment between two crashes
             return _write(dict(st, state="ok", recovered=True))
     return rollback(st)
 
@@ -198,11 +307,31 @@ def watch(cid, sleep=time.sleep):
 
 
 def maint(now=None):
-    """The timer's part: the panel's process may have restarted during the wait (an update, a crash)."""
+    """The timer's part: the panel's process may have restarted during the wait (an update, a crash).
+    0.7.1: and a later look at the core, for LATE after the apply: a crash loop slower than the check fails
+    it after all. Nobody but the timer follows such a one: it goes back only if the core still crashes at the end
+    of the wait, not when the last crash seen is STEADY ago."""
     st = read_state()
     if not st:
         return None
     now = now or time.time()
+    crashed = _looping(st, now)
+    late = st.get("late") and st.get("state") == "failed"
+    again = late and _restarts_since(st)
+    if again and now < st.get("deadline", 0):
+        with core.locked():
+            if (_current(st.get("id")) or {}).get("state") == "failed":
+                _write(dict(st, restarts=again, crashed_at=int(now)))
+        return None
+    steady = late and now >= st.get("deadline", 0) and not again and now - st.get("crashed_at", 0) >= STEADY \
+        and _core_state() not in CRASHED
+    if crashed or steady:
+        with core.locked():
+            if (_current(st.get("id")) or {}).get("state") == st["state"]:
+                _write(dict(st, state="ok", recovered=True) if steady else
+                       dict(st, state="failed", late=True, recovered=None, failed=["core"], restarts=crashed,
+                            crashed_at=int(now), deadline=int(now) + GRACE))
+        return None
     if st.get("state") == "failed" and now >= st.get("deadline", 0) + 2 * TRY_GAP:
         st = rollback(st)
         return tr("после «Применить» пропал интернет — вернул прежнюю конфигурацию") if st["state"] == "rolled_back" else None
@@ -234,17 +363,16 @@ class Changed(UnikopError):
 def back(sid, revision):
     """0.7.0: the config of a snapshot runs again, asked from the Telegram chat: as «Применить» in the panel
     does it, with the same look at the internet afterwards. revision: what ran when the owner was asked."""
-    before = probe()
+    before = baseline()
     with core.locked():
         if core.applied_revision() != revision:
             raise Changed(tr("конфигурацию за это время изменили — посмотрите ещё раз"))
         cfg = core.snapshot(str(sid))
-        saved = core.load_config()
+        saved = _saved_config()
         if core._comparable(saved) != core._comparable(core.applied_config() or {}):
             core.save_snapshot(saved, draft=True)  # edits saved and not applied stay to be opened again
         res = core.save_and_apply(core.with_immediate(cfg, saved), log=lambda *_: None)
-        if res.get("snapshot") and core.service_state() == "active":
-            start(before, res["snapshot"], core.applied_revision())
+        begin(before, res)
         return res
 
 

@@ -4,8 +4,9 @@ the units' logs and the network bits unikop touches, with the secrets taken out.
 What is hidden: share links (only protocol and format stay), subscription addresses (host kept,
 path and query gone), WireGuard and AmneziaWG configs, UUIDs, passwords, keys, HWID, the Clash
 secret, server addresses (only the top-level domain stays), public IP addresses and MAC addresses.
-What stays: section names, list names, settings, private (LAN) addresses and the domains sites were
-opened by — the log is about them. README.txt inside says so, and the panel too.
+What stays: section names, list names, the sections' own addresses, settings, private (LAN) addresses;
+with the logs also the sites the devices open — the log is about them. README.txt inside says so, and
+the panel too.
 """
 import io
 import ipaddress
@@ -15,6 +16,7 @@ import platform
 import re
 import tarfile
 import time
+import urllib.parse
 
 from . import __version__, core
 from .i18n import tr
@@ -29,13 +31,25 @@ KNOWN_PUBLIC = {"1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9", "149.112.
                 "94.140.14.14", "208.67.222.222", "2606:4700:4700::1111", "2001:4860:4860::8888"}
 # keys that hold the address of a VPN server
 SERVER_KEYS = {"server", "address", "endpoint"}
+# 0.7.1: public DNS services say which DNS is used, like KNOWN_PUBLIC; under the second list the first
+# label is the owner's profile there
+PUBLIC_DNS = ("dns.google", "cloudflare-dns.com", "one.one.one.one", "quad9.net", "nextdns.io", "adguard-dns.com",
+              "controld.com", "opendns.com", "yandex.net", "mullvad.net", "comss.one")
+DNS_PROFILES = ("dns.nextdns.io", "d.adguard-dns.com", "dns.controld.com", "cloudflare-gateway.com")
+# «<» and «>» of a server's placeholder until the file is ready: with real ones a link would end there
+# for LINK_RE, and the rest of it (the keys) would stay
+OPEN, CLOSE = "\ue000", "\ue001"
 LINK_RE = re.compile(r"\b(vless|vmess|trojan|ss|ssr|hysteria2?|hy2|tuic|wireguard|wg|awg|socks5?|happ|sing-box)://[^\s\"'<>]+", re.I)
 URL_RE = re.compile(r"\b(https?)://([^/\s\"'<>?#]+)([/?#][^\s\"'<>]*)?", re.I)
 UUID_RE = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I)
 MAC_RE = re.compile(r"\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b", re.I)
 KEY_RE = re.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/]{42,43}=(?![A-Za-z0-9+/=])")  # WireGuard keys
+# 0.7.1: the same keys in hex: the core prints them so when a WireGuard server does not start
+HEXKEY_RE = re.compile(r"\b(\w*_key=)[0-9a-f]{64}\b", re.I)
 IPV4_RE = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?![\d.])")
-IPV6_RE = re.compile(r"(?<![0-9A-Fa-f:])((?:[0-9A-Fa-f]{1,4}:){2,7}[0-9A-Fa-f]{0,4}|(?:[0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f:]*)(?![0-9A-Fa-f:])")
+# 0.7.1: «2001:db8::5: no such host»: the last colon is the sentence's; with it nothing was hidden
+IPV6_RE = re.compile(r"(?<![0-9A-Fa-f:])((?:[0-9A-Fa-f]{1,4}:){1,6}:(?:[0-9A-Fa-f:]*[0-9A-Fa-f])?|(?:[0-9A-Fa-f]{1,4}:){2,7}[0-9A-Fa-f]{0,4})"
+                     r"(?![0-9A-Fa-f]|:[0-9A-Fa-f:])")
 LOG_LINES = 1500
 LOCAL_NETS = [ipaddress.ip_network(n) for n in (
     "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "100.64.0.0/10", "0.0.0.0/8",
@@ -57,7 +71,7 @@ def _keep_ip(text):
 def mask_host(host):
     """A server address: whether it is an IP or a name, and the name's top-level domain."""
     host = str(host or "").strip().strip("[]")
-    if not host:
+    if not host or OPEN in host:  # nothing, or a placeholder already
         return host
     try:
         ip = ipaddress.ip_network(host, strict=False) if "/" in host else ipaddress.ip_address(host)
@@ -80,7 +94,7 @@ def text(s):
     s = URL_RE.sub(lambda m: mask_url(m.group(0)), s)
     s = UUID_RE.sub("<uuid>", s)
     s = MAC_RE.sub("<mac>", s)
-    s = KEY_RE.sub("<key>", s)
+    s = HEXKEY_RE.sub(r"\1<key>", KEY_RE.sub("<key>", s))
     s = IPV4_RE.sub(lambda m: m.group(1) if _keep_ip(m.group(1)) else "<IPv4>", s)
     s = IPV6_RE.sub(lambda m: m.group(1) if ":" not in m.group(1).strip(":") or _keep_ip(m.group(1)) else "<IPv6>", s)
     return s
@@ -107,17 +121,201 @@ def tree(value, key=None):
     return value
 
 
+# ---------------------------------------------------------------- the owner's servers (0.7.1)
+# Their addresses also stand where no field says so: the SNI and the Host header, the tag of a server
+# without a name («Видео/203.0.113.7», a key of runtime.json), a line of the log. So they are collected
+# first and replaced everywhere, each by a placeholder of its own: the same server reads the same in
+# every file.
+
+def _dials(value, add):
+    """Every address and TLS / HTTP name an outbound or an endpoint uses; a REALITY SNI is someone else's site."""
+    if isinstance(value, list):
+        for v in value:
+            _dials(v, add)
+    if not isinstance(value, dict):
+        return
+    reality = value.get("reality")
+    foreign = isinstance(reality, dict) and reality.get("enabled", True)
+    for k, v in value.items():
+        k = str(k).lower()
+        if k in ("realitysettings", "reality_settings"):  # the same of an xhttp link's extra (Xray's names)
+            continue
+        if k == "link":  # 0.7.1: an xhttp server is in the running config as its link (type parser)
+            _link_dials(v, add)
+        if k in ("server", "address", "endpoint", "host") or k in ("server_name", "servername") and not foreign:
+            for x in v if isinstance(v, list) else [v]:
+                if isinstance(x, str) and "/" not in x:  # a prefix is the tunnel's own address
+                    add(x)
+        elif k == "plugin_opts":
+            for x in re.findall(r"host=([^;]+)", str(v)):
+                add(x)
+        if isinstance(v, (dict, list)):
+            _dials(v, add)
+
+
+def _link_dials(link, add):
+    from .links import DeadServer, _b64decode, link_summary, parse_link
+    try:
+        return _dials(parse_link(link, True)[1], add)
+    except DeadServer as exc:  # 0.7.1: refused, but it may run from before
+        _dials(exc.built[1], add)
+    except Exception:  # xhttp has no outbound of the main core; another the core would not take
+        pass
+    try:
+        if str(link).strip().lower().startswith("vmess://"):
+            q = json.loads(_b64decode(str(link).strip()[len("vmess://"):]))
+            add(q.get("add"))
+        else:
+            add(link_summary(link)[2])
+            q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(link.strip()).query))
+    except Exception:  # not a link at all
+        return
+    # 0.7.1: the core says the Host and the SNI of such a server in its errors too
+    q = {str(k).lower(): v for k, v in q.items()}
+    for k in ("host",) if q.get("security") == "reality" else ("host", "sni", "peer", "host_sni", "servername"):
+        for x in str(q.get(k) or "").split(","):
+            add(x)
+    try:
+        extra = q.get("extra") or "{}"  # downloadSettings there: a second server, for the way back
+        _dials(json.loads(extra if extra.startswith("{") else _b64decode(extra)), add)
+    except Exception:  # not JSON: the core does not take it either
+        pass
+
+
+def servers(cfg, extra=""):
+    """{address: placeholder} of the servers that run, those of the config and of the cached subscriptions.
+    extra: a text whose links count too (a config.json that cannot be read)."""
+    masks = {}
+
+    def add(host, dns=False):
+        host = str(host or "").strip().lower()
+        if host.count(":") == 1:
+            host = host.split(":")[0]
+        host = host.strip("[]").rstrip(".")
+        if host in masks or not host:
+            return
+        n = len(set(masks.values())) + 1
+        if mask_host(host).startswith("<IP"):
+            masks[host] = "%sIPv%d-%d%s" % (OPEN, 6 if ":" in host else 4, n, CLOSE)
+            return
+        if "." not in host or _is_ip(host):  # a tag or «localhost»; a LAN address
+            return
+        tail = host.rsplit(".", 1)[-1]
+        if dns:
+            tail = next((p for p in DNS_PROFILES if host.endswith("." + p)), None)
+            if not tail and any(host == p or host.endswith("." + p) for p in PUBLIC_DNS):
+                return
+            tail = tail or host.rsplit(".", 1)[-1]
+        masks[host] = "%shost-%d%s.%s" % (OPEN, n, CLOSE, tail)
+        try:
+            masks.setdefault(host.encode("ascii").decode("idna"), masks[host])  # as its owner reads it
+        except UnicodeError:
+            pass
+
+    def running(path):
+        conf = core.read_json(path)
+        for k in ("outbounds", "endpoints"):
+            _dials(conf.get(k), add)
+        for s in (conf.get("dns") or {}).get("servers") or []:
+            add(s.get("server"), dns=True)
+
+    def dns_settings():
+        st = cfg.get("settings") or {}
+        for v in [x for k in ("dns_servers", "bootstrap_dns") for x in st.get(k) or []]:
+            v = str(v).strip()
+            add(urllib.parse.urlsplit(v if "://" in v else "//" + v).hostname if v.count(":") < 2 or "://" in v else v, dns=True)
+
+    def connections():
+        lists = [cfg.get("servers") or []] + [s.get("connections") or [] for s in cfg.get("sections") or []]
+        for c in [c for conns in lists for c in conns]:
+            if c.get("link"):
+                _link_dials(c["link"], add)
+            for k in ("outbound", "patch"):
+                _dials(c.get(k), add)
+            for k in ("config", "conf"):
+                for ep in re.findall(r"(?im)^\s*Endpoint\s*=\s*(\S+?)(?::\d+)?\s*$", str(c.get(k) or "")):
+                    add(ep)
+
+    def loose():
+        for m in LINK_RE.finditer(extra):
+            _link_dials(m.group(0), add)
+
+    def subscriptions():
+        for key, _ in core.section_subscriptions(cfg, unused=True):
+            for link in core._cached_links(key):
+                _link_dials(link, add)
+    from . import sidecar
+    for fn in (lambda: running(core.P.run_config), lambda: running(sidecar.config_path()), connections, loose, subscriptions, dns_settings):
+        try:
+            fn()
+        except Exception:  # not there, or damaged: the other sources still count
+            continue
+    return masks
+
+
+def _is_ip(host):
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+# from the start of a word only: tried from every letter of a long run (the hex of an AmneziaWG packet) it
+# took seconds
+_HOSTLIKE = re.compile(r"(?<![^\W_])[^\W_]+(?:[-._]+[^\W_]+)+")
+_WORD = re.compile(r"[^\W_]+")
+
+
+def known(value, masks):
+    """A text or a JSON value, its keys too, with the servers' addresses replaced. A name is looked up as
+    part of a longer one as well: «NL-vpn.example.org», «vpn.example.org.localdomain»."""
+    if isinstance(value, dict):
+        out = {}
+        for k, v in value.items():
+            k = text(known(k, masks)) if isinstance(k, str) else k
+            while k in out:  # never one server's numbers under another's
+                k += "'"
+            out[k] = known(v, masks)
+        return out
+    if isinstance(value, list):
+        return [known(v, masks) for v in value]
+    if not isinstance(value, str) or not masks:
+        return value
+
+    def name(m):
+        s, words = m.group(0), [w.span() for w in _WORD.finditer(m.group(0))]
+        out, i, done = [], 0, 0
+        while i < len(words):
+            for j in range(min(len(words), i + 20) - 1, i, -1):
+                got = masks.get(s[words[i][0]:words[j][1]].lower())
+                if got:
+                    out += [s[done:words[i][0]], got]
+                    done, i = words[j][1], j
+                    break
+            i += 1
+        return "".join(out) + s[done:]
+    value = _HOSTLIKE.sub(name, value)
+    return IPV6_RE.sub(lambda m: masks.get(m.group(1).lower(), m.group(1)), value)
+
+
+def _format(link):
+    if re.fullmatch(r"<[^<>@/]*>", str(link)):  # done already
+        return link
+    try:
+        from .formats import link_format
+        return "<%s>" % link_format(link)
+    except Exception:  # an odd link must not cost the whole archive
+        return "<%s link>" % str(link).split("://", 1)[0][:12]
+
+
 def _connection(c):
     """A server of a section or of «Серверы»: its kind and format, never its address or keys."""
     out = {k: v for k, v in c.items() if k in ("name", "type", "update_interval", "filter", "prefix", "suffix",
                                               "allow_insecure", "reality_pq", "reality_pq_filter", "user_agent",
                                               "enabled")}
     if c.get("link"):
-        try:
-            from .formats import link_format
-            out["link"] = "<%s>" % link_format(c["link"])
-        except Exception:  # an odd link must not cost the whole archive
-            out["link"] = "<%s link>" % str(c["link"]).split("://", 1)[0][:12]
+        out["link"] = _format(c["link"])
     if c.get("url"):
         out["url"] = mask_url(c["url"])
     if c.get("hwid"):
@@ -133,17 +331,31 @@ def _connection(c):
     return out
 
 
-def config(cfg):
+def config(cfg, masks=None):
     """config.json as it is, except the servers: sections, lists, devices and settings are the point."""
     cfg = json.loads(json.dumps(cfg))
+    # the formats first: with a placeholder for its IPv6 address a link cannot be read any more
+    for c in (cfg.get("servers") or []) + [c for s in cfg.get("sections") or [] for c in s.get("connections") or []]:
+        if c.get("link"):
+            c["link"] = _format(c["link"])
+    cfg = known(cfg, masks)
     for s in cfg.get("sections") or []:
         s["connections"] = [_connection(c) for c in s.get("connections") or []]
     cfg["servers"] = [_connection(c) for c in cfg.get("servers") or []]
     st = cfg.get("settings") or {}
-    for k in ("dns_servers", "dns_bootstrap"):
-        if isinstance(st.get(k), list):
-            st[k] = [mask_url(v) if str(v).startswith("http") else v for v in st[k]]
+    for k in ("dns_servers", "bootstrap_dns", "dns_bootstrap"):
+        if isinstance(st.get(k), list):  # 0.7.1: h3:// keeps the profile in the path as https:// does
+            st[k] = [mask_url(v) if str(v).startswith("http") else re.sub(r"^(\w+://[^/]+)/.+", r"\1/…", str(v)) for v in st[k]]
     return _strings(cfg)
+
+
+def singbox(conf):
+    """The running core config. 0.7.1: the path of a DNS server is a profile's id («/abc123» of NextDNS)."""
+    out = tree(conf)
+    for s in (out.get("dns") or {}).get("servers") or []:
+        if s.get("path"):
+            s["path"] = "/…"
+    return out
 
 
 def _strings(value):
@@ -198,7 +410,7 @@ def device():
     }
 
 
-def summary(dev, st, cfg):
+def summary(dev, st, cfg, broken=None):
     lines = ["unikop %s" % __version__]
     try:
         from .update import build_info
@@ -230,11 +442,13 @@ def summary(dev, st, cfg):
         lines.append("subscription %s: %s servers, updated %s, %s" % (
             key, info.get("nodes"), time.strftime("%Y-%m-%d %H:%M", time.localtime(info["updated"])) if info.get("updated") else "never",
             ", ".join("%s ×%d" % (k, n) for k, n in (info.get("formats") or {}).items()) or "-"))
+    if broken:  # 0.7.1: as the panel does; without a word the archive looked like a wiped config
+        lines.append("config.json: not readable, so what runs is shown instead: %s" % broken)
     lines.append("sections: %d, servers: %d" % (len(cfg.get("sections") or []), len(cfg.get("servers") or [])))
     return "\n".join(lines) + "\n"
 
 
-def network():
+def network(masks=None):
     """The bits of the box unikop changes: its units, NAT and filter rules, policy routing, tunnels."""
     out = []
     for title, args in (
@@ -250,17 +464,17 @@ def network():
             ("free", ["free", "-m"]),
             ("uptime", ["uptime"])):
         out.append("## %s\n%s" % (title, _run(*args).rstrip()))
-    return text("\n\n".join(out)) + "\n"
+    return text(known("\n\n".join(out), masks)) + "\n"
 
 
-def logs_text():
+def logs_text(masks=None):
     from . import logs
     r = logs.read(None, "info", LOG_LINES)
     rows = ["%s [%s] %s: %s" % (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(e["ts"])), e["source"], e["level"], e["text"])
             for e in r.get("entries") or []]
     if r.get("error"):
         rows.insert(0, r["error"])
-    return text("\n".join(rows)) + "\n"
+    return text(known("\n".join(rows), masks)) + "\n"
 
 
 README = """unikop diagnostic archive / диагностический архив unikop
@@ -275,43 +489,56 @@ logs.txt      last %d log lines of the unikop units / последние стр�
 
 Hidden / скрыто: share links (protocol and format stay), subscription paths, WireGuard configs,
 UUIDs, passwords, keys, HWID, server addresses (the top-level domain stays), public IP and MAC
-addresses.
-Kept / оставлено: section and list names, settings, LAN addresses and the domains of sites in the
-log. Look through logs.txt before you attach the archive to a public issue.
-Просмотрите logs.txt перед тем, как прикладывать архив к публичному issue: в журнале остаются
-домены сайтов.
+addresses. <host-1>.net and <IPv4-2> are the same server in every file / один и тот же сервер.
+Kept / оставлено: section and list names, the sections' own addresses, settings, LAN addresses.
+With the logs also the sites the devices open: in logs.txt and in the connections of runtime.json.
+Look through both before you attach the archive to a public issue.
+Если архив с логами, просмотрите logs.txt и runtime.json перед тем, как прикладывать его к публичному
+issue: в журнале и в открытых соединениях остаются сайты, которые открывают устройства.
 """ % LOG_LINES
 
 
 def build(include_logs=True):
     """(file name, gzip bytes). Every part is best effort: a broken piece says so in its file."""
     files = {"README.txt": README}
+    masks = {}
 
     def part(name, fn):
         try:
             v = fn()
             files[name] = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False, indent=1) + "\n"
         except Exception as exc:  # one failing part (no journal, a broken config) must not lose the rest
-            files[name] = "(%s)\n" % text(str(exc))
+            files[name] = "(%s)\n" % text(known(str(exc), masks))
+        files[name] = files[name].replace(OPEN, "<").replace(CLOSE, ">")
+    broken = raw = ""
     try:
         cfg = core.load_config()
-    except Exception:
-        cfg = dict(core.DEFAULT_CONFIG)
+    except Exception as exc:
+        cfg = core.applied_config() or dict(core.DEFAULT_CONFIG)
+        if os.path.exists(core.P.config):
+            broken, raw = str(exc), _read(core.P.config, 1 << 24)
+    masks.update(servers(cfg, raw))
     st = {}
     try:
         st = core.status()
     except Exception as exc:
         st = {"error": str(exc)}
     dev = device()
-    part("summary.txt", lambda: text(summary(dev, st, cfg)))
-    part("status.json", lambda: tree(st))
-    part("config.json", lambda: config(cfg))
-    part("sing-box.json", lambda: tree(json.load(open(core.P.run_config))) if os.path.exists(core.P.run_config)
+
+    def runtime():
+        rt = core.runtime()
+        if not include_logs:  # 0.7.1: which device has which site open is as private as the log
+            rt.pop("connections", None)
+        return tree(known(rt, masks))
+    part("summary.txt", lambda: text(known(summary(dev, st, cfg, broken), masks)))
+    part("status.json", lambda: tree(known(st, masks)))
+    part("config.json", lambda: config(cfg, masks))
+    part("sing-box.json", lambda: singbox(known(core.read_json(core.P.run_config), masks)) if os.path.exists(core.P.run_config)
          else {"note": tr("ядро ещё не запускалось")})
-    part("runtime.json", lambda: tree(core.runtime()))
-    part("network.txt", network)
+    part("runtime.json", runtime)
+    part("network.txt", lambda: network(masks))
     if include_logs:
-        part("logs.txt", lambda: text(logs_text()))
+        part("logs.txt", lambda: text(known(logs_text(masks), masks)))
     stamp = time.strftime("%Y%m%d-%H%M")
     name = "unikop-diag-%s-%s.tar.gz" % (__version__, stamp)
     buf = io.BytesIO()

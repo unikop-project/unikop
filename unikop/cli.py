@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 
 from . import __version__, core, system
 from .core import UnikopError
@@ -118,7 +119,7 @@ def cmd_srcip(args):
     print(tr("исключение из NAT: %s") % (tr("есть") if rules else tr("нет")))
     if args.action == "status":
         return
-    import time
+    srcip.hold(args.wait)
     srcip.apply(True, ifaces)
     print(tr("Исключение включено на %d с. Откройте пару сайтов на устройстве, которое идёт через VPN Client"
           " (новые соединения — старые остаются с прежним NAT)…") % args.wait)
@@ -136,6 +137,7 @@ def cmd_srcip(args):
     finally:
         if not on:
             srcip.apply(False)
+        srcip.release()
     verdict = srcip.verdict(seen)
     for src, n in seen.most_common(10):
         print(tr("  источник %-16s соединений: %d") % (src, n))
@@ -155,6 +157,9 @@ def _maint_step(fn):
         note = fn()
     except (UnikopError, OSError) as exc:
         print(tr("предупреждение: ") + str(exc))
+        return
+    except Exception as exc:  # 0.7.1: a bug in one step stopped schedules, alerts and updates of lists after it
+        print(tr("предупреждение: ") + "%s: %s" % (type(exc).__name__, exc))
         return
     if note:
         print(note)
@@ -214,7 +219,17 @@ def cmd_maint(args):
     # Downloads run outside the lock (every file is replaced atomically): a slow provider must not
     # hold up a Save & apply from the panel.
     sub_notes = []
-    _, warnings, subs_changed = core.refresh_subscriptions(cfg, False, notes=sub_notes)
+    # 0.7.1: what matters is whether the core runs these lists, not whether this very tick downloaded them:
+    # the rebuild may have failed since, or «Обновить серверы» and `unikop check` may have made the download.
+    ran_subs = core.subs_applied()
+    if ran_subs is None:
+        # applied by an older version: the lists as they were before this tick, if they are what runs: one that
+        # version downloaded and failed to apply is still to be brought to the core
+        ran_subs = core.subs_state(cfg) if core.runs_cached_lists(cfg) else {}
+        core.note_subs_applied(ran_subs)
+    _, warnings, _ = core.refresh_subscriptions(cfg, False, notes=sub_notes)
+    subs = core.subs_state(cfg)
+    subs_changed = any(v is not None and v != ran_subs.get(k) for k, v in subs.items())
     files, rs_warnings, _ = core.refresh_rule_sets(cfg, False)
     warn_all(warnings + rs_warnings)
     # A new subscription list, or a rule-set that just became available or changed its file (JSON ↔
@@ -222,24 +237,33 @@ def cmd_maint(args):
     # sing-box reloads local rule-set files itself.
     if not (subs_changed or core.rule_sets_moved(files)):
         return
-    # Once a rebuild with these lists failed, wait for something new instead of retrying each tick.
-    attempt = hashlib.sha256(json.dumps([cfg, sorted(files), subs_changed and core.subs_digest(cfg)],
+    # Once a rebuild with these lists failed, wait instead of retrying each tick: each try may restart the
+    # core. 0.7.1: not for ever, the reason may have passed: 10 minutes, then twice as long up to 6 hours.
+    attempt = hashlib.sha256(json.dumps([cfg, sorted(files), subs_changed and subs],
                                         sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     failed = os.path.join(core.P.run, "maint-failed")
+    now, tries = time.time(), 0
     try:
-        with open(failed) as f:
-            if f.read().strip() == attempt:
-                return
-    except OSError:
-        pass
+        last = core.read_json(failed, {})
+    except (UnikopError, OSError):  # written by an older version
+        last = {}
+    if isinstance(last, dict) and last.get("key") == attempt:
+        tries = int(last.get("n") or 1)
+        if now - float(last.get("at") or 0) < min(core.SCHEDULE_RETRY * 2 ** (tries - 1), 6 * 3600):
+            return
     print(tr("подписки или списки изменились — пересобираю конфиг") + (" (%s)" % "; ".join(sub_notes) if sub_notes else ""))
     try:
         warn_all(core.apply(cfg=cfg, if_revision=revision)["warnings"])
     except core.Superseded as exc:
         print(str(exc))
         return
-    except UnikopError:
-        core.write_atomic(failed, attempt)
+    except (UnikopError, OSError) as exc:
+        try:
+            core.write_atomic(failed, json.dumps({"key": attempt, "at": now, "n": tries + 1}))
+        except OSError:
+            pass  # a full disk: an apply stops at its first write then, before the core is touched
+        if isinstance(exc, OSError):
+            raise UnikopError(core.os_reason(exc))
         raise
     if os.path.exists(failed):
         os.unlink(failed)
@@ -249,17 +273,27 @@ def cmd_boot(args):
     """After a firmware update wiped /etc: units back, then the same path as `unikop apply` — current
     generator, the AmneziaWG/xhttp sidecar with its unit, a checked restart that rolls back."""
     from . import sidecar
+
+    def start_previous():
+        core.run("systemctl", "restart", core.SERVICE + ".service", check=False)
+        if os.path.exists(sidecar.config_path()) and not core.ns_core():
+            sidecar.install_unit()
+            core.run("systemctl", "enable", "--now", sidecar.SERVICE, check=False)
     system.install_units()
     _maint_step(lambda: core.guard() and None)
     if os.path.exists(core.P.run_config):
+        # 0.7.1: the config on disk runs first. apply() downloads every list and subscription that is due
+        # before it starts the core: minutes without the VPN where GitHub is blocked, and systemd kills
+        # the restore after five.
+        try:
+            start_previous()
+        except UnikopError as exc:
+            warn_all([str(exc)])
         try:
             warn_all(core.apply(log=print)["warnings"])
         except Exception as exc:  # whatever went wrong, the previous config must come up
             print(tr("предупреждение: пересборка не удалась (%s) — запускаю прежний конфиг") % exc)
-            core.run("systemctl", "restart", core.SERVICE + ".service", check=False)
-            if os.path.exists(sidecar.config_path()):
-                sidecar.install_unit()
-                core.run("systemctl", "enable", "--now", sidecar.SERVICE, check=False)
+            start_previous()
     # enable too: a firmware update wiped the unit's wants-link with the rest of /etc. 0.5.6: with the
     # panel off as well — the service relays the core's DNS and the servers' masks (system.web_disable).
     core.run("systemctl", "enable", core.SERVICE + "-api.service", check=False)
@@ -375,7 +409,8 @@ def cmd_diag(args):
     with os.fdopen(fd, "wb") as f:
         f.write(data)
     print(tr("диагностический архив: %s (%d КБ)") % (path, max(1, len(data) // 1024)))
-    print(tr("Секреты из него убраны, домены сайтов в журнале остаются — просмотрите logs.txt перед публикацией."))
+    print(tr("Секреты из него убраны, сайтов, которые открывают устройства, в нём нет.") if args.no_logs else
+          tr("Секреты из него убраны, сайты, которые открывают устройства, остаются — просмотрите logs.txt и runtime.json перед публикацией."))
 
 
 def cmd_serve(args):

@@ -129,7 +129,10 @@ class Relay(object):
                 continue
             if not self._slots.acquire(False):
                 continue  # too many in flight: drop, the client retries
-            threading.Thread(target=self._answer, args=(data, client), daemon=True).start()
+            try:
+                threading.Thread(target=self._answer, args=(data, client), daemon=True).start()
+            except RuntimeError:  # 0.7.1: no thread to be had: this query is lost, the relay goes on
+                self._slots.release()
 
     # ---------------------------------------------------------------- TCP
 
@@ -173,7 +176,11 @@ class Relay(object):
             if client[0] not in self.allowed or not self._slots.acquire(False):
                 conn.close()
                 continue
-            threading.Thread(target=self._tcp_client, args=(conn,), daemon=True).start()
+            try:
+                threading.Thread(target=self._tcp_client, args=(conn,), daemon=True).start()
+            except RuntimeError:  # 0.7.1: as in serve
+                conn.close()
+                self._slots.release()
 
     def stop(self):
         self._stop.set()

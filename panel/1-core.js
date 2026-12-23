@@ -178,6 +178,8 @@ async function beat() {
   if (!st || S.status !== was || linkExcused()) return;  // something newer came meanwhile
   S.status = st;
   await acTurn(was.apply_check || null, st.apply_check);
+  // 0.7.1: «Временно напрямую» ran out (or was set from the chat): the note about it goes or comes with it
+  if ((st.direct_until || null) !== (was.direct_until || null)) renderSoon();
   if (st.service !== was.service) { await Promise.all([loadRuntime(), loadConnlog()]); renderSoon(); }
   // the pages that do not ask for the journal themselves: the counts in the header and the menu would go stale
   else if (st.service === "active" && !["overview", "monitor"].includes(S.page)) await loadConnlog();
@@ -237,10 +239,13 @@ async function api(path, opts = {}) {
   const timer = ctl ? setTimeout(() => ctl.abort(), opts.timeout || 130000) : 0;
   if (ctl) init.signal = ctl.signal;
   let res, text;
+  // 0.7.1: the ping before a change has a limit too, an upload's as well: one without an answer held the button for ever
+  const pingCtl = ctl || new AbortController(), pingTimer = ctl ? 0 : setTimeout(() => pingCtl.abort(), 15000);
   try {
     if (init.method !== "GET") {
       // UniFi hands out the session's CSRF token on responses; take a fresh one right before a change.
-      const ping = await fetch("api/ping", { credentials: "same-origin", cache: "no-store" });
+      const ping = await fetch("api/ping", { credentials: "same-origin", cache: "no-store", signal: pingCtl.signal });
+      clearTimeout(pingTimer);
       const fresh = ping.headers.get("X-Csrf-Token");
       if (fresh) S.csrf = fresh;
       init.headers["X-UNIKOP-Request"] = "1";
@@ -248,7 +253,7 @@ async function api(path, opts = {}) {
     }
     res = await fetch("api/" + path, init);
     text = await res.text();
-  } catch (_) { if (init.method === "GET") linkMissed(0, opts.beat); throw apiError(0); } finally { clearTimeout(timer); }
+  } catch (_) { if (init.method === "GET") linkMissed(0, opts.beat); throw apiError(0); } finally { clearTimeout(timer); clearTimeout(pingTimer); }
   const token = res.headers.get("X-Csrf-Token");
   if (token) S.csrf = token;
   let data = null;
@@ -430,6 +435,7 @@ async function load() {
   S.saved = JSON.stringify(st.config);
   S.revision = st.revision || null;  // sent back with a save: the router refuses it if config.json changed since
   S.applied = st.applied ? JSON.stringify(st.applied) : null;
+  S.cfgError = st.config_error || null;  // 0.7.1: config.json cannot be read; st.config is then what runs
   S.cfg = clone(st.config);
   tagSections();
   S.status = st.status;
@@ -491,29 +497,44 @@ function unredactDraft(cfg) {
   const base = baseStrings();
   return mapConnStrings(cfg, (v) => (v.startsWith(REF) ? base[+v.slice(REF.length)] : v));
 }
+// 0.7.1: what this tab wrote. Only that goes when the draft is empty: a tab with no edits wiped the draft of
+// the tab beside it, and closing «Есть черновик» wiped the one on offer.
+let draftMine = null;
 function dropDraft() {
+  draftMine = null;
   try { localStorage.removeItem(DRAFT_KEY); } catch (_) { /* nothing kept */ }
   try { sessionStorage.removeItem(DRAFT_KEY); } catch (_) { /* nothing kept */ }
 }
+function dropMine() {
+  for (const store of [localStorage, sessionStorage]) if (draftMine !== null && store.getItem(DRAFT_KEY) === draftMine) store.removeItem(DRAFT_KEY);
+  draftMine = null;
+}
 function keepDraft() {
-  if (S.notice && S.notice.draft) return;  // the offer to restore it is still on screen
   try {
-    if (!dirty()) { dropDraft(); return; }
+    if (!dirty()) {
+      // an edit made and taken back while the offer is on screen: the offered one is what is kept again
+      const offer = draftMine !== null && S.notice && S.notice.draft && S.notice.draft.data;
+      dropMine();
+      if (offer) (offer.own ? sessionStorage : localStorage).setItem(DRAFT_KEY, offer.text);
+      return;
+    }
     const r = redactDraft(S.cfg);
     const text = JSON.stringify({ base: hashText(S.saved || ""), cfg: r.cfg, uids: S.cfg.sections.map((s) => s._uid) });
-    if (r.fresh) {
-      sessionStorage.setItem(DRAFT_KEY, text);
-      localStorage.removeItem(DRAFT_KEY);
-    } else {
+    dropMine();
+    if (r.fresh) sessionStorage.setItem(DRAFT_KEY, text);
+    else {
       localStorage.setItem(DRAFT_KEY, text);
       sessionStorage.removeItem(DRAFT_KEY);
     }
+    draftMine = text;
   } catch (_) { /* private mode or full storage: the draft lives in this tab only */ }
 }
 function storedDraft() {
   try {
-    const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || localStorage.getItem(DRAFT_KEY) || "null");
+    const own = sessionStorage.getItem(DRAFT_KEY), text = own || localStorage.getItem(DRAFT_KEY);
+    const d = JSON.parse(text || "null");
     if (d && d.base === hashText(S.saved || "")) {
+      d.text = text; d.own = !!own;
       d.cfg = unredactDraft(d.cfg);
       if (JSON.stringify(d.cfg) !== S.saved) return d;
     }
@@ -522,9 +543,12 @@ function storedDraft() {
   return null;
 }
 function restoreDraft(d) {
+  const n = changes().length, was = S.cfg;
   S.cfg = d.cfg;
   S.cfg.sections.forEach((s, i) => tagUid(s, String(d.uids[i] || "").startsWith("saved:") ? d.uids[i] : undefined));
   S.notice = null; render();
+  // 0.7.1: edits made while the offer stood there give way to it: said, with the way back
+  if (n) toast(T("Сброшено: ") + plural(n, "правка", "правки", "правок") + ".", "", { label: T("Вернуть"), draft: true, run: () => { S.cfg = was; render(); } });
 }
 
 async function loadConnlog() {
@@ -588,14 +612,54 @@ async function runningBack(draft = S.cfg, base = S.saved) {
   await load();
   S.cfg = draft; retag(base);
 }
+// 0.7.1: config.json with a typo of a hand edit. It read as «Сохранённые правки не запущены» over an empty
+// panel, whose «Применить» wiped every section. Said on every page until the file is mended or replaced on
+// purpose; nothing else is saved over it (here and on the router, which keeps a copy: config.json.broken).
+async function replaceBroken(btn) {
+  if (!hold(btn)) return;
+  try {
+    await api("config", { method: "PUT", body: { config: JSON.parse(S.saved), base: S.revision, replace_broken: true } });
+    await loadKeeping();
+    if (!S.cfgError) toast(T("Файл настроек заменён, прежний — в config.json.broken"), "ok");
+  } catch (e) { toast(plainError(e.message).text, "err"); }
+  release(btn); render();
+}
+function cfgErrorBanner() {
+  if (!S.cfgError) return null;
+  const recheck = async (e) => {
+    if (!hold(e.currentTarget)) return;
+    try { await loadKeeping(); if (S.cfgError) toast(T("Файл по-прежнему не читается"), "warn"); } catch (err) { toast(plainError(err.message).text, "err"); }
+    render(); if (S.cfgError) focusKey("cfg-error");
+  };
+  return h("div", { class: "banner err", role: "alert", tabindex: "-1", "data-focus-key": "cfg-error" },
+    h("div", { class: "grow" }, h("div", { class: "title" }, T("Файл настроек config.json не читается")),
+      h("div", {}, h("code", {}, S.cfgError)),
+      h("div", {}, S.applied ? T("В файле ошибка, обычно опечатка после правки по SSH. Панель показывает работающую конфигурацию; сохранить и применить пока ничего нельзя. Исправьте файл или замените его работающей конфигурацией — прежний файл останется рядом, в config.json.broken.")
+        : T("В файле ошибка, обычно опечатка после правки по SSH, а работающей конфигурации ещё нет: панель показывает пустую, сохранить и применить пока ничего нельзя. Исправьте файл или начните с пустой — прежний файл останется рядом, в config.json.broken.")),
+      h("div", { class: "toolbar wrap" },
+        h("button", { class: "btn primary small", type: "button", "data-focus-key": "cfg-recheck", onclick: recheck }, T("Исправил, проверить снова")),
+        h("button", { class: "btn small", type: "button", "data-focus-key": "cfg-replace", onclick: (e) => replaceBroken(e.currentTarget) }, S.applied ? T("Заменить работающей") : T("Начать с пустой")))));
+}
 const pendingOnRouter = () => !!(S.applied && S.status && S.status.config_changed && S.applied !== S.saved);
 async function saveAndApply(force, back) {
   if (S.busy) return;
+  if (S.cfgError) {  // 0.7.1: it would replace a file nobody has read; the draft stays
+    showChanges(false); render(); focusKey("cfg-error");
+    return;
+  }
   // Known to fail before it starts: say so and offer the fix, instead of a restart that cannot work.
   if (coreMissing()) {
     showChanges(false);
     S.notice = { kind: "err", title: T("«Применить» не удастся: файл ядра не установлен"), core: true };
     render(); focusKey("notice");
+    return;
+  }
+  // 0.7.1: only an address this draft brings: one saved before stays as it was, marked in «Настройки»
+  const bad = force !== true && ST().latency_test_url !== (JSON.parse(S.saved).settings || {}).latency_test_url && testUrlBad(ST().latency_test_url);
+  if (bad) {
+    showChanges(false);
+    S.notice = { kind: "err", title: T("Не применено: адрес проверки задержки не подходит"), lines: [bad] };
+    go("settings"); focusSoon("latency-url-own");
     return;
   }
   const pre = force === true ? [] : preflight();
@@ -613,22 +677,27 @@ async function saveAndApply(force, back) {
   if (ahead.length) { ahead.forEach((r) => { r.delays = null; r.after = true; }); S.notice.probe = ahead; }
   render();
   announce(T("Применяю…") + " " + S.notice.lines[0]);  // 0.5.0: the new banner alone was not read out
-  ensureColors(S.cfg);  // 0.4.6: the colours sections had on screen are written down with the config
-  const draft = S.cfg, base = S.saved, baseRev = S.revision;
+  // 0.4.6: the colours sections had on screen are written down with the config. 0.7.1: with the one sent,
+  // not in the draft: after a refused apply they stayed there as a draft of «0 изменений».
+  const draft = S.cfg, base = S.saved, baseRev = S.revision, send = clone(draft);
+  ensureColors(send);
   let res;
+  // 0.7.1: the draft as it goes out: the page is not shut while the router works, and what is edited meanwhile stays
+  const sent = { json: JSON.stringify(S.cfg), uids: S.cfg.sections.map((s) => s._uid) };
   try {
     // One step on the router: it checks that config.json is still the one this draft was made from,
     // saves the draft and applies it; a failed apply leaves config.json as it was.
-    res = await api("apply", { method: "POST", body: { config: S.cfg, base: S.revision } });
+    res = await api("apply", { method: "POST", body: { config: send, base: S.revision } });
   } catch (e) {
-    await applyFailed(e, draft, base, baseRev);
+    await applyFailed(e, draft, base, baseRev, sent);
     S.busy = false; render(); focusKey("notice");
     return;
   }
   // Applied. Reading the new state is a separate thing: its failure is not a failed apply.
   const at = T("Применено в ") + fmtClock(Date.now() / 1000);
+  let had = null;
   try {
-    await load(); await loadRuntime();
+    had = await load(); keepSince(had, sent); await loadRuntime();
     refreshNotify(); // 0.6.0: the Telegram bot's own way out comes with an «Применить»
     const live = S.status.service === "active";
     const warnings = res.warnings || [];
@@ -642,13 +711,43 @@ async function saveAndApply(force, back) {
     rememberApply(live ? res.snapshot : null);
     if (live) probeServers(S.notice);
   } catch (e) {
-    S.saved = JSON.stringify(draft); S.revision = res.revision || S.revision;  // what the router now holds
+    if (!had) { ensureColors(S.cfg); S.saved = JSON.stringify(send); retagSent(S.cfg, sent); S.revision = res.revision || S.revision; }  // what the router now holds
     S.notice = { kind: "warn", title: at, lines: [T("Конфигурация применена, но состояние роутера не загрузилось: ") + plainError(e.message).text], reload: true, warnings: res.warnings || [] };
     // 0.4.7: exactly when the apply broke the way to the panel — the check's countdown is still shown
     if (res.apply_check && S.status) { acSet(res.apply_check); acWatch(); }
   }
   S.busy = false; render();
   focusKey("notice");
+  return true;
+}
+// 0.7.1: the draft the router took is the saved configuration now: its sections by their place in it (a
+// renamed one is not found by its old name), those added since are new.
+function retagSent(cfg, sent) {
+  cfg.sections.forEach((s) => { const j = sent.uids.indexOf(s._uid); tagUid(s, j < 0 ? undefined : "saved:" + j); });
+}
+// What was edited while «Применить» ran stays the draft, and a card open meanwhile keeps the objects it
+// works on: it wrote its section in a second time.
+function keepSince(had, sent) {
+  const edited = JSON.stringify(had.cfg) !== sent.json;
+  if (!edited && !topDrawer()) return;
+  const { sections: was, ...wasRest } = JSON.parse(sent.json), { sections: now, ...nowRest } = JSON.parse(S.saved);
+  [...$("toasts").children].forEach((t) => { if (t._cfg) t.remove(); });  // a deleted section's «Вернуть» holds its old number
+  S.cfg = had.cfg;
+  retagSent(S.cfg, sent);
+  S.cfg.sections.forEach((s) => { const j = /^saved:/.test(s._uid) ? +s._uid.slice(6) : -1; if (now[j]) adopt(s, was[j], now[j]); });
+  adopt(S.cfg, wasRest, nowRest);
+  heldFor = edited ? null : { cfg: S.cfg, base: JSON.stringify(S.cfg) };
+}
+// The defaults the router filled in while saving go into what nobody has touched since, in place;
+// otherwise they would read as the owner's edits.
+function adopt(mine, was, now) {
+  const obj = (v) => v && typeof v === "object", same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) {
+    const a = mine[k], b = was[k], c = now[k];
+    if (same(b, c)) continue;
+    if (obj(a) && obj(b) && obj(c) && (Array.isArray(a) ? same(a, b) && Array.isArray(c) && a.length === c.length : !Array.isArray(b) && !Array.isArray(c))) adopt(a, b, c);
+    else if (same(a, b)) { if (c === undefined) delete mine[k]; else mine[k] = c; }
+  }
 }
 // The way back stays at hand for a while after an apply: the overview offers it for 15 minutes, also
 // after a reload (kept in this tab).
@@ -670,13 +769,14 @@ function undoButton(snapshot, at, key = "undo-apply") {
   }
   const cancel = () => { S.undoAsk = null; render(); focusKey(key); };
   return h("div", { class: "svc-ask undo-ask", role: "group", "aria-label": T("Вернуть как было?") },
-    h("p", {}, h("b", {}, T("Вернуть конфигурацию, работавшую до ") + fmtClock(at) + "?"), " ", T("Служба перезапустится, открытые соединения прервутся на пару секунд.")),
+    h("p", {}, h("b", {}, T("Вернуть конфигурацию, работавшую до ") + fmtClock(at) + "?"), " ", T("Служба перезапустится, открытые соединения прервутся на пару секунд."),
+      dirty() ? " " + T("Черновик сбросится: ") + plural(changes().length, "изменение", "изменения", "изменений") + "." : null),
     h("div", { class: "toolbar wrap" },
       h("button", { class: "btn primary small", type: "button", "data-focus-key": key + "-yes", onclick: () => { S.undoAsk = null; openSnapshot(snapshot, at, true); } }, icon("undo"), T("Вернуть и применить")),
       h("button", { class: "btn small", type: "button", onclick: () => { S.undoAsk = null; openSnapshot(snapshot, at); } }, T("Сначала посмотреть изменения")),
       h("button", { class: "btn small", type: "button", onclick: cancel }, T("Отмена"))));
 }
-async function applyFailed(e, draft, base, baseRev) {
+async function applyFailed(e, draft, base, baseRev, sent) {
   S.cfg = draft;
   if (e.status === 409) {  // changed elsewhere: load what is there now, keep this draft on top of it
     try { await load(); S.cfg = draft; retag(base); } catch (_) { S.cfg = draft; }
@@ -686,8 +786,9 @@ async function applyFailed(e, draft, base, baseRev) {
   }
   if (e.status === 0 || e.status >= 500) {  // the answer was lost: ask the router what runs now
     try {
-      await load();
+      const had = await load();
       if (S.revision !== baseRev && !S.status.config_changed) {  // config.json moved on and is what runs
+        keepSince(had, sent);
         S.notice = { kind: "warn", title: T("Связь прервалась, но конфигурация применена"), lines: [T("Роутер работает с новой конфигурацией. Проверьте «Трафик», что всё идёт как ожидалось.")] };
         return;
       }
@@ -712,7 +813,12 @@ async function applyFailed(e, draft, base, baseRev) {
   S.notice.secWas = sec ? JSON.stringify(sec) : null;  // 0.5.9: once it is changed, the refusal is not about it
 }
 async function reloadState() {
-  try { await load(); await loadRuntime(); S.notice = null; } catch (e) { toast(plainError(e.message).text, "err"); }
+  try {
+    await loadKeeping();  // 0.7.1: the draft stays, as the banner with this button says
+    // the router has it after all, down to what it wrote in itself (colours): nothing is left to apply
+    if (dirty() && !changes().length && !topDrawer()) { S.cfg = JSON.parse(S.saved); tagSections(); }
+    await loadRuntime(); S.notice = null;
+  } catch (e) { toast(plainError(e.message).text, "err"); }
   render();
 }
 
@@ -791,10 +897,21 @@ async function switchNow(n, r, g, best) {
 // A probed section whose current server is silent while another answers: the one thing to act on.
 function probeAlert(r) {
   if (!r.delays) return null;
-  const now = leafNow(r.section), best = r.tags.map((t) => ({ t, d: r.delays[t] || 0 })).filter((x) => x.d).sort((a, b) => a.d - b.d)[0];
-  if (!now || !r.tags.includes(now) || r.delays[now] || !best) return null;
+  const now = leafNow(r.section), fastest = (tags) => tags.map((t) => ({ t, d: r.delays[t] || 0 })).filter((x) => x.d).sort((a, b) => a.d - b.d)[0];
+  if (!now || !r.tags.includes(now) || r.delays[now]) return null;
   const g = groupOf(r.section, now);
-  return g ? { g, now, best } : null;
+  // 0.7.1: «По приоритету» goes to the first that answers in the owner's order, not to the fastest one
+  const best = g && (g.type === "fallback" ? firstUp(g, fastest) : fastest(r.tags));
+  return best ? { g, now, best } : null;
+}
+function firstUp(g, fastest) {
+  for (const m of g.members) {
+    if (m.tag === "direct") return null;
+    const sub = S.runtime.groups.find((x) => x.tag === m.tag);  // «Самый быстрый» as a step of the order
+    const best = fastest(sub ? sub.members.map((x) => x.tag) : [m.tag]);
+    if (best) return best;
+  }
+  return null;
 }
 // The banner's first line after «Применить» when a current server is silent: what is wrong, and the fix.
 function probeLead(n) {
@@ -806,7 +923,8 @@ function probeLead(n) {
       h("span", { class: "grow" }, h("b", {}, r.section + ": "), a.g.type === "selector"
         ? label(a.now) + T(" выбран вручную и не отвечает. Отвечает ") + label(a.best.t) + " (" + a.best.d + T(" мс") + ")."
         : T("сейчас выбран ") + label(a.now) + T(", но он не отвечает. Секция сама перейдёт на ") + label(a.best.t) + T(" при следующей проверке.")),
-      h("button", { class: "btn small primary", type: "button", ...waitAttr(r.switching), onclick: () => switchNow(n, r, a.g, a.best.t) },
+      // 0.7.1: by priority the router moves by itself; the button only measured again
+      a.g.type === "fallback" ? null : h("button", { class: "btn small primary", type: "button", ...waitAttr(r.switching), onclick: () => switchNow(n, r, a.g, a.best.t) },
         r.switching ? T("Переключаю…") : T("Переключить на ") + label(a.best.t)),
       h("button", { class: "btn small", type: "button", ...waitAttr(r.switching), onclick: () => probeServers(n) }, T("Проверить снова")));
   });
@@ -841,7 +959,8 @@ async function openSnapshot(id, at, apply) {
 }
 // A whole configuration as the draft: a snapshot from the router or a file saved earlier (0.4.6).
 function openConfig(cfg, opened, apply) {
-  const was = S.cfg, uids = S.cfg.sections.map((s) => s._uid), saved = JSON.parse(S.saved), used = new Set();
+  const was = S.cfg, uids = S.cfg.sections.map((s) => s._uid), base = S.saved, saved = JSON.parse(base), used = new Set();
+  const lost = changes().length;
   cfg.settings = Object.assign({}, cfg.settings);
   if ((S.cfg.settings || {}).language !== undefined) cfg.settings.language = S.cfg.settings.language; else delete cfg.settings.language;
   if ("core" in S.cfg) cfg.core = S.cfg.core; else delete cfg.core;  // switched at once, never part of a draft
@@ -851,8 +970,16 @@ function openConfig(cfg, opened, apply) {
     if (j >= 0) { used.add(j); tagUid(s, "saved:" + j); } else tagUid(s);
   });
   S.notice = null; render();
-  if (!dirty()) { toast(T("Эта конфигурация уже работает: менять нечего.")); return; }
-  if (apply) { saveAndApply(true, true); return; }  // it ran before: no preflight between the owner and the way back
+  if (!dirty()) {
+    if (lost) { S.cfg = was; render(); }  // 0.7.1: nothing to open, so nothing to lose the draft to
+    toast(T("Эта конфигурация уже работает: менять нечего.")); return;
+  }
+  if (apply) {  // it ran before: no preflight between the owner and the way back
+    // 0.7.1: the edits not applied yet went without a word; they were made on top of what is undone here
+    saveAndApply(true, true).then((ok) => { if (lost) toast(ok ? T("Черновик сброшен. Если вернуть его, в нём будет и то, что вы сейчас отменили.") : T("Черновик сброшен."), "",
+      { label: T("Вернуть правки"), draft: true, run: () => { S.cfg = was; retag(base); render(); } }); });
+    return;
+  }
   showChanges(true);
   toast(opened, "",
     { label: T("Отменить"), run: () => { S.cfg = was; S.cfg.sections.forEach((s, i) => tagUid(s, uids[i])); render(); } });
@@ -888,7 +1015,7 @@ function sectionChange(s) {
 }
 // What exactly changed in a section, in a few words: «выключена», «+ сервер Test», «− список Реклама».
 const SECTION_FIELDS = { destinations: "свои адреса", ports: "порты", devices: "устройства", all_traffic_devices: "весь трафик устройств",
-  urltest: "выбор серверов", entries: "точки входа", match_all: "весь трафик", rule_sets: "наборы правил", failover: "резерв", tls_fragment: "обход DPI" };
+  urltest: "выбор серверов", fallback: "приоритет серверов", entries: "точки входа", all_traffic: "весь трафик точек входа", rule_sets: "наборы правил", schedule: "расписание", tls_fragment: "обход DPI" };
 function sectionDiff(was, now) {
   const out = [], same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   if (was.name !== now.name) out.push(T("название: ") + was.name + " → " + now.name);
@@ -909,10 +1036,40 @@ function sectionDiff(was, now) {
     const add = [...db].filter((x) => !da.has(x)).length, del = [...da].filter((x) => !db.has(x)).length;
     out.push(T("свои адреса") + (add || del ? ": " + [add ? "+" + add : "", del ? "−" + del : ""].filter(Boolean).join(" ") : T(" изменены")));
   }
-  const known = new Set(["name", "enabled", "action", "connections", "lists", "destinations"]);
+  const known = new Set(["name", "enabled", "action", "connections", "lists", "destinations", "color"]);  // 0.7.1: the colour is no change of the owner's
   const keys = [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((k) => !known.has(k) && k !== "_uid" && !same(was[k], now[k]));
   if (keys.length) out.push(keys.map((k) => T(SECTION_FIELDS[k] || k)).join(", ") + (keys.length === 1 ? T(" — изменено") : T(" — изменены")));
   return out;
+}
+// 0.7.1: entry points that are gone leave the sections, too. No entry points means «все», so a section that worked
+// only through those is switched off: with an empty list it would catch (or block) everybody's traffic.
+function keepEntries(sections, entries) {
+  const ids = new Set(entries.map((e) => e.id)), off = [];
+  sections.forEach((s) => {
+    const left = (s.entries || []).filter((x) => ids.has(x));
+    if (left.length === (s.entries || []).length) return;
+    s.entries = left;
+    if (!left.length && s.enabled !== false) { s.enabled = false; off.push(s.name); }
+  });
+  return off;
+}
+const offText = (off) => (off.length ? " " + T("Выключено, иначе ловило бы трафик всех точек входа: ") + firstN(off.map(q), 3) + "." : "");
+// 0.7.1: a renamed server keeps its place in a section: in its list and in the filters of «Самый быстрый» and
+// «По приоритету», which name servers too (with the old name there an excluded server was used again).
+// Maps old → new, applied at once; a subscription's own name is in no filter.
+function renameServerRefs(s, names, inFilters = names) {
+  (s.connections || []).forEach((c) => { if (c.type === "server" && names.has(c.name)) c.name = names.get(c.name); });
+  [(s.urltest || {}).filter, ...((s.fallback || {}).groups || [])].forEach((f) => ["include", "exclude"].forEach((k) => {
+    if (f && Array.isArray(f[k])) f[k] = f[k].map((x) => (inFilters.has(x) ? inFilters.get(x) : x));
+  }));
+}
+// The names servers renamed in this draft have in the saved configuration (new → saved), for «Вернуть».
+const renamedServers = new WeakMap();  // draft → Map
+function noteRename(was, now) {
+  const m = renamedServers.get(S.cfg) || new Map(), first = m.has(was) ? m.get(was) : was;
+  m.delete(was);
+  if (now !== first) m.set(now, first);
+  renamedServers.set(S.cfg, m);
 }
 // Each change can be taken back on its own (undo), back to how it is saved.
 function changes() {
@@ -946,11 +1103,17 @@ function changes() {
     const sorted = slots.map((i) => cur[i]).sort((a, b) => +a._uid.slice(6) - +b._uid.slice(6));
     slots.forEach((i, k) => { cur[i] = sorted[k]; });
   } });
-  if (JSON.stringify(saved.entries) !== JSON.stringify(S.cfg.entries)) out.push({ text: T("Точки входа"), go: "entries", undo: () => {
-    S.cfg.entries = clone(saved.entries);
-    const ids = new Set(S.cfg.entries.map((e) => e.id));
-    cur.forEach((s) => { if (s.entries) s.entries = s.entries.filter((x) => ids.has(x)); });
-  } });
+  if (JSON.stringify(saved.entries) !== JSON.stringify(S.cfg.entries)) {
+    // 0.7.1: what changed is said: UniFi's VPN Client knows an entry point by its port
+    const a = new Map((saved.entries || []).map((e) => [e.id, e])), b = new Map((S.cfg.entries || []).map((e) => [e.id, e])), called = (e) => e.name || e.id;
+    const detail = [...[...b.values()].filter((e) => !a.has(e.id)).map((e) => "+ " + called(e)), ...[...a.values()].filter((e) => !b.has(e.id)).map((e) => "− " + called(e)),
+      ...[...b.values()].filter((e) => a.has(e.id) && a.get(e.id).port !== e.port).map((e) => called(e) + ": " + T("порт ") + a.get(e.id).port + " → " + e.port)];
+    out.push({ text: T("Точки входа"), detail, go: "entries", undo: () => {
+      S.cfg.entries = clone(saved.entries);
+      const off = keepEntries(cur, S.cfg.entries);
+      if (off.length) toast(offText(off).trim(), "warn");
+    } });
+  }
   const keys = Object.keys(Object.assign({}, saved.settings, ST())).filter((k) => k !== "language" && JSON.stringify(saved.settings[k]) !== JSON.stringify(ST()[k]));
   const val = (v) => (v === undefined || v === "" ? T("по умолчанию") : v === true ? T("вкл.") : v === false ? T("выкл.") : typeof v === "object" ? null : String(v));
   if (keys.length) out.push({ text: T("Настройки"), detail: keys.map((k) => {
@@ -966,6 +1129,11 @@ function changes() {
       ...[...b.keys()].filter((n) => a.has(n) && JSON.stringify(a.get(n)) !== JSON.stringify(b.get(n))).map((n) => n + T(" изменён"))];
     out.push({ text: T("Серверы"), detail, go: "servers", undo: () => {
       S.cfg.servers = clone(sa);
+      // 0.7.1: a renamed server goes back to its saved name in the sections as well, unless another one took that name.
+      const ren = renamedServers.get(S.cfg) || new Map(), back = new Map([...ren].filter(([n, was]) => a.has(was) && b.has(n) && (!b.has(was) || ren.has(was))));
+      const nodes = new Map([...back].filter(([, was]) => a.get(was).type !== "subscription"));
+      cur.forEach((s) => renameServerRefs(s, back, nodes));
+      renamedServers.delete(S.cfg);
       // A section cannot keep a reference to a server that is gone with the undo.
       cur.forEach((s) => { if (s.connections) s.connections = s.connections.filter((c) => c.type !== "server" || a.has(c.name)); });
     } });
@@ -1142,6 +1310,7 @@ function coverage(s, above) {
   for (const d of condLines(s.destinations)) items["d:" + d.toLowerCase()] = 1;
   for (const r of s.rule_sets || []) if (r.url) items["r:" + r.url] = 1;
   for (const j of above) {
+    if (j.schedule && JSON.stringify(j.schedule) !== JSON.stringify(s.schedule)) continue;  // 0.7.1: outside its hours it catches nothing
     if (j.enabled === false || String(j.ports || "").trim() || (j.devices || []).length || (j.entries || []).length) continue;
     if (j.all_traffic) { for (const k in items) by[k] = by[k] || j.name; if (!s.all_traffic_devices || !s.all_traffic_devices.length) return { by, all: j.name }; continue; }
     for (const l of j.lists || []) {
@@ -1225,6 +1394,13 @@ function runningSectionNames() {
   }
   return runningNames.names;
 }
+// 0.7.1: the draft's section behind a running name: the one that was saved under it, renamed since or not;
+// a new one only when it took the name.
+function sectionByRunning(name) {
+  const at = name ? savedPlaces().get(name) : 0, uid = (s) => String(s._uid || "");
+  return (at && S.cfg.sections.find((s) => uid(s) === "saved:" + (at - 1)))
+    || S.cfg.sections.find((s) => s.name === name && !(at && uid(s).startsWith("saved:"))) || null;
+}
 function tagSection(tag) {
   const t = String(tag || "").replace(/^fo:/, "").replace(/^(ut|fb|s):/, "");
   return runningSectionNames().find((n) => t === n || t.startsWith(n + "/")) || null;
@@ -1247,12 +1423,36 @@ const memberLabel = (g, t) => (t === "direct" ? T("Напрямую") : t.starts
 // restart or «Применить» fails. Said wherever the service state is, not only on the core's card.
 const coreMissing = () => { const c = S.core && (S.core.available || []).find((x) => x.name === S.core.current); return c && !c.installed ? c : null; };
 const CORE_MB = { extended: 35 };
+// 0.7.1: over a slow line the download outlives the request: nginx gives up after 120 s with a 504, which
+// read as a dead panel service and advised the restart that kills the download. The router is asked how it
+// goes instead, until it says the work is over.
+const CORE_POLL_MS = 5000, CORE_WAIT_MS = 45 * 60000;
+async function postCore(name) {
+  try { return await api("core", { method: "POST", body: { name } }); }
+  catch (e) {
+    if (e.status && !(e.status >= 502 && e.status <= 504)) throw e;
+    let c;
+    try { c = (await api("state")).core; } catch (_) { throw e; }  // the panel service is really gone, or the network
+    S.coreBusy = true;
+    const mine = S.notice = { kind: "", title: T("Ядро ещё скачивается"), lines: [T("Связь медленная, загрузка идёт на роутере. Подождите и ничего не перезапускайте: перезапуск её оборвёт.")] };
+    if (c.busy) render();
+    try {
+      for (const until = Date.now() + CORE_WAIT_MS; c.busy && Date.now() < until;) {
+        await new Promise((r) => setTimeout(r, CORE_POLL_MS));
+        try { c = (await api("state")).core; } catch (_) { /* asked again */ }
+      }
+      if (c.failed) throw new Error(c.failed);
+      if (!c.busy && c.current === name && (c.available || []).some((x) => x.name === name && x.installed)) return { warnings: [] };
+      throw new Error(T("Ядро не установилось. Попробуйте ещё раз или по SSH: unikop core ensure"));
+    } finally { S.coreBusy = false; if (S.notice === mine) S.notice = null; }
+  }
+}
 async function installCore(btn) {
   const c = coreMissing();
   if (!c) return;
   if (btn) hold(btn, T("Устанавливаю…"));
   try {
-    const r = await api("core", { method: "POST", body: { name: c.name } });
+    const r = await postCore(c.name);
     (r.warnings || []).forEach((w) => toast(w, "warn"));
     // The router applies what is saved; a draft stays a draft.
     const draft = dirty() ? S.cfg : null, base = S.saved;
@@ -1264,7 +1464,7 @@ async function installCore(btn) {
   } catch (e) { toast(plainError(e.message).text, "err"); }
   render();
 }
-const installCoreButton = (cls) => h("button", { class: "btn small " + (cls || ""), type: "button", "data-focus-key": "core-install", onclick: (e) => installCore(e.currentTarget) },
+const installCoreButton = (cls) => h("button", { class: "btn small " + (cls || ""), type: "button", "data-focus-key": "core-install", ...waitAttr(S.coreBusy), onclick: (e) => installCore(e.currentTarget) },
   T("Установить ядро") + T(" (~%s МБ)").replace("%s", CORE_MB[(coreMissing() || {}).name] || 12));
 function serviceInfo() {
   const st = S.status || {}, u = st.unit || {};
@@ -1501,7 +1701,7 @@ function renderTop() {
   const n = topShown = changes().length;
   if (n) {
     kids.push(changesButton("on-bar", n), applyButton("on-bar"));
-  } else if (S.status && (S.status.config_changed || !S.status.applied_at) && S.cfg.sections.length) {
+  } else if (S.status && !S.cfgError && (S.status.config_changed || !S.status.applied_at) && S.cfg.sections.length) {
     // Saved on the router but not running: offered, but on a page that only shows traffic it does not
     // outshine the content.
     kids.push(applyButton("", S.page === "monitor" ? T("Применить сохранённое") : null, S.page === "monitor"));
@@ -1633,6 +1833,11 @@ async function acTurn(was, now) {
   // (not out of a field being typed in: the banner is an alert and is read out anyway)
   if (now.state === "failed" && !(document.activeElement && document.activeElement.matches("input,textarea,select,[contenteditable]"))) focusKey("notice-ac");
 }
+// 0.7.1: a state asked for outside beat(): a turn of the check it brings is shown too, not swallowed.
+async function setStatus(st, was = S.status) {
+  S.status = st;
+  await acTurn((was && was.apply_check) || null, st.apply_check);
+}
 // The router's configuration read again under a draft (or a card open on it), which stays on top of it.
 // A card alone, nothing edited, holds the old one only while it is open: kept longer, the configuration the
 // router has just put away would turn into a draft nobody made.
@@ -1716,7 +1921,7 @@ function render() {
   // The result of «Применить» appears above the page: a reader scrolled down keeps what was under the cursor.
   const bannerH = () => { const f = $("content").firstElementChild; return f && f.classList.contains("banner") ? f.offsetHeight : 0; };
   const samePage = render.page === S.page, wasH = bannerH();
-  fill($("content"), noticeBanner(), applyCheckBanner(), ...[].concat(VIEWS[S.page]()), pageFoot());
+  fill($("content"), cfgErrorBanner(), noticeBanner(), applyCheckBanner(), ...[].concat(VIEWS[S.page]()), pageFoot());
   render.page = S.page; renderOwed = false;
   const dh = bannerH() - wasH;
   if (samePage && dh && window.scrollY > 0) window.scrollBy(0, dh);
@@ -1814,6 +2019,7 @@ function go(page, replace, also) {
             const bad = (S.runtime && S.runtime.error) || (third && S.connlog && S.connlog.error);
             fails = bad ? fails + 1 : 0; skip = bad ? Math.min(2 ** fails, 16) - 1 : 0;
             if (S.page === "monitor" && !selecting()) paintMonitor();
+            if (third) loadDeviceNames();
           }).finally(() => { inFlight = false; });
       }, 3000);
     } else {

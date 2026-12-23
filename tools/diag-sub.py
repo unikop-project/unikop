@@ -11,6 +11,7 @@ Nodes run exactly as they will after installation: ordinary ones on sing-box 1.1
 xhttp ones on sing-box-forkop inside the unikop-awg network namespace. Everything is temporary:
 the namespace, its veth pair and iptables chains, one INPUT rule and the work folder are removed
 at the end, also on errors or Ctrl+C. The URL and node credentials are never printed.
+The core of a running unikop uses the same namespace: xhttp nodes are skipped then (0.7.1).
 """
 import argparse
 import collections
@@ -243,6 +244,12 @@ def main():
         print(tr("\n== Не поддерживаются"))
         for k, v in bad.most_common():
             print("  %-70s %d" % (k, v))
+    busy = sidecar.busy_note() if forkop else None
+    if busy:
+        if not plain:
+            sys.exit(busy)
+        print(tr("\nУзлы xhttp не проверяю: %s") % busy)
+        forkop = []
     total = len(plain) + len(forkop)
     if not total:
         sys.exit(tr("\nнет ни одного поддерживаемого узла"))

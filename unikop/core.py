@@ -3,6 +3,7 @@
 Raises UnikopError for anything the user should see; never exits the process.
 """
 import contextlib
+import errno
 import fcntl
 import hashlib
 import http.client
@@ -22,7 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .generator import BOT_PORT, BOT_TAG, DNS_TWIN_TAG, NS_CORES, NS_IP, OWN_SELECTORS, SPEED_PORT, SPEED_TAG, ConfigError, client_conf as _client_conf, generate, validate_entries
+from .generator import BOT_PORT, BOT_TAG, DNS_TWIN_TAG, NS_CORES, NS_IP, OWN_SELECTORS, SPEED_PORT, SPEED_TAG, ConfigError, ListMissing, client_conf as _client_conf, generate, validate_entries
 from .links import parse_subscription
 from .formats import counts as format_counts, link_format, outbound_format
 from . import __version__, i18n
@@ -135,13 +136,42 @@ def load_config():
         cfg = normalize(cfg)
     except ModelError as exc:
         raise UnikopError("config.json: %s" % exc)
+    return _for_running_core(cfg)
+
+
+def _for_running_core(cfg):
     # 0.5.3: the core that runs is bin/core. config.json can lack "core" (written by a version before it,
     # or kept over a reinstall that chose the core anew) — then the config was built for sing-box and,
     # under sing-box-extended, «REALITY для новых серверов» never reached it.
+    # 0.7.1: applied.json too: the timer rebuilds from it.
     running = current_core()
     if running:
         cfg["core"] = running
     return cfg
+
+
+def config_error():
+    """0.7.1: why config.json cannot be read (a typo of a hand edit, with its line), None when it can or
+    there is none. Whoever is about to replace the file asks first: the servers in it may be nowhere else."""
+    if not os.path.exists(P.config):
+        return None
+    try:
+        load_config()
+    except UnikopError as exc:
+        return str(exc)
+    return None
+
+
+def _keep_broken():
+    """A config.json that cannot be read is copied to config.json.broken before it is replaced; without the
+    copy nothing is written. True when it was one: it is no use as config.json.prev."""
+    if not config_error():
+        return False
+    try:
+        shutil.copy2(P.config, P.config + ".broken")
+    except OSError as exc:
+        raise UnikopError(tr("%s не заменён: не удалось сохранить его копию — %s") % (P.config, exc))
+    return True
 
 
 def ensure_keys(cfg, log=None):
@@ -285,6 +315,24 @@ def _proxy_opener():
                                        _HttpsOnlyRedirects)
 
 
+class NotYet(ValueError):
+    """0.7.1: a download that waits for the router itself, not for a server: nothing was asked, so the next
+    try needs no pause."""
+
+
+def _lists_way_missing():
+    """What to say when the core runs a config from before «Скачивать через секцию», with no lists proxy; or None."""
+    if service_state() != "active":
+        return None
+    try:
+        if any(i.get("tag") == "lists-in" for i in read_json(P.run_config).get("inbounds") or []):
+            return None
+    except (UnikopError, AttributeError):
+        return None
+    return tr("«Скачивать через секцию» заработает только после «Применить»: сначала примените одну эту "
+              "настройку, потом добавьте список.")
+
+
 def _open(req, timeout, via_proxy=False, opener=None):
     """via_proxy: the config being built wants its downloads through a section. With the core down there
     is no such path, and going direct would show the lists' sources the gateway's own address: the
@@ -294,7 +342,7 @@ def _open(req, timeout, via_proxy=False, opener=None):
     elif via_proxy:
         opener = _proxy_opener()
         if opener is None:
-            raise ValueError(tr("ядро не запущено, а списки скачиваются только через секцию — загрузка подождёт"))
+            raise NotYet(tr("ядро не запущено, а списки скачиваются только через секцию — загрузка подождёт"))
     else:
         opener = urllib.request.build_opener(_HttpsOnlyRedirects)
     return opener.open(req, timeout=timeout)
@@ -367,7 +415,8 @@ def fetch_reason(exc, via_section=False):
                404: tr("адреса нет: ссылка устарела, или провайдер привязывает подписку к устройству и ждёт его HWID"),
                429: tr("провайдер ограничил частоту запросов, попробуйте позже")}.get(
             exc.code, tr("сбой у провайдера, попробуйте позже") if exc.code >= 500 else "")
-        return tr("сервер ответил %d") % exc.code + (" — " + why if why else "")
+        # 0.7.1: one message with the reason in it: read back later, «…403 — ссылка…» became half English
+        return tr("сервер ответил %d — %s") % (exc.code, why) if why else tr("сервер ответил %d") % exc.code
     reason = getattr(exc, "reason", exc)
     if isinstance(reason, (socket.timeout, TimeoutError)):
         return tr("сервер не ответил вовремя")
@@ -387,6 +436,15 @@ def fetch_reason(exc, via_section=False):
     return text or exc.__class__.__name__
 
 
+FAR_END = 4102444800  # the year 2100
+
+
+def _plan_end(ts):
+    """0.7.1: «never» written as a date in the far future (the largest number there is, milliseconds) is no
+    end: neither Python nor the browser can show such a date, and alerts and the panel stopped on it."""
+    return ts if ts and ts <= FAR_END else 0
+
+
 def parse_userinfo(value):
     """0.4.7: «subscription-userinfo: upload=…; download=…; total=…; expire=…» (bytes, epoch seconds), the
     header Happ, v2RayTun and the panels behind them (Marzban, Remnawave, 3x-ui) use for the plan's
@@ -402,10 +460,11 @@ def parse_userinfo(value):
                 continue
             if n >= 0:
                 out[k] = n
+    out["expire"] = _plan_end(out.get("expire"))
     if not out.get("total") and not out.get("expire"):
         return None  # used bytes alone say nothing about what is left
     return {"used": out.get("upload", 0) + out.get("download", 0), "total": out.get("total") or 0,
-            "expire": out.get("expire") or 0}
+            "expire": out["expire"]}
 
 
 def fetch_subscription(conn, via_proxy=False, meta=None):
@@ -522,6 +581,46 @@ def _adopt_cache(key, conn):
         return
 
 
+def _former_path(key):
+    return sub_path(key)[:-4] + ".was.txt"
+
+
+def _keep_former(key):
+    """0.7.1: the list of the address before this one stays under a second name for prune_caches' week: a
+    config that goes back to that address (an apply that failed or broke the internet) needs it when the
+    provider no longer answers there. One per subscription; .src goes last: without it the copy is not used."""
+    try:
+        for ext in (".src", ".ver"):  # .src with the time of now: the week starts today, however old the list is
+            if os.path.exists(_former_path(key)[:-4] + ext):
+                os.unlink(_former_path(key)[:-4] + ext)
+        shutil.copy2(sub_path(key), _former_path(key))
+        for path, ext in ((_reader_path(key), ".ver"), (_source_path(key), ".src")):
+            if os.path.exists(path):
+                shutil.copy(path, _former_path(key)[:-4] + ext)
+    except OSError:
+        pass  # only a spare
+
+
+def _take_former(key, conn):
+    """The kept list of the former address as the current one, if this is that address again."""
+    was, fp = _former_path(key), source_fingerprint(conn)
+    try:
+        with open(was[:-4] + ".src") as f:
+            if f.read().strip() != fp:
+                return False
+        with open(was, encoding="utf-8") as f:
+            text = f.read()
+        write_atomic(sub_path(key), text)
+        write_atomic(_source_path(key), fp + "\n")
+        if os.path.exists(was[:-4] + ".ver"):
+            shutil.copyfile(was[:-4] + ".ver", _reader_path(key))
+        os.utime(sub_path(key), (os.path.getmtime(was),) * 2)
+        _note_sub_meta(key, None)  # the plan of the other address
+        return True
+    except OSError:
+        return False
+
+
 def _error_path(key):
     return sub_path(key)[:-4] + ".err"
 
@@ -554,8 +653,11 @@ def _sub_meta(key):
     try:
         with open(_meta_path(key), encoding="utf-8") as f:
             m = json.load(f)
-        return m if isinstance(m, dict) and isinstance(m.get("userinfo"), dict) else None
-    except (OSError, ValueError):
+        if not isinstance(m, dict) or not isinstance(m.get("userinfo"), dict):
+            return None
+        m["userinfo"]["expire"] = _plan_end(m["userinfo"].get("expire"))  # 0.7.1: saved before the check
+        return m
+    except (OSError, ValueError, TypeError):
         return None
 
 
@@ -643,11 +745,12 @@ def describe_sub_change(old, new):
     return ", ".join(parts)
 
 
-def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False, notes=None):
+def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False, notes=None, asked=False):
     """Returns ({key: [links]}, warnings, changed). A failed fetch keeps the cached copy — of the same
     source only: a subscription whose URL (or User-Agent, HWID) changed is fetched at once, and if
     that fails the old provider's servers are not passed off as the new one's. strict (an apply):
-    such a failure stops it, before the running config is touched."""
+    such a failure stops it, before the running config is touched. asked (0.7.1): by a person, not by the
+    timer: a list there is none of is asked for at once, whatever the pause after the last failure."""
     fetch = fetch or fetch_subscription
     result, warnings, changed, refused = {}, [], False, []
     for key, conn in section_subscriptions(cfg, unused=only is not None):
@@ -663,7 +766,7 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False,
         reread = age_h is not None and not _read_by_this(key)
         due = age_h is None or reread or age_h >= _parse_interval_hours(conn.get("update_interval", "1h"), 1.0)
         wanted = (force and (only is None or only == key)) or ((due or moved) and only is None)
-        if wanted and not force and _retry_wait("sub:%s:%s" % (key, fp)):
+        if wanted and not force and not (asked and (moved or age_h is None)) and _retry_wait("sub:%s:%s" % (key, fp)):
             wanted = False  # failed a moment ago: wait before asking the provider again
         if wanted:
             try:
@@ -678,6 +781,8 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False,
                 if os.path.exists(path):
                     with open(path, encoding="utf-8") as f:
                         old = f.read()
+                if moved:
+                    _keep_former(key)
                 if text != old:
                     write_atomic(path, text)
                     # Only the rotated sid differs: keep the fresh copy for the next apply, but the
@@ -706,6 +811,7 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False,
             except Exception as exc:  # provider/network errors must not take the tunnel down
                 _note_failure("sub:%s:%s" % (key, fp))
                 _note_sub_error(key, fetch_reason(exc))
+                moved = moved and not _take_former(key, conn)
                 if moved:
                     refused.append(tr("подписка %s: новый адрес не скачался (%s); серверы прежнего адреса "
                                       "не используются") % (label, fetch_reason(exc)))
@@ -714,6 +820,8 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False,
                         label, tr(" (используется прежний список)"), fetch_reason(exc)))
                 else:  # never downloaded: there is nothing to update
                     warnings.append(tr("подписка %s не скачалась: %s") % (label, fetch_reason(exc)))
+        elif moved and _take_former(key, conn):
+            moved = False
         elif moved:
             refused.append(tr("подписка %s: адрес изменился, новый список ещё не скачан; серверы прежнего "
                               "адреса не используются") % label)
@@ -787,13 +895,80 @@ def subscription_info(cfg):
     return info
 
 
-def subs_digest(cfg):
-    """Fingerprint of the cached server lists of every subscription in cfg."""
-    import hashlib
-    h = hashlib.sha256()
-    for key, _ in section_subscriptions(cfg):
-        h.update(key.encode() + b"\0" + "\n".join(_cached_links(key)).encode() + b"\0")
-    return h.hexdigest()
+def subs_state(cfg, links=None):
+    """0.7.1: {key: fingerprint of its server list} for the subscriptions of cfg, without what a provider
+    rotates (sid). links: {key: [link]} a config was built from; else the cached lists, and None for a
+    cached list of another address, or none at all (somebody deleted the files): it says nothing, and the
+    core keeps the servers it has."""
+    out = {}
+    for key, conn in section_subscriptions(cfg):
+        if links is None and (_cached_source(key) not in (None, source_fingerprint(conn)) or not _cached_links(key)):
+            out[key] = None
+            continue
+        text = "\n".join(_cached_links(key) if links is None else links.get(key) or [])
+        out[key] = hashlib.sha256(_sub_static(text).encode()).hexdigest()[:16]
+    return out
+
+
+def subs_applied_path():
+    """subs_state() of the config that runs. The timer compares with it: whether a download changed the
+    cache says nothing once the rebuild for it has failed, or when «Обновить серверы» made the download."""
+    return os.path.join(P.run, "subs-applied.json")
+
+
+def _run_mark():
+    try:
+        with open(P.run_config, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()[:16]
+    except OSError:
+        return None
+
+
+def subs_applied():
+    """None: not noted for the config that runs: a version before 0.7.1 applied it (an update, or a while back
+    on the previous version)."""
+    try:
+        state = read_json(subs_applied_path())
+    except (UnikopError, OSError):
+        return None
+    ok = isinstance(state, dict) and state.get("run") == _run_mark() and isinstance(state.get("subs"), dict)
+    return state["subs"] if ok else None
+
+
+def runs_cached_lists(cfg):
+    """Whether the core runs the servers of the cached lists, for a config subs_applied() knows nothing of: the
+    same ones as a config built from them now has. A server this version writes in another way costs one rebuild."""
+    from .generator import generate
+
+    def servers(sb):
+        return _server_ids({"outbounds": [ob for ob in (sb.get("outbounds") or []) + (sb.get("endpoints") or [])
+                                          if ob.get("type") not in ("selector", "urltest", "direct", "block")]})
+    try:
+        sb, _ = generate(cfg, read_json(P.keys, {}), {key: _cached_links(key) for key, _ in section_subscriptions(cfg)}, "x")
+        return servers(sb) == servers(read_json(P.run_config))
+    except Exception:  # cannot be built or read: a rebuild would not go through either
+        return True
+
+
+def note_subs_applied(state):
+    try:
+        write_atomic(subs_applied_path(), json.dumps({"run": _run_mark(), "subs": state}))
+    except OSError:  # a full disk: an old state would rebuild at every tick
+        try:
+            os.unlink(subs_applied_path())
+        except OSError:
+            pass
+
+
+def timer_takes(cfg, key):
+    """Whether the timer brings a new list of this subscription to the core by itself: it is in the config
+    that runs, from the same address as in cfg."""
+    ran = applied_config()
+    if ran is None or os.path.exists(stopped_path()):
+        return False
+    have = dict(section_subscriptions(ran)).get(key)
+    want = dict(section_subscriptions(cfg)).get(key)
+    return bool(have and want) and source_fingerprint(have) == source_fingerprint(want)
 
 
 def _cached_links(key):
@@ -929,6 +1104,37 @@ def convert_rule_set(data, with_ips, local=False):
     return json.dumps({"version": 3, "rules": [rule] if rule else []}).encode(), "json"
 
 
+LOCAL_SETTLE = 60  # seconds: a list edited while it was being read and converted is read once more
+
+
+def _local_changed(path, since):
+    """0.7.1: a list on the router is read as soon as it changes, and otherwise at the update interval like the
+    rest. It was read, converted and its copy for FakeIP written to flash anew at every tick, 30 s apart."""
+    try:
+        return max(os.lstat(path).st_ctime, os.stat(path).st_ctime) >= since - LOCAL_SETTLE
+    except OSError:
+        return True  # gone or closed to us: reading it says what is wrong
+
+
+def _local_source(path):
+    """0.7.1: which file a list on the router is and in what state. A folder swapped for another, or moved away and
+    back, brings a file whose ctime is old: _local_changed does not see it."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return [st.st_dev, st.st_ino, st.st_ctime_ns, st.st_size]
+
+
+def _rs_log():
+    """{key: the last attempt}: at, error and, for a list on the router, src: the file it read."""
+    try:
+        state = read_json(_rs_log_path(), {})
+    except (UnikopError, OSError):
+        return {}
+    return {k: v for k, v in state.items() if isinstance(v, dict)} if isinstance(state, dict) else {}
+
+
 def refresh_rule_sets(cfg, force=False, fetch=None):
     """Keep every list and rule set of the sections as a local file. A failed download keeps the
     previous file; one never downloaded is left out of the config. Returns (files, warnings, changed)."""
@@ -938,18 +1144,25 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
         def fetch(url):
             if url.startswith("/"):
                 return read_local(url, RULESET_MAX_BYTES + 1)
+            missing = _lists_way_missing() if via else None
+            if missing:
+                raise NotYet(missing)
             req = urllib.request.Request(url, headers={"User-Agent": "unikop"})
             return fetch_bytes(req, RULESET_MAX_BYTES, 30, 120, via)
     interval = _parse_interval_hours(cfg.get("settings", {}).get("update_interval", "1d"))
     folder = os.path.join(P.root, "rulesets")
     files, warnings, changed = {}, [], False
     log = {}  # key -> the outcome of this run's attempt, for the panel's list of downloads
+    before = _rs_log()
     for key, url, kind, with_ips in wanted_rule_sets(cfg):
         existing = [os.path.join(folder, key + ext) for ext in (".srs", ".json")]
         present = [x for x in existing if os.path.exists(x)]
         current = max(present, key=os.path.getmtime) if present else None
         age_h = (time.time() - os.path.getmtime(current)) / 3600 if current else None
-        wanted = force or age_h is None or age_h >= interval or url.startswith("/")
+        src = _local_source(url) if url.startswith("/") else None  # before the reading: an edit during it shows
+        wanted = force or age_h is None or age_h >= interval or (
+            url.startswith("/") and (age_h < 0 or _local_changed(url, os.path.getmtime(current)) or
+                                     src != before.get(key, {}).get("src")))
         if wanted and not force and not url.startswith("/") and _retry_wait("rs:" + key):
             wanted = False
         if wanted:
@@ -974,14 +1187,18 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
                 # with the new one succeeds; prune_caches() removes it after that apply.
                 current = path
                 log[key] = {"at": time.time(), "error": None}
+                if src:
+                    log[key]["src"] = src
                 if not url.startswith("/"):
                     _retry_note("rs:" + key, False)
             except Exception as exc:
-                if not url.startswith("/"):
+                if not url.startswith("/") and not isinstance(exc, NotYet):
                     _note_failure("rs:" + key)
                 # a refused tunnel names who refused it (the section's server, with «Скачивать через секцию»)
                 why = fetch_reason(exc, via) if "Tunnel connection failed" in str(exc) else str(exc)
                 log[key] = {"at": time.time(), "error": i18n.to_russian(why)[:300]}
+                if src and isinstance(exc, ValueError):
+                    log[key]["src"] = src  # its contents are wrong: read again when it changes, not at every tick
                 label = url.rsplit("/", 1)[-1] if kind == "list" else url
                 warnings.append(tr("список %s не обновлён%s: %s") % (
                     label, tr(" (используется прежний)") if current else "", why))
@@ -996,12 +1213,11 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
                         url.rsplit("/", 1)[-1] if kind == "list" else url, err))
     if log:
         try:
-            state = read_json(_rs_log_path(), {}) if os.path.exists(_rs_log_path()) else {}
-            state.update(log)
+            state = dict(_rs_log(), **log)
             os.makedirs(P.run, mode=0o700, exist_ok=True)
             write_atomic(_rs_log_path(), json.dumps(state))
-        except (OSError, UnikopError, ValueError):
-            pass  # only the panel's view of it
+        except (OSError, ValueError):
+            pass  # the panel's view of it; a local list is then read once more
     return files, warnings, changed
 
 
@@ -1033,19 +1249,14 @@ def lists_status(cfg=None, now=None):
         if cfg is None:
             cfg = load_config()
     interval_h = _parse_interval_hours(cfg.get("settings", {}).get("update_interval", "1d"))
-    state = {}
-    if os.path.exists(_rs_log_path()):
-        try:
-            state = read_json(_rs_log_path(), {})
-        except UnikopError:
-            state = {}
+    state = _rs_log()
     folder = os.path.join(P.root, "rulesets")
     items = []
     for key, url, kind, with_ips in wanted_rule_sets(cfg):
         present = [x for x in (os.path.join(folder, key + ext) for ext in (".srs", ".json")) if os.path.exists(x)]
         cur = max(present, key=os.path.getmtime) if present else None
         lid = of_key(key) if kind == "list" else None
-        last = state.get(key) if isinstance(state.get(key), dict) else {}
+        last = state.get(key, {})
         item = {"key": key, "url": url, "list": lid, "title": title(lid) if lid else None, "with_ips": with_ips,
                 "file": None, "error": i18n.translate_line(last["error"]) if last.get("error") else None, "tried_at": last.get("at"), "next_at": None}
         if cur:
@@ -1094,10 +1305,12 @@ def run(*args, check=True, timeout=None):
     return p
 
 
-def build(cfg, force_subs=False, with_items=False, meta=None, now=None):
+def build(cfg, force_subs=False, with_items=False, meta=None, now=None, asked=False):
     from .generator import generate_all
     keys = ensure_keys(cfg)
-    subs, warnings, changed = refresh_subscriptions(cfg, force_subs, strict=True)
+    subs, warnings, changed = refresh_subscriptions(cfg, force_subs, strict=True, asked=asked)
+    if meta is not None:
+        meta["subs"] = subs_state(cfg, subs)
     rs_files, rs_warnings, rs_changed = refresh_rule_sets(cfg, force_subs)
     warnings += rs_warnings
     changed = changed or rs_changed
@@ -1108,7 +1321,10 @@ def build(cfg, force_subs=False, with_items=False, meta=None, now=None):
                                                None, rs_files, strict_lists=service_state() == "active", meta=meta,
                                                now=now)
     except ConfigError as exc:
-        raise UnikopError(str(exc))
+        # 0.7.1: «Проверьте загрузку списков» cannot help when the way they are downloaded is not there yet
+        via = isinstance(exc, ListMissing) and cfg["settings"].get("lists_via_section")
+        why = _lists_way_missing() if via else None
+        raise UnikopError(why + " " + str(exc) if why else str(exc))
     warnings, gen_warnings = merge_sub_warnings(cfg, subs, warnings, gen_warnings)
     if with_items:
         return sb, warnings + gen_warnings, changed, items
@@ -1205,11 +1421,30 @@ def save_config(cfg, base=None):
     cfg, warnings = validate(cfg)
     with locked():
         _check_base(base)
-        if os.path.exists(P.config):
+        if not _keep_broken() and os.path.exists(P.config):
             shutil.copy2(P.config, P.config + ".prev")
         write_atomic(P.config, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
         ensure_keys(cfg)
     return warnings
+
+
+def os_reason(exc):
+    """0.7.1: an OSError in words: a full disk is named, not «internal error»."""
+    if exc.errno == errno.ENOSPC:
+        return tr("на роутере нет места (%s): освободите его и попробуйте снова") % P.root
+    return tr("не удалось записать файлы на роутере: %s") % (exc.strerror or exc)
+
+
+def _set_aside(path):
+    """A second name for the file as it is now: put back by a rename, which needs no free space."""
+    back = path + ".back"
+    if os.path.lexists(back):
+        os.unlink(back)
+    try:
+        os.link(path, back)
+    except OSError:  # a filesystem without hard links
+        shutil.copy2(path, back)
+    return back
 
 
 def save_and_apply(cfg=None, base=None, force_subs=False, log=print):
@@ -1226,19 +1461,27 @@ def save_and_apply(cfg=None, base=None, force_subs=False, log=print):
         _check_base(base)
         before = None
         ran = applied_config()  # what ran until now: the snapshot «Вернуть как было» opens
-        if cfg is not None:
-            if os.path.exists(P.config):
-                with open(P.config, "rb") as f:
-                    before = f.read()
-            write_atomic(P.config, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
-            ensure_keys(cfg)
+        revision = applied_revision()
         try:
+            if cfg is not None:
+                _keep_broken()
+                if os.path.exists(P.config):
+                    before = _set_aside(P.config)
+                write_atomic(P.config, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
+                ensure_keys(cfg)
             res = apply(force_subs=force_subs, log=log)
-        except UnikopError as exc:
-            if before is not None:
-                write_atomic(P.config, before)
+        except (UnikopError, OSError) as exc:
+            # 0.7.1: also on a full disk (an OSError). Not when the new config runs already.
+            kept = applied_revision() == revision
+            if before is not None and kept:
+                os.replace(before, P.config)
+            if isinstance(exc, OSError):
+                exc = UnikopError(os_reason(exc) + (tr(". Ничего не применено: работает прежняя конфигурация.") if kept else ""))
             exc.stage = "apply"
-            raise
+            raise exc
+        finally:
+            if before is not None and os.path.exists(before):
+                os.unlink(before)
         res["revision"] = config_revision()
         if ran is not None and _comparable(ran) != _comparable(applied_config() or {}):
             try:
@@ -1473,8 +1716,10 @@ def _guard():
         dns = run_dns_port() if tool == "iptables" else None
         if dns:  # sing-box's DNS listens on all addresses: reachable only through our redirect
             for proto in ("udp", "tcp"):
-                want.append(["-p", proto, "-m", proto, "--dport", str(dns), "-m", "conntrack", "!", "--ctstate",
-                             "DNAT", "-j", "DROP"])
+                # 0.7.1: not on lo: with the core on the gateway itself our own checks of its DNS
+                # (dns_probe, applycheck) come this way, and read as a DNS that does not answer
+                want.append(["!", "-i", "lo", "-p", proto, "-m", proto, "--dport", str(dns), "-m", "conntrack",
+                             "!", "--ctstate", "DNAT", "-j", "DROP"])
         # The timer runs this every 30 s: touch the chain only when it differs, so the ports are never
         # open for the moment between a flush and the new rules (proxy-unifi checks before it edits).
         listed = run(tool, "-w", "-S", GUARD_CHAIN, check=False)
@@ -1542,6 +1787,10 @@ def _dns_health_path():
     return os.path.join(P.run, "dns-health.json")
 
 
+def _dns_settings(cfg):
+    return {k: v for k, v in (cfg.get("settings") or {}).items() if k.startswith("dns_") or k == "bootstrap_dns"}
+
+
 def dns_suspended():
     """sing-box's DNS stopped answering (dns_health_tick): devices are on UniFi's resolver meanwhile."""
     try:
@@ -1550,12 +1799,26 @@ def dns_suspended():
         return False
 
 
+def _dns_probe_name():
+    """0.7.1: the host of the latency test URL, where that is a name DNS can be asked for. An IP address
+    («https://1.1.1.1/…») is answered NXDOMAIN, and a working DNS was taken for a dead one."""
+    import ipaddress
+    from .model import DOMAIN_RE
+    try:
+        host = urllib.parse.urlsplit(health_url()).hostname or ""
+        ipaddress.ip_address(host)
+    except ValueError:
+        if "." in host and DOMAIN_RE.match(host) and "*" not in host:
+            return host
+    return urllib.parse.urlsplit(HEALTH_URL).hostname
+
+
 def dns_probe(port, name=None, timeout=3.0):
     """One A query to the core's DNS inbound, down the path the devices' queries take (to the DNS
     servers of the settings, through a section if so set). True on an answer with an address."""
     import socket
     import struct
-    name = name or urllib.parse.urlsplit(health_url()).hostname or "www.gstatic.com"
+    name = name or _dns_probe_name()
     qid = int.from_bytes(os.urandom(2), "big")
     pkt = struct.pack(">HHHHHH", qid, 0x0100, 1, 0, 0, 0) + b"".join(
         bytes([len(p)]) + p.encode("ascii") for p in name.strip(".").split(".")) + b"\0" + struct.pack(">HH", 1, 1)
@@ -1730,6 +1993,15 @@ def prune_caches(cfg, now=None):
             if used and x not in used and os.path.exists(x) and os.path.getmtime(x) <= os.path.getmtime(used[0]):
                 os.unlink(x)
                 removed.append(os.path.basename(x))
+    # 0.7.1: .src, .meta and .ver are written once and the list hourly: judged by the age of their list, or the
+    # list would outlive its .src and pass for one of any address (refresh_subscriptions). A list set aside
+    # (_keep_former) by its .src, written at that moment: the list may have been old already.
+    ages = {}
+    for path in (os.path.join(P.subs, n) for n in (os.listdir(P.subs) if os.path.isdir(P.subs) else [])):
+        try:
+            ages[path] = os.path.getmtime(path)
+        except OSError:
+            pass
     for folder, keep, ext in ((P.subs, keep_subs, (".txt", ".src", ".meta", ".ver")), (rs_folder, keep_rs, (".srs", ".json"))):
         if not os.path.isdir(folder):
             continue
@@ -1737,7 +2009,8 @@ def prune_caches(cfg, now=None):
             path = os.path.join(folder, name)
             if name in keep or not name.endswith(ext) or not os.path.isfile(path) or os.path.islink(path):
                 continue
-            if os.path.getmtime(path) < cutoff:
+            stem = os.path.splitext(path)[0]
+            if ages.get(stem + (".src" if stem.endswith(".was") else ".txt"), os.path.getmtime(path)) < cutoff:
                 os.unlink(path)
                 removed.append(name)
     return removed
@@ -1861,7 +2134,7 @@ def applied_config():
     if not os.path.exists(applied_path()):
         return None
     try:
-        return normalize(read_json(applied_path()))
+        return _for_running_core(normalize(read_json(applied_path())))
     except (UnikopError, ModelError):
         return None
 
@@ -1894,7 +2167,7 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
         cfg = load_config() if cfg is None else cfg
         meta = {}
         now = time.time()  # 0.5.0: the sections on by their schedule, as built and as noted below
-        sb, warnings, _, items = build(cfg, force_subs, with_items=True, meta=meta, now=now)
+        sb, warnings, _, items = build(cfg, force_subs, with_items=True, meta=meta, now=now, asked=if_revision is False)
         os.makedirs(P.run, mode=0o700, exist_ok=True)
         staged = P.run_config + ".new"
         write_atomic(staged, json.dumps(sb, ensure_ascii=False, indent=2))
@@ -1905,7 +2178,8 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
             return {"applied": False, "warnings": warnings, "staged": staged}
         # A port another program holds (UniFi's VPN Server, Teleport): refuse before touching anything,
         # also while our core runs — its own current ports are the only ones allowed to be taken.
-        ours = set(entry_ports()) if service_state() == "active" else set()
+        # 0.7.1: and while it is being brought back after a crash: the way back from such a config goes here
+        ours = set(entry_ports()) if service_state() in ("active", "activating") else set()
         busy = [p for p in _sb_entry_ports(sb) if p not in ours and udp_listening(p)]
         if busy:
             raise UnikopError(tr("UDP-порт %s уже занят другой программой (например, WireGuard-сервером или "
@@ -1917,6 +2191,12 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
         had_prev = os.path.exists(P.run_config)
         if had_prev:  # before anything changes: a full disk stops us here, with nothing touched
             shutil.copy2(P.run_config, P.run_config + ".prev")
+        # 0.7.1: written now, renamed once the core runs: a disk that fills up meanwhile must not leave the
+        # new config running with the old one noted as applied
+        write_atomic(applied_path() + ".new", json.dumps(cfg, ensure_ascii=False))
+        ran, picked = applied_config(), _picked_before(sb)
+        suspended = dns_suspended()
+        same_dns = ran is not None and suspended and _dns_settings(ran) == _dns_settings(cfg)
         try:
             warnings += sidecar.apply(items, cfg["settings"].get("log_level", "warn"), log=log)
         except UnikopError as exc:
@@ -1925,6 +2205,7 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
             os.replace(staged, P.run_config)
             guard()
             restart()
+            restarts = service_restarts()  # for applycheck.begin: a crash from here on is this config's
             # The known way a core fails on UniFi is "running, port never opened" (sing-box 1.14):
             # the VPN Client would be dead, so that counts as a failed start and rolls back too.
             missing = check_ports()
@@ -1982,7 +2263,8 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
             if problems:
                 msg += tr(" Но и прежний конфиг не запустился: %s") % "; ".join(problems)
             raise UnikopError(msg)
-        write_atomic(applied_path(), json.dumps(cfg, ensure_ascii=False))
+        os.replace(applied_path() + ".new", applied_path())
+        note_subs_applied(meta["subs"])
         try:
             write_atomic(schedule_path(), json.dumps(scheduled_on(cfg, now), ensure_ascii=False))
         except OSError:
@@ -1994,10 +2276,13 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
         if os.path.exists(stopped_path()):
             os.unlink(stopped_path())
         reset_failover()
+        warnings += _pick_again(picked, ran, cfg, sb)
         try:
-            if os.path.exists(_dns_health_path()):
-                os.unlink(_dns_health_path())  # a new config: its DNS gets a fresh start
-            if dns_redirect(wait=10) is False and run_dns_port():
+            # a new config: its DNS gets a fresh start; 0.7.1: not when it asks the same servers that were
+            # silent a moment ago — the devices would lose names until the timer noticed again
+            if os.path.exists(_dns_health_path()) and not same_dns:
+                os.unlink(_dns_health_path())
+            if dns_redirect(wait=10) is False and run_dns_port() and not dns_suspended():
                 warnings.append(tr("DNS через sing-box не включён: ядро не открыло порт DNS — устройства "
                                    "пользуются DNS UniFi"))
         except UnikopError as exc:
@@ -2011,8 +2296,106 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
             srcip.apply(bool(cfg["settings"].get("preserve_source_ip")))
         except UnikopError as exc:
             warnings.append(tr("IP устройств не сохраняются (условия «Только для устройств» не сработают): %s") % exc)
-        return {"applied": True, "warnings": warnings,
+        return {"applied": True, "warnings": warnings, "restarts": restarts, "dns_lifted": suspended and not same_dns,
                 "entries": len(sb["endpoints"]), "sections": len(cfg.get("sections") or [])}
+
+
+def _groups(sb):
+    """{section: [server tags]} of the groups whose server the owner picks by hand («s:…»); the first is the default."""
+    return {o["tag"][2:]: o.get("outbounds") or [] for o in sb.get("outbounds") or []
+            if o.get("type") == "selector" and str(o.get("tag")).startswith("s:")}
+
+
+def _server_ids(sb):
+    """{tag: what the server is, whatever it is called}: address, keys and the rest of its settings."""
+    out = {}
+    for ob in (sb.get("outbounds") or []) + (sb.get("endpoints") or []):
+        body = {k: v for k, v in ob.items() if k not in ("tag", "domain_resolver")}
+        if ob.get("type") == "parser":
+            body["link"] = _sub_entry(str(ob.get("link")))[0]
+        reality = (ob.get("tls") or {}).get("reality") if isinstance(ob.get("tls"), dict) else None
+        if isinstance(reality, dict):  # the short ID some providers rotate (_sub_static)
+            body["tls"] = dict(ob["tls"], reality={k: v for k, v in reality.items() if k != "short_id"})
+        # the sidecar's servers are its local ports, given out by their order: told apart by name only
+        side = ob.get("type") == "socks" and ob.get("server") == NS_IP
+        out[ob.get("tag")] = _short(ob.get("tag")) if side else json.dumps(body, sort_keys=True)
+    return out
+
+
+def _short(tag):
+    return str(tag).split("/", 1)[-1]
+
+
+def _picked_before(sb):
+    """0.7.1: [(section, tag, what the server is, its group's servers)] picked by hand in the config that
+    runs, for the groups `sb` changes. The core remembers a choice by the names of the section and the
+    server: after a new name for either the group would start from its first server, without a word."""
+    try:
+        old = read_json(P.run_config, {})
+    except (UnikopError, OSError):
+        return []
+    was, now, groups = _server_ids(old), _server_ids(sb), _groups(sb)
+    changed = {n: tags for n, tags in _groups(old).items()
+               if any(t not in groups.get(n, ()) or was.get(t) != now.get(t) for t in tags)}
+    selected = _selected() if changed else {}
+    out = []
+    for n, tags in changed.items():
+        cur = selected.get("s:" + n)
+        if cur in tags[1:]:  # the first one is where a group starts anyway
+            out.append((n, cur, was.get(cur), {was.get(t) for t in tags}))
+    return out
+
+
+def _selected():
+    """{group: its server now} for the groups picked by hand; of a VPN stopped from the panel or the chat, as
+    noted at the stop (service_control). {} when nobody can say."""
+    try:
+        if service_state() != "active":
+            return read_json(stopped_path(), {}).get("picked") or {}
+        return {t: p.get("now") for t, p in clash("/proxies").get("proxies", {}).items() if t.startswith("s:")}
+    except (UnikopError, OSError, ValueError, AttributeError):  # a mark of 0.7.0: a bare number
+        return {}
+
+
+def _pick_again(picked, ran, cfg, sb):
+    """After an apply: the servers of _picked_before again, under their new names. The warnings name the
+    sections where that was not possible."""
+    warnings, groups, ids = [], _groups(sb), _server_ids(sb)
+    before, after = ([s.get("name") for s in (c or {}).get("sections") or []] for c in (ran, cfg))
+    rest = lambda c, i: {k: v for k, v in c["sections"][i].items() if k not in ("name", "connections")}  # noqa: E731
+    for section, tag, server, servers in picked:
+        if section in after:
+            target = section
+        else:
+            # Renamed, not deleted: a section that was not there before, with the same servers, or in the same
+            # place and otherwise the same but for some of them. More than one like that: none is taken for it.
+            # The servers alone say nothing where every section has the same subscription: neither the place nor
+            # the rest is the old one's, so it is a new section.
+            kept = {n: section in before and (after.index(n) == before.index(section),
+                                              rest(cfg, after.index(n)) == rest(ran, before.index(section)))
+                    for n in after if n not in before}
+            like = [n for n in kept if servers & {ids.get(t) for t in groups.get(n, ())}
+                    and (kept[n] == (True, True) or servers == {ids.get(t) for t in groups[n]})]
+            if not like or section in before and not any(any(kept[n]) for n in like):
+                continue
+            target = like[0] if len(like) == 1 else None
+        if target and target not in groups:
+            continue  # off, or it has nothing to pick from now
+        tags = groups.get(target, [])
+        same = [t for t in tags if ids.get(t) == server] or [t for t in tags if _short(t) == _short(tag)]
+        if target == section and tag in same:
+            continue  # the same names: the core has kept the choice
+        new = next((t for t in same if _short(t) == _short(tag)), same[0] if same else None)
+        for attempt in range(3 if new else 0):  # the core has just started
+            try:
+                select("s:" + target, new)
+                break
+            except UnikopError:
+                time.sleep(1)
+        else:
+            warnings.append(tr("секция «%s»: выбор сервера «%s» вручную сброшен — проверьте, через какой сервер она "
+                               "теперь идёт") % (target or section, _short(tag)))
+    return warnings
 
 
 def client_conf(entry_id):
@@ -2069,6 +2452,59 @@ def formats_path():
     return os.path.join(P.run, "formats.json")
 
 
+# (server of an auto-select found silent, the time of the check that said so).
+_silent = frozenset()
+SILENT_AFTER = 20  # a check gives up after 15 s
+
+
+def _silent_members(proxies, probed):
+    """{tag: time of the check} of the servers that do not answer the core's own checks. sing-box drops the
+    history of a server whose check failed, so it looked like one never checked. An auto-select checks all of its
+    servers together: when a neighbour was checked a while ago, the check of one without a history is over too.
+    Once silent, it stays so through the neighbours' next check, until it answers.
+
+    The time is of a check that server was in. The timer asks the group's current server alone, every 30 s, so
+    that one's time says nothing of the others: while an unused group slept, a server that had missed its last
+    check stayed «не отвечает · проверка 20 с назад» all night, and nobody was checking it. Without another
+    neighbour to go by, it is the time it was first seen silent."""
+    global _silent
+    now, was, out = time.time(), dict(_silent), {}
+    # «По приоритету»: the timer asks each of its servers
+    by_timer = {m for tag, p in proxies.items() if tag.startswith("fb:") for m in p.get("all") or []}
+    for p in proxies.values():
+        if p.get("type") != "URLTest":
+            continue
+        members = p.get("all") or []
+        times = [probed[m] for m in members if m in probed]
+        # checked with the whole group, and by nobody else
+        whole = [probed[m] for m in members if m in probed and m != p.get("now") and m not in by_timer]
+        for m in members:
+            q = proxies.get(m) or {}
+            if times and not q.get("history") and q.get("type") not in (None, "URLTest", "Selector", "Direct") and \
+                    (m in was or now - min(times) > SILENT_AFTER):
+                at = max(times) if m in by_timer else max(whole) if whole else was.get(m, max(times))
+                out[m] = max(at, out.get(m, 0))
+    _silent = frozenset(out.items())
+    return out
+
+
+def probe_times(proxies):
+    """{server: when it was last checked, epoch seconds}, of those the core has a delay for."""
+    out = {}
+    for tag, p in proxies.items():
+        if p.get("type") not in ("URLTest", "Selector", "Direct", "Reject", "Block", "DNS") and p.get("history"):
+            at = parse_time(p["history"][-1].get("time"))
+            if at:
+                out[tag] = int(at)
+    return out
+
+
+def note_silent(proxies):
+    """For the panel's process, once a minute: a server found silent when the panel is opened in the morning may
+    have been so since the evening, and by then the core no longer says when it was checked."""
+    _silent_members(proxies, probe_times(proxies))
+
+
 def runtime():
     """Groups with their current choice and delays, plus live connections."""
     proxies = clash("/proxies").get("proxies", {})
@@ -2103,11 +2539,9 @@ def runtime():
     delays = {tag: delay(tag) for tag, p in proxies.items()
               if p.get("type") not in ("URLTest", "Selector", "Direct", "Reject", "Block", "DNS") and p.get("history")}
     # When each was last probed (epoch seconds), so the card can say how fresh its verdict is.
-    probed = {}
-    for tag in delays:
-        at = parse_time(((proxies.get(tag) or {}).get("history") or [{}])[-1].get("time"))
-        if at:
-            probed[tag] = int(at)
+    probed = probe_times(proxies)
+    for tag, at in _silent_members(proxies, probed).items():  # 0.7.1: «нет ответа», not «не проверен»
+        delays[tag], probed[tag] = 0, at
     return {"groups": sorted(groups, key=lambda g: g["tag"]), "failover": failover, "delays": delays,
             "probed": probed, "formats": {t: f for t, f in formats.items() if isinstance(f, str)},
             "connections": items,
@@ -2137,7 +2571,7 @@ def status():
     try:
         cfg = load_config()
     except UnikopError:
-        cfg = dict(DEFAULT_CONFIG)
+        cfg = applied_config() or dict(DEFAULT_CONFIG)  # 0.7.1: a typo in the file: what runs, as /api/state shows
     state = service_state()
     out = {"service": state, "entries": [], "subscriptions": subscription_info(cfg),
            "applied_at": int(os.path.getmtime(P.run_config)) if os.path.exists(P.run_config) else None,
@@ -2167,6 +2601,8 @@ def status():
         out["ipv6_lan"] = []
     out["dns_redirect"] = bool(run_dns_port())
     out["dns_suspended"] = out["dns_redirect"] and dns_suspended()
+    # 0.7.1: «Не переключать»: the devices stay on a DNS that does not answer
+    out["dns_failing"] = state == "active" and out["dns_redirect"] and not out["dns_suspended"] and dns_health() == "down"
     from .fixes import direct_until
     out["direct_until"] = direct_until() if state == "active" else None
     from .applycheck import shown
@@ -2213,9 +2649,10 @@ def service_control(action):
         raise UnikopError(tr("неизвестное действие %r") % action)
     with locked():
         if action == "stop":
+            picked = _selected()  # 0.7.1: for an apply on the stopped VPN: the core cannot be asked then
             run("systemctl", "stop", SERVICE + ".service")  # ExecStopPost hands DNS back to UniFi
             os.makedirs(P.run, mode=0o700, exist_ok=True)
-            write_atomic(stopped_path(), str(int(time.time())))
+            write_atomic(stopped_path(), json.dumps({"at": int(time.time()), "picked": picked}, ensure_ascii=False))
             return status()
         if not os.path.exists(P.run_config):
             raise UnikopError(tr("Ядро ещё не настроено: создайте секции и нажмите «Применить»"))
@@ -2468,7 +2905,25 @@ def extract_binary(blob, fmt):
     raise UnikopError(tr("неизвестный формат архива"))
 
 
-def install_core(name, fetch=None, log=print):
+def _refused_by(binary):
+    """0.7.1: why a core binary does not take the config that runs now (None: it does, or there is none).
+    A server is named by its tag: the core only knows its number in the list."""
+    if not os.path.exists(P.run_config):
+        return None
+    p = run(binary, "check", "-c", P.run_config, "-D", P.run, check=False, timeout=60)
+    if p.returncode == 0:
+        return None
+    why = re.sub(r"\x1b\[[0-9;]*m", "", p.stdout or "").strip()[-300:]
+    m = re.search(r"\b(outbound|endpoint)s?\[(\d+)\]", why)
+    try:
+        return "«%s» — %s" % (read_json(P.run_config)[m.group(1) + "s"][int(m.group(2))]["tag"], why) if m else why
+    except (UnikopError, LookupError, TypeError):
+        return why
+
+
+def install_core(name, fetch=None, log=print, keep_if_refused=False):
+    """keep_if_refused: a working binary is being replaced; it stays when the new one refuses the config
+    that runs now (0.7.1: nothing showed until the next reboot, and then the core did not start)."""
     import hashlib
     spec = CORES[name]
     if fetch is None:
@@ -2497,6 +2952,12 @@ def install_core(name, fetch=None, log=print):
         p = run(tmp, "version", check=False)
         if p.returncode != 0:
             raise UnikopError(tr("ядро %s не запускается на этом устройстве: %s") % (name, p.stdout.strip()[:200]))
+        refused = _refused_by(tmp) if keep_if_refused else None
+        if refused:
+            log(tr("внимание: новое ядро не принимает работающую конфигурацию, поэтому осталось прежнее. "
+                   "Причина: %s\nНажмите «Применить» в панели и исправьте сервер, если она на него укажет, затем выполните "
+                   "по SSH: unikop core ensure") % refused)
+            return None
         os.replace(tmp, core_path(name))
     finally:
         if os.path.exists(tmp):
@@ -2543,8 +3004,10 @@ def ensure_core(log=print):
         select_core_link(name)
     want = CORES[name].get("version")
     have = installed_version(name)
-    if have is None or (want and have != want):
+    if have is None:
         install_core(name, log=log)
+    elif want and have != want:
+        install_core(name, log=log, keep_if_refused=True)
     else:
         log(tr("%s: уже установлено") % CORES[name]["title"])
     for gone in prune_cores(log=log):
@@ -2574,26 +3037,37 @@ def use_core(name, log=print, force=False):
     if not os.access(core_path(name), os.X_OK):
         install_core(name, log=log)
     from . import system
-    previous = current_core()
-    cfg = load_config()
-    old_core = cfg.get("core", "sing-box")
-    cfg["core"] = name
-    save_config(cfg)
-    select_core_link(name)
-    try:
-        system.install_core_unit()  # the core in the namespace is started differently
-        res = apply(log=log)
-    except UnikopError:
-        if previous:
-            select_core_link(previous)
-        cfg["core"] = old_core
-        save_config(cfg)
+    with locked():  # 0.7.1: the way back puts config.json back too: not over what somebody else saved meanwhile
+        previous = current_core()
+        cfg = load_config()
+        cfg["core"] = name
+        switched, before = False, None
         try:
-            system.install_core_unit()
-            apply(log=log)
-        except UnikopError:
-            pass
-        raise
+            before = _set_aside(P.config)
+            save_config(cfg)
+            switched = True
+            select_core_link(name)
+            system.install_core_unit()  # the core in the namespace is started differently
+            res = apply(log=log)
+        except (UnikopError, OSError) as exc:
+            # 0.7.1: also on a full disk, and the link first: the firewall goes by it (ns_core), and the core
+            # that still runs must not lose the way into its namespace. Each step on its own: a write that
+            # fails must not cancel the rest.
+            back = [lambda: os.replace(before, P.config)] if before else []
+            if switched:
+                back = ([lambda: select_core_link(previous)] if previous else []) + [system.install_core_unit] + back + [
+                    lambda: apply(log=log)]
+            for step in back:
+                try:
+                    step()
+                except (UnikopError, OSError):
+                    pass
+            if isinstance(exc, OSError):
+                raise UnikopError(os_reason(exc) + tr(". Ничего не применено: работает прежняя конфигурация."))
+            raise
+        finally:
+            if before and os.path.exists(before):
+                os.unlink(before)
     prune_cores(log=log)
     return res
 
@@ -2646,6 +3120,16 @@ def health_url():
     return ((cfg or {}).get("settings") or {}).get("latency_test_url") or HEALTH_URL
 
 
+def _urltest_urls():
+    """0.7.1: {ut: tag: the URL it checks its servers by}. A section may have its own (its servers do not open
+    the common one), and must be judged by it."""
+    try:
+        sb = read_json(P.run_config, {}) if os.path.exists(P.run_config) else {}
+        return {o["tag"]: str(o.get("url")) for o in sb.get("outbounds") or [] if o.get("type") == "urltest"}
+    except (UnikopError, AttributeError, KeyError, TypeError):
+        return {}
+
+
 def _probe(tag, timeout_ms=5000, url=None):
     q = urllib.parse.urlencode({"url": url or HEALTH_URL, "timeout": timeout_ms})
     try:
@@ -2677,12 +3161,24 @@ def health_tick(now=None, probe=None, log=print, url=None):
     or switched: no server failed, and sending everything direct would only delay the way back."""
     # One URL for every check of this tick: the servers, the URLTest group retest and direct. A direct
     # check against gstatic while the servers are checked against the admin's URL would read
-    # "gstatic blocked here" as "the internet is down" and never fail a dead server over.
+    # "gstatic blocked here" as "the internet is down" and never fail a dead server over. 0.7.1: but for
+    # a URLTest with a URL of its own.
     url = url or health_url()
+    own_urls = _urltest_urls()
+    # The Clash API asks gstatic instead of an http:// address: such a section is checked by the common URL, and
+    # by its group when that one does not answer (target_alive)
+    http = {t for t, u in own_urls.items() if u.startswith("http://")}
+    own_urls = {t: u for t, u in own_urls.items() if u.startswith("https://")}
     if probe is None:
-        probe, direct_ok = (lambda t: _probe(t, url=url)), (lambda: _probe("direct", url=url))
+        def probe(tag, group=False):
+            # 0.7.1: of an URLTest group, the server it uses now: a probe of the group itself counts as
+            # traffic, and it went on checking all its servers day and night whatever its idle_timeout
+            member = (proxies.get(tag) or {}).get("now") if (proxies.get(tag) or {}).get("type") == "URLTest" else None
+            return _probe(tag if group else member or tag, url=own_urls.get(tag, url))
+        direct_ok = lambda: _probe("direct", url=url)  # noqa: E731
+        again = lambda t: probe(t, group=True)  # noqa: E731  (the retest has chosen anew: "now" above is old)
     else:
-        direct_ok = lambda: probe("direct")  # noqa: E731
+        again, direct_ok = probe, lambda: probe("direct")
     now = int(now if now is not None else time.time())
     try:
         proxies = clash("/proxies").get("proxies", {})
@@ -2692,20 +3188,48 @@ def health_tick(now=None, probe=None, log=print, url=None):
     events = []
     members = [m for tag, p in proxies.items() if tag.startswith("fb:") for m in (p.get("all") or [])
                if m != "direct"]
-    seen = _parallel(probe, members)
+
+    def has_delay(group):
+        try:
+            px = clash("/proxies").get("proxies", {})
+        except UnikopError:
+            return False
+        return any(((px.get(m) or {}).get("history") or [{}])[-1].get("delay") for m in (px.get(group) or {}).get("all") or [])
 
     def target_alive(target):
-        alive = probe(target)
+        current = (proxies.get(target) or {}).get("now")
+        if target.startswith("fb:") and (current in http or current in own_urls):
+            # 0.7.1: «По приоритету» on its auto-select, which was just judged by its own address. Asked by the
+            # common one, the section went direct for good while that auto-select worked.
+            return seen[current]
+        by_group = target in http and target in state
+        alive = not by_group and probe(target)
         if not alive and proxies.get(target, {}).get("type") == "URLTest":
             try:
-                clash("/group/%s/delay?%s" % (urllib.parse.quote(target, safe=""),
-                                              urllib.parse.urlencode({"url": url, "timeout": 5000})),
-                      timeout=15)
+                got = clash("/group/%s/delay?%s" % (urllib.parse.quote(target, safe=""),
+                                                    urllib.parse.urlencode({"url": own_urls.get(target, url), "timeout": 5000})),
+                            timeout=15)
             except UnikopError:
-                pass
-            alive = probe(target)
+                got = None
+            # 0.7.1: the core tests a group by the group's own address whatever we ask for, http:// included, and
+            # names the servers that answered. Its word counts: asked by the common address alone, which its
+            # servers may not open, a section with an http:// address went direct for good with its servers alive.
+            answered = isinstance(got, dict) and any(isinstance(d, int) and d > 0 for d in got.values())
+            if by_group and not answered:
+                # ... or named nobody because it is busy with a check of its own, which one silent server keeps going
+                # for 15 s: what it knows of the servers now. A check that failed has wiped the delay.
+                answered = has_delay(target)
+            alive = by_group and answered or again(target)
+            if target in http and not alive:
+                # From now on the group is asked at once: a failed check wipes the server's delay, and the
+                # group would move to another server at every tick
+                state[target] = {"by_group": True}
+            alive = alive or answered
         return alive
 
+    for t in [t for t, v in state.items() if t not in http and isinstance(v, dict) and v.get("by_group")]:
+        del state[t]
+    seen = _parallel(target_alive, members)  # servers and auto-selects, never an fb: itself
     # 0.5.0: with «Блокировать» the sections route to their servers with no fo: selector; nothing is
     # switched for them, but they are watched the same way, so the alerts and «Обзор» know they are down
     watched = [t for t in watched_targets() if t in proxies]
@@ -2764,6 +3288,10 @@ def health_tick(now=None, probe=None, log=print, url=None):
             if current != target and st["ok"] >= OKS_TO_RETURN and _try_select(tag, target, events):
                 st.update(mode="target", since=now)
                 events.append(tr("%s снова доступен — секции вернулись на него") % target)
+            elif current == target and st.get("mode") != "target":
+                # 0.7.1: an apply gave the section its server back while this check ran and then wrote the
+                # old state over it: «идёт напрямую» stayed on «Обзор» until the next apply
+                st.update(mode="target", since=now)
         else:
             st["ok"] = 0
             st["fails"] = st.get("fails", 0) + 1
@@ -2895,7 +3423,7 @@ def dns_health():
         return None
     if not isinstance(st, dict):
         return None
-    if st.get("down"):
+    if st.get("down") or st.get("failing"):  # 0.7.1: failing: «Не переключать», no resolver to go back to
         return "down"
     return "up" if st.get("oks", 0) >= 1 else None
 

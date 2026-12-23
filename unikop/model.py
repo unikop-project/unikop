@@ -285,6 +285,32 @@ def re2_problem(pattern):
     return None
 
 
+# 0.7.1: more of the same, refused where a section's rules are built (generator.py) and not on load. An odd number
+# of backslashes makes the escape: "\\\\Z" is a backslash and a Z, "\\(?a" an optional bracket.
+_ODD = r"(?<!\\)(?:\\\\)*"
+RE2_REFUSED = ((re.compile(_ODD + r"\\([ZuUN])"), "\\%s"),
+               (re.compile(_ODD + r"\(\?\("), "(?(…)"),
+               (re.compile(_ODD + r"\(\?([a-zA-Z-]*[aLux][a-zA-Z-]*)[:)]"), "(?%s)"))
+RE2_REPEAT = re.compile(_ODD + r"\{(\d+)(?:,(\d*))?\}")
+
+
+def re2_refused(pattern):
+    for rx, what in RE2_REFUSED:
+        m = rx.search(pattern)
+        if m:
+            return what % m.group(1) if "%" in what else what
+    for m in RE2_REPEAT.finditer(pattern):
+        if max(int(m.group(1)), int(m.group(2) or 0)) > 1000:
+            return m.group(0).lstrip("\\")
+    return None
+
+
+def duration_seconds(value):
+    """A Go duration («1h30m», «1.5h»), as GO_DURATION_RE accepts it, in seconds."""
+    unit = {"ns": 1e-9, "us": 1e-6, "µs": 1e-6, "ms": 1e-3, "s": 1, "m": 60, "h": 3600}
+    return sum(float(n) * unit[u] for n, u in re.findall(r"(\d+(?:\.\d+)?)(ns|us|µs|ms|s|m|h)", str(value)))
+
+
 def _check_duration(value, where, rx=GO_DURATION_RE):
     if not rx.match(str(value or "").strip()):
         raise ModelError(tr("%s: %r — нужна длительность вроде 30s, 3m, 1h") % (where, value))
@@ -338,7 +364,7 @@ def _check_connection(c, seen, where, types):
     if ctype == "json":
         from .generator import ConfigError, check_outbound
         try:
-            check_outbound(c.get("outbound"), tr("сервер %r") % cname)
+            check_outbound(c.get("outbound"), tr("сервер %r") % cname, plugin=False)
         except ConfigError as exc:
             raise ModelError(str(exc))
     if ctype == "subscription":
@@ -474,6 +500,7 @@ def schedule_on(s, now=None):
     if not sch:
         return True
     import time
+    time.tzset()  # 0.7.1: the panel runs for weeks: without this it kept the time zone it was started with
     lt = time.localtime(now if now is not None else time.time())
     t = lt.tm_hour * 60 + lt.tm_min
     a, b = (int(x[:2]) * 60 + int(x[3:]) for x in (sch["from"], sch["to"]))
@@ -483,6 +510,16 @@ def schedule_on(s, now=None):
     if a < b:
         return today in sch["days"] and a <= t < b
     return (today in sch["days"] and t >= a) or (yesterday in sch["days"] and t < b)
+
+
+def _test_url(value):
+    """0.7.1: «cp.cloudflare.com/generate_204» means https://: without it the core fails every check, direct
+    included, which reads as «the internet is gone», and no dead server is ever left. Mended, not
+    refused: a config saved before must load."""
+    if not isinstance(value, str):
+        return value
+    value = value.strip()
+    return "https://" + value.lstrip("/") if value and "://" not in value else value
 
 
 def normalize(cfg):
@@ -556,6 +593,8 @@ def normalize(cfg):
                         del c[k]
         ut = s.setdefault("urltest", {"enabled": False})
         _expect(ut, dict, tr("URLTest секции %r") % name)
+        if ut.get("url"):
+            ut["url"] = _test_url(ut["url"])
         for key in ("interval", "idle_timeout"):
             if ut.get(key):
                 _check_duration(ut[key], tr("URLTest секции %r: %s") % (name, key))
@@ -596,6 +635,7 @@ def normalize(cfg):
         parse_devices(s.get("devices"), tr("секция %r, «Только для устройств»") % name)
         parse_devices(s.get("all_traffic_devices"), tr("секция %r, «Весь трафик устройств»") % name)
     st = cfg["settings"]
+    st["latency_test_url"] = _test_url(st["latency_test_url"])
     if st["dns_mode"] not in DNS_MODES:
         raise ModelError(tr("Режим DNS: %r") % st["dns_mode"])
     if st["dns_strategy"] not in DNS_STRATEGIES:
@@ -632,6 +672,7 @@ def normalize(cfg):
             ipaddress.ip_address(server["server"])
         except (ConfigError, ValueError):
             raise ModelError(tr("Bootstrap DNS: %r — только IP-адреса") % ip)
+    st["dns_servers"] = _split_dns(st.get("dns_servers"))
     for spec in st.get("dns_servers") or []:
         if str(spec).strip():
             try:
@@ -639,6 +680,25 @@ def normalize(cfg):
             except ConfigError as exc:
                 raise ModelError(str(exc))
     return cfg
+
+
+def _split_dns(values):
+    """0.7.1: «1.1.1.1, 8.8.8.8» and «1.1.1.1 # Cloudflare» on one line of «DNS-серверы» went to the core as one
+    name, and no device had DNS. Only a line all of whose parts are servers is split: any other stays as
+    it is, so that a config which loads today still does."""
+    from .generator import ConfigError, dns_server
+    if not isinstance(values, list):
+        return values
+    out = []
+    for line in values:
+        parts = [p for p in re.split(r"[\s,;]+", re.sub(r"(^|\s)#.*$", "", str(line))) if p]
+        try:
+            for p in parts:
+                dns_server(p, "dns", "local")
+        except ConfigError:
+            parts = [line]
+        out += parts
+    return out
 
 
 def _expect(value, kind, where):

@@ -41,7 +41,11 @@ class Hosts(Root):
 class Route(Root):
     def setUp(self):
         super().setUp()
-        self.saved = debug.resolve, debug._now_server
+        self.saved = debug.resolve, debug._now_server, debug.dns_query
+
+        def dns_query(*a, **kw):  # 0.7.1: no core here to ask first
+            raise OSError
+        debug.dns_query = dns_query
         debug.resolve = lambda host, timeout=5, family=0: {"blocked.example": ["203.0.113.5"],
                                                            "own.example": ["198.51.100.7"]}.get(host, ["192.0.2.1"])
         debug._now_server = lambda tag: "DE"
@@ -63,7 +67,7 @@ class Route(Root):
             json.dump({"version": 2, "rules": [{"domain_suffix": ["blocked.example"]}]}, f)
 
     def tearDown(self):
-        debug.resolve, debug._now_server = self.saved
+        debug.resolve, debug._now_server, debug.dns_query = self.saved
         super().tearDown()
 
     def test_own_entry(self):

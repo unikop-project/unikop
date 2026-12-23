@@ -53,10 +53,7 @@ def _stamp(now):
 
 
 def _config():
-    try:
-        return core.load_config()
-    except (UnikopError, OSError, ValueError):
-        return {}
+    return notify.saved_config()
 
 
 def _colors(sections):
@@ -129,10 +126,12 @@ def _title(period, what):
                         "month": tr("Устройства за месяц")}}[what][period]
 
 
-def _short(slots):
-    """What to say when the history does not reach back to the first column yet."""
-    known = [i for i, (_, s) in enumerate(slots) if s]
-    return tr("Роутер ещё копит историю: показано то, что есть.") if known and known[0] > 0 else ""
+def _short(hist, period, slots):
+    """What to say when the history does not reach back to the first column yet. 0.7.1: only when it begins
+    in the columns shown; an empty first one may be an hour or a day the router was off."""
+    kept = hist.get("hours" if period == "day" else "days") or {}
+    known = next((i for i, (_, s) in enumerate(slots) if s), 0)
+    return tr("Роутер ещё копит историю: показано то, что есть.") if known and slots[known][1] is kept[min(kept)] else ""
 
 
 def _traffic(hist, period, now, shift=0):
@@ -140,9 +139,9 @@ def _traffic(hist, period, now, shift=0):
     devices, targets = _sum(s for _, s in slots if s)
     up, down = (sum(v[i] for v in devices.values()) for i in (0, 1))
     sections = _config().get("sections") or []
-    colors, by = _colors(sections), {}
+    colors, by, running = _colors(sections), {}, notify.running_names()
     for key, n in targets.items():
-        name = notify._section_of(key, sections)
+        name = notify._traffic_of(key, sections, running)
         color = colors.get(name) or ("direct" if key.startswith("direct|") else "block" if key.startswith("block|") else "other")
         by.setdefault(name, [0, color])[0] += n
     bars = []
@@ -151,7 +150,7 @@ def _traffic(hist, period, now, shift=0):
         bars.append((label, sum(u + v for u, v in d.values())))
     return {"title": _title(period, "traffic"), "when": _stamp(now), "total": up + down, "down": down, "up": up,
             "bars": bars if any(v for _, v in bars) else [], "parts": [(n, v, c) for n, (v, c) in by.items()],
-            "notes": [(t, "faint") for t in (_short(slots),) if t], "devices": _named(devices)}
+            "notes": [(t, "faint") for t in (_short(hist, period, slots),) if t], "devices": _named(devices)}
 
 
 def traffic_card(hist, period, now, theme):
@@ -170,7 +169,7 @@ def devices_card(hist, period, now, theme):
     rest = rows[MAX_ROWS:]
     d = {"title": _title(period, "devices"), "when": _stamp(now), "rows": rows[:MAX_ROWS],
          "more": tr("Ещё %d — %s") % (len(rest), charts.size(sum(n for _, n in rest))) if rest else
-         _short(slots) if rows else tr("За это время трафика через unikop не было.")}
+         _short(hist, period, slots) if rows else tr("За это время трафика через unikop не было.")}
     return charts.devices(d, theme), d["title"] + (": " + ", ".join("%s — %s" % (n, charts.size(v)) for n, v in rows[:3]) if rows else "")
 
 
@@ -216,11 +215,15 @@ def _servers(hist, now, since, only=None):
 
 def servers_card(hist, now, theme):
     rows = _servers(hist, now, now - 86400)
+    idle = tr("VPN не работает — серверы сейчас не проверяются") if rows and core.service_state() != "active" else ""
+    if idle:  # 0.7.1: what the last checks before the stop said is not how the servers are now
+        for r in rows:
+            r.update(state=None, value="—")
     d = {"title": tr("Серверы за сутки"), "when": _stamp(now), "since": now - 86400, "until": now, "rows": rows[:MAX_SERVERS],
-         "more": tr("Ещё %d — в панели") % (len(rows) - MAX_SERVERS) if len(rows) > MAX_SERVERS else
-         "" if rows else tr("Секций «Через сервер» нет.")}
+         "more": idle or (tr("Ещё %d — в панели") % (len(rows) - MAX_SERVERS) if len(rows) > MAX_SERVERS else
+                          "" if rows else tr("Секций «Через сервер» нет."))}
     down = [r["name"] for r in rows if r["state"] == "red"]
-    text = tr("Серверы: не отвечают %s") % ", ".join("«%s»" % n for n in down) if down else tr("Серверы: отказов сейчас нет") if rows else d["more"]
+    text = idle or (tr("Серверы: не отвечают %s") % ", ".join("«%s»" % n for n in down) if down else tr("Серверы: отказов сейчас нет") if rows else d["more"])
     return charts.servers(d, theme), text
 
 
@@ -271,7 +274,8 @@ def status_card(hist, now, theme):
     active = core.service_state() == "active"
     stopped = os.path.exists(core.stopped_path())
     problems = [t for k, (v, t) in notify.facts(now).items()
-                if t and v not in QUIET and not k.startswith(("update:", "rollback:", "service"))]
+                if t and v not in QUIET and not k.startswith(("update:", "rollback:")) and k != "service"
+                and not (stopped and k == "service:loop")]  # 0.7.1: a loop is said; the headline does not know of it
     until = fixes.direct_until() if active else None
     if not active:
         ok, head = ("orange", tr("VPN выключен")) if stopped else ("red", tr("VPN не работает"))
@@ -410,7 +414,7 @@ class Bot:
     def __init__(self):
         self.token, self.offset, self.ok, self.fails = None, None, False, 0
         self.named, self.conflicts = None, 0
-        self.unsaid = None  # 0.7.0: the outcome of an action Telegram has not taken yet
+        self.unsaid = []  # 0.7.0: the outcomes of actions Telegram has not taken yet
 
     def step(self):
         """One look at Telegram. Returns the seconds to wait before the next."""
@@ -473,6 +477,8 @@ class Bot:
             msg = u.get("message") or u.get("channel_post")
             if isinstance(msg, dict) and notify.CODE_RE.match(code) and notify._code_in(msg.get("text"), code):
                 STATE["codes"] = (STATE["codes"] + [msg])[-20:]  # «Найти чат заново» in the panel takes it from here
+            if isinstance(msg, dict) and isinstance(msg.get("chat"), dict) and str(msg["chat"].get("id")) == str(s.get("chat_id")):
+                notify._moved(s, msg.get("migrate_to_chat_id"))  # 0.7.1: the group's commands come from its new id
             cq = u.get("callback_query")
             want = parse(u, s)
             if isinstance(cq, dict) and want:
@@ -490,7 +496,8 @@ class Bot:
             if want[:2] == ("control", "do"):
                 sure.append(want)  # confirmed: a later tap on something else does not take it back
                 continue
-            place = (want[0] == "control", want[3])
+            # 0.7.1: a tap under an alert has no message to redraw: each alert's own button is another wish
+            place = (want[0] == "control", want[3], want[2] if want[:2] == ("control", "a") else None)
             wants.pop(place, None)
             wants[place] = want  # tapped several times while one was drawn: only the last counts
         for kind, what, more, message in sure + list(wants.values()):
@@ -539,7 +546,11 @@ class Bot:
         """0.7.0: a button or a command that changes something (botctl.py)."""
         if op == "do" and args and args[0] in botctl.DONE:
             return None
-        self.unsaid = None
+        # 0.7.1: two alerts' buttons tapped at once are two actions. Forgotten is only the outcome this screen takes
+        # the place of, and one a new action on the same section (or on the whole VPN) may make untrue
+        about = args[0] if op in ("p", "a", "v") and args else None
+        acts = op in botctl.ACTS or op == "do"
+        self.unsaid = [x for x in self.unsaid if (not message or x[2] != message) and not (acts and about in (None, x[-1]))]
         if op in botctl.BUSY:
             try:
                 sent = self.put(s, message, botctl.BUSY[op](), [])
@@ -558,21 +569,23 @@ class Bot:
                 raise
             except UnikopError as exc:
                 if i == RETRY - 1:
-                    if op in botctl.ACTS or op == "do":
-                        self.unsaid = ((s["token"], s["chat_id"]), time.monotonic() + STALE, message, text, keys)
+                    if acts:
+                        self.unsaid.append(((s["token"], s["chat_id"]), time.monotonic() + STALE, message, text, keys, about))
                     raise
                 time.sleep(getattr(exc, "wait", 3))
 
     def say_late(self, s):
-        """What an action came to, once Telegram answers again."""
-        late, self.unsaid = self.unsaid, None
-        if late and late[0] == (s["token"], s.get("chat_id")) and time.monotonic() < late[1]:
-            try:
-                self.put(s, *late[2:])
-            except notify.TelegramRefused:
-                pass
-            except UnikopError:
-                self.unsaid = late
+        """What the actions came to, once Telegram answers again."""
+        while self.unsaid:
+            late = self.unsaid.pop(0)
+            if late[0] == (s["token"], s.get("chat_id")) and time.monotonic() < late[1]:
+                try:
+                    self.put(s, *late[2:5])
+                except notify.TelegramRefused:
+                    pass
+                except UnikopError:
+                    self.unsaid.insert(0, late)
+                    return  # it and the rest: at the next look
 
 
 def _seen():

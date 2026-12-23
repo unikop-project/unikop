@@ -151,7 +151,8 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
   const bodyEl = h("div", { class: "body" }, body);
   const save = async () => {
     clearErrors(el);
-    try { if ((await onSave()) !== false) { closeDrawer(); if (level === 1) render(); return true; } }
+    // 0.7.1: only this card is closed: cancelled while its check ran, it took down the card opened after it
+    try { if ((await onSave()) !== false && topDrawer() === el) { closeDrawer(); if (level === 1) render(); return true; } }
     catch (e) { showError(el, e); }
     return false;
   };
@@ -346,12 +347,18 @@ const bCheck = (o, k, label, after) => h("label", { class: "checks mb-12" }, tog
 // Addresses the latency check may ask: the same choice podkop offers. Each answers 204 or a tiny page.
 const TEST_URLS = [["https://www.gstatic.com/generate_204", "Google"], ["https://cp.cloudflare.com/generate_204", "Cloudflare"],
   ["https://captive.apple.com", "Apple"], ["https://connectivity-check.ubuntu.com", "Ubuntu"]];
+// 0.7.1: without https:// every check fails, direct too, and no dead server is left; for http:// the core asks
+// gstatic instead. The first is put right as it is left, the rest is refused.
+const testUrlFix = (v) => { v = String(v || "").trim(); return v && !v.includes("://") ? "https://" + v.replace(/^\/+/, "") : v; };
+const testUrlBad = (v) => { v = testUrlFix(v); return v && !/^https:\/\/(\[[0-9a-f:.]+\]|[a-z0-9_.-]+)(:\d+)?([/?#]\S*)?$/i.test(v)
+  ? T("Нужен адрес с https:// и именем сайта латиницей, например https://cp.cloudflare.com/generate_204. По http:// ядро проверяет другой сайт.") : null; };
 // A preset or a custom address. inherit: the text of the empty value («как в настройках»), or null when
 // a value is required.
-function testUrlField(o, k, { inherit = null, focusKey: fk = null, after = null } = {}) {
+function testUrlField(o, k, { inherit = null, focusKey: fk = null, after = null, field: key = null } = {}) {
   const known = (v) => TEST_URLS.some(([u]) => u === v);
   let custom = !!o[k] && !known(o[k]);
   const box = h("div", { class: "url-preset" });
+  const say = (el) => { const bad = testUrlBad(o[k]); if (bad) markField(el, bad); };
   const draw = () => {
     const opts = (inherit ? [{ v: "", t: inherit }] : []).concat(TEST_URLS.map(([u, n]) => ({ v: u, t: n + " — " + u.replace(/^https:\/\//, "") })),
       [{ v: "*", t: T("Свой адрес…") }]);
@@ -360,8 +367,12 @@ function testUrlField(o, k, { inherit = null, focusKey: fk = null, after = null 
         if (e.target.value === "*") { custom = true; draw(); const i = box.querySelector("input"); if (i) i.focus(); return; }
         custom = false; o[k] = e.target.value; draw(); if (after) after();
       } });
-    fill(box, pick, custom ? h("input", { type: "url", value: known(o[k]) ? "" : (o[k] || ""), placeholder: "https://…", "aria-label": T("Свой адрес проверки"),
-      oninput: (e) => { o[k] = e.target.value.trim(); }, onblur: () => { if (after) after(); } }) : null);
+    const own = custom ? h("input", { type: "url", value: known(o[k]) ? "" : (o[k] || ""), placeholder: "https://…", "aria-label": T("Свой адрес проверки"),
+      "data-field": key, "data-focus-key": fk && fk + "-own",
+      oninput: (e) => { o[k] = e.target.value.trim(); },
+      onblur: (e) => { const v = testUrlFix(o[k]); if (v !== (o[k] || "")) { o[k] = v; e.target.value = v; } if (after) after(); else say(e.target); } }) : null;
+    fill(box, pick, own);
+    if (own) setTimeout(() => { if (own.isConnected) say(own); });
   };
   draw();
   return box;
@@ -468,9 +479,15 @@ function srcipNote(after, w) {
 }
 
 // UniFi clients, for the device pickers: same origin when the panel runs inside UniFi.
-let clientsCache = null;
-async function unifiClients() {
-  if (clientsCache) return clientsCache;
+// 0.7.1: asked again after 5 minutes, and by every opening of the picker (fresh): in a tab open for days a new
+// TV never came, and an address DHCP gave to another device kept the old name. No answer: the list it had.
+const CLIENTS_MS = 5 * 60000;
+let clientsCache = null, clientsAt = 0, namesSent = "";
+async function unifiClients(fresh) {
+  if (clientsCache && !fresh && Date.now() - clientsAt < CLIENTS_MS) return clientsCache;
+  try { return await askClients(); } catch (e) { if (clientsCache) return clientsCache; throw e; }
+}
+async function askClients() {
   let res;
   // Outside UniFi this address may never answer: give up after a few seconds rather than wait forever.
   const ctl = typeof AbortController === "function" ? new AbortController() : null;
@@ -480,12 +497,15 @@ async function unifiClients() {
   finally { if (timer) clearTimeout(timer); }
   if (!res.ok) throw new Error(T("UniFi не отдал список клиентов (HTTP ") + res.status + ")");
   const data = (await res.json()).data || [];
-  clientsCache = data.filter((c) => c.ip).map((c) => ({ ip: c.ip, name: c.name || c.hostname || c.oui || c.mac, fixed: !!c.use_fixedip, mac: c.mac || "", vendor: c.oui || "" }))
+  clientsAt = Date.now();
+  const list = data.filter((c) => c.ip).map((c) => ({ ip: c.ip, name: c.name || c.hostname || c.oui || c.mac, fixed: !!c.use_fixedip, mac: c.mac || "", vendor: c.oui || "" }))
     .sort((a, b) => a.name.localeCompare(b.name, locale()));
+  if (JSON.stringify(list) !== JSON.stringify(clientsCache)) clientsCache = list;
   // 0.5.0: the router knows devices only by IP; the weekly summary in Telegram says their names
   const names = {};
   clientsCache.forEach((c) => { if (c.name) names[c.ip] = c.name; });
-  api("notify/names", { method: "POST", body: { names } }).catch(() => {});
+  const text = JSON.stringify(names);
+  if (text !== namesSent) { namesSent = text; api("notify/names", { method: "POST", body: { names } }).catch(() => { namesSent = ""; }); }
   return clientsCache;
 }
 // A checklist in a drawer above: pick from what the router knows instead of typing it from memory.
@@ -509,7 +529,7 @@ function devicesField(o, k, label, hint, key) {
     const btn = ev.currentTarget;
     let clients;
     if (!hold(btn)) return;
-    try { clients = await unifiClients(); } catch (e) { toast(plainError(e.message).text, "err"); release(btn); return; }
+    try { clients = await unifiClients(true); } catch (e) { toast(plainError(e.message).text, "err"); release(btn); return; }
     release(btn);
     const chosen = new Set((o[k] || []).map((v) => v.split("#")[0].trim()));
     picker(T("Клиенты UniFi"), T("Условие работает по IP-адресу: закрепите адрес устройства в UniFi (Fixed IP), иначе он может смениться."),

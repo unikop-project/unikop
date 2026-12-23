@@ -102,6 +102,14 @@ def scenarios():
             s["schedule"] = {"days": [(time.localtime(NOW).tm_wday + 1) % 7], "from": "09:00", "to": "18:00"}
     variant("schedule-off", schedule_off)
 
+    # 0.7.1: a patch with fields some protocols lack, over a subscription that has Shadowsocks, VLESS and Hysteria2
+    def patch(c):
+        for own in _section(c, "connection")["connections"]:
+            if own["type"] == "subscription":
+                own["patch"] = {"multiplex": {"enabled": True}, "packet_encoding": "xudp", "udp_over_tcp": False,
+                                "up_mbps": 50, "down_mbps": 100}
+    variant("subscription-patch", patch)
+
     # 0.5.2: «REALITY для новых серверов» on. Extended gets the option (in the outbound, and in the xhttp
     # link its own parser reads); the official sing-box must not get a field it refuses the config for.
     def reality_pq(c):

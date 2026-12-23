@@ -70,9 +70,18 @@ def _range(value, what):
 
 
 def _signature(value, what):
-    tags = re.findall(r"<\s*([a-z]+)[^>]*>", value)
-    if not tags or any(t not in SIGNATURE_TAGS for t in tags) or value.count("<") != value.count(">"):
+    tags = [t.split() or [""] for t in re.findall(r"<([^>]*)>", value)]
+    if not tags or any(t[0] not in SIGNATURE_TAGS for t in tags) or value.count("<") != value.count(">"):
         raise WgConfError(tr("%s: ожидается сигнатура вида <b 0xdeadbeef><r 4>") % what)
+    # 0.7.1: the core reads these only as it starts, dies on a bad one and takes the working VPN with it. It
+    # reads the first word after the name; c, t, d and ds take anything.
+    for tag in tags:
+        arg = tag[1] if len(tag) > 1 else ""
+        if tag[0] == "b" and not re.fullmatch(r"(0x)?([0-9A-Fa-f]{2})+", arg):
+            raise WgConfError(tr("%s: в <b …> нужно чётное число шестнадцатеричных цифр после 0x — скорее всего, строка "
+                                 "скопирована не целиком") % what)
+        if tag[0] in ("r", "rc", "rd", "dz") and not re.fullmatch(r"[+-]?[0-9]{1,18}", arg):
+            raise WgConfError(tr("%s: в <%s …> нужно число") % (what, tag[0]))
     return value
 
 

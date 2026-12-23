@@ -200,18 +200,39 @@ elif [ "$PROXY_GIVEN" = 1 ]; then
     "$APP.new/bin/unikop" source --proxy "$UNIKOP_PROXY" || die "$(t "неверный прокси (см. выше)" "a wrong proxy (see above)")"
 fi
 
-# The version from before stays as app.prev: the panel's «Вернуть предыдущую версию» goes back to it.
-rm -rf "$APP.prev"
-[ -d "$APP" ] && mv "$APP" "$APP.prev"
-mv "$APP.new" "$APP"
-
 # --- core ---------------------------------------------------------------------
 # sing-box-extended (1.14 with AmneziaWG and xhttp, in its own network namespace) is the core of a new
 # install; an existing choice is kept. The pinned build and its SHA-256 are in unikop/core.py (CORES),
 # the download is checked against them. Upstream sing-box 1.13 and sing-box-forkop are alternatives,
 # downloaded only when chosen (Settings → «Ядро» or `unikop core use NAME`).
+# 0.7.1: by the new code before it replaces the old one: a core that does not download leaves the old
+# version in place, and trying again does not push the last working one out of app.prev.
 say "$(t "ядро: проверяю" "core: checking")"
-"$APP/bin/unikop" core ensure || die "$(t "не удалось установить ядро (см. выше)" "could not install the core (see above)")"
+"$APP.new/bin/unikop" core ensure || die "$(t "не удалось установить ядро (см. выше)" "could not install the core (see above)")"
+
+# --- what the owner turned off (0.7.1) -------------------------------------------
+# An update leaves it off: *.disabled. Before 0.7.1 nothing was noted, but the manifest of the patched chunks
+# says that the panel and the card had been on once, so it is noted here, while the old version still tells
+# itself. From 0.7.1 on the manifest says nothing: what only did not work is tried again.
+if [ -f "$ROOT/config.json" ] && [ -f "$ROOT-ui/manifest.json" ] && [ -f "$APP/unikop/__init__.py" ]; then
+    case "$(sed -n 's/^__version__ = "\(.*\)".*/\1/p' "$APP/unikop/__init__.py")" in
+        0.[0-6].*|0.7.0*)
+            for x in web ui; do
+                [ -f "$ROOT/$x.enabled" ] || printf '1\n' > "$ROOT/$x.disabled"
+            done ;;
+    esac
+fi
+
+# --- the new code in place -----------------------------------------------------
+if diff -r -x __pycache__ "$APP" "$APP.new" >/dev/null 2>&1; then
+    # 0.7.1: the same code once more: app.prev keeps the version that was here before it
+    rm -rf "$APP.new"
+else
+    # The version from before stays as app.prev: the panel's «Вернуть предыдущую версию» goes back to it.
+    rm -rf "$APP.prev"
+    [ -d "$APP" ] && mv "$APP" "$APP.prev"
+    mv "$APP.new" "$APP"
+fi
 
 # --- units, config, keys ----------------------------------------------------
 "$APP/bin/unikop" install-units
@@ -220,11 +241,27 @@ say "$(t "ядро: проверяю" "core: checking")"
 # An update: the running panel API still has the old code loaded; give it the new one.
 systemctl try-restart unikop-api.service >/dev/null 2>&1 || true
 
+# 0.7.1: turn_on web|ui VALUE: the value of UNIKOP_WEB / UNIKOP_UI when given (it wins, and the next update must know)
+turn_on() {
+    case "$2" in
+        1) ;;
+        "") [ -f "$ROOT/$1.enabled" ] || [ ! -f "$ROOT/$1.disabled" ] ;;
+        *)
+            if [ -f "$ROOT/$1.enabled" ]; then
+                "$APP/bin/unikop" "$1" disable || true  # it is on: only saying that it is off would not be true
+            else
+                printf '1\n' > "$ROOT/$1.disabled"
+            fi
+            return 1 ;;
+    esac
+}
 PANEL_NOTE=""
-if [ "${UNIKOP_WEB:-1}" = 1 ]; then
+CARD=1
+turn_on ui "${UNIKOP_UI:-}" || CARD=0  # before the panel: UNIKOP_UI=0 counts without the panel too
+if turn_on web "${UNIKOP_WEB:-}"; then
     if "$APP/bin/unikop" web enable; then
         PANEL_NOTE="$(t "Панель: https://<IP шлюза>/proxy/network/unikop/ (вход под администратором UniFi)" "Panel: https://<gateway IP>/proxy/network/unikop/ (sign in as a UniFi administrator)")"
-        if [ "${UNIKOP_UI:-1}" = 1 ]; then
+        if [ "$CARD" = 1 ]; then
             if UI_OUT="$("$APP/bin/unikop" ui enable 2>&1)"; then
                 PANEL_NOTE="$PANEL_NOTE
 $(t "Встроено в UniFi: Settings → VPN → «Unikop». Один раз откройте https://<IP шлюза>/proxy/network/unikop/refresh
@@ -235,10 +272,15 @@ $(t "Встроено в UniFi: Settings → VPN → «Unikop». Один раз
 $(t "Встроить в меню UniFi не удалось" "Could not embed into the UniFi menu"): $UI_OUT
 $(t "Панель работает по прямой ссылке. Повторить: unikop ui enable" "The panel works by its direct link. To retry: unikop ui enable")"
             fi
+        else
+            PANEL_NOTE="$PANEL_NOTE
+$(t "Карточка «Unikop» не встроена в меню UniFi. Встроить: unikop ui enable" "The \"Unikop\" card is not embedded in the UniFi menu. To embed it: unikop ui enable")"
         fi
     else
         PANEL_NOTE="$(t "Панель не включилась (см. ошибку выше); ядро работает. Повторить: unikop web enable" "The panel was not enabled (see the error above); the core is running. To retry: unikop web enable")"
     fi
+else
+    PANEL_NOTE="$(t "Панель выключена. Включить: unikop web enable" "The panel is off. To turn it on: unikop web enable")"
 fi
 
 say ""

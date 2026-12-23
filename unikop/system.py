@@ -243,7 +243,14 @@ def _reload_or_restore(path, previous):
     run("nginx", "-s", "reload")
 
 
+def web_off_marker():
+    """0.7.1: the owner turned the panel off: install.sh leaves it off, as with uipatch.off_marker()."""
+    return os.path.join(core.P.root, "web.disabled")
+
+
 def nginx_enable():
+    if os.path.exists(web_off_marker()):
+        os.unlink(web_off_marker())
     if not os.path.isdir(os.path.dirname(NGINX_CONF)):
         raise UnikopError(tr("нет %s — UniFi OS ещё не запущена?") % os.path.dirname(NGINX_CONF))
     text = nginx_block()
@@ -259,6 +266,7 @@ def nginx_enable():
 def nginx_disable():
     if os.path.exists(web_marker()):
         os.unlink(web_marker())
+    write_atomic(web_off_marker(), "1\n", 0o600)
     if os.path.exists(NGINX_CONF):
         os.unlink(NGINX_CONF)
         run("nginx", "-s", "reload", check=False)

@@ -35,17 +35,38 @@ _templates = None
 
 def _compile(reverse=False):
     """Messages with placeholders as patterns: (literal prefix, regex, English with the same placeholders).
-    reverse: the English as the pattern and the Russian as the result."""
+    reverse: the English as the pattern and the Russian as the result. 0.7.1: the one with the most text of
+    its own first: «сервер %r» took every line that begins so and left its rest untranslated."""
     from .i18n_en import EN
     out = []
     for ru, en in EN.items():
         src, dst = (en, ru) if reverse else (ru, en)
-        parts = _PH.split(src.replace("%%", "\0"))
+        src = src.replace("%%", "\0")
+        parts = _PH.split(src)
         if len(parts) < 2:
             continue
-        rx = "(.+?)".join(re.escape(p.replace("\0", "%")) for p in parts)
-        out.append((parts[0].replace("\0", "%"), re.compile(rx + r"\Z", re.S), dst))
-    return out
+        rx = re.escape(parts[0].replace("\0", "%"))
+        for ph, p in zip(_PH.findall(src), parts[1:]):
+            rx += (r"(-?\d+)" if ph[-1] in "di" else "(.+?)") + re.escape(p.replace("\0", "%"))
+        out.append((len("".join(parts)), (parts[0].replace("\0", "%"), re.compile(rx + r"\Z", re.S), dst)))
+    return [t for _, t in sorted(out, key=lambda x: -x[0])]
+
+
+def _match(part, exact, templates):
+    """A message in the other language, or None. 0.7.1: so is the reason it ends with («…: %s», «… — %s»):
+    a message of the catalogue, all of which start small; a section's or a server's name stays as it is."""
+    if part in exact:
+        return exact[part]
+    for prefix, rx, dst in templates:
+        m = rx.match(part) if part.startswith(prefix) else None
+        if not m:
+            continue
+        vals = list(m.groups())
+        if m.end(len(vals)) == len(part) and vals[-1][:1].islower() and part[:m.start(len(vals))].endswith((": ", "— ")):
+            vals[-1] = _match(vals[-1], exact, templates) or vals[-1]
+        vals = iter(vals)
+        return _PH.sub(lambda _m: next(vals, ""), dst.replace("%%", "\0")).replace("\0", "%")
+    return None
 
 
 _ru_templates = None
@@ -65,15 +86,7 @@ def to_russian(text):
     exact = {v: k for k, v in EN.items()}
 
     def one(part):
-        if part in exact:
-            return exact[part]
-        for prefix, rx, ru in _ru_templates:
-            if part.startswith(prefix):
-                m = rx.match(part)
-                if m:
-                    vals = iter(m.groups())
-                    return _PH.sub(lambda _m: next(vals, ""), ru.replace("%%", "\0")).replace("\0", "%")
-        return None
+        return _match(part, exact, _ru_templates)
 
     whole = one(text)
     if whole is not None:
@@ -95,15 +108,7 @@ def translate_line(text):
         _templates = _compile()
 
     def one(part):
-        if part in EN:
-            return EN[part]
-        for prefix, rx, en in _templates:
-            if part.startswith(prefix):
-                m = rx.match(part)
-                if m:
-                    vals = iter(m.groups())
-                    return _PH.sub(lambda _m: next(vals, ""), en.replace("%%", "\0")).replace("\0", "%")
-        return None
+        return _match(part, EN, _templates)
 
     whole = one(text)
     if whole is not None:

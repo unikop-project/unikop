@@ -19,10 +19,10 @@ import re
 from urllib.parse import urlsplit
 
 from .formats import link_format, outbound_format
-from .links import (MASK_DETOUR, PQ_FINGERPRINTS, LinkError, check_forkop_link, link_summary, needs_forkop, parse_link,
-                    reality_pq_link)
-from .model import (ModelError, name_filter, normalize, parse_destinations, parse_devices,
-                    parse_hosts, parse_ports, parse_rename)
+from .links import (MASK_DETOUR, PQ_FINGERPRINTS, DeadServer, LinkError, check_forkop_link, link_summary, needs_forkop,
+                    parse_link, check_plugin_opts, reality_pq_link)
+from .model import (ModelError, duration_seconds, name_filter, normalize, parse_destinations, parse_devices,
+                    parse_hosts, parse_ports, parse_rename, re2_refused)
 from .wgconf import WgConfError, needs_forkop_core, parse_conf
 from .i18n import tr
 
@@ -69,6 +69,10 @@ MASK_TAG = "mask:"  # 0.5.4: the mask relay's SOCKS outbounds; ":" is in no sect
 
 class ConfigError(ValueError):
     pass
+
+
+class ListMissing(ConfigError):
+    """0.7.1: a section that must not leak has a list that was never downloaded (core.build may know why)."""
 
 
 def inbound_tag(entry_id):
@@ -171,8 +175,10 @@ def _forbidden_field(obj, trail=""):
     return None
 
 
-def check_outbound(ob, where):
-    """Refuse outbounds that would make the root core read local files or start programs."""
+def check_outbound(ob, where, plugin=True):
+    """Refuse outbounds that would make the root core read local files or start programs. plugin: 0.7.1, the
+    options of a Shadowsocks plugin too (links.check_plugin_opts); off only where the saved config is read,
+    which must open for the owner to take such an option out."""
     if not isinstance(ob, dict) or "type" not in ob:
         raise ConfigError(tr("%s: нужен объект outbound sing-box с полем type") % where)
     if ob["type"] not in JSON_OUTBOUND_TYPES:
@@ -182,18 +188,39 @@ def check_outbound(ob, where):
     if field:
         raise ConfigError(tr("%s: поле %s не разрешено — ядро не читает файлы и не запускает программы")
                           % (where, field))
+    for key, value in ob.items() if plugin else ():
+        if str(key).casefold() == "plugin_opts" and isinstance(value, str):  # Go matches names in any case
+            try:
+                check_plugin_opts(str(next((v for k, v in ob.items() if str(k).casefold() == "plugin"), ""))[:40], value)
+            except LinkError as exc:
+                raise ConfigError("%s: %s" % (where, exc))
     return ob
 
 
-def patch_outbound(ob, patch):
-    """Forkop's subscription JSON: nested objects are merged, null deletes, and tls/transport are
-    not added to protocols that have none (a patch for VLESS must not touch Shadowsocks)."""
+# 0.7.1: fields the core knows for some protocols only (checked with `sing-box check` of 1.14.10). One Hysteria2
+# server added by the provider got the «multiplex» meant for the others, and the core refused the whole config.
+PATCH_ONLY = {"multiplex": ("vless", "vmess", "trojan", "shadowsocks"), "packet_encoding": ("vless", "vmess"),
+              "udp_over_tcp": ("shadowsocks", "socks"), "flow": ("vless",),
+              **{k: ("hysteria", "hysteria2") for k in ("up_mbps", "down_mbps", "obfs", "server_ports", "hop_interval")},
+              **{k: ("tuic",) for k in ("congestion_control", "udp_relay_mode", "udp_over_stream", "zero_rtt_handshake")},
+              "security": ("vmess",), "alter_id": ("vmess",)}
+QUIC = ("hysteria", "hysteria2", "tuic")  # their TLS is QUIC's own: with uTLS or REALITY the core never connects
+
+
+def patch_outbound(ob, patch, nested=False):
+    """Forkop's subscription JSON: nested objects are merged, null deletes, and tls/transport and the
+    fields of PATCH_ONLY are not added to protocols that have none (a patch for VLESS must not touch
+    Shadowsocks)."""
     for key, value in (patch or {}).items():
+        if key == "tls" and isinstance(value, dict) and not nested and ob.get("type") in QUIC:
+            value = {k: v for k, v in value.items() if k not in ("utls", "reality") or v is None}
         if value is None:
             ob.pop(key, None)
         elif isinstance(value, dict) and isinstance(ob.get(key), dict):
-            patch_outbound(ob[key], value)
+            patch_outbound(ob[key], value, True)
         elif isinstance(value, dict) and key in ("tls", "transport") and key not in ob:
+            continue
+        elif not nested and key not in ob and ob.get("type") not in PATCH_ONLY.get(key, (ob.get("type"),)):
             continue
         else:
             ob[key] = copy.deepcopy(value)
@@ -311,6 +338,7 @@ class Built:
     def __init__(self, native=False, core="sing-box"):
         self.outbounds, self.endpoints, self.items, self.warnings = [], [], [], []
         self.tags = {"direct"}
+        self.unloaded = set()  # 0.7.1: sections with a subscription that has no servers now
         # The main core runs AWG and xhttp itself (sing-box-forkop, sing-box-extended): no sidecar.
         self.native = native or core in ("forkop", "extended")
         self.core = core
@@ -389,6 +417,7 @@ def build_members(s, b, subscription_links):
             links = subscription_links.get(subscription_key(s["name"], cname, c.get("shared")), [])
             if not links:
                 b.warnings.append(tr("%s: подписка ещё не загружена или пуста") % where)
+                b.unloaded.add(s["name"])
             for name, kind, payload in subscription_nodes(c, links, b.warnings, b.core):
                 name = unique(name)
                 tag = "%s/%s" % (s["name"], name)
@@ -411,6 +440,12 @@ def build_members(s, b, subscription_links):
                     link = check_forkop_link(link, bool(c.get("allow_insecure")), b.core)
                 else:
                     _, ob = parse_link(link, bool(c.get("allow_insecure")), b.core)
+            except DeadServer as exc:
+                # 0.7.1: built as 0.7.0 did, not left out: a section with this server alone keeps its «При сбое»
+                # and its alert, and the timer goes on rebuilding the config for all the others
+                _, ob = exc.built
+                b.warnings.append(tr("%s: %s — скорее всего, такой сервер не отвечает. Возьмите у провайдера новую "
+                                     "ссылку или уберите сервер из секции") % (where, exc))
             except LinkError as exc:
                 raise ConfigError("%s: %s" % (where, exc))
             b.formats[tag] = link_format(link)
@@ -464,11 +499,21 @@ def build_section_target(s, members, settings, b):
     ut_tag = None
     if ut_cfg.get("enabled"):
         keep = name_filter(ut_cfg.get("filter"))
-        chosen = [t for t, n in members if keep(n)] or tags
+        chosen = [t for t, n in members if keep(n)]
+        if not chosen:
+            f = ut_cfg.get("filter") or {}
+            # 0.7.1: said aloud: the provider renamed the servers, and the ones left out on purpose carry traffic.
+            # Not while a subscription has no servers (its own line says so), nor of a list nobody filled in.
+            if s["name"] not in b.unloaded and (f.get("mode") != "only" or f.get("include") or f.get("include_regex")):
+                b.warnings.append(tr("%s: под «Какие серверы участвуют» не подошёл ни один сервер — участвуют все. "
+                                     "Возможно, провайдер их переименовал: выберите серверы заново.") % (tr("секция %r") % s["name"]))
+            chosen = tags
         ut_tag = "ut:" + s["name"]
+        interval, idle = ut_cfg.get("interval") or "3m", ut_cfg.get("idle_timeout") or "30m"
+        if duration_seconds(idle) < duration_seconds(interval):
+            idle = interval  # 0.7.1: or the core exits at start («interval must be less or equal than idle_timeout»)
         ob = {"type": "urltest", "tag": ut_tag, "outbounds": chosen, "url": ut_cfg.get("url") or test_url,
-              "interval": ut_cfg.get("interval") or "3m", "tolerance": int(ut_cfg.get("tolerance", 50)),
-              "idle_timeout": ut_cfg.get("idle_timeout") or "30m"}
+              "interval": interval, "tolerance": int(ut_cfg.get("tolerance", 50)), "idle_timeout": idle}
         if ut_cfg.get("interrupt"):
             ob["interrupt_exist_connections"] = True
         b.outbounds.append(ob)
@@ -486,6 +531,11 @@ def build_section_target(s, members, settings, b):
             if g.get("urltest") and ut_tag and ut_tag not in order:
                 order.append(ut_tag)
             keep = name_filter(dict(g, mode="only" if mode == "only" else "except"))
+            # 0.7.1: by name, not by what the group got: a group above may have taken its servers
+            if mode == "only" and (g.get("include") or g.get("include_regex")) and s["name"] not in b.unloaded and \
+                    not any(keep(n) for _, n in members):
+                b.warnings.append(tr("%s: под группу «%s» не подошёл ни один сервер — возможно, провайдер их переименовал. "
+                                     "Выберите серверы группы заново.") % (tr("секция %r") % s["name"], g.get("name") or "?"))
             for t, n in members:
                 if t in assigned:
                     continue
@@ -498,6 +548,9 @@ def build_section_target(s, members, settings, b):
                     assigned.add(t)
         if not order:
             order = tags
+        if order == ["direct"] and any(g.get("mode", "only") != "direct" for g in groups):
+            b.warnings.append(tr("%s: в группах «По приоритету» не осталось серверов — трафик секции идёт напрямую")
+                              % (tr("секция %r") % s["name"]))
         fb_tag = "fb:" + s["name"]
         b.outbounds.append({"type": "selector", "tag": fb_tag, "outbounds": order, "default": order[0],
                             "interrupt_exist_connections": bool(fb_cfg.get("interrupt"))})
@@ -616,10 +669,17 @@ def build_dns(settings, section_targets, fakeip_rules=(), warnings=None):
         if not refuse:
             servers.append(dns_server(main[0], "dns-main", resolver, detour))
             final = "dns-main"
+            if servers[-1]["type"] in ("udp", "tcp") and "/" in str(main[0]).split("://")[-1].strip().rstrip("/"):
+                # 0.7.1: «1.1.1.1/dns-query» was meant as DoH and ran as plain DNS without a word
+                warnings.append(tr("DNS-сервер %r: запросы идут без шифрования, путь после адреса не действует. "
+                                   "Для DoH впишите адрес с https:// в начале.") % str(main[0]).strip())
     hosts = parse_hosts(settings.get("static_hosts", ""))
     if hosts:
         servers.append({"type": "hosts", "tag": "hosts", "predefined": hosts})
-        rules.append({"domain": sorted(hosts), "action": "route", "server": "hosts"})
+        # 0.7.1: the hosts server has addresses only and says «no such name» to HTTPS, SVCB or TXT, which a
+        # resolver may keep for the whole name: those get an empty answer, as with FakeIP below
+        rules.append({"domain": sorted(hosts), "query_type": ["A", "AAAA"], "action": "route", "server": "hosts"})
+        rules.append({"domain": sorted(hosts), "action": "predefined", "rcode": "NOERROR"})
     if settings.get("dns_mode") == "singbox":
         # devices' own queries now come here: local names still go to UniFi's resolver
         rules.append(dict(LOCAL_DNS, action="route", server="local"))
@@ -885,6 +945,17 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
                 raise ConfigError(tr("%s: неизвестная точка входа %r") % (where, e))
         inbound = [inbound_tag(e) for e in s.get("entries") or []]
         dest = parse_destinations(s.get("destinations", ""))
+        for rx in dest.get("domain_regex", []):
+            # 0.7.1: here, not in normalize: a section switched off with such a line loads today and must go on
+            if re2_refused(rx):
+                raise ConfigError(tr("%s: регулярное выражение %r — sing-box (RE2) не поддерживает %s") % (where, rx, re2_refused(rx)))
+            if not rx.isascii():
+                b.warnings.append(tr("%s: «regex:%s» может не сработать: в соединениях такие имена записаны как xn--…. "
+                                     "Впишите домен целиком или зону, например .рф") % (where, rx))
+        for word in dest.get("domain_keyword", []):
+            if not word.isascii():
+                b.warnings.append(tr("%s: «keyword:%s» не сработает: в соединениях такие имена записаны как xn--…. "
+                                     "Впишите домен целиком или зону, например .рф") % (where, word))
         sets, missing = [], []
         from .catalog import files as list_files, title as list_title
         missing_labels = []
@@ -900,13 +971,18 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
                 missing_labels.append(tr("набор правил"))
         strict = s["action"] == "block" or (s["action"] == "connection" and settings.get("on_failure", "direct") == "block")
         if missing and strict and strict_lists:
-            raise ConfigError(tr("%s: %s не скачан(ы), а без них секция не действует (%s) — применение отменено, "
+            raise ListMissing(tr("%s: %s не скачан(ы), а без них секция не действует (%s) — применение отменено, "
                                  "работает прежняя конфигурация. Проверьте загрузку списков или уберите их из секции.")
                               % (where, ", ".join(missing_labels),
                                  tr("блокировка") if s["action"] == "block" else tr("при сбое: блокировать")))
-        if missing and strict:
+        # 0.7.1: what the section still catches without those lists (its ports only narrow it)
+        rest = bool(dest or sets or s.get("all_traffic") or parse_devices(s.get("all_traffic_devices")))
+        if missing and strict and not rest:
             b.warnings.append(tr("%s: %s ещё не скачан(ы) — секция пока не действует, этот трафик идёт по секциям ниже "
                                  "(в итоге напрямую). Она заработает после загрузки списков.") % (where, ", ".join(missing_labels)))
+        elif missing and strict:
+            b.warnings.append(tr("%s: %s ещё не скачан(ы) — остальные условия секции работают, а этот трафик идёт по секциям "
+                                 "ниже (в итоге напрямую)") % (where, ", ".join(missing_labels)))
         elif missing:
             b.warnings.append(tr("%s: %s ещё не скачан(ы), секция работает без них") % (where, ", ".join(missing_labels)))
         ports, ranges = parse_ports(s.get("ports", ""))
@@ -948,7 +1024,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
                 for cond in ([names] if names else []) + ([{"rule_set": twins}] if twins else []):
                     cond["source_ip_cidr"] = devices or parse_devices(settings.get("dns_devices"))
                     fakeip_rules.append(cond)
-        elif missing and not strict:
+        elif missing and not strict and not rest:
             b.warnings.append(tr("%s: пропущена — кроме не скачанных списков условий нет") % where)
         whole = parse_devices(s.get("all_traffic_devices"))
         if whole:

@@ -79,11 +79,11 @@ const SVC_DONE = { start: "Служба запущена", stop: "Служба �
 async function serviceAction(action) {
   S.svcBusy = action; S.svcAsk = false; render();
   try {
-    S.status = await api("service", { method: "POST", body: { action } });
+    await setStatus(await api("service", { method: "POST", body: { action } }));
     toast(T(SVC_DONE[action]), action === "stop" ? "warn" : "ok");
   } catch (e) {
     toast(plainError(e.message).text, "err");
-    try { S.status = await api("status"); } catch (_) { /* the state stays as it was shown */ }
+    try { await setStatus(await api("status")); } catch (_) { /* the state stays as it was shown */ }
   }
   S.svcBusy = null;
   await loadRuntime();
@@ -150,9 +150,15 @@ function setupPoll() {
   let last = JSON.stringify(setupChecks()) + (S.status && S.status.service);
   let inFlight = false;
   return setInterval(async () => {
-    if (document.hidden || S.page !== "setup" || topDrawer() || inFlight) return;
+    if (document.hidden || S.page !== "setup" || topDrawer() || inFlight || linkExcused()) return;
     inFlight = true;
-    try { S.status = await api("status"); await loadRuntime(); } catch (_) { return; } finally { inFlight = false; }
+    const was = S.status;
+    try {
+      const st = await api("status");
+      // 0.7.1: as in beat(): this poll saw the check after «Применить» fail before acWatch did, and nobody showed it
+      if (S.status === was && !linkExcused()) await setStatus(st);
+      await loadRuntime();
+    } catch (_) { return; } finally { inFlight = false; }
     const now = JSON.stringify(setupChecks()) + S.status.service;
     if (now !== last) { last = now; render(); }
     else { const live = $("setup-live"); if (live) fill(live, setupLive()); }

@@ -8,6 +8,7 @@ import base64
 import binascii
 import json
 import re
+import uuid
 from urllib.parse import parse_qsl, unquote, urlsplit
 from .i18n import tr
 
@@ -20,6 +21,15 @@ class LinkError(ValueError):
         self.kind = kind
 
 
+class DeadServer(LinkError):
+    """0.7.1: the core takes this outbound, but such a server cannot answer. Refused where a link is added or
+    comes with a subscription. built: (name, outbound) as 0.7.0 built it, for a server saved by hand long ago:
+    refusing that one would stop every rebuild of the config (generator.build_members)."""
+    def __init__(self, message, built):
+        super().__init__(message)
+        self.built = built
+
+
 SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]{0,19}://")
 CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 # uTLS fingerprints sing-box knows; anything else fails `sing-box check` and with it the whole apply.
@@ -29,8 +39,9 @@ UTLS = {"chrome", "firefox", "edge", "safari", "360", "qq", "ios", "android", "r
 SS_AEAD = {"aes-128-gcm", "aes-192-gcm", "aes-256-gcm", "chacha20-ietf-poly1305", "xchacha20-ietf-poly1305"}
 SS_WEAK = {"none", "plain", "rc4-md5", "aes-128-ctr", "aes-192-ctr", "aes-256-ctr", "aes-128-cfb", "aes-192-cfb",
            "aes-256-cfb", "chacha20-ietf", "xchacha20"}
-VMESS_SECURITY = {"auto", "none", "zero", "aes-128-gcm", "chacha20-poly1305", "aes-128-ctr"}
+VMESS_SECURITY = {"auto", "none", "zero", "aes-128-gcm", "chacha20-poly1305"}
 REALITY_KEY = re.compile(r"^[A-Za-z0-9_-]{43}$")
+BAD_ESCAPE = re.compile(r"%(?![0-9A-Fa-f]{2})")  # 0.7.1: Go's URL parser refuses it, and the core with it the config
 # 0.5.4: the outbound of a server with Xray's TCP mask header-custom dials through the mask relay:
 # its "detour" is this prefix and the mask's spec, which generator.mask_detour turns into the relay's
 # SOCKS outbound. Left as it is (a caller that does not know it), the core refuses the config: never a
@@ -106,6 +117,17 @@ def _host_port(parts, scheme):
 
 def _name(parts, default):
     return unquote(parts.fragment).strip() or default
+
+
+def _clean(text):
+    """0.7.1: a name cut in the middle of an emoji leaves half of a surrogate pair, which no file can hold."""
+    return text.encode("utf-8", "replace").decode() if isinstance(text, str) else text
+
+
+def _check_path(path, scheme):
+    if BAD_ESCAPE.search(str(path or "")):
+        raise LinkError(tr("%s: в пути (path) после «%%» нет двух шестнадцатеричных цифр — ядро такой не примет, "
+                           "возьмите у провайдера новую ссылку") % scheme)
 
 
 def _check_insecure(q, allow_insecure, scheme):
@@ -308,6 +330,7 @@ def _set_transport(out, transport):
     speaks both picks h2 and the upgrade never happens. sing-box adds http/1.1 only when alpn is empty."""
     if not transport:
         return
+    _check_path(transport.get("path"), out["type"])
     out["transport"] = transport
     tls = out.get("tls") or {}
     if transport["type"] in ("ws", "httpupgrade") and tls.get("alpn"):
@@ -440,13 +463,19 @@ def parse_vmess(link, allow_insecure=False):
         raise LinkError(tr("vmess: поддерживается только формат v2rayN (base64 JSON)"))
     if not isinstance(v, dict):
         raise LinkError(tr("vmess: поддерживается только формат v2rayN (base64 JSON)"))
+    v = {k: _clean(x) for k, x in v.items() if x is not None}  # 0.7.1: null is a field left out, not the word «None»
     host = str(v.get("add", "")).strip()
     if not host:
         raise LinkError(tr("vmess: не указан адрес сервера"))
     port = _port(v.get("port"), "vmess")
+    # 0.7.1: "tls": true is TLS too; what is not known is refused below, not dialled without TLS
+    tls, dead = str(v.get("tls", "")).strip().lower(), None
+    tls = {"true": "tls", "1": "tls", "": "none", "false": "none", "0": "none", "no": "none", "off": "none"}.get(tls, tls)
+    if tls not in ("tls", "xtls", "none"):
+        dead, tls = tr("%s: security=%s не поддерживается") % ("vmess", tls[:20]), "none"
     q = {
         "type": str(v.get("net", "tcp")), "host": str(v.get("host", "")), "path": str(v.get("path", "")),
-        "headerType": str(v.get("type", "")), "security": "tls" if str(v.get("tls", "")) == "tls" else "none",
+        "headerType": str(v.get("type", "")), "security": tls,
         "sni": str(v.get("sni", "")), "alpn": str(v.get("alpn", "")), "fp": str(v.get("fp", "")),
         "allowInsecure": str(v.get("allowInsecure", v.get("skip-cert-verify", ""))),
     }
@@ -458,11 +487,20 @@ def parse_vmess(link, allow_insecure=False):
     if q["type"] == "grpc":
         q["serviceName"] = q["path"]
     insecure = _check_insecure(q, allow_insecure, "vmess")
+    if tls != "none" and str(v.get("tls")) != "tls":
+        try:
+            _apply_security({}, q, host, insecure, "vmess")
+            _transport(q, "vmess")
+        except LinkError as exc:  # 0.7.0 saw no TLS in "tls": true or "xtls", and built it without
+            dead, q["security"] = str(exc), "none"
     scy = str(v.get("scy", "") or "auto").lower()
     if scy not in VMESS_SECURITY:
         raise LinkError(tr("vmess: шифрование scy=%s не поддерживается sing-box") % scy[:24])
+    aid = _int(v.get("aid", 0) or 0, "vmess aid")
+    if abs(aid) >= 2 ** 31:  # 0.7.1: the core has no such number and would refuse the whole config
+        raise LinkError(tr("%s: нужно число, а не %r") % ("vmess aid", str(aid)[:20]))
     out = {"type": "vmess", "server": host, "server_port": port, "uuid": str(v.get("id", "")),
-           "security": scy, "alter_id": _int(v.get("aid", 0) or 0, "vmess aid"),
+           "security": scy, "alter_id": aid,
            "packet_encoding": "xudp"}
     if not out["uuid"]:
         raise LinkError(tr("vmess: не указан UUID"))
@@ -471,7 +509,10 @@ def parse_vmess(link, allow_insecure=False):
     transport = _transport(q, "vmess")
     _set_transport(out, transport)
     _set_mask(out, _finalmask(v.get("fm", v.get("finalmask")), "vmess"))
-    return str(v.get("ps", "")).strip() or host, out
+    name = str(v.get("ps", "")).strip() or host
+    if dead:
+        raise DeadServer(dead, (name, out))
+    return name, out
 
 
 def _ss2022_key(method, password):
@@ -498,7 +539,75 @@ def _ss2022_key(method, password):
     return ":".join(out)
 
 
+# 0.7.1: what a Shadowsocks link may say only of a server inside another transport or TLS. Anything else there
+# («tcp,udp», «none», «auto») says nothing of the kind and is passed over, as before.
+SS_TRANSPORTS = {"ws", "websocket", "grpc", "gun", "http", "h2", "httpupgrade", "xhttp", "splithttp", "kcp", "mkcp", "quic"}
 SS_PLUGINS = {"obfs-local": "obfs-local", "simple-obfs": "obfs-local", "v2ray-plugin": "v2ray-plugin"}
+
+
+def _plugin_args(opts):
+    """The core's own reading of plugin options (transport/sip003/args.go): k=v through «;», a backslash
+    escapes the next character — in a key too. The first of several values counts."""
+    out, key, word, i = {}, None, "", 0
+    while i < len(opts):
+        c = opts[i]
+        if c == "\\":
+            i += 1
+            if i == len(opts):
+                raise ValueError("\\")
+            word += opts[i]
+        elif c == "=" and key is None:
+            key, word = word, ""
+        elif c == ";":
+            out.setdefault(*((word, "1") if key is None else (key, word)))
+            key, word = None, ""
+        else:
+            word += c
+        i += 1
+    if key is not None or word:
+        out.setdefault(*((word, "1") if key is None else (key, word)))
+    if "" in out:
+        raise ValueError("=")
+    return out
+
+
+def _is_cert(text):
+    import ssl
+    try:
+        ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_verify_locations(cadata=base64.b64decode(text, validate=True))
+        return True
+    except (ValueError, ssl.SSLError):
+        return False
+
+
+def check_plugin_opts(plugin, opts):
+    """0.7.1: cert= of v2ray-plugin is a path the core, which runs as root, reads: a link or a provider could
+    have it read any file, print it in the error or read /dev/zero until the memory is gone. The rest is what
+    the core refuses, and with it the whole config; options it does not know it passes over, and so does this."""
+    bad = tr("плагин %s: параметр %s ядро не примет")
+    try:
+        args = _plugin_args(opts)
+    except ValueError as exc:
+        raise LinkError(bad % (plugin, "«%s»" % exc))
+    if "cert" in args:
+        raise LinkError(tr("плагин %s: cert= — путь к файлу на роутере, а ядро файлы не читает: уберите этот параметр")
+                        % plugin)
+    wrong = None
+    if plugin == "obfs-local":
+        if args.get("obfs", "http") not in ("http", "tls"):
+            wrong = "obfs"
+    elif plugin == "v2ray-plugin":
+        mode = args.get("mode", "websocket")
+        if mode not in ("websocket", "quic") or (mode == "quic" and "tls" not in args):
+            wrong = "mode"
+        elif mode == "websocket" and not re.fullmatch(r"[+-]?[0-9]{1,9}", args.get("mux", "1")):
+            wrong = "mux"
+        elif mode == "websocket" and BAD_ESCAPE.search(args.get("path", "")):
+            wrong = "path"
+        elif "tls" in args and "certRaw" in args and not _is_cert(args["certRaw"]):
+            wrong = "certRaw"
+    if wrong:
+        raise LinkError(bad % (plugin, "%s=%s" % (wrong, args.get(wrong, "")[:40])), kind=bad % (plugin, wrong))
 
 
 def parse_ss(link, allow_insecure=False):
@@ -526,16 +635,30 @@ def parse_ss(link, allow_insecure=False):
     q = _query(parts)
     host, port = _host_port(parts, "ss")
     out = {"type": "shadowsocks", "server": host, "server_port": port, "method": method.lower(), "password": password}
-    plugin = _first(q, "plugin")
+    plugin, dead = _first(q, "plugin"), None
     if plugin:
         pname, _, opts = plugin.partition(";")
         if pname not in SS_PLUGINS:
             raise LinkError(tr("ss: плагин %r не поддерживается") % pname)
         out["plugin"] = SS_PLUGINS[pname]
         if opts:
+            try:
+                check_plugin_opts(out["plugin"], opts)
+            except LinkError as exc:
+                raise LinkError("ss: %s" % exc, kind="ss: %s" % (exc.kind or exc))
             out["plugin_opts"] = opts
+    else:
+        # 0.7.1: Xray's Shadowsocks inside WebSocket or TLS; the core has only the plain one, and the server
+        # would never answer it
+        net, sec = _first(q, "type", "net", default="tcp").lower(), _first(q, "security", default="none").lower()
+        if net in SS_TRANSPORTS or _first(q, "headerType").lower() == "http":
+            dead = tr("%s: транспорт %r не поддерживается sing-box") % ("ss", net if net in SS_TRANSPORTS else "http")
+        elif sec in ("tls", "xtls", "reality"):
+            dead = tr("%s: security=%s не поддерживается") % ("ss", sec)
     if _truthy(_first(q, "uot", "udp-over-tcp")):
         out["udp_over_tcp"] = True
+    if dead:
+        raise DeadServer(dead, (name or host, out))
     return name or host, out
 
 
@@ -597,8 +720,9 @@ def parse_hysteria2(link, allow_insecure=False):
         out["server_ports"] = ranges
         hop = _first(q, "hop-interval", "hop_interval", "hopInterval")
         # sing-box takes one interval; Xray's "10-30" range becomes its lower bound
-        m = re.match(r"^\s*(\d+)\s*([smh]?)", hop)
-        if m:
+        m = re.match(r"^\s*([0-9]+)\s*([smh]?)", hop)
+        # 0.7.1: past what a Go duration holds the core refuses the config; without it, its own interval
+        if m and int(m.group(1)) * {"m": 60, "h": 3600}.get(m.group(2), 1) < 2 ** 63 // 10 ** 9:
             out["hop_interval"] = m.group(1) + (m.group(2) or "s")
     obfs = _first(q, "obfs").lower()
     if obfs and obfs != "none":
@@ -612,9 +736,11 @@ def parse_hysteria2(link, allow_insecure=False):
         val = _first(q, key)
         if val and field not in out:
             try:
-                out[field] = int(float(val.split()[0]))
-            except ValueError:
-                pass
+                mbps = int(float(val.split()[0]))
+            except (ValueError, OverflowError):  # 0.7.1: «inf» is an OverflowError
+                continue
+            if 0 <= mbps < 2 ** 31:  # 0.7.1: the core's int; a bigger one it refuses with the whole config
+                out[field] = mbps
     q.pop("fp", None)  # uTLS does not apply over QUIC
     out["tls"] = _tls(q, host, insecure, default_alpn=None, utls_default=False)
     return _name(parts, host), out
@@ -624,10 +750,14 @@ def parse_tuic(link, allow_insecure=False):
     parts = urlsplit(link)
     q = _query(parts)
     host, port = _host_port(parts, "tuic")
-    uuid = unquote(parts.username or "")
+    user = unquote(parts.username or "")
     password = unquote(parts.password or "")
-    if not uuid or not password:
+    if not user or not password:
         raise LinkError(tr("tuic: нужны UUID и пароль (tuic://uuid:password@host:port)"))
+    try:
+        user = str(uuid.UUID(user))
+    except ValueError:  # 0.7.1: the core takes nothing else here (VLESS and VMess it hashes) and refuses the config
+        raise LinkError(tr("tuic: в ссылке неверный UUID — возьмите у провайдера новую ссылку"))
     insecure = _check_insecure(q, allow_insecure, "tuic")
     cc = _first(q, "congestion_control", "congestion-control", default="bbr").lower()
     relay = _first(q, "udp_relay_mode", "udp-relay-mode", default="native").lower()
@@ -635,7 +765,7 @@ def parse_tuic(link, allow_insecure=False):
         raise LinkError(tr("tuic: congestion_control=%s не поддерживается") % cc[:20])
     if relay not in ("native", "quic"):
         raise LinkError(tr("tuic: udp_relay_mode=%s не поддерживается") % relay[:20])
-    out = {"type": "tuic", "server": host, "server_port": port, "uuid": uuid, "password": password,
+    out = {"type": "tuic", "server": host, "server_port": port, "uuid": user, "password": password,
            "congestion_control": cc, "udp_relay_mode": relay}
     q.pop("fp", None)
     tls = _tls(q, host, insecure, default_alpn=["h3"], utls_default=False)
@@ -656,6 +786,10 @@ PARSERS = {
 }
 
 
+# 0.7.1: ArithmeticError — a number like 1e400; RecursionError — brackets nested without end
+MALFORMED = (ValueError, TypeError, AttributeError, KeyError, IndexError, UnicodeError, ArithmeticError, RecursionError)
+
+
 def _guarded(fn):
     """Links come from subscriptions: whatever a malformed one makes the parsers trip over becomes a
     LinkError, so the node is skipped with a warning instead of failing the whole config."""
@@ -667,7 +801,7 @@ def _guarded(fn):
             return fn(*args, **kwargs)
         except LinkError:
             raise
-        except (ValueError, TypeError, AttributeError, KeyError, IndexError, UnicodeError) as exc:
+        except MALFORMED as exc:
             raise LinkError(tr("ссылка не разбирается: %s") % type(exc).__name__)
     return wrapper
 
@@ -732,12 +866,14 @@ _CANON = {"type", "net", "security", "insecure", "allowinsecure", "allow_insecur
           "publickey", "public_key", "sid", "shortid", "short_id", "flow", "encryption"}
 
 
-def _canonical_link(link, security, tls):
+def _canonical_link(link, security, tls, enc=""):
     from urllib.parse import quote
     base, hsep, frag = link.partition("#")
     head, _, query = base.partition("?")
     keep = [item for item in query.split("&") if item and unquote(item.partition("=")[0]).lower() not in _CANON]
     fields = [("type", "xhttp"), ("security", security)]
+    if enc:
+        fields.append(("encryption", enc))
     if tls:
         fields.append(("sni", tls.get("server_name", "")))
         if tls.get("alpn"):
@@ -781,6 +917,51 @@ def reality_pq_link(link):
 XHTTP_MODES = ("auto", "packet-up", "stream-up", "stream-one")
 
 
+# 0.7.1: the values of option/v2ray_transport.go (checkV2RayXHTTPBaseOptions)
+_XHTTP_PLACES = ("path", "cookie", "header", "query")
+XHTTP_VALUES = (("session_placement", "sessionPlacement", _XHTTP_PLACES), ("seq_placement", "seqPlacement", _XHTTP_PLACES),
+                ("x_padding_placement", "xPaddingPlacement", ("cookie", "header", "query", "queryInHeader")),
+                ("x_padding_method", "xPaddingMethod", ("repeat-x", "tokenish")),
+                ("uplink_data_placement", "uplinkDataPlacement", ("auto", "body", "cookie", "header")))
+
+
+def _xhttp_range(value):
+    """(from, to) as the core reads it: 5, "5", "1-5", {"from": 1, "to": 5}; zeros for what it passes over."""
+    if isinstance(value, dict):
+        return tuple(value.get(k) if isinstance(value.get(k), int) else 0 for k in ("from", "to"))
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value, value
+    m = re.fullmatch(r"\+?([0-9]{1,9})(?:-\+?([0-9]{1,9}))?", value) if isinstance(value, str) else None
+    if not m or (m.group(2) and int(m.group(1)) > int(m.group(2))):
+        return 0, 0
+    return int(m.group(1)), int(m.group(2) or m.group(1))
+
+
+def _check_xhttp_fields(fields, mode, scheme):
+    """0.7.1: one leg's settings, of extra or of its download. A field of a wrong type the core passes over."""
+    def get(obj, name, alias):
+        return obj[name] if name in obj else obj.get(alias)
+    wrong = None
+    for name, alias, known in XHTTP_VALUES:
+        value = get(fields, name, alias)
+        if isinstance(value, str) and value and (value not in known or (
+                name == "uplink_data_placement" and value in ("cookie", "header") and mode != "packet-up")):
+            wrong = "%s=%s" % (alias, value[:20])
+    if str(get(fields, "uplink_http_method", "uplinkHTTPMethod")).upper() == "GET" and mode != "packet-up":
+        wrong = "uplinkHTTPMethod=GET"
+    xmux = fields.get("xmux")
+    if isinstance(xmux, dict) and _xhttp_range(get(xmux, "max_connections", "maxConnections"))[1] > 0 \
+            and _xhttp_range(get(xmux, "max_concurrency", "maxConcurrency"))[1] > 0:
+        wrong = "xmux: maxConnections + maxConcurrency"
+    for name, alias, needed in (("x_padding_bytes", "xPaddingBytes", True),
+                                ("sc_max_each_post_bytes", "scMaxEachPostBytes", mode not in ("stream-one", "stream-up"))):
+        span = _xhttp_range(get(fields, name, alias))
+        if needed and span[1] and min(span) <= 0:
+            wrong = "%s=%s" % (alias, "%d-%d" % span)
+    if wrong:
+        raise LinkError(tr("%s: такие настройки xhttp ядро не примет: %s") % (scheme, wrong))
+
+
 def _check_xhttp_params(q, scheme):
     """0.5.2: what sing-box-extended's link parser refuses in mode= and extra= since 2.7.5 — and one refused
     link is a config that does not start (2.7.4 read past these). Its own rules: parser/link/vless.go and
@@ -807,6 +988,9 @@ def _check_xhttp_params(q, scheme):
             mode = fields["mode"]
     if mode and mode not in XHTTP_MODES:
         raise LinkError(tr("%s: режим xhttp mode=%s ядро не знает") % (scheme, mode[:20]))
+    if not q.get("path"):
+        _check_path(fields.get("path"), scheme)
+    _check_xhttp_fields(fields, mode, scheme)
     download = next((fields[k] for k in ("download_settings", "downloadSettings", "download") if fields.get(k) is not None), None)
     # The separate download leg (parser/link/xhttp.go): the plain mistakes, not every field of it
     bad = LinkError(tr("%s: в extra у xhttp неверные настройки download (downloadSettings)") % scheme)
@@ -836,6 +1020,16 @@ def _check_xhttp_params(q, scheme):
             raise bad
         if not reality.get("fingerprint"):  # «uTLS is required by reality client»
             raise bad
+    for part in (get("tls_settings", "tlsSettings"), reality):
+        fp = part.get("fingerprint") if isinstance(part, dict) else None
+        if isinstance(fp, str) and fp and fp not in UTLS:
+            raise LinkError(tr("отпечаток fp=%s не поддерживается sing-box") % fp[:20])
+    for leg in (download, get("xhttp_settings", "xhttpSettings") or get("splithttp_settings", "splithttpSettings")):
+        if isinstance(leg, dict):
+            if isinstance(leg.get("headers"), dict) and any(str(k).lower() == "host" for k in leg["headers"]):
+                raise bad
+            _check_path(leg.get("path"), scheme)
+            _check_xhttp_fields(leg, mode, scheme)
 
 
 @_guarded
@@ -859,7 +1053,9 @@ def check_forkop_link(link, allow_insecure=False, core=None):
     if not parts.username:
         raise LinkError(tr("%s: не указан UUID или пароль") % scheme)
     insecure = _check_insecure(q, allow_insecure, scheme)
-    _refuse_unsupported_security(q, scheme)
+    # 0.7.1: sing-box-extended speaks VLESS Encryption over xhttp as well as over TCP
+    enc = _refuse_unsupported_security(q, scheme, encryption_ok=core == "extended")
+    _check_path(_first(q, "path"), scheme)
     # 0.5.4: the core's own parser would drop it. 0.5.6: only a mask that changes the stream — a TCP one,
     # or a UDP/QUIC one with HTTP/3 (QUIC); an empty one is no reason to skip the server
     fm = _first(q, *MASK_PARAMS)
@@ -871,9 +1067,9 @@ def check_forkop_link(link, allow_insecure=False, core=None):
         _check_xhttp_params(q, scheme)
     out = {}
     security = _apply_security(out, q, host, insecure, scheme)
-    if security == "none":
+    if security == "none" and not enc:
         _check_plain(allow_insecure, scheme, "security=none")
-    return _canonical_link(link, security, out.get("tls"))
+    return _canonical_link(link, security, out.get("tls"), enc)
 
 
 @_guarded
@@ -928,8 +1124,9 @@ def _xray_query(stream):
     q = {"type": net, "security": sec}
     if sec == "tls":
         t = st.get("tlsSettings") or {}
+        alpn = t.get("alpn") or []  # 0.7.1: Xray takes a string with commas too
         q.update(sni=t.get("serverName", ""), fp=t.get("fingerprint", ""),
-                 alpn=",".join(t.get("alpn") or []))
+                 alpn=alpn if isinstance(alpn, str) else ",".join(alpn))
         if t.get("allowInsecure"):
             q["allowInsecure"] = "1"
         # 0.5.4: under the names of the share link, so they are refused as there, not dropped
@@ -961,8 +1158,11 @@ def _xray_query(stream):
     elif net in ("xhttp", "splithttp"):
         x = st.get("xhttpSettings") or st.get("splithttpSettings") or {}
         q.update(path=x.get("path", ""), host=x.get("host", ""), mode=x.get("mode", ""))
-        if x.get("extra"):
-            q["extra"] = json.dumps(x["extra"], separators=(",", ":"), ensure_ascii=False)
+        extra = x.get("extra")
+        if extra is None:  # 0.7.1: Xray takes the same settings right here too; an extra replaces them all
+            extra = {k: v for k, v in x.items() if k not in ("path", "host", "mode", "extra") and v not in (None, "", {}, [])}
+        if extra:
+            q["extra"] = json.dumps(extra, separators=(",", ":"), ensure_ascii=False)
     elif net in ("h2", "http"):
         h = st.get("httpSettings") or {}
         hosts = h.get("host") or []
@@ -990,10 +1190,11 @@ def _xray_outbound_link(ob, name):
             raise LinkError(tr("%s: в конфиге Xray нет адреса, порта или id") % proto)
         if proto == "vmess":
             q = dict(parse_qsl(_xray_query(stream)))
+            sec = q.get("security", "none")  # 0.7.1: REALITY is refused by the link's parser, not lost here
             v = {"v": "2", "ps": name, "add": host, "port": str(port), "id": uid, "aid": str(user.get("alterId", 0)),
                  "scy": user.get("security", "auto"), "net": q.get("type", "tcp"), "type": q.get("headerType", ""),
                  "host": q.get("host", ""), "path": q.get("path") or q.get("serviceName", ""),
-                 "tls": "tls" if q.get("security") == "tls" else "", "sni": q.get("sni", ""),
+                 "tls": "" if sec == "none" else sec, "sni": q.get("sni", ""),
                  "alpn": q.get("alpn", ""), "fp": q.get("fp", "")}
             for key in REFUSED_PARAMS + ("fm",):  # 0.5.4: for the parser to keep or refuse, not dropped here
                 if q.get(key):
@@ -1019,7 +1220,9 @@ def _xray_outbound_link(ob, name):
             raise LinkError(tr("shadowsocks: в конфиге Xray нет адреса, порта, метода или пароля"))
         user = base64.urlsafe_b64encode(("%s:%s" % (srv["method"], srv["password"])).encode()).decode().rstrip("=")
         # 0.5.4: a mask or a dialerProxy goes along, for parse_link to refuse with its reason
-        q = {k: v for k, v in parse_qsl(_xray_query(stream)) if k in ("fm",) + REFUSED_PARAMS}
+        # 0.7.1: so does a transport or TLS of its own
+        q = {k: v for k, v in parse_qsl(_xray_query(stream)) if k in ("fm",) + REFUSED_PARAMS
+             or (k in ("type", "security", "headerType") and v not in ("tcp", "raw", "none"))}
         from urllib.parse import urlencode
         return "ss://%s@%s:%s%s%s" % (user, _xray_host(srv["address"]), srv["port"],
                                       "?" + urlencode(q) if q else "", frag)
@@ -1058,17 +1261,20 @@ def xray_configs_to_links(data):
     for i, cfg in enumerate(configs, 1):
         if not isinstance(cfg, dict):
             continue
-        obs = [o for o in cfg.get("outbounds") or [] if isinstance(o, dict)
-               and str(o.get("protocol", "")).lower() in XRAY_PROXY]
-        if not obs:
-            errors.append(tr("конфиг Xray №%d без поддерживаемого сервера") % i)
-            continue
-        ob = _freedom_dialer_dropped(next((o for o in obs if o.get("tag") == "proxy"), obs[0]), cfg)
-        name = str(cfg.get("remarks") or ob.get("tag") or "").strip() or "server-%d" % i
+        name = "server-%d" % i
         try:
-            links.append(_xray_outbound_link(ob, name))
+            obs = [o for o in cfg.get("outbounds") or [] if isinstance(o, dict)
+                   and str(o.get("protocol", "")).lower() in XRAY_PROXY]
+            if not obs:
+                errors.append(tr("конфиг Xray №%d без поддерживаемого сервера") % i)
+                continue
+            ob = next((o for o in obs if o.get("tag") == "proxy"), obs[0])
+            name = _clean(str(cfg.get("remarks") or ob.get("tag") or "")).strip() or name
+            links.append(_xray_outbound_link(_freedom_dialer_dropped(ob, cfg), name))
         except LinkError as e:
             errors.append("%s: %s" % (name[:40], e))
+        except MALFORMED as e:  # 0.7.1: one broken config is one server less, not the whole subscription
+            errors.append(tr("%s: конфиг этого сервера не разбирается (%s)") % (name[:40], type(e).__name__))
     return links, errors
 
 
@@ -1077,7 +1283,7 @@ def _xray_json(text):
         return None
     try:
         data = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     first = data[0] if isinstance(data, list) and data else data
     return data if isinstance(first, dict) and isinstance(first.get("outbounds"), list) else None
@@ -1132,7 +1338,9 @@ def app_link_url(text):
                            "обычную ссылку https://"), "crypt")
     parts = urlsplit(t)
     name = unquote(parts.fragment or "")
-    for key, value in parse_qsl(parts.query, keep_blank_values=True):
+    # 0.7.1: an address right after the verb is the subscription's, whatever url= of its own it carries (a converter)
+    first = re.search(r"https?(://|%3A%2F%2F)", rest.split("?", 1)[0], re.I)
+    for key, value in [] if first else parse_qsl(parts.query, keep_blank_values=True):
         if key.lower() in ("url", "config", "remote", "sub", "link") and re.match(r"^https?://", value, re.I):
             return value.strip(), name
     # the address follows the verb: happ://add/https://… (sometimes percent-encoded)

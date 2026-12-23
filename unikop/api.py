@@ -13,6 +13,7 @@ import json
 import os
 import socketserver
 import sys
+import threading
 import time
 import traceback
 import urllib.parse
@@ -25,6 +26,8 @@ from .wgconf import WgConfError, needs_forkop_core, parse_conf
 from .i18n import LANGUAGES, set_language, tr
 
 MAX_BODY = 512 * 1024
+_core_job = threading.Lock()  # 0.7.1: one download or switch of the core at a time (h_post_core)
+_core_failed = None  # why the last one failed: its request may have been given up by nginx long before
 UPLOAD_PATH = "/api/update/upload"  # the one call with a raw body: an archive for update.upload()
 ADMIN_ROLES = ("owner", "super_admin", "admin")
 PANEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "panel", "index.html")
@@ -249,11 +252,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send(200, {"ok": True})
 
     def h_get_state(self, rest):
+        # 0.7.1: a config.json with a typo was shown as an empty one, and saving over it lost every section:
+        # the panel now gets what runs, and why the file is not what it sees.
+        broken = None
         try:
             cfg = core.load_config()
-        except UnikopError:
+        except UnikopError as exc:
             from .model import normalize
-            cfg = normalize(dict(core.DEFAULT_CONFIG))
+            broken = str(exc) if os.path.exists(core.P.config) else None
+            cfg = broken and core.applied_config() or normalize(dict(core.DEFAULT_CONFIG))
         cores = [{"name": n, "title": c["title"], "installed": os.access(core.core_path(n), os.X_OK)}
                  for n, c in core.CORES.items()]
         from . import catalog
@@ -265,9 +272,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         # applied: what runs now, so the panel can tell saved-but-not-running edits from the running config.
         from .update import build_info
         self.send(200, {"version": __version__, "build": build_info(), "config": cfg, "revision": core.config_revision(),
-                        "applied": core.applied_config(),
+                        "config_error": broken, "applied": core.applied_config(),
                         "status": core.status(), "lists": lists, "list_sources": sources,
-                        "core": {"current": core.current_core(), "available": cores}})
+                        "core": {"current": core.current_core(), "available": cores, "busy": _core_job.locked(),
+                                 "failed": _core_failed}})
 
     def h_get_ui(self, rest):
         from . import uipatch
@@ -501,7 +509,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         name = str(self.body().get("name", ""))
         if name not in core.CORES:
             raise UnikopError(tr("неизвестное ядро %r") % name)
-        self.send(200, core.use_core(name, log=lambda *_: None))
+        # 0.7.1: ~35 MB over a slow line take longer than nginx waits (120 s): the work goes on after its 504,
+        # the panel follows it by core.busy and core.failed of /api/state.
+        global _core_failed
+        if not _core_job.acquire(blocking=False):
+            raise UnikopError(tr("ядро уже скачивается — подождите, пока оно установится"))
+        try:
+            _core_failed = None
+            res = core.use_core(name, log=lambda *_: None)
+        except Exception as exc:
+            _core_failed = str(exc) or exc.__class__.__name__
+            raise
+        finally:
+            _core_job.release()
+        self.send(200, res)
 
     def h_post_parse_wg(self, rest):
         try:
@@ -527,9 +548,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
             sys.stderr.write("api: %s\n" % error)
         self.send(200, {"language": lang})
 
+    def spare_broken(self, body):
+        """0.7.1: a config.json that cannot be read is replaced only when asked for by name
+        ({"replace_broken": true}), never by a save that knew nothing of it. A stale base gets its 409 first."""
+        if body.get("replace_broken") is True or body.get("base") not in (None, core.config_revision()):
+            return
+        broken = core.config_error()
+        if broken:
+            raise UnikopError(tr("Не сохранено: файл настроек на роутере не читается, и запись стёрла бы его. "
+                                 "Обновите страницу панели: она предложит, что делать. %s") % broken)
+
     def h_put_config(self, rest):
-        """The config itself, or {"config": …, "base": revision}: refused (409) if config.json changed since."""
+        """The config itself, or {"config": …, "base": revision}: refused (409) if config.json changed since,
+        and (400) while it cannot be read, without "replace_broken": true (spare_broken)."""
         body = self.body()
+        self.spare_broken(body if isinstance(body, dict) else {})
         if isinstance(body, dict) and "config" in body and "base" in body:
             warnings = core.save_config(body["config"], base=body["base"])
         else:
@@ -540,12 +573,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         """{"config": draft, "base": revision}: save and apply in one step (409 if config.json changed
         since the panel loaded it). Without "config": apply what is saved, with the same check if "base"."""
         body = self.body()
+        if body.get("config") is not None:
+            self.spare_broken(body)
         # 0.4.7: what works before the apply, to tell afterwards whether the apply broke it.
-        before = applycheck.probe()
+        before = applycheck.baseline()
         res = core.save_and_apply(body.get("config"), base=body.get("base"),
                                   force_subs=bool(body.get("refresh")), log=lambda *_: None)
-        if res.get("snapshot") and core.service_state() == "active":
-            applycheck.start(before, res["snapshot"], core.applied_revision())
+        if applycheck.begin(before, res):
             res["apply_check"] = applycheck.shown()
         self.send(200, res)
 
@@ -595,7 +629,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise UnikopError(tr("нет подписки %r — сохраните конфигурацию") % key)
         with core.locked():
             _, warnings, changed = core.refresh_subscriptions(cfg, True, only=key)
-        self.send(200, {"warnings": warnings, "changed": changed,
+        self.send(200, {"warnings": warnings, "changed": changed, "auto": core.timer_takes(cfg, key),
                         "info": core.subscription_info(cfg).get(key)})
 
     def h_get_runtime(self, rest):
