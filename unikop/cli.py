@@ -62,6 +62,8 @@ def cmd_status(args):
                             if system.nginx_present() else tr("выключена (unikop web enable)")))
     if st["service"] != "active":
         return
+    from . import bypass
+    warn_all(bypass.text(i) for i in st["bypass"])
     try:
         rt = core.runtime()
     except UnikopError as exc:
@@ -191,6 +193,8 @@ def cmd_maint(args):
     if core.service_state() == "active":
         _maint_step(lambda: core.health_tick() and None)
         _maint_step(core.dns_health_tick)
+        from . import bypass
+        _maint_step(bypass.ensure)  # 0.8.0: which sections go past the VPN, if an older version applied this
     _maint_step(core.schedule_tick)  # 0.5.0: a section's schedule opened or closed its window
     _maint_step(_notify_tick)  # 0.4.8: Telegram, on a change of what the steps above found
     if os.path.exists(core.stopped_path()):

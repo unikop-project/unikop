@@ -273,7 +273,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         from .update import build_info
         self.send(200, {"version": __version__, "build": build_info(), "config": cfg, "revision": core.config_revision(),
                         "config_error": broken, "applied": core.applied_config(),
-                        "status": core.status(), "lists": lists, "list_sources": sources,
+                        "status": self._status(), "lists": lists, "list_sources": sources,
                         "core": {"current": core.current_core(), "available": cores, "busy": _core_job.locked(),
                                  "failed": _core_failed}})
 
@@ -497,9 +497,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.fail(404, tr("не найдено"))
         self.send(200, core.update_lists(log=lambda *_: None))
 
+    def _status(self):
+        """core.status() and, 0.8.0, how much went past the VPN today: {section: bytes}."""
+        st, hist = core.status(), getattr(self.server, "history", None)
+        from .notify import bypass_by_section
+        got = hist.bypass_today() if hist is not None and hasattr(hist, "bypass_today") else {}
+        st["bypass_today"] = bypass_by_section(got) if got else {}
+        return st
+
     def h_get_status(self, rest):
         """Service state, entries and their VPN Client tunnels: what the setup guide polls."""
-        self.send(200, core.status())
+        self.send(200, self._status())
 
     def h_post_service(self, rest):
         """{"action": "start" | "stop" | "restart"}: the core only; answers with the new status."""

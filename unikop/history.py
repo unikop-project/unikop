@@ -10,7 +10,8 @@ closes between two reads is not seen: the numbers are a lower bound, as in any s
 
 Days (0.5.0): the same bytes summed per local day, per device and per target: the weekly summary in
 Telegram reads them from run/history.json. 0.6.0: 35 of them, and the last 48 hours the same way: the
-bot's month and day. The delay of a section's only server (no group, so no series) is kept in "singles".
+bot's month and day. 0.8.0: "bypass" of each: of those bytes, what was for a section with servers and went
+past the VPN. The delay of a section's only server (no group, so no series) is kept in "singles".
 
 Connection log: a connection that was open at one read and gone at the next is kept, with its
 start, end, addresses and bytes (the last 1000). Errors come from the core's log stream (warnings
@@ -69,6 +70,7 @@ class History:
         self.errors = []   # {"ts", "level", "text", "source", "host", "port", "outbound"}, oldest first
         self.cleared_at = None  # when the journal was last cleared from the panel
         self.idle_minutes = IDLE_DEFAULT
+        self.bare, self.bare_rules, self.chosen = [], {}, set()  # 0.8.0: see note_bare
         self.load()
 
     def load(self):
@@ -163,6 +165,47 @@ class History:
             return target.lower().replace("reject", "block") + "|" + str(conn.get("rule") or "")[:160]
         return target
 
+    def note_bare(self):
+        """0.8.0: the sections with no server at all: the core sends their traffic straight out by a rule that
+        names no section. And those whose first step is «Напрямую»: that is the owner's choice, not a way past
+        the VPN. Looked up once a minute."""
+        from . import bypass
+        if not bypass.known():
+            return  # an apply is under way: what was known holds
+        names, secs = bypass.bare(), (core.applied_config() or {}).get("sections") or []
+        chosen = {"fb:" + s["name"] for s in secs if (s.get("fallback") or {}).get("enabled")
+                  and (s["fallback"].get("groups") or [{}])[0].get("mode") == "direct"}
+        secs = [dict(s, action="bypass", _bare=s["name"] in names) for s in secs
+                if s["name"] in names or s.get("action") == "bypass"] if names else []
+        with self.lock:
+            self.chosen = chosen
+            if secs != self.bare:
+                self.bare, self.bare_rules = secs, {}
+
+    def bypassed(self, conn, key):
+        """0.8.0: the target a connection went past the VPN under: it was for a section with servers, and left
+        straight to the provider (a silent server, the step «Напрямую», no servers). None for the others."""
+        if not key.startswith(("direct|", "block|")):
+            past = str(conn["chains"][0]).lower() == "direct" and (key[3:] if key.startswith("fo:") else key) not in self.chosen
+            return key if past else None
+        if not self.bare or key.startswith("block|"):
+            return None
+        rule = str(conn.get("rule") or "")
+        if rule not in self.bare_rules:
+            from .notify import _rule_section
+            if len(self.bare_rules) > 500:
+                self.bare_rules = {}
+            sec = _rule_section(rule, False, self.bare)
+            self.bare_rules[rule] = "s:" + sec["name"] if sec and sec["_bare"] else None
+        return self.bare_rules[rule]
+
+    def bypass_today(self, now=None):
+        """{target: bytes} that went past the VPN since midnight, up to the last finished minute."""
+        day = time.strftime("%Y-%m-%d", time.localtime(now if now is not None else time.time()))
+        with self.lock:
+            got = (self.days.get(day) or {}).get("bypass")
+            return dict(got) if isinstance(got, dict) else {}
+
     def record_traffic(self, conns, now=None):
         """conns: the Clash API /connections "connections" list."""
         ts = int(now if now is not None else time.time())
@@ -193,11 +236,14 @@ class History:
                     m[2] += 1
                 if first or not ip or not (du or dd):
                     continue
-                b = self.bucket.setdefault(ip, [0, 0, {}, {}])
+                b = self.bucket.setdefault(ip, [0, 0, {}, {}, {}])
                 b[0] += du
                 b[1] += dd
                 key = self.target_of(c)
                 b[2][key] = b[2].get(key, 0) + du + dd
+                past = self.bypassed(c, key)
+                if past:
+                    b[4][past] = b[4].get(past, 0) + du + dd
                 host = meta.get("host") or meta.get("destinationIP") or ""
                 if host:
                     b[3][host] = b[3].get(host, 0) + du + dd
@@ -220,13 +266,16 @@ class History:
         day = self.days.setdefault(time.strftime("%Y-%m-%d", lt), {"devices": {}, "targets": {}})
         # 0.6.0: by the local clock: some zones are half an hour off
         hour = self.hours.setdefault(str(int(minute) - lt.tm_min * 60), {"devices": {}, "targets": {}})
-        for ip, (up, down, targets, hosts) in self.bucket.items():
+        for ip, (up, down, targets, hosts, past) in self.bucket.items():
             for total in (day, hour):
                 d = total["devices"].setdefault(ip, [0, 0])
                 d[0] += up
                 d[1] += down
                 for k, n in targets.items():
                     total["targets"][k] = total["targets"].get(k, 0) + n
+                for k, n in past.items():
+                    was = total["bypass"] = total["bypass"] if isinstance(total.get("bypass"), dict) else {}
+                    was[k] = was.get(k, 0) + n
             cl = self.clients.setdefault(ip, {"series": [], "hosts": {}})
             cl["series"].append([minute, up, down, targets])
             for host, n in hosts.items():
@@ -450,6 +499,7 @@ class History:
                     if n % (INTERVAL // TRAFFIC_EVERY) == 0:
                         time.tzset()  # 0.7.1: the console's time zone may have changed: days and hours follow it
                         self.tick()
+                        self.note_bare()
                     self.tick_traffic()
                 except Exception as exc:  # a full disk or odd Clash reply must not freeze the chart for good
                     print("history: %s" % exc, file=sys.stderr)

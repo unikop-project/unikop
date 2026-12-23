@@ -82,9 +82,19 @@ jobs:
         run: python tools/singbox-check.py
 
   panel:
-    name: Panel smoke (browser)
+    name: Panel smoke (browser, ${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: 1
+            suites: smoke ux v047 v048 v050 v052 v056 v057
+          - part: 2
+            suites: v059 v0510 v0511 v060 v070 a11y layout logic
+          - part: 3
+            suites: v071_api v071_core v071_health v071_links v071_panela v071_panelb v071_telegram v080
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -101,29 +111,7 @@ jobs:
         run: |
           python tests/dev_server.py 8800 > dev_server.log 2>&1 &
           for i in $(seq 30); do curl -fs -o /dev/null http://127.0.0.1:8800/ && break; sleep 1; done
-          node tests/e2e/smoke.js http://127.0.0.1:8800/
-          node tests/e2e/ux.js http://127.0.0.1:8800/
-          node tests/e2e/v047.js http://127.0.0.1:8800/
-          node tests/e2e/v048.js http://127.0.0.1:8800/
-          node tests/e2e/v050.js http://127.0.0.1:8800/
-          node tests/e2e/v052.js http://127.0.0.1:8800/
-          node tests/e2e/v056.js http://127.0.0.1:8800/
-          node tests/e2e/v057.js http://127.0.0.1:8800/
-          node tests/e2e/v059.js http://127.0.0.1:8800/
-          node tests/e2e/v0510.js
-          node tests/e2e/v0511.js http://127.0.0.1:8800/
-          node tests/e2e/v060.js http://127.0.0.1:8800/
-          node tests/e2e/v070.js http://127.0.0.1:8800/
-          node tests/e2e/v071_api.js http://127.0.0.1:8800/
-          node tests/e2e/v071_core.js http://127.0.0.1:8800/
-          node tests/e2e/v071_health.js http://127.0.0.1:8800/
-          node tests/e2e/v071_links.js http://127.0.0.1:8800/
-          node tests/e2e/v071_panela.js http://127.0.0.1:8800/
-          node tests/e2e/v071_panelb.js http://127.0.0.1:8800/
-          node tests/e2e/v071_telegram.js http://127.0.0.1:8800/
-          node tests/e2e/a11y.js http://127.0.0.1:8800/
-          node tests/e2e/layout.js http://127.0.0.1:8800/
-          node tests/e2e/logic.js http://127.0.0.1:8800/
+          for x in ${{ matrix.suites }}; do echo "== $x"; node tests/e2e/$x.js http://127.0.0.1:8800/; done
       - name: Dev server log
         if: failure()
         run: cat dev_server.log

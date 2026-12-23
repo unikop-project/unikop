@@ -2265,6 +2265,8 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
             raise UnikopError(msg)
         os.replace(applied_path() + ".new", applied_path())
         note_subs_applied(meta["subs"])
+        from . import bypass
+        bypass.note(meta.get("bypass") or [], now, meta.get("through"))
         try:
             write_atomic(schedule_path(), json.dumps(scheduled_on(cfg, now), ensure_ascii=False))
         except OSError:
@@ -2603,6 +2605,8 @@ def status():
     out["dns_suspended"] = out["dns_redirect"] and dns_suspended()
     # 0.7.1: «Не переключать»: the devices stay on a DNS that does not answer
     out["dns_failing"] = state == "active" and out["dns_redirect"] and not out["dns_suspended"] and dns_health() == "down"
+    from . import bypass
+    out["bypass"] = bypass.current() if state == "active" else []
     from .fixes import direct_until
     out["direct_until"] = direct_until() if state == "active" else None
     from .applycheck import shown
@@ -3275,12 +3279,20 @@ def health_tick(now=None, probe=None, log=print, url=None):
         if choice and choice != p.get("now") and _try_select(tag, choice, events):
             events.append(tr("%s: переключение %s → %s") % (tag[3:], p.get("now"), choice))
             p["now"] = choice
+        # 0.8.0: the step «Напрямую» is on while servers stand above it (bypass.py says so)
+        if p.get("now") == "direct" and order and order[0] != "direct":
+            state[tag].setdefault("direct_since", now)
+        else:
+            state[tag].pop("direct_since", None)
+    # 0.8.0: a section on its step «Напрямую» does what it is set up to: sent direct once more, it was said to
+    # have its server back as soon as a check went through that step
+    on_step = {t for t in targets if t.startswith("fb:") and (state.get(t) or {}).get("direct_since")}
     for tag, p in proxies.items():
         if not tag.startswith("fo:"):
             continue
         target = tag[3:]
         st = state.setdefault(tag, {"fails": 0, "mode": "target", "since": now})
-        alive = targets[target]
+        alive = targets[target] or target in on_step
         current = p.get("now")
         if alive:
             st["fails"] = 0
@@ -3300,7 +3312,7 @@ def health_tick(now=None, probe=None, log=print, url=None):
                 events.append(tr("%s не отвечает — его секции временно идут напрямую") % target)
     for target in watched:
         st = state.setdefault(WATCH_PREFIX + target, {"fails": 0, "mode": "target", "since": now})
-        if targets[target]:
+        if targets[target] or target in on_step:
             st["fails"], st["ok"] = 0, st.get("ok", 0) + 1
             if st.get("mode") == "down" and st["ok"] >= OKS_TO_RETURN:
                 st.update(mode="target", since=now)
@@ -3333,9 +3345,13 @@ def reset_failover():
         if tag.startswith("fo:"):
             if p.get("now") == "direct":
                 _try_select(tag, tag[3:], [])
-            state.pop(tag, None)
-    for tag in [t for t in state if t.startswith(WATCH_PREFIX)]:
-        state.pop(tag, None)  # 0.5.0: a new config: its servers are checked afresh
+        elif tag.startswith("fb:") and isinstance(state.get(tag), dict) and \
+                (p.get("now") != "direct" or (p.get("all") or ["direct"])[0] == "direct"):
+            state[tag].pop("direct_since", None)  # 0.8.0: off its step «Напрямую», or the owner put it first
+    # 0.5.0: a new config: its servers are checked afresh. 0.8.0: those it does not have are forgotten too: of a
+    # section closed by its schedule «не отвечает» was said
+    for tag in [t for t in state if t.startswith(("fo:", WATCH_PREFIX))]:
+        state.pop(tag, None)
     try:
         write_atomic(health_path(), json.dumps(state), 0o600)
     except OSError:
@@ -3369,6 +3385,9 @@ def failover_health():
                 out[name] = "down"
             elif isinstance(v.get("ok"), int) and v["ok"] >= 1:
                 out[name] = "up"
+    for k, v in (state.items() if isinstance(state, dict) else ()):
+        if k.startswith("fb:") and k in out and isinstance(v, dict) and v.get("direct_since"):
+            out[k] = "down"  # 0.8.0: on its step «Напрямую»: its servers do not answer
     return out
 
 

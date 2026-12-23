@@ -134,6 +134,19 @@ def _short(hist, period, slots):
     return tr("Роутер ещё копит историю: показано то, что есть.") if known and slots[known][1] is kept[min(kept)] else ""
 
 
+def _past(slots, sections):
+    """0.8.0: what went past the VPN in the columns shown, for a section with servers."""
+    got = {}
+    for _, s in slots:
+        for k, n in ((s or {}).get("bypass") or {}).items():
+            got[k] = got.get(k, 0) + n
+    by = {k: n for k, n in notify.bypass_by_section(got, sections).items() if n >= notify.BYPASS_SAID}
+    if not by:
+        return ""
+    names = ["«%s»" % charts.known(k) for k in list(by)[:2]] + (["…"] if len(by) > 2 else [])
+    return tr("Мимо VPN: %s — %s") % (charts.size(sum(by.values())), ", ".join(names))
+
+
 def _traffic(hist, period, now, shift=0):
     slots = _slots(hist, period, now, shift)
     devices, targets = _sum(s for _, s in slots if s)
@@ -150,7 +163,7 @@ def _traffic(hist, period, now, shift=0):
         bars.append((label, sum(u + v for u, v in d.values())))
     return {"title": _title(period, "traffic"), "when": _stamp(now), "total": up + down, "down": down, "up": up,
             "bars": bars if any(v for _, v in bars) else [], "parts": [(n, v, c) for n, (v, c) in by.items()],
-            "notes": [(t, "faint") for t in (_short(hist, period, slots),) if t], "devices": _named(devices)}
+            "notes": [(t, "faint") for t in (_past(slots, sections), _short(hist, period, slots)) if t], "devices": _named(devices)}
 
 
 def traffic_card(hist, period, now, theme):

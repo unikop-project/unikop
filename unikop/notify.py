@@ -2,7 +2,8 @@
 
 The maintenance timer (every 30 s) looks at what the router already knows and writes when it changes:
 
-    server      a section's server stopped answering (its traffic went direct or is blocked), and back
+    server      a section's server stopped answering (its traffic went direct or is blocked), and back;
+                0.8.0: a section goes past the VPN for another reason (bypass.py)
     subscription a subscription failed to download; traffic or time running out (subscription-userinfo)
     dns         the core's DNS for the devices stopped answering (devices are on UniFi's meanwhile)
     service     the core is not running and nobody stopped it; it runs again
@@ -31,7 +32,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import catalog, core
+from . import bypass, catalog, core
 from .core import UnikopError
 from .generator import rule_set_key
 from .i18n import tr
@@ -558,7 +559,10 @@ def facts(now=None):
     if state == "active":
         # 0.4.8: "up" only from a check that went through; not checked yet = not here (see tick)
         blocked = set(core.watched_targets())  # 0.5.0: «Блокировать»: no fo: selector, its traffic is dropped
+        step = {"fb:" + i["section"] for i in bypass.current() if i["kind"] == "step"}
         for tag, health in core.failover_health().items():
+            if tag in step:
+                continue  # 0.8.0: said below, with where its traffic goes
             out["server:" + tag] = ("down", (tr("сервер секции «%s» не отвечает — её трафик блокируется") if tag in blocked
                                              else tr("сервер секции «%s» не отвечает — её трафик пошёл напрямую")) % _target_name(tag)) \
                 if health == "down" else ("up", None)
@@ -569,6 +573,7 @@ def facts(now=None):
                           if core.dns_fallback() == "none" else
                           tr("DNS ядра для устройств перестал отвечать — устройства пока на DNS UniFi")) \
                 if dns == "down" else ("up", None)
+        out.update(bypass.facts(now))
     # 0.5.0: a core that crashes and comes back every few seconds is «active» at most looks, and its
     # «down since» starts again each time: the restarts systemd counted tell it (tick keeps the log)
     log = _read_state().get("restart_log") or []
@@ -615,13 +620,16 @@ def facts(now=None):
     return out
 
 
-KIND = {"server": "server", "dns": "dns", "service": "service", "sub": "subscription", "quota": "subscription",
+KIND = {"server": "server", "bypass": "server", "partly": "server", "dns": "dns", "service": "service", "sub": "subscription", "quota": "subscription",
         "expire": "subscription", "rollback": "rollback", "update": "update"}
 BACK = {"server": lambda tag: tr("сервер секции «%s» снова отвечает") % _target_name(tag),
+        "bypass": lambda name: tr("секция «%s» снова идёт через VPN") % name,
+        "partly": lambda name: tr("секция «%s» снова работает, как настроена") % name,
         "dns": lambda _: tr("DNS ядра для устройств снова отвечает"),
         "service": lambda tag: tr("служба unikop больше не перезапускается") if tag == "loop" else tr("служба unikop снова работает")}
 
 
+SECTION = ("bypass", "partly")  # 0.8.0: of bypass.py
 OVER = {"out": "low", "expired": "soon"}  # 0.7.1: what is over, and the value 0.7.0 has for it
 
 
@@ -650,6 +658,7 @@ def tick(now=None, send_fn=None):
     _write_state(st)
     if now < (st.get("retry_at") or 0):
         return 0  # 0.4.8: Telegram did not answer a moment ago: not 20 s of waiting on every run
+    known = bypass.known()
     cur = facts(now)
     # 0.7.1: «over» is said apart from «running out». 0.7.0 has one value for both and would say either again after
     # a return to it, so seen keeps its value and ends has ours. A key without one was written by 0.7.0: what is
@@ -661,6 +670,19 @@ def tick(now=None, send_fn=None):
             now_is = cur.get(key, (None,))[0]
             seen[key] = ends.get(key, now_is) if OVER.get(now_is) == value else value
     wanted = set(s.get("events") if isinstance(s.get("events"), list) else EVENTS)
+    active = core.service_state() == "active"
+    # 0.8.0: nothing is known while an apply is under way
+    sure, on = active and known and bypass.known(), bypass.running() if active else {}
+    watched, targets = (core.failover_targets(), bypass.through()) if active else (set(), {})
+
+    def through(name):
+        """Whether the section's servers answer: "up", "down", "" not checked yet, None: it does not go through any."""
+        return cur.get("server:" + targets[name], ("",))[0] if targets.get(name) in watched else None
+    # 0.8.0: another server or an auto-select in place of the silent one: the same trouble goes on, or ends
+    for key in [k for k, v in seen.items() if sure and v == "down" and k.startswith("server:") and k[7:] not in watched]:
+        new = targets.get(_section_of(key[7:], list(on.values())))
+        if new in watched:
+            seen.setdefault("server:" + new, "down")
     msgs = []  # (key, text, recovery)
     quiet_values = ("starting", "up")  # states, not news
     for key, (value, text) in cur.items():
@@ -668,10 +690,18 @@ def tick(now=None, send_fn=None):
             msgs.append((key, text, False))
     for key, value in seen.items():
         kind = key.split(":", 1)[0]
-        if kind not in BACK or value != "down" or KIND[kind] not in wanted:
+        if kind not in BACK or (value != "down" and kind not in SECTION) or KIND[kind] not in wanted:
             continue
         if kind in ("server", "dns"):
             back = cur.get(key, (None,))[0] == "up"  # 0.4.8: a check that went through, not a wiped state
+            if kind == "server" and sure and (key[7:] not in targets.values() or "bypass:" + _target_name(key[7:]) in cur):
+                back = False  # 0.8.0: «Напрямую» stands first in it now: that is what answered
+        elif kind in SECTION:
+            # not of a section deleted, switched off or sent elsewhere on purpose; through the VPN only if it answers
+            name = key.split(":", 1)[1]
+            back = sure and key not in cur and name in on and (
+                through(name) == "up" if kind == "bypass" else
+                "bypass:" + name not in cur and through(name) in (("up", None) if "bypass:" + name not in seen else (None,)))
         else:
             back = key not in cur and core.service_state() == "active"  # stopped by the owner: not «работает»
         if back:
@@ -680,12 +710,17 @@ def tick(now=None, send_fn=None):
     # 0.4.8: a server or DNS not checked yet (the core is down or just restarted) keeps what was seen —
     # while something still watches it: a section deleted or set to «Блокировать», DNS set to UniFi's,
     # forget it, or its next «не отвечает» would never be said
-    active = core.service_state() == "active"
-    watched = core.failover_targets() if active else set()
+    resting = bypass.resting() if active else set()
     for key, value in seen.items():
         kind, _, tag = key.partition(":")
         if kind in ("server", "dns") and key not in cur and \
-                (not active or (tag in watched if kind == "server" else bool(core.run_dns_port()))):
+                (not active or (tag in watched or tag in {targets.get(x) for x in resting} if kind == "server" else
+                                bool(core.run_dns_port()))):
+            new_seen[key] = value
+        # 0.8.0: said once: a section off by its schedule comes back tomorrow with the same news
+        elif kind in SECTION and (cur[key][0] == "starting" if key in cur else not sure or tag in resting or
+                                  (tag in on and (through(tag) == "" or
+                                                  (kind == "partly" and ("bypass:" + tag in cur or through(tag) == "down"))))):
             new_seen[key] = value
     if first:
         msgs = []  # alerts just turned on: what is, is noted
@@ -965,6 +1000,20 @@ def _section_of(key, sections):
     return tr("Другое")
 
 
+def bypass_by_section(got, sections=None):
+    """0.8.0: {section: bytes} of {target: bytes} that went past the VPN, the largest first."""
+    sections = (saved_config().get("sections") or []) if sections is None else sections
+    out, names = {}, running_names()
+    for k, n in (got.items() if isinstance(got, dict) else ()):
+        if isinstance(n, (int, float)) and n > 0:
+            name = _traffic_of(k, sections, names)
+            out[name] = out.get(name, 0) + int(n)
+    return dict(sorted(out.items(), key=lambda kv: -kv[1]))
+
+
+BYPASS_SAID = 1 << 20  # less than a megabyte past the VPN is not worth a line
+
+
 def _read_days(since_day, until_day):
     """Days since_day ≤ day < until_day of run/history.json; whatever is malformed there is skipped."""
     try:
@@ -986,9 +1035,12 @@ def summary(now=None):
     until = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
     since = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday - 7, 0, 0, 0, 0, 0, -1))
     days = _read_days(time.strftime("%Y-%m-%d", time.localtime(since)), time.strftime("%Y-%m-%d", lt))
-    devices, targets = {}, {}
+    devices, targets, past = {}, {}, {}
     for day in days.values():
         devs, tgts = day.get("devices"), day.get("targets")
+        for k, n in (day["bypass"].items() if isinstance(day.get("bypass"), dict) else ()):
+            if isinstance(n, (int, float)):
+                past[k] = past.get(k, 0) + int(n)
         for ip, ud in (devs.items() if isinstance(devs, dict) else ()):
             if isinstance(ud, list) and len(ud) == 2 and all(isinstance(x, (int, float)) for x in ud):
                 d = devices.setdefault(ip, [0, 0])
@@ -1020,6 +1072,12 @@ def summary(now=None):
         lines.append(tr("Секции:"))
         for name, n in sorted(by_section.items(), key=lambda kv: -kv[1])[:8]:
             lines.append("  %s — %s" % (name, _gb(n)))
+        past = {k: n for k, n in bypass_by_section(past, sections).items() if n >= BYPASS_SAID}
+        if past:
+            lines.append("")
+            lines.append(tr("Мимо VPN, пока серверы не отвечали или их не было:"))
+            for name, n in list(past.items())[:TOP]:
+                lines.append("  %s — %s" % (name, _gb(n)))
     outages = {}
     for tag, start, end in _read_state().get("outages") or []:
         end = min(end or now, until)

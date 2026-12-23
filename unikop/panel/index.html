@@ -1278,6 +1278,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
      the browser does not parse ~140 KB it does not need in Russian; T() reads it on the first English text. -->
 <script type="application/json" id="en-strings">{
 " (~%s МБ)": " (~%s MB)",
+" («": " (\"",
 " (замер ": " (sampled ",
 " (замечено при замере)": " (seen at the last check)",
 " (идёт сейчас)": " (flowing now)",
@@ -1413,6 +1414,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 ", сейчас ↓ ": ", now ↓ ",
 ", соединение за ": ", connected in ",
 ", точка входа": ", entry point",
+". Возможно, провайдер их переименовал — выберите заново.": ". The provider may have renamed them: choose them again.",
 ". Конфигурация изменилась после запуска? Примените её.": ". Did the configuration change since it started? Apply it.",
 ". Конфигурация применена — всё готово.": ". The configuration is applied — all done.",
 ". Они хранятся только в этом браузере.": ". They are kept only in this browser.",
@@ -1421,6 +1423,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 ". Секции выбирают их в шаге «Куда отправлять».": ". Sections pick them in the \"Where to send\" step.",
 ". Стрелки — по шагам.": ". Arrow keys step through.",
 ". Укажите устройство, чтобы учесть их.": ". Enter a device to take them into account.",
+". Этот трафик пока идёт по секциям ниже или напрямую.": ". For now this traffic goes by the sections below or directly.",
 "1 ч": "1 h",
 "1 час": "1 hour",
 "1.1.1.1 напрямую": "1.1.1.1 directly",
@@ -1672,6 +1675,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Выбрать все секции": "Select all sections",
 "Выбрать из клиентов UniFi": "Choose from UniFi clients",
 "Выбрать из серверов": "Choose from servers",
+"Выбрать серверы": "Choose servers",
 "Выбрать списки": "Choose lists",
 "Выбрать: ": "Select: ",
 "Вывод команды": "Command output",
@@ -2021,6 +2025,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Обновить сейчас": "Update now",
 "Обновить серверы": "Update servers",
 "Обновить состояние": "Reload state",
+"Обновить списки": "Update the lists",
 "Обновить страницу": "Reload the page",
 "Обновление списков": "List updates",
 "Обновления unikop": "unikop updates",
@@ -2360,6 +2365,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Связь медленная, загрузка идёт на роутере. Подождите и ничего не перезапускайте: перезапуск её оборвёт.": "The connection is slow; the router keeps downloading. Wait and do not restart anything: a restart would abort the download.",
 "Связь прервалась, но конфигурация применена": "The connection dropped, but the config is applied",
 "Связь с роутером восстановлена": "Connected to the router again",
+"Сегодня мимо VPN: ": "Past the VPN today: ",
 "Сейчас": "Current",
 "Сейчас работает": "Working now",
 "Сейчас:": "Now:",
@@ -2388,7 +2394,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Сервер перегружен, не пускает к этому сайту или не работает на этом порту.": "The server is overloaded, blocks this site, or does not serve this port.",
 "Сервер переключён": "Server switched",
 "Сервер секции": "Section server",
-"Сервер секции не отвечает": "A section's server does not answer",
+"Сервер секции не отвечает или секция идёт мимо VPN": "A section's server does not answer or a section goes past the VPN",
 "Сервер: ": "Server: ",
 "Серверов пока нет": "No servers yet",
 "Серверов пока нет: добавьте их в секцию.": "No servers yet: add them to the section.",
@@ -2526,6 +2532,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "ТБ": "TB",
 "ТВ-приставки": "TV boxes",
 "Таблицей": "As a table",
+"Так с ": "Since ",
 "Так сервер называется в «Серверах» и в секциях, которые его используют.": "The server's name in \"Servers\" and in the sections that use it.",
 "Также разорвать открытые соединения — устройства переподключатся, и новые соединения пойдут по текущим секциям": "Also cut open connections: devices reconnect, and the new connections follow the current sections",
 "Такого адреса нет, или DNS недоступен. Если так со всеми сайтами — проверьте DNS роутера.": "No such address, or DNS is unreachable. If every site fails, check the router's DNS.",
@@ -2736,6 +2743,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "бит/с": "bit/s",
 "блокировать": "block",
 "в ": "in ",
+"в группе «По приоритету» не осталось серверов: ": "a \"By priority\" group has no servers left: ",
 "в реестре Роскомнадзора: ": "in the Roskomnadzor registry: ",
 "в секциях: ": "in sections: ",
 "в списках блокировок": "on block lists",
@@ -2782,11 +2790,15 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "есть правки": "edited",
 "ещё ": "more: ",
 "ещё не было": "none yet",
+"ещё не скачано: ": "not downloaded yet: ",
+"её подписка не загружена — вместо выбранных серверов работают другие. Загрузите серверы на странице «Серверы».": "its subscription is not loaded, so other servers work instead of the chosen ones. Load the servers on the \"Servers\" page.",
 "за ": "in ",
 "за 15 мин: ": "in 15 min: ",
 "за 15 минут: ": "in 15 minutes: ",
 "за 6 ч ↓ ": "last 6 h ↓ ",
 "забирает": "takes it",
+"заблокирована: в ней нет ни одного сервера.": "is blocked: it has no servers.",
+"заблокирована: её подписка не загружена. Загрузите серверы на странице «Серверы».": "is blocked: its subscription is not loaded. Load the servers on the \"Servers\" page.",
 "загрузка обновлений": "update downloads",
 "закрыто": "closed",
 "замеряю…": "measuring…",
@@ -2803,6 +2815,10 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "и ещё ": "+ ",
 "и ещё %s": "and %s more",
 "и куда они ушли": "and where they went",
+"идёт мимо VPN: в группах «По приоритету» выше шага «Напрямую» не осталось серверов. Возможно, провайдер их переименовал — выберите заново.": "goes past the VPN: the \"By priority\" groups above the \"Direct\" step have no servers left. The provider may have renamed them: choose them again.",
+"идёт мимо VPN: в ней нет ни одного сервера.": "goes past the VPN: it has no servers.",
+"идёт мимо VPN: её подписка не загружена. Загрузите серверы на странице «Серверы».": "goes past the VPN: its subscription is not loaded. Load the servers on the \"Servers\" page.",
+"идёт мимо VPN: её серверы не отвечают, работает шаг «Напрямую». Вернётся сама, когда сервер ответит.": "goes past the VPN: its servers do not answer, so the \"Direct\" step is on. It returns by itself once a server answers.",
 "идёт трафик: ": "traffic: ",
 "из ": "from ",
 "изменена": "changed",
@@ -2914,6 +2930,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "по умолчанию: раз в 3 мин, переход от 50 мс": "default: every 3 min, switch from 50 ms",
 "по устройствам — не срабатывает": "by devices — doesn't work",
 "повторяется": "repeats",
+"под ваш выбор серверов никто не подошёл — работают все, и исключённые тоже. Возможно, провайдер их переименовал — выберите заново.": "no server matches your choice, so all of them are in use, the excluded ones too. The provider may have renamed them: choose them again.",
 "подключение видно по трафику устройств": "the connection shows in device traffic",
 "подписка · ": "subscription · ",
 "подсети": "subnets",
@@ -5508,8 +5525,39 @@ VIEWS.overview = () => {
   return out;
 };
 
+const BYPASS_TEXT = {
+  empty: () => T("идёт мимо VPN: в ней нет ни одного сервера."),
+  unloaded: () => T("идёт мимо VPN: её подписка не загружена. Загрузите серверы на странице «Серверы»."),
+  order: () => T("идёт мимо VPN: в группах «По приоритету» выше шага «Напрямую» не осталось серверов. Возможно, провайдер их переименовал — выберите заново."),
+  step: () => T("идёт мимо VPN: её серверы не отвечают, работает шаг «Напрямую». Вернётся сама, когда сервер ответит."),
+  blocked: () => T("заблокирована: в ней нет ни одного сервера."),
+  waiting: () => T("заблокирована: её подписка не загружена. Загрузите серверы на странице «Серверы»."),
+  all: () => T("под ваш выбор серверов никто не подошёл — работают все, и исключённые тоже. Возможно, провайдер их переименовал — выберите заново."),
+  missing: () => T("её подписка не загружена — вместо выбранных серверов работают другие. Загрузите серверы на странице «Серверы»."),
+  group: (i) => T("в группе «По приоритету» не осталось серверов: ") + i.what + T(". Возможно, провайдер их переименовал — выберите заново."),
+  lists: (i) => T("ещё не скачано: ") + i.what + T(". Этот трафик пока идёт по секциям ниже или напрямую."),
+};
+function bypassLines() {
+  return (S.status.bypass || []).filter((i) => BYPASS_TEXT[i.kind]).map((i) => {
+    const s = sectionByRunning(i.section), key = "bypass:" + i.section + ":" + i.kind;
+    const mend = ["step", "unloaded", "waiting", "missing"].includes(i.kind) ? h("button", { class: "btn small", type: "button", "data-focus-key": key, onclick: () => go("servers") }, T("Серверы"))
+      : i.kind === "lists" ? h("button", { class: "btn small", type: "button", "data-focus-key": key, onclick: () => { go("settings"); focusSoon("lists-now"); } }, T("Обновить списки"))
+      : !s ? null
+        : h("button", { class: "btn small", type: "button", "data-focus-key": key, onclick: () => { go("sections"); editSection(s, null, undefined, "route"); } },
+          i.kind === "empty" || i.kind === "blocked" ? T("Добавить сервер") : T("Выбрать серверы"));
+    return h("div", { class: "svc-warn" }, h("span", { class: "grow" }, T("Секция "), h("b", {}, i.section), i.kind === "all" || i.kind === "group" || i.kind === "lists" ? ": " : " ",
+      BYPASS_TEXT[i.kind](i), i.kind === "lists" ? null : " " + T("Так с ") + fmtTime(i.since) + "."), " ", mend);
+  });
+}
+function bypassToday() {
+  const by = Object.entries(S.status.bypass_today || {}).filter(([, n]) => n >= 1048576);
+  if (!by.length) return null;
+  return h("div", { class: "muted" }, T("Сегодня мимо VPN: ") + by.slice(0, 3).map(([name, n]) => fmtBytes(n) + T(" («") + name + T("»)")).join(", ")
+    + (by.length > 3 ? " " + T("и ещё %s").replace("%s", by.length - 3) : "") + ".");
+}
+
 function serviceWarnings() {
-  const out = [];
+  const out = bypassLines();
   const probs = problemsOf(S.cfg).filter((p) => p.section.enabled !== false);
   const names = (list) => [...new Set(list.map((p) => p.section.name))];
   const broken = names(probs.filter((p) => p.key !== "srcip")), bySrc = names(probs.filter((p) => p.key === "srcip"));
@@ -5529,7 +5577,8 @@ function serviceWarnings() {
   return out;
 }
 const issueCount = () => [directNote(), ...serviceWarnings()].filter((el) => el && !el.classList.contains("svc-note")).length
-  + (S.connlog && !S.connlog.error ? problems().length : 0);
+  + (S.connlog && !S.connlog.error ? problems().length : 0)
+  + Object.keys((S.status || {}).failover || {}).length + Object.keys((S.status || {}).blocked_down || {}).length;
 
 function serviceCard() {
   const st = S.status, rt = S.runtime, si = serviceInfo();
@@ -5546,6 +5595,7 @@ function serviceCard() {
     if (rt && rt.total) lines.push(h("div", {}, trafficLine(rt), " ", toTraffic()));
     else if (rt && rt.error) lines.push(h("div", { class: "muted" }, errorText(rt.error)));
     lines.push(failuresLine());
+    lines.push(bypassToday());
     lines.push(...serviceWarnings());
   } else {
     if (si.detail) lines.push(h("div", {}, si.detail, si.cmd ? [" ", cmd(si.cmd)] : null));
@@ -7537,7 +7587,7 @@ function aboutCard() {
       row(T("Тестировалось на"), TESTED_ON)))));
 }
 S.ntf = { data: null, busy: null, ask: null, tokenEdit: false, rebind: false };
-const NTF_EVENTS = [["server", () => T("Сервер секции не отвечает")], ["subscription", () => T("Подписка: не скачалась, кончается трафик или срок")],
+const NTF_EVENTS = [["server", () => T("Сервер секции не отвечает или секция идёт мимо VPN")], ["subscription", () => T("Подписка: не скачалась, кончается трафик или срок")],
   ["dns", () => T("DNS устройств через ядро перестал отвечать")], ["service", () => T("Служба unikop остановилась")],
   ["rollback", () => T("Конфигурация вернулась сама после «Применить»")], ["update", () => T("Вышла новая версия")],
   ["summary", () => T("Сводка за неделю: трафик устройств и секций, отказы серверов, остаток подписок — по понедельникам в 10:00")]];

@@ -157,7 +157,9 @@ T.undo = async (b) => {
   await flip(page, 1);
   await page.locator('[data-focus-key="undo-apply"]').click();
   check(/Черновик сбросится: 1 изменение/.test(await ask.innerText()), "undo: the draft is not named: " + (await ask.innerText()));
-  await page.locator('[data-focus-key="undo-apply-yes"]').click(); await done(page); await sleep(200);
+  await page.locator('[data-focus-key="undo-apply-yes"]').click(); await done(page);
+  // the notice comes before the configuration is read again: on a busy machine more than 200 ms before
+  for (let i = 0; i < 50 && (await list(page)).length; i++) await sleep(100);
   check((await list(page)).length === 0, "undo: not the configuration that ran before");
   await page.locator("#toasts").getByRole("button", { name: "Вернуть правки" }).click({ timeout: 2000 }).catch(() => fails.push("undo: no way back to the draft"));
   const l = await list(page);

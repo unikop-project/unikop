@@ -53,9 +53,43 @@ VIEWS.overview = () => {
   return out;
 };
 
+// 0.8.0: a section that does not go the way it is set up (unikop/bypass.py): why, and the page to mend it on.
+// The kinds in full, not put together: each is a sentence of its own in the catalogue.
+const BYPASS_TEXT = {
+  empty: () => T("идёт мимо VPN: в ней нет ни одного сервера."),
+  unloaded: () => T("идёт мимо VPN: её подписка не загружена. Загрузите серверы на странице «Серверы»."),
+  order: () => T("идёт мимо VPN: в группах «По приоритету» выше шага «Напрямую» не осталось серверов. Возможно, провайдер их переименовал — выберите заново."),
+  step: () => T("идёт мимо VPN: её серверы не отвечают, работает шаг «Напрямую». Вернётся сама, когда сервер ответит."),
+  blocked: () => T("заблокирована: в ней нет ни одного сервера."),
+  waiting: () => T("заблокирована: её подписка не загружена. Загрузите серверы на странице «Серверы»."),
+  all: () => T("под ваш выбор серверов никто не подошёл — работают все, и исключённые тоже. Возможно, провайдер их переименовал — выберите заново."),
+  missing: () => T("её подписка не загружена — вместо выбранных серверов работают другие. Загрузите серверы на странице «Серверы»."),
+  group: (i) => T("в группе «По приоритету» не осталось серверов: ") + i.what + T(". Возможно, провайдер их переименовал — выберите заново."),
+  lists: (i) => T("ещё не скачано: ") + i.what + T(". Этот трафик пока идёт по секциям ниже или напрямую."),
+};
+function bypassLines() {
+  return (S.status.bypass || []).filter((i) => BYPASS_TEXT[i.kind]).map((i) => {
+    const s = sectionByRunning(i.section), key = "bypass:" + i.section + ":" + i.kind;
+    const mend = ["step", "unloaded", "waiting", "missing"].includes(i.kind) ? h("button", { class: "btn small", type: "button", "data-focus-key": key, onclick: () => go("servers") }, T("Серверы"))
+      : i.kind === "lists" ? h("button", { class: "btn small", type: "button", "data-focus-key": key, onclick: () => { go("settings"); focusSoon("lists-now"); } }, T("Обновить списки"))
+      : !s ? null
+        : h("button", { class: "btn small", type: "button", "data-focus-key": key, onclick: () => { go("sections"); editSection(s, null, undefined, "route"); } },
+          i.kind === "empty" || i.kind === "blocked" ? T("Добавить сервер") : T("Выбрать серверы"));
+    return h("div", { class: "svc-warn" }, h("span", { class: "grow" }, T("Секция "), h("b", {}, i.section), i.kind === "all" || i.kind === "group" || i.kind === "lists" ? ": " : " ",
+      BYPASS_TEXT[i.kind](i), i.kind === "lists" ? null : " " + T("Так с ") + fmtTime(i.since) + "."), " ", mend);
+  });
+}
+// How much of today's traffic for the sections with servers went past the VPN: said also when all is well again
+function bypassToday() {
+  const by = Object.entries(S.status.bypass_today || {}).filter(([, n]) => n >= 1048576);
+  if (!by.length) return null;
+  return h("div", { class: "muted" }, T("Сегодня мимо VPN: ") + by.slice(0, 3).map(([name, n]) => fmtBytes(n) + T(" («") + name + T("»)")).join(", ")
+    + (by.length > 3 ? " " + T("и ещё %s").replace("%s", by.length - 3) : "") + ".");
+}
+
 // 0.5.9: what «Обзор» warns about: the lines of its card, counted there and in the header of every page.
 function serviceWarnings() {
-  const out = [];
+  const out = bypassLines();
   // Sections set up so that they will not do what they say: named here, the reasons stand in the flow below.
   // One cause, one line: «Сохранять IP устройств» switched off says at once what it breaks, with one button.
   const probs = problemsOf(S.cfg).filter((p) => p.section.enabled !== false);
@@ -78,7 +112,9 @@ function serviceWarnings() {
   return out;
 }
 const issueCount = () => [directNote(), ...serviceWarnings()].filter((el) => el && !el.classList.contains("svc-note")).length
-  + (S.connlog && !S.connlog.error ? problems().length : 0);
+  + (S.connlog && !S.connlog.error ? problems().length : 0)
+  // 0.8.0: the banners above the card too: «Работает» in green stood under «сервер не отвечает»
+  + Object.keys((S.status || {}).failover || {}).length + Object.keys((S.status || {}).blocked_down || {}).length;
 
 // One place for the service: its state, why it is so and the next step, or what it is carrying now.
 function serviceCard() {
@@ -98,6 +134,7 @@ function serviceCard() {
     if (rt && rt.total) lines.push(h("div", {}, trafficLine(rt), " ", toTraffic()));
     else if (rt && rt.error) lines.push(h("div", { class: "muted" }, errorText(rt.error)));
     lines.push(failuresLine());
+    lines.push(bypassToday());
     lines.push(...serviceWarnings());
   } else {
     if (si.detail) lines.push(h("div", {}, si.detail, si.cmd ? [" ", cmd(si.cmd)] : null));

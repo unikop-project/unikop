@@ -339,6 +339,7 @@ class Built:
         self.outbounds, self.endpoints, self.items, self.warnings = [], [], [], []
         self.tags = {"direct"}
         self.unloaded = set()  # 0.7.1: sections with a subscription that has no servers now
+        self.bypass = []      # 0.8.0: (section, kind, what): what does not go as set up, for bypass.py
         # The main core runs AWG and xhttp itself (sing-box-forkop, sing-box-extended): no sidecar.
         self.native = native or core in ("forkop", "extended")
         self.core = core
@@ -494,19 +495,25 @@ def build_section_target(s, members, settings, b):
     if not members:
         return None
     tags = [t for t, _ in members]
+    waits = s["name"] in b.unloaded  # a subscription of it has no servers yet: not the owner's choice to mend
     test_url = settings.get("latency_test_url") or "https://www.gstatic.com/generate_204"
     ut_cfg = s.get("urltest") or {}
     ut_tag = None
     if ut_cfg.get("enabled"):
         keep = name_filter(ut_cfg.get("filter"))
         chosen = [t for t, n in members if keep(n)]
+        fb = s.get("fallback") or {}
+        used = not fb.get("enabled") or any(g.get("urltest") and g.get("mode") != "direct" for g in fb.get("groups") or [])
         if not chosen:
             f = ut_cfg.get("filter") or {}
             # 0.7.1: said aloud: the provider renamed the servers, and the ones left out on purpose carry traffic.
             # Not while a subscription has no servers (its own line says so), nor of a list nobody filled in.
-            if s["name"] not in b.unloaded and (f.get("mode") != "only" or f.get("include") or f.get("include_regex")):
-                b.warnings.append(tr("%s: под «Какие серверы участвуют» не подошёл ни один сервер — участвуют все. "
-                                     "Возможно, провайдер их переименовал: выберите серверы заново.") % (tr("секция %r") % s["name"]))
+            # 0.8.0: nor of an auto-select that «По приоритету» does not use
+            if used and (f.get("mode") != "only" or f.get("include") or f.get("include_regex")):
+                if not waits:
+                    b.warnings.append(tr("%s: под «Какие серверы участвуют» не подошёл ни один сервер — участвуют все. "
+                                         "Возможно, провайдер их переименовал: выберите серверы заново.") % (tr("секция %r") % s["name"]))
+                b.bypass.append((s["name"], "missing" if waits else "all", ""))
             chosen = tags
         ut_tag = "ut:" + s["name"]
         interval, idle = ut_cfg.get("interval") or "3m", ut_cfg.get("idle_timeout") or "30m"
@@ -520,7 +527,7 @@ def build_section_target(s, members, settings, b):
         b.tags.add(ut_tag)
     fb_cfg = s.get("fallback") or {}
     if fb_cfg.get("enabled"):
-        order, assigned = [], set()
+        order, assigned, lost = [], set(), []
         groups = fb_cfg.get("groups") or [{"mode": "rest"}]
         for g in groups:
             mode = g.get("mode", "only")
@@ -532,10 +539,11 @@ def build_section_target(s, members, settings, b):
                 order.append(ut_tag)
             keep = name_filter(dict(g, mode="only" if mode == "only" else "except"))
             # 0.7.1: by name, not by what the group got: a group above may have taken its servers
-            if mode == "only" and (g.get("include") or g.get("include_regex")) and s["name"] not in b.unloaded and \
-                    not any(keep(n) for _, n in members):
-                b.warnings.append(tr("%s: под группу «%s» не подошёл ни один сервер — возможно, провайдер их переименовал. "
-                                     "Выберите серверы группы заново.") % (tr("секция %r") % s["name"], g.get("name") or "?"))
+            if mode == "only" and (g.get("include") or g.get("include_regex")) and not any(keep(n) for _, n in members):
+                if not waits:
+                    b.warnings.append(tr("%s: под группу «%s» не подошёл ни один сервер — возможно, провайдер их переименовал. "
+                                         "Выберите серверы группы заново.") % (tr("секция %r") % s["name"], g.get("name") or "?"))
+                lost.append(str(g.get("name") or "?"))
             for t, n in members:
                 if t in assigned:
                     continue
@@ -548,9 +556,17 @@ def build_section_target(s, members, settings, b):
                     assigned.add(t)
         if not order:
             order = tags
+            if any(g.get(k) for g in groups for k in ("include", "include_regex", "exclude", "exclude_regex")):
+                b.bypass.append((s["name"], "missing" if waits else "all", ""))
+                lost = []
         if order == ["direct"] and any(g.get("mode", "only") != "direct" for g in groups):
             b.warnings.append(tr("%s: в группах «По приоритету» не осталось серверов — трафик секции идёт напрямую")
                               % (tr("секция %r") % s["name"]))
+        # the step «Напрямую» came to the top: everything goes there, whatever stands below it
+        if order[0] == "direct" and groups[0].get("mode", "only") != "direct":
+            b.bypass.append((s["name"], "unloaded" if waits else "order", ""))
+        elif lost:
+            b.bypass.append((s["name"], "missing", "") if waits else (s["name"], "group", ", ".join(lost)))
         fb_tag = "fb:" + s["name"]
         b.outbounds.append({"type": "selector", "tag": fb_tag, "outbounds": order, "default": order[0],
                             "interrupt_exist_connections": bool(fb_cfg.get("interrupt"))})
@@ -845,6 +861,9 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         if target is None:
             b.warnings.append(tr("секция %r: нет ни одного сервера — её трафик идёт %s") % (
                 s["name"], tr("напрямую") if settings["on_failure"] == "direct" else tr("в блокировку")))
+            waits = s["name"] in b.unloaded
+            b.bypass.append((s["name"], ("unloaded" if waits else "empty") if settings["on_failure"] == "direct" else
+                             "waiting" if waits else "blocked", ""))
         targets[s["name"]] = target
 
     wanted = wanted_rule_sets(cfg)
@@ -967,7 +986,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         for rs in s.get("rule_sets") or []:
             k = rule_set_key(rs["url"], bool(rs.get("with_ips")))
             (sets if k in present else missing).append(k)
-            if k not in present:
+            if k not in present and tr("набор правил") not in missing_labels:
                 missing_labels.append(tr("набор правил"))
         strict = s["action"] == "block" or (s["action"] == "connection" and settings.get("on_failure", "direct") == "block")
         if missing and strict and strict_lists:
@@ -985,6 +1004,8 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
                                  "ниже (в итоге напрямую)") % (where, ", ".join(missing_labels)))
         elif missing:
             b.warnings.append(tr("%s: %s ещё не скачан(ы), секция работает без них") % (where, ", ".join(missing_labels)))
+        if missing and s["action"] == "connection":
+            b.bypass.append((s["name"], "lists", ", ".join(missing_labels)))
         ports, ranges = parse_ports(s.get("ports", ""))
         devices = parse_devices(s.get("devices"))
         narrow = {}  # what narrows the section: ports, «Только для устройств», UniFi entries
@@ -1090,6 +1111,11 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         config["route"]["rule_set"] = rule_sets
     if meta is not None:
         meta["formats"] = {t: f for t, f in b.formats.items() if f}
+        # a section off by its schedule goes nowhere now: nothing to say of it
+        meta["bypass"] = [x for x in dict.fromkeys(b.bypass) if any(s["name"] == x[0] and schedule_on(s, now) for s in sections)]
+        # what each section goes through; not of one whose first step is «Напрямую» by choice: no VPN there
+        meta["through"] = {s["name"]: targets[s["name"]] for s in sections if targets.get(s["name"]) and not (
+            (s.get("fallback") or {}).get("enabled") and (s["fallback"].get("groups") or [{}])[0].get("mode") == "direct")}
     return config, b.warnings, b.items
 
 
