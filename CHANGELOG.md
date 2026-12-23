@@ -6,6 +6,8 @@
 
 ## [Не выпущено]
 
+## [0.7.1] — 2026-12-23
+
 Полная проверка кода: исправлено больше ста ошибок. Главное:
 
 ### Безопасность
@@ -398,7 +400,8 @@
 - Большие ответы API (история трафика) сжимаются gzip: «Трафик» передаёт примерно в пять раз меньше данных.
 - Ошибка прокси при скачивании подписки теперь говорит о прокси роутера (HTTPS_PROXY), а не о секции из «Скачивать через секцию»: подписки скачиваются без секции.
 
-[Не выпущено]: https://github.com/unikop-project/unikop/compare/v0.7.0...HEAD
+[Не выпущено]: https://github.com/unikop-project/unikop/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/unikop-project/unikop/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/unikop-project/unikop/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/unikop-project/unikop/compare/v0.5.11...v0.6.0
 [0.5.11]: https://github.com/unikop-project/unikop/compare/v0.5.10...v0.5.11
