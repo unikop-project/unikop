@@ -58,6 +58,7 @@ CORES = ("sing-box", "forkop", "extended")
 # listen on the namespace's address, which only the gateway reaches.
 NS_CORES = ("extended",)
 NS_IP = "169.254.77.2"
+NS_GATEWAY = "169.254.77.1"  # the gateway as the core in the namespace sees it (sidecar.ROOT_IP)
 # Addresses a routed connection must never be dialled to from the gateway itself: its loopback (0.0.0.0
 # dials it too), our entry and sidecar subnets. sing-box rewrites a connection to an endpoint's own
 # address to 127.0.0.1, so without this a peer could reach the gateway's local-only services.
@@ -829,7 +830,7 @@ def strip_notes(rules, meta):
 
 
 def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path="cache.db", log_level=None,
-                 rule_set_files=None, strict_lists=False, meta=None, now=None, listed=()):
+                 rule_set_files=None, strict_lists=False, meta=None, now=None, listed=(), client_ports=None):
     """generate() plus the sidecar items: [(tag, "awg" | "link", endpoint | link)] in port order.
 
     rule_set_files: {key: path} of downloaded rule-sets (see wanted_rule_sets); None = all present
@@ -838,7 +839,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
     on_failure "block") but whose list was never downloaded refuses the whole config, so the running
     one stays. Without it (nothing runs yet) the section is left out with a warning that says so.
     meta: a dict to receive what is not sing-box config: "formats" {member tag: «VLESS · REALITY · TCP»}.
-    listed: 0.8.1, what only the gateway knows: srcip.listed_devices()."""
+    listed, client_ports: 0.8.1, what only the gateway knows: srcip.listed_devices() and srcip.client_ports()."""
     try:
         cfg = normalize(cfg)
     except ModelError as exc:
@@ -1089,6 +1090,13 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         if not k.get("server_private") or not k.get("client_public"):
             raise ConfigError(tr("нет ключей для точки входа %r — выполните `unikop init`") % e["id"])
         local, remote = entry_addresses(index)
+        peer = {"public_key": k["client_public"], "allowed_ips": ["0.0.0.0/0"]}
+        if (client_ports or {}).get(e["port"]):
+            # 0.8.1: a restarted core does not know where UniFi's client is, and the client goes on with the old
+            # session until 15 s of silence: that long the devices had no internet. With its port the core
+            # greets it first. A port that is wrong by then changes nothing: the client comes by itself, as before.
+            peer.update(address=NS_GATEWAY if core in NS_CORES else "127.0.0.1", port=client_ports[e["port"]],
+                        persistent_keepalive_interval=WG_KEEPALIVE)
         endpoints.append({
             "type": "wireguard", "tag": inbound_tag(e["id"]), "system": False, "mtu": int(e.get("mtu", WG_MTU)),
             # 0.8.1: the core looks the source of every packet up here, and one it does not find costs a walk
@@ -1096,7 +1104,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             # times slower. remote is the source after UniFi's NAT; without it (preserve_source_ip) the devices'
             # own addresses are, hence listed. local stays the last one: the core dials from that.
             "address": ["%s/32" % ip for ip in listed] + [remote, local], "private_key": k["server_private"],
-            "listen_port": e["port"], "peers": [{"public_key": k["client_public"], "allowed_ips": ["0.0.0.0/0"]}],
+            "listen_port": e["port"], "peers": [peer],
         })
 
     config = {

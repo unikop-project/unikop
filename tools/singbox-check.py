@@ -205,9 +205,10 @@ def main(argv=None):
             folder = os.path.join(core.P.run, "lists-" + name)
             os.makedirs(folder, exist_ok=True)
             files = rule_set_files(prefix, binary, cfg, folder)
-            # 0.8.1: as on a gateway with «Сохранять IP устройств»: the devices are known
+            # 0.8.1: as on a gateway: UniFi's client is known, and so are the devices («Сохранять IP устройств»)
             sb, _, _ = generate_all(cfg, keys, subs, "secret", os.path.join(core.P.run, "cache.db"),
-                                    rule_set_files=files, now=NOW, listed=["192.168.0.20", "192.168.0.21"])
+                                    rule_set_files=files, now=NOW, listed=["192.168.0.20", "192.168.0.21"],
+                                    client_ports={e["port"]: 40404 for e in cfg["entries"]})
             path = os.path.join(core.P.run, "check-%s-%s.json" % (name, title))
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(sb, f, ensure_ascii=False, indent=1)

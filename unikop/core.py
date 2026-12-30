@@ -1322,7 +1322,8 @@ def build(cfg, force_subs=False, with_items=False, meta=None, now=None, asked=Fa
         # first start there is nothing to keep, and the warning says what does not work yet.
         sb, gen_warnings, items = generate_all(cfg, keys, subs, clash_secret(), os.path.join(P.run, "cache.db"),
                                                None, rs_files, strict_lists=service_state() == "active", meta=meta,
-                                               now=now, listed=srcip.listed_devices() if cfg["settings"].get("preserve_source_ip") else ())
+                                               now=now, listed=srcip.listed_devices() if cfg["settings"].get("preserve_source_ip") else (),
+                                               client_ports=srcip.client_ports([e["port"] for e in cfg["entries"]]))
     except ConfigError as exc:
         # 0.7.1: «Проверьте загрузку списков» cannot help when the way they are downloaded is not there yet
         via = isinstance(exc, ListMissing) and cfg["settings"].get("lists_via_section")

@@ -46,6 +46,19 @@ def entry_interfaces(ports=None):
     return out
 
 
+def client_ports(ports):
+    """0.8.1: {entry port: the UDP port UniFi's VPN Client listens on}, for generator.generate_all. Read when a
+    config is built anyway; without `wg`, or with two clients at one entry, that entry is left out."""
+    out = {}
+    try:
+        for iface, port in entry_interfaces(ports).items():
+            got = (run("wg", "show", iface, "listen-port", check=False).stdout or "").strip()
+            out[port] = int(got) if got.isdigit() and port not in out else None
+    except core.UnikopError:
+        return {}
+    return {port: got for port, got in out.items() if got}
+
+
 LAN = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 TUNNEL = ipaddress.ip_network("10.77.0.0/16")
 LISTED_MAX = 128  # each costs a step of that walk to a device that is not listed: with 256 of them its uploads halve
