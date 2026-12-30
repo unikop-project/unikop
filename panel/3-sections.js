@@ -44,7 +44,7 @@ VIEWS.overview = () => {
   if (st.service === "active" || ((S.history && S.history.events) || []).length) out.push(eventsCard());
   const entries = h("table", { class: "fit" }, h("thead", {}, h("tr", {}, h("th", {}, T("Точка входа")), h("th", {}, T("VPN Client в UniFi")), h("th", { class: "hide-sm" }, T("Адрес")), h("th", { class: "num" }, h("span", { class: "visually-hidden" }, T("Действия"))))),
     h("tbody", {}, st.entries.map((e) => h("tr", {},
-      h("td", {}, h("div", { class: "cell-main" }, rowIco("vpn", tunnelOf(e.id).state === "up" ? "blue" : ""), h("div", { class: "cell-text" }, h("div", {}, e.name || e.id), h("div", { class: "muted mono small" }, e.id)))),
+      h("td", {}, h("div", { class: "cell-main" }, rowIco("vpn", tunnelOf(e.id).state === "up" ? "blue" : ""), h("div", { class: "cell-text" }, h("div", {}, longName(e.name || e.id)), h("div", { class: "muted mono small" }, e.id)))),
       h("td", { class: "tunnel" }, tunnelCell(e.id)),
       h("td", { class: "mono hide-sm" }, "127.0.0.1:" + e.port),
       h("td", { class: "actions" }, h("a", { class: "btn small", href: "api/entries/" + encodeURIComponent(e.id) + "/conf", download: "unikop-" + e.id + ".conf", title: T("Скачать .conf"), "aria-label": T("Скачать .conf") + ": " + (e.name || e.id) },
@@ -347,11 +347,11 @@ function groupsRuntimeCard() {
     const nd = memberDelay(now);
     const pick = g.type === "selector"
       ? select(g.now, g.members.map((m) => ({ v: m.tag, t: memberLabel(g, m.tag) + (m.delay ? " · " + m.delay + T(" мс") : "") })), { "aria-label": T("Сервер секции") + " " + g.section, onchange: (e) => selectMember(g, e.target.value) })
-      : h("span", { class: "grp-now" }, memberLabel(g, g.now || ""));
+      : h("span", { class: "grp-now" }, longName(memberLabel(g, g.now || "")));
     const gridId = "srv-grid-" + i;
     return h("div", { class: "grp" + (open ? " open" : "") },
       h("div", { class: "grp-row" },
-        h("span", { class: "grp-name" }, g.section, " ", h("span", { class: "chip" }, T(MODES[g.type]))),
+        h("span", { class: "grp-name" }, longName(g.section), " ", h("span", { class: "chip" }, T(MODES[g.type]))),
         h("span", { class: "grp-pick" }, h("span", { class: "grp-lbl muted", "aria-hidden": "true" }, T("Сейчас:")), pick),
         h("span", { class: "num grp-delay" }, now.tag ? delayBadge(nd.d, nd.failed) : "—"),
         h("span", { class: "hide-sm" }, sparkMisses(sparkline(S.history && S.history.series ? S.history.series[g.tag] : null))),
@@ -379,12 +379,12 @@ function eventsCard() {
     if (g && g.now && g.now !== e.to) now.push({ group: e.group, to: g.now });
   }
   const row = (e, cur) => h("tr", { class: cur ? "ev-now" : null },
-    h("td", { class: "muted" }, cur ? T("сейчас") : fmtTime(e.ts)), h("td", {}, tagSection(e.group) || tagLabel(e.group)),
+    h("td", { class: "muted" }, cur ? T("сейчас") : fmtTime(e.ts)), h("td", {}, longName(tagSection(e.group) || tagLabel(e.group))),
     // 0.4.8: on a phone the reason (why it switched) stays, as a second line under the switch
-    h("td", { class: "ev-switch" }, cur ? null : [tagLabel(e.from), h("span", { class: "muted" }, " → ")], tagLabel(e.to),
+    h("td", { class: "ev-switch" }, cur ? null : [longName(tagLabel(e.from)), h("span", { class: "muted" }, " → ")], longName(tagLabel(e.to)),
       !cur && e.reason ? h("div", { class: "muted show-sm" }, e.reason) : null),
     h("td", { class: "muted hide-sm" }, cur ? T("текущий выбор") : e.reason));
-  const body = ev.length ? h("table", { class: "fit" }, h("thead", {}, h("tr", {}, h("th", {}, T("Когда")), h("th", {}, T("Секция")), h("th", {}, T("Переключение")), h("th", { class: "hide-sm" }, T("Причина")))),
+  const body = ev.length ? h("table", { class: "fit events" }, h("thead", {}, h("tr", {}, h("th", {}, T("Когда")), h("th", {}, T("Секция")), h("th", {}, T("Переключение")), h("th", { class: "hide-sm" }, T("Причина")))),
     h("tbody", {}, now.map((e) => row(e, true)), ev.slice(0, 20).map((e) => row(e, false))))
     : h("div", { class: "empty" }, T("Переключений пока нет. История пишется раз в минуту, пока работает панель."));
   return card(T("Переключения серверов"), null, null, h("div", { class: "table-wrap" }, body));
@@ -708,7 +708,7 @@ function editSection(orig, preset, at, step, { onCancel, focus, err } = {}) {
   const sig = () => JSON.stringify(isNew ? w : settle(clone(w), orig));
   // A new section nobody has touched yet: what is missing is a to-do, not an error (no red, no alert).
   st.fresh = () => st.isNew && (initial === undefined || sig() === initial);
-  st.setStep = (k, focus) => { st.open = k; paint(); if (focus) focusKey("step:" + k); };
+  st.setStep = (k) => { st.open = k; paint(); };
   // 0.5.0: a server renamed from here keeps its place in this section; the rename is not the section's own change.
   st.onRename = (names, inFilters) => {
     const fix = (o) => renameServerRefs(o, names, inFilters);
@@ -725,13 +725,14 @@ function editSection(orig, preset, at, step, { onCancel, focus, err } = {}) {
     st.errs = now;
   };
   const paint = () => { recheck(); fill(bodyEl, ...sectionBody(w, st, paint)); };
-  // Typing changes the sentence only: a full repaint would take the caret away.
+  // Typing changes the words about the section only: a full repaint would take the caret away.
   st.refresh = () => {
     const el = bodyEl.querySelector(".sentence"); if (el) el.replaceWith(sectionSentence(w, st));
-    const was = st.errs;
+    // 0.8.1: the fold and the steps' own lines too: they said «для всех» of a section just limited to one device
+    const fold = bodyEl.querySelector(".limits"); if (fold) fold.textContent = limitsText(w) || T("не заданы — для всех");
     recheck();
     STEPS.filter(([k]) => k !== "place" || st.others.length).forEach(([k], n) => {
-      const head = was[k] !== st.errs[k] && bodyEl.querySelector("#step-h-" + k);
+      const head = bodyEl.querySelector("#step-h-" + k);
       if (!head) return;
       head.parentNode.classList.toggle("err", !!st.errs[k]);
       head.querySelector(".step-n").textContent = st.errs[k] ? "!" : n + 1;
@@ -923,6 +924,16 @@ function stepSummary(w, st, k) {
   const pos = Math.min(st.place(), st.others.length);
   return (pos + 1) + (pos === 0 ? T(" — первой") : " — " + T("после ") + q(st.others[pos - 1].name));
 }
+// The fold of narrowing conditions says what is set in it.
+function limitsText(w) {
+  const set = [];
+  if (w.schedule) set.push(schedText(w.schedule));
+  if (String(w.ports || "").trim()) set.push(T("порты ") + w.ports);
+  if ((w.devices || []).length) set.push(plural(w.devices.length, "устройство", "устройства", "устройств"));
+  if ((w.all_traffic_devices || []).length) set.push(T("весь трафик ") + plural(w.all_traffic_devices.length, "устройства", "устройств", "устройств"));
+  if ((w.entries || []).length || w.all_traffic) set.push(T("точки входа"));
+  return set.join(" · ");
+}
 function conditionCount(w) {
   return (w.all_traffic ? 1 : 0) + (w.lists || []).length + condLines(w.destinations).length + (w.rule_sets || []).length +
     (String(w.ports || "").trim() ? 1 : 0) + (w.devices || []).length + (w.all_traffic_devices || []).length;
@@ -936,7 +947,7 @@ function sectionBody(w, st, paint) {
       k === "cond" ? condStep(w, st, paint) : k === "route" ? routeStep(w, st, paint) : placeStep(w, st, paint));
     return h("section", { class: "step" + (open ? " open" : "") + (err ? " err" : "") },
       h("button", { type: "button", class: "step-h", id: "step-h-" + k, "data-focus-key": "step:" + k, "aria-expanded": String(open), "aria-controls": open ? "step-" + k : null,
-        onclick: () => st.setStep(open ? null : k, true) },
+        onclick: () => { st.setStep(open ? null : k); focusKey("step:" + k); } },
         h("span", { class: "step-n", "aria-hidden": "true" }, err ? "!" : n + 1),
         h("span", { class: "step-t" }, h("b", {}, T(title)), h("span", {}, err || stepSummary(w, st, k))),
         h("span", { class: "step-act", "aria-hidden": "true" }, open ? T("Свернуть") : T("Изменить"))),
@@ -1242,28 +1253,22 @@ function condStep(w, st, paint) {
     w.rule_sets.length ? null : T("Свои списки: sing-box .srs или .json, или текст — по домену или подсети на строку.")));
 
   // Narrowing and device conditions: most sections need none of them, so they wait folded.
-  const set = [];
-  if (w.schedule) set.push(schedText(w.schedule));  // the first one: kept up below
-  if (String(w.ports || "").trim()) set.push(T("порты ") + w.ports);
-  if ((w.devices || []).length) set.push(plural(w.devices.length, "устройство", "устройства", "устройств"));
-  if ((w.all_traffic_devices || []).length) set.push(T("весь трафик ") + plural(w.all_traffic_devices.length, "устройства", "устройств", "устройств"));
-  if ((w.entries || []).length || w.all_traffic) set.push(T("точки входа"));
-  const setText = h("span", {}, set.length ? set.join(" · ") : T("не заданы — для всех"));
+  const limits = limitsText(w);
   const showEntries = S.cfg.entries.length > 1 || w.all_traffic || (w.entries || []).length;
   const inner = [
-    field(T("Порты"), bText(w, "ports", { placeholder: "443, 50000-65535", "data-field": "ports", inputmode: "numeric", oninput: (e) => { w.ports = e.target.value; st.refresh(); } }), T("Пусто — любые. На «Весь трафик» не действуют.")),
+    field(T("Порты"), bText(w, "ports", { placeholder: "443, 50000-65535", "data-field": "ports", oninput: (e) => { w.ports = e.target.value; st.refresh(); } }), T("Пусто — любые. На «Весь трафик» не действуют.")),
     srcipNote(paint, w),
-    devicesField(w, "devices", T("Только для устройств"), T("Условия выше действуют только для этих устройств."), "devices"),
-    devicesField(w, "all_traffic_devices", T("Весь трафик устройств"), T("Всё от этих устройств идёт по действию секции, без других условий."), "all-devices"),
-    scheduleField(w, paint, () => { set[0] = schedText(w.schedule); setText.textContent = set.join(" · "); st.refresh(); }),
+    devicesField(w, "devices", T("Только для устройств"), T("Условия выше действуют только для этих устройств."), "devices", st.refresh),
+    devicesField(w, "all_traffic_devices", T("Весь трафик устройств"), T("Всё от этих устройств идёт по действию секции, без других условий."), "all-devices", st.refresh),
+    scheduleField(w, paint, st.refresh),
   ];
   if (showEntries) {
     const box = h("div", { class: "checks mb-10" }, S.cfg.entries.map((e) => h("label", {},
-      h("input", { type: "checkbox", checked: (w.entries || []).includes(e.id), onchange: (ev) => { w.entries = (w.entries || []).filter((x) => x !== e.id); if (ev.target.checked) w.entries.push(e.id); } }), e.name || e.id)));
+      h("input", { type: "checkbox", checked: (w.entries || []).includes(e.id), onchange: (ev) => { w.entries = (w.entries || []).filter((x) => x !== e.id); if (ev.target.checked) w.entries.push(e.id); st.refresh(); } }), e.name || e.id)));
     inner.push(field(T("Только для точек входа"), box, T("Точка входа — VPN Client в UniFi. Пусто — для всех.")), bCheck(w, "all_traffic", T("Весь трафик этих точек входа (без условий)"), paint));
   }
-  out.push(h("details", { class: "fold", open: st.foldMore || (st.foldMore === null && set.length) ? true : null, ontoggle: (e) => { st.foldMore = e.target.open; } },
-    h("summary", {}, showEntries ? T("Уточнить: порты, устройства, точки входа, расписание") : T("Уточнить: порты, устройства, расписание"), setText),
+  out.push(h("details", { class: "fold", open: st.foldMore || (st.foldMore === null && limits) ? true : null, ontoggle: (e) => { st.foldMore = e.target.open; } },
+    h("summary", {}, showEntries ? T("Уточнить: порты, устройства, точки входа, расписание") : T("Уточнить: порты, устройства, расписание"), h("span", { class: "limits" }, limits || T("не заданы — для всех"))),
     h("div", { class: "in" }, inner)));
   return out;
 }

@@ -100,7 +100,8 @@ const byFocusKey = (key) => {
 };
 // 0.5.0: the control is gone (a discarded draft takes «Применить» with it) and the focus fell to the
 // page: it goes to the page's heading, not to the start of the document
-const focusTitle = () => { const a = document.activeElement; if ((!a || a === document.body) && !topDrawer()) $("title").focus({ preventScroll: true }); };
+// 0.8.1: under an open card, to the card's heading («Вернуть» in a toast, a server taken out of a section)
+const focusTitle = () => { const a = document.activeElement, card = topDrawer(); if (!a || a === document.body) (card ? card.querySelector("header h3") : $("title")).focus({ preventScroll: true }); };
 // 0.5.7: the focus the panel moves back by itself (after a check, a drawer closed, a list redrawn) does not
 // scroll the page under a finger or a mouse when it goes back to the control just pressed, or to the
 // page's heading: Safari does not focus a tapped button and a table row takes no focus at all, so the
@@ -143,7 +144,7 @@ const focusSoon = (key, n = 12) => setTimeout(() => { const el = byFocusKey(key)
 // ------------------------------------------------------------------ API
 // A message the reader can act on, for answers that are not ours (nginx pages, a dropped network).
 function httpMessage(status) {
-  if (!status) return T("Нет связи с роутером. Проверьте сеть и нажмите «Повторить».");
+  if (!status) return T("Нет связи с роутером. Проверьте сеть и повторите.");
   if (status === 401 || status === 403) return T("Сессия UniFi истекла — обновите страницу и войдите снова");
   if (status === 404) return T("Роутер не знает адрес панели (HTTP 404). Включите её снова по SSH: unikop web enable");
   if (status === 413) return T("Запрос слишком большой (HTTP 413)");
@@ -324,8 +325,8 @@ function toast(msg, kind = "", action = null) {
   // a reload, «Применить») such a toast goes: its «Вернуть» put a deleted section in twice.
   const el = h("div", { class: "toast " + kind, role: kind === "err" ? "alert" : null, "data-toast": action && action.key || null },
     h("span", { class: "dot " + (TOAST_KINDS[kind] || ""), "aria-hidden": "true" }), h("span", {}, msg),
-    action ? h("button", { class: "btn small", type: "button", onclick: () => { el.remove(); action.run(); } }, action.label) : null,
-    kind === "err" ? h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: () => el.remove() }, icon("close")) : null);
+    action ? h("button", { class: "btn small", type: "button", onclick: () => { el.remove(); action.run(); setTimeout(focusTitle); } }, action.label) : null,
+    kind === "err" ? h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: () => { el.remove(); focusTitle(); } }, icon("close")) : null);
   // Two at most: a third pushes the oldest out instead of stacking over the page.
   const box = $("toasts");
   if (action && action.draft) { el._cfg = S.cfg; el._whole = action.whole; }  // 0.8.1: whole — a draft with its base (draftBack): good over any configuration
@@ -1479,7 +1480,7 @@ function routeSummary(s) {
 // Where a section sends traffic is an ordinary choice, not a health state: neutral chips told apart by an icon;
 // red and amber stay for things that are wrong.
 const ACTION_ICON = { connection: "globe", direct: "direct", block: "block" };
-const actionChip = (s, text) => h("span", { class: "chip act" }, icon(ACTION_ICON[s.action] || "direct"), text == null ? routeSummary(s) : text);
+const actionChip = (s, text) => h("span", { class: "chip act" }, icon(ACTION_ICON[s.action] || "direct"), longName(text == null ? routeSummary(s) : text));
 const hasPorts = (s) => !!String(s.ports || "").trim();
 const hasAddresses = (s) => !!((s.lists || []).length || condLines(s.destinations).length || (s.rule_sets || []).length);
 // 0.8.1: «Только для устройств» is not one: it narrows the others, and alone makes no rule (generator.py)
@@ -1925,7 +1926,10 @@ function renderTop() {
 function noticeBanner() {
   const n = S.notice;
   if (!n || (S.offline && n.kind === "ok")) return null;  // not «служба работает» over a router that does not answer
-  const close = h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: () => { S.notice = null; render(); } }, icon("close"));
+  // 0.8.1: an answer that takes the notice away takes its button too: the focus goes to the page's heading. blur():
+  // render() would give it to whatever control stands in that place now
+  const leave = (run) => (e) => { e.currentTarget.blur(); S.notice = null; run(); focusTitle(); };
+  const close = h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: leave(render) }, icon("close"));
   const sec = n.section && S.cfg.sections.find((s) => s.name === n.section);
   const open = (s, step, err) => () => { if (S.page !== "sections") go("sections"); editSection(s, null, undefined, step, { err }); };
   const btn = (label, onclick, cls) => h("button", { class: "btn small" + (cls ? " " + cls : ""), type: "button", onclick }, label);
@@ -1938,8 +1942,8 @@ function noticeBanner() {
   }
   if (n.draft) {
     body = [h("div", {}, T("Правки из прошлого раза не применены: ") + plural(n.draft.count, "изменение", "изменения", "изменений") + T(". Они хранятся только в этом браузере.")),
-      h("div", { class: "toolbar" }, btn(T("Восстановить"), () => restoreDraft(n.draft.data), "primary"),
-        btn(T("Удалить черновик"), () => { dropDraft(); S.notice = null; render(); }))];
+      h("div", { class: "toolbar" }, btn(T("Восстановить"), leave(() => restoreDraft(n.draft.data)), "primary"),
+        btn(T("Удалить черновик"), leave(() => { dropDraft(); render(); })))];
   } else if (n.pending) {
     body = [h("div", {}, T("На роутере сохранена конфигурация, которая не запущена: правка по SSH или неудачное применение. Работает прежняя.")),
       h("div", { class: "toolbar" }, btn(T("Применить"), () => { S.notice = null; saveAndApply(); }, "primary"),
@@ -1949,11 +1953,11 @@ function noticeBanner() {
         }))];
   } else if (n.core) {
     body = [h("div", {}, T("Без файла ядра служба не перезапустится. Установите его — правки останутся в черновике, затем нажмите «Применить».")),
-      h("div", { class: "toolbar" }, installCoreButton("primary"), btn(T("Отмена"), () => { S.notice = null; render(); }))];
+      h("div", { class: "toolbar" }, installCoreButton("primary"), btn(T("Отмена"), leave(render)))];
   } else if (n.preflight) {
     // These came with this draft: going back to fix them is the first choice.
     body = [h("ul", { class: "pre" }, n.preflight.map((p) => h("li", {}, h("b", {}, p.section.name), ": ", p.text, " ",
-        p.fix ? btn(p.fix.label, () => { p.fix.run(); S.notice = null; render(); }) : btn(T("Открыть"), open(p.section, p.tab))))),
+        p.fix ? btn(p.fix.label, leave(() => { p.fix.run(); render(); })) : btn(T("Открыть"), open(p.section, p.tab))))),
       h("div", { class: "toolbar" }, btn(T("Вернуться к правке"), () => { S.notice = null; render(); focusKey("changes"); }, "primary"), btn(T("Применить"), () => saveAndApply(true)))];
   } else {
     // The worst thing first: a silent current server, then the summary, the servers, the notes.
@@ -2241,6 +2245,8 @@ function go(page, replace, also) {
   if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); ready.push(loadLogs().then(() => S.page === "logs" && render())); }
   // 0.4.6: with the journal too, for the errors beside each server
   if (page === "servers" && S.status && S.status.service === "active") ready.push(Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "servers" && !topDrawer() && render()));
+  // 0.8.1: without wg an entry point is known to work by its traffic alone (tunnelCell)
+  if (page === "entries" && S.status && S.status.service === "active" && !S.status.tunnels_known) ready.push(loadRuntime().then(() => S.page === "entries" && calmPage() && render()));
   if (page === "setup") {
     // 0.5.6: the step the guide opens on is the first one not done — known only with the runtime
     S.setupStep = null; S.setupPicked = false; monitorTimer = setupPoll();

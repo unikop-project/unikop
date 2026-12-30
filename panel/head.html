@@ -186,7 +186,9 @@ span.order{display:inline-flex;gap:2px}
 .icon{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
 .row-link{border:0;background:none;padding:2px 0;min-width:24px;margin:0;color:inherit;text-align:left;cursor:pointer;border-radius:var(--r-xs)}
 .row-link:hover,tr.clickable:hover .row-link{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
-.table-wrap{overflow-x:auto;overscroll-behavior-x:contain}
+.long-name{overflow-wrap:anywhere}
+/* 0.8.1: position: a heading for screen readers alone (absolute) stood outside the box that scrolls and made the page wider */
+.table-wrap{position:relative;overflow-x:auto;overscroll-behavior-x:contain}
 .show-sm{display:none}.show-sm-inline{display:none}
 @media (max-width:600px){.hide-sm-inline{display:none}.show-sm-inline{display:inline}.sec-table:not(.selecting) .tick,.sec-table:not(.ordering) .order,.sec-table.filtered .order{display:none}.sec-table td.idx{padding-left:14px}.sec-table.ordering .order button{min-width:44px;min-height:44px}.sec-table.ordering:not(.filtered) td.actions,.sec-table.ordering:not(.filtered) thead th:last-child{display:none}}
 @media (max-width:600px){.top h1{font-size:var(--fs-2xl)}}
@@ -404,6 +406,7 @@ body.drawer-open .toasts{bottom:84px}
 .flow-issues .chip{white-space:normal;text-align:left;max-width:100%}
 .flow-name,.dbg-trail .flow-name{overflow-wrap:anywhere;min-width:0}
 .svc-line{display:flex;align-items:flex-start;flex-wrap:nowrap}
+.svc-line,.flow-src,.flow-issue,.cat-legend{overflow-wrap:anywhere}
 .svc-line .dot{margin-top:.5em}
 .link-btn.go{color:var(--blue);text-decoration:none;white-space:nowrap}
 .link-btn.go:hover{text-decoration:underline;text-underline-offset:3px}
@@ -517,7 +520,8 @@ body.embed .nav hr{display:none}
 body.embed .nav .nav-i{white-space:nowrap;width:auto;gap:6px}
 body.embed .top{position:static;background:transparent;padding:6px 0 6px 12px;border:0;border-bottom:1px solid var(--border);justify-content:flex-end;grid-column:2;grid-row:1}
 body.embed .main{display:contents}body.embed .side{grid-column:1;grid-row:1}body.embed .content{grid-column:1/-1;grid-row:2}
-body.embed .top h1{display:none}
+/* 0.8.1: out of sight, not display:none: the focus goes to the heading when a page opens, and fell to the document */
+body.embed .top h1{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 body.embed .content{padding:16px 0 40px;max-width:none}
 body.embed .app{padding:0 16px}
 @media (max-width:820px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}.side{position:static;height:auto;display:flex;align-items:center;overflow-x:auto;padding:8px;border-right:0;border-bottom:1px solid var(--border)}.brand{display:none}.nav{display:flex;align-items:center;gap:4px}.nav hr{display:none}.nav .nav-i{white-space:nowrap;width:auto;gap:6px}.content,.top{padding-left:14px;padding-right:14px}.card table:not(.fit){display:block;overflow-x:auto;white-space:nowrap}.card-head{flex-wrap:wrap}.top{position:static;flex-wrap:wrap}}
@@ -586,6 +590,8 @@ details.view-pop>summary::after{content:"";width:12px;height:12px;background:cur
 details.view-pop[open]>summary::after{transform:rotate(-90deg)}
 .view-pop-body{position:absolute;left:0;top:calc(100% + 6px);z-index:8;display:grid;gap:12px;padding:12px;min-width:260px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
 .view-pop-body .inline-field{display:grid;gap:6px}
+/* 0.8.1: on a phone the box opened from the middle of the row past the right edge: it is as wide as the row */
+@media (max-width:600px){.conn-bar{position:relative}details.view-pop{position:static}.view-pop-body{left:12px;right:12px;min-width:0}}
 .fail-line{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;margin:0 0 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--warn-soft);color:var(--text);text-align:left;font:inherit;cursor:pointer;min-height:48px}
 .fail-line.sev-high{background:var(--red-soft)}
 .fail-line .icon{color:var(--orange)}.fail-line.sev-high .icon{color:var(--red)}
@@ -937,7 +943,9 @@ table.connlog col.c-route{width:22%}
   .seg.small.states button{padding:6px 4px;font-size:var(--fs-m);white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:0;line-height:1.2}
   .seg.small.states .count{margin-left:0}
   .conn-bar.collapsed>.states{display:grid}
-  .mon-switch{flex-wrap:nowrap}.mon-switch .seg{flex:1 1 auto;min-width:0}.mon-switch .seg button{flex:1;white-space:nowrap}.mon-switch>.btn{flex:none}.mon-switch>.btn .pause-l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .mon-switch{flex-wrap:nowrap}.mon-switch .seg{flex:1 1 auto;min-width:0}.mon-switch>.btn{flex:none}.mon-switch>.btn .pause-l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  /* 0.8.1: with errors in it «Соединения» stood out of the switch, its end under «Пауза»: the count goes to a second line, whole */
+  .mon-switch .seg button{flex:1 1 auto;padding-left:10px;padding-right:10px;white-space:normal;line-height:1.25}.mon-switch .count{display:inline-block;white-space:nowrap}
   .mon-tools{width:100%}.mon-tools input[type=search]{flex:1 1 160px;min-width:140px}
   /* Segments of three keep each label on one line; four go two by two. */
   .seg>button{white-space:nowrap}
@@ -962,6 +970,12 @@ table.devices td.num{white-space:nowrap}
 @media (max-width:600px){
   table.devices .err-badge{display:flex;width:fit-content}
   table.devices .err-badge,table.devices .idle-since{margin-right:-150px}
+}
+/* 0.8.1: phones of 360 and 375 px: the last column went past the edge */
+@media (max-width:389px){
+  :is(table.devices,table.servers,table.events) :is(td,th){padding-right:8px}
+  :is(table.devices,table.servers,table.events) :is(td,th)+:is(td,th){padding-left:8px}
+  table.devices .row-ico{display:none}
 }
 .count-sub{font-size:var(--fs-xs);color:var(--muted);margin-left:5px;font-weight:400}
 /* «Отладка» */
@@ -1068,7 +1082,7 @@ body.nav-tight .nav-more .nav-i{display:flex;align-items:center;gap:10px;width:1
 body.nav-tight .nav-more .nav-i[aria-current=page]{color:var(--blue);background:var(--blue-soft)}
 body.nav-tight .nav-more{max-width:calc(100vw - 16px)}
 /* the narrowest UniFi frame: fewer pages move to «Ещё» with tighter items */
-@media (max-width:360px){body.nav-tight .side .nav>.nav-i{padding-left:4px;padding-right:4px;gap:3px}body.nav-tight .nav{gap:0}body.nav-tight .nav>.nav-i .count:not(.bad){display:none}body.nav-tight .nav-more-btn .nav-l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}body.nav-tight .nav-more-btn{min-width:36px;justify-content:center}.mon-switch .seg button{white-space:normal;line-height:1.25}}
+@media (max-width:360px){body.nav-tight .side .nav>.nav-i{padding-left:4px;padding-right:4px;gap:3px}body.nav-tight .nav{gap:0}body.nav-tight .nav>.nav-i .count:not(.bad){display:none}body.nav-tight .nav-more-btn .nav-l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}body.nav-tight .nav-more-btn{min-width:36px;justify-content:center}}
 /* Windows high contrast: switches and status dots keep their meaning without the palette */
 @media (forced-colors:active){
   .switch span{border:1px solid CanvasText;background:Canvas}
@@ -1163,7 +1177,7 @@ ol.marks li:before{content:counter(m);display:inline-grid;place-items:center;fle
 @media (max-width:900px){.setup-cols{grid-template-columns:minmax(0,1fr)}.wz-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:480px){.setup-head{flex-direction:column;gap:8px}.setup-head>.btn.ghost{margin-left:-10px}.wz-step{padding:6px 10px;font-size:var(--fs-m)}.sch{overflow-x:auto;overscroll-behavior-x:contain}.sch-svg{min-width:0}.sch figcaption{position:sticky;left:0}}
 .sch-svg{max-width:560px}.sch-svg.narrow{max-width:400px}
-@media (max-width:900px){body.embed.top-quiet .top{display:none}body.embed .app{grid-template-columns:minmax(0,1fr)}body.embed .side{grid-column:1;grid-row:1}body.embed .top{grid-column:1;grid-row:2;padding:6px 0}body.embed .content{grid-row:3}body.embed .nav{gap:0}body.embed .nav .nav-i{padding:7px 6px;gap:5px}}
+@media (max-width:900px){body.embed.top-quiet .top{position:absolute;padding:0;border:0}body.embed.top-quiet .top-actions{display:none}body.embed .app{grid-template-columns:minmax(0,1fr)}body.embed .side{grid-column:1;grid-row:1}body.embed .top{grid-column:1;grid-row:2;padding:6px 0}body.embed .content{grid-row:3}body.embed .nav{gap:0}body.embed .nav .nav-i{padding:7px 6px;gap:5px}}
 @media (max-width:600px){.banner{gap:6px}td.tunnel{white-space:normal}.cell-main{gap:8px}.row-ico{width:26px;height:26px}}
 
 html:has(body.embed){scrollbar-gutter:stable}

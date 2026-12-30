@@ -560,6 +560,7 @@ VIEWS.servers = () => {
       h("span", { class: "dot warn", "aria-hidden": "true" }), plural(errs.length, "ошибка", "ошибки", "ошибок") + T(" за 15 мин")));
   };
   let recentAll = null;
+  const usedIn = (users) => users.map((x, i) => [i ? ", " : null, longName(x.name)]);
   const body = h("table", { class: "fit servers" }, h("thead", {}, h("tr", {}, h("th", {}, T("Сервер")), h("th", {}, T("Состояние")), h("th", { class: "hide-sm c-fmt" }, T("Формат")), h("th", { class: "hide-sm" }, T("Где используется")))),
     h("tbody", {}, list.map((c, i) => {
       const users = serverUsers(c.name), r = Object.assign({}, c, { shared: true });
@@ -568,10 +569,10 @@ VIEWS.servers = () => {
         h("td", {}, h("div", { class: "cell-main" }, rowIco("server", users.length ? "blue" : ""), h("div", { class: "cell-text" },
           rowLink(c.name, () => editSharedServer(c, render), "server:" + i),
           h("div", { class: "muted small conn-addr" }, T(CONN_TYPES[c.type]) + " · " + sum),
-          h("div", { class: "muted small show-sm" }, users.length ? T("в секциях: ") + users.map((x) => x.name).join(", ") : T("ни в одной секции"))))),
+          h("div", { class: "muted small show-sm" }, users.length ? [T("в секциях: "), usedIn(users)] : T("ни в одной секции"))))),
         h("td", { class: "srv-state-cell" }, state(c, users, i)),
         h("td", { class: "hide-sm c-fmt" }, h("div", { class: "conn-meta" }, connFormats(null, r).map((f) => h("span", { class: "chip fmt" }, f)))),
-        h("td", { class: "hide-sm" }, users.length ? users.map((x) => x.name).join(", ") : h("span", { class: "muted" }, T("ни в одной секции"))));
+        h("td", { class: "hide-sm" }, users.length ? usedIn(users) : h("span", { class: "muted" }, T("ни в одной секции"))));
     })));
   // 0.4.6: with many single links, a search (in place, the list is not redrawn while typing) and one
   // step to take out the servers no section uses, with the way back.
@@ -1039,8 +1040,10 @@ function uiCard() {
           if (!hold(e.currentTarget)) return;
           try { await api("ui", { method: "POST", body: { enable: !on } }); toast(on ? T("Встраивание убрано") : T("Встроено. Откройте ссылку «Сбросить кеш», чтобы увидеть карточку."), "ok"); }
           catch (er) { toast(plainError(er.message).text, "err"); }
-          S.uiEmbed = null; loadUi(true);  // asked again: what the router did, not what was asked of it
-          render();
+          // asked again: what the router did, not what was asked of it. 0.8.1: the button stays, busy, until the answer:
+          // drawn away for «Проверяю…», it took the focus with it
+          await loadUi(true);
+          if (S.uiEmbed && S.uiEmbed.error) focusKey("ui-retry");
         } }, on ? T("Убрать из интерфейса UniFi") : T("Встроить в интерфейс UniFi")),
         on ? h("a", { class: "btn", href: "refresh", target: "_top" }, T("Сбросить кеш и открыть")) : null));
   }
@@ -1957,7 +1960,7 @@ function devicesTable(devs) {
         T("Неактивные"), h("span", { class: "muted" }, " · " + T("без трафика больше ") + Math.round(((S.clients && S.clients.active_seconds) || 600) / 60) + T(" мин")))) : null,
       h("tr", { class: "clickable" + (d.active ? "" : " idle"), "data-row": d.ip, onclick: (e) => { if (!e.target.closest("button")) deviceDrawer(d.ip); } },
       h("td", {}, h("div", { class: "cell-main" }, rowIco(deviceIcon(d.name)), h("div", { class: "cell-text" },
-        h("button", { type: "button", class: "row-link", "data-focus-key": "dev:" + d.ip, onclick: () => deviceDrawer(d.ip) }, d.name || d.ip),
+        h("button", { type: "button", class: "row-link", "data-focus-key": "dev:" + d.ip, onclick: () => deviceDrawer(d.ip) }, longName(d.name || d.ip)),
         d.name ? h("div", { class: "dev-ip mono" }, d.ip) : null, errBadge(d.ip),
         d.active ? null : h("div", { class: "idle-since muted" }, d.lastAt ? T("последний трафик ") + fmtAgo(d.lastAt) : T("нет трафика")),
         h("div", { class: "show-sm" }, segBar(d.cats))))),
@@ -2202,7 +2205,10 @@ function devButton(ip, focusable) {
 }
 // A host name with break chances after its dots and dashes: «www.\u200bexample.\u200bcom».
 // 0.4.8: one span with the whole name: screenshot mode masks the name, not its pieces between the <wbr>
-const breakable = (name) => h("span", { class: "brk", "data-shot": String(name) }, String(name).split(/(?<=[.\-:])/).flatMap((part, i) => (i ? [h("wbr"), part] : [part])));
+const breakable = (name, cls = "brk") => h("span", { class: cls, "data-shot": String(name) }, String(name).split(/(?<=[.\-:_])/).flatMap((part, i) => (i ? [h("wbr"), part] : [part])));
+// 0.8.1: a name with nowhere to break (Xiaomi_Mi_Robot_Vacuum_Mop) pushed the columns beside it off a phone. Only
+// such a name may break anywhere: allowed in every cell, that cut «Основной» in two as well.
+const longName = (name) => (/[^\s-]{16,}/.test(name) ? breakable(name, "long-name") : name);
 function destCell(c) {
   const addr = c.ip && c.ip !== c.host ? c.ip : "";
   // an IPv4 address and its port stay on one line (213.180.204.21:443); a long IPv6 may break at its colons

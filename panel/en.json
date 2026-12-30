@@ -675,7 +675,7 @@
  "Нет ответа": "No answer",
  "Нет рукопожатия": "No handshake",
  "Нет связи с Telegram: роутер не достучался ни напрямую, ни через серверы секций. Проверьте страницу «Серверы» или задайте свой адрес Bot API (внизу карточки).": "Cannot reach Telegram: neither directly nor through the sections' servers. Check the \"Servers\" page or set your own Bot API address (at the bottom of the card).",
- "Нет связи с роутером. Проверьте сеть и нажмите «Повторить».": "No connection to the router. Check the network and click \"Retry\".",
+ "Нет связи с роутером. Проверьте сеть и повторите.": "No connection to the router. Check the network and try again.",
  "Нет связи с этой сетью: проверьте подключение роутера или IPv6.": "That network is unreachable: check the router's uplink or IPv6.",
  "Нечего добавлять: отметьте адреса, которых ещё нет в секции": "Nothing to add: tick addresses that are not in the section yet",
  "Ни один VPN Client в UniFi не смотрит на unikop, поэтому трафик устройств сюда не попадает.": "No UniFi VPN Client points at unikop, so no device traffic reaches it.",

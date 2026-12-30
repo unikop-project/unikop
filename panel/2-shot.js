@@ -118,7 +118,11 @@ function shotSet(on) {
     for (const [el, kids] of shot.els) if (el.isConnected) el.replaceChildren(...kids);
     shot.nodes.clear(); shot.els.clear();
   }
-  if (typeof renderTop === "function" && S.cfg) renderTop();
+  if (typeof renderTop !== "function" || !S.cfg) return;
+  // 0.8.1: the button is drawn again: it keeps the focus it was pressed with (Alt+Shift+S leaves the focus where it is)
+  const act = document.activeElement, had = act && act.dataset.focusKey === "shot";
+  renderTop();
+  if (had) focusKey("shot");
 }
 // 0.4.8: told to a screen reader, not in a toast: a toast would be in the screenshot itself
 const shotToggle = () => { shotSet(!shot.on); announce(shot.on ? T("Режим скриншота: адреса, сайты и устройства скрыты. Выключить — Alt+Shift+S.") : T("Режим скриншота выключен.")); };

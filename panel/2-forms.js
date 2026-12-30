@@ -162,7 +162,7 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
   const foot = h("footer", { class: draft ? "has-hint" : null },
     draft ? h("p", { class: "drawer-hint muted small" }, T("«Готово» сохранит правку в черновик, заработает она после «Применить».")) : null,
     h("div", { class: "toolbar" },
-      onDelete ? side("danger", "trash", T("Удалить"), () => { onDelete(); closeDrawer(); if (level === 1) render(); }) : null,
+      onDelete ? side("danger", "trash", T("Удалить"), () => { onDelete(); closeDrawer(); if (level === 1) render(); setTimeout(focusTitle); }) : null,
       onDuplicate ? side("", "copy", T("Дублировать"), onDuplicate) : null),
     h("div", { class: "toolbar end" }, readOnly ? h("button", { class: "btn", type: "button", onclick: save }, T("Закрыть")) : [
       h("button", { class: "btn", type: "button", onclick: () => cancelDrawer(el) }, T("Отмена")),
@@ -443,7 +443,7 @@ function orderButtons(list, i, after, name) {
   }
   return h("span", { class: "order", onclick: (e) => e.stopPropagation() }, up, down);
 }
-const rowLink = (text, onclick, key, onkeydown) => h("button", { type: "button", class: "row-link", "data-focus-key": key, onkeydown, onclick: (e) => { e.stopPropagation(); onclick(); } }, text);
+const rowLink = (text, onclick, key, onkeydown) => h("button", { type: "button", class: "row-link", "data-focus-key": key, onkeydown, onclick: (e) => { e.stopPropagation(); onclick(); } }, longName(text));
 function secret(o, k, placeholder, key, after) {
   const inp = h("input", { type: "password", value: o[k] || "", placeholder, autocomplete: "off", spellcheck: "false", "data-field": key, oninput: (e) => { o[k] = e.target.value; if (after) after(e); } });
   return h("div", { class: "secret" }, inp, h("button", { class: "btn small", type: "button", "aria-pressed": "false", onclick: (e) => {
@@ -542,8 +542,8 @@ function picker(title, intro, items, chosen, onPick) {
     onSave: () => onPick(picked()),
   });
 }
-function devicesField(o, k, label, hint, key) {
-  const ta = bList(o, k, { class: "ta-3", placeholder: T("напр. 192.168.0.20 # Apple TV") + "\n192.168.10.0/24", "data-field": key });
+function devicesField(o, k, label, hint, key, changed = () => {}) {
+  const ta = bList(o, k, { class: "ta-3", oninput: (e) => { o[k] = textLines(e.target.value); changed(); }, placeholder: T("напр. 192.168.0.20 # Apple TV") + "\n192.168.10.0/24", "data-field": key });
   const pick = async (ev) => {
     const btn = ev.currentTarget;
     let clients;
@@ -556,7 +556,7 @@ function devicesField(o, k, label, hint, key) {
       chosen, (ips) => {
         const keep = (o[k] || []).filter((v) => !clients.some((c) => c.ip === v.split("#")[0].trim()));
         o[k] = [...keep, ...ips.map((ip) => ip + " # " + clients.find((x) => x.ip === ip).name)];
-        ta.value = o[k].join("\n");
+        ta.value = o[k].join("\n"); changed();
       });
   };
   return field(label, h("div", { class: "dev-list" }, ta, h("button", { class: "btn small mt-6", type: "button", onclick: pick }, T("Выбрать из клиентов UniFi"))), hint);
