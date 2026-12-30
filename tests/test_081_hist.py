@@ -37,7 +37,7 @@ class Torrent:
     """What a torrent does to the core: `rate` new addresses a second, each asked `tries` times in a row (Windows: 3).
     extra: [(every, source, ip, port)], failures of others among it. Read every 10 s, as the router reads."""
 
-    def __init__(self, h, seconds, rate=17, tries=2, extra=(), src=TORRENT, start=T, seen=.5, out="direct[direct]", said="dial tcp", chain=("direct",), errors=True):
+    def __init__(self, h, seconds, rate=17, tries=2, extra=(), src=TORRENT, start=T, seen=.5, out="direct[direct]", said="dial tcp", chain=("direct",), errors=True, dialled=None):
         rnd, live, reads, self.asked, self.lines = random.Random(5), [], 0, set(), 0
         todo = []  # (when, what)
         for i in range(int(seconds * rate)):
@@ -69,7 +69,7 @@ class Torrent:
                 failed(h, a, b, t)
             elif errors:
                 self.lines += 1
-                failed(h, a, b, t, out, said)
+                failed(h, a, b, t, out, said, dialled=dialled)
         h.record_traffic(live, now=start + 10 * reads)
 
 
@@ -154,6 +154,55 @@ class Peers(unittest.TestCase):
         self.assertGreater(p["addresses"], len(t.asked) * .4)  # those a reading has seen: 5 s of life, a reading in 10 s
         self.assertEqual([c["host"] for c in h.connlog()["closed"]][:2], ["video.example", "5.6.7.8"])  # one that did answer stays
         self.assertLess(len(h.connlog()["closed"]), 40)
+
+    DEAD = {"out": "vless[Видео/NL]", "dialled": "203.0.113.7:443", "chain": ("Видео/NL", "ut:Видео")}
+
+    def test_through_a_server_that_does_not_answer(self):
+        """Every peer had a line of the server's failure: 300 of them in 18 seconds, and nothing else in the journal."""
+        h = self.h
+        failed(h, "149.154.167.51", 443, T - 5)
+        failed(h, "video.example", 443, T - 4, "vless[Видео/NL]", dialled="203.0.113.7:443")
+        t = Torrent(h, 300, tries=1, **self.DEAD)
+        log = h.connlog()
+        self.assertEqual([e["host"] for e in log["errors"][:2]], ["149.154.167.51", "video.example"])
+        self.assertLess(len(log["errors"]), 70)
+        self.assertEqual(sum(journal(h).values()), t.lines + 2)  # not one is lost from the count
+        self.assertGreater(log["errors"][-1]["ts"], T + 300)
+        h.record_traffic([conn("45.130.1.2", 25565, PHONE, T + 305, self.DEAD["chain"])], now=T + 305)
+        failed(h, "45.130.1.2", 25565, T + 306, "vless[Видео/NL]", dialled="203.0.113.7:443")  # another device's is its own line
+        failed(h, "45.130.1.2", 25565, T + 307, "vless[Видео/NL]", dialled="203.0.113.7:443", why="connection refused")  # and another reason
+        self.assertEqual([(e["host"], e["source"]) for e in h.connlog()["errors"][-2:]], [("45.130.1.2", PHONE)] * 2)
+
+    def test_a_server_whose_connections_are_cut(self):
+        for i in range(300):  # the router's own port is new in every line
+            self.h.record_log({"type": "error", "payload": "[1 0.1s] connection: open connection to %d.1.1.%d:40000 using outbound/vless[Видео/NL]: read tcp 100.64.0.2:%d->"
+                               "203.0.113.7:443: read: connection reset by peer" % (i % 90 + 20, i % 7 + 1, 30000 + i)}, now=T + i / 10)
+        self.assertLess(len(self.h.connlog()["errors"]), 70)
+
+    def test_a_dead_servers_failures_are_not_the_peers(self):
+        """«Не сбой и не блокировка» was said of what the server failed to do."""
+        h = self.h
+        Torrent(h, 300, tries=1, **self.DEAD)
+        self.assertEqual(h.connlog()["peers"], [])
+        for i in range(60):  # two connections to a peer at once
+            two = [conn("%d.2.2.2" % (i + 20), 40000 + i, TORRENT, T + 310, self.DEAD["chain"]) for _ in "ab"]
+            h.record_traffic(two, now=T + 310)
+            for _ in two:
+                failed(h, "%d.2.2.2" % (i + 20), 40000 + i, T + 315, "vless[Видео/NL]", dialled="203.0.113.7:443")
+            h.record_traffic([], now=T + 320)
+        self.assertEqual(h.connlog()["peers"], [])
+        self.assertLess(len(h.connlog()["closed"]), 40)  # nor do they push the others out of this list
+        t = Torrent(h, 60, tries=1, seen=1, errors=False, start=T + 400, chain=self.DEAD["chain"])  # it answers again, some peers do not
+        (p,) = h.connlog()["peers"]
+        self.assertEqual(p["outbound"], "Видео/NL")
+        self.assertTrue(len(t.asked) * .4 < p["addresses"] == p["attempts"] <= len(t.asked), p)
+
+    def test_a_few_connections_through_a_dead_server_stay_in_the_list(self):
+        c = conn("45.130.1.2", 25565, PHONE, T, self.DEAD["chain"])
+        self.h.record_traffic([c], now=T)
+        failed(self.h, "45.130.1.2", 25565, T + 5, "vless[Видео/NL]", dialled="203.0.113.7:443")
+        self.h.record_traffic([], now=T + 10)
+        self.assertEqual([x["host"] for x in self.h.connlog()["closed"]], ["45.130.1.2"])
 
     def test_a_few_silent_addresses_are_told_from_blocked_sites(self):
         for i in range(5):
@@ -292,6 +341,98 @@ class Missed(State):
         self.active = "active"
         (said,) = self.go(9000, 9600)
         self.assertIn("служба unikop не работает", said)
+
+    def test_what_was_said_gets_its_end(self):
+        """Other news of the section, never sent, took the place of what the chat had read: no «снова …» came."""
+        gone = [("Video", "unloaded", "")]
+        for said, meanwhile, back in ((gone, [], "секция «Video» снова идёт через VPN"), ([], gone, "сервер секции «Video» снова отвечает")):
+            notify._write_state({})
+            self.ready()
+
+            def trouble(found):
+                self.runs(config(section()), found)
+                if not found:
+                    self.health(down=("ut:Video",))
+            trouble(said)
+            self.assertEqual(len(self.go(30, 300)), 1)
+            self.runs(config(section()), [])
+            self.assertEqual(self.go(300, 1300, ok=False), [])
+            trouble(meanwhile)
+            self.go(1300, 1600, ok=False)
+            self.runs(config(section()), [])
+            got = self.go(1600, 3600)
+            self.assertEqual((got[0], len(got)), (back, 2))
+            self.assertIn("не было связи с Telegram", got[1])
+
+    def test_two_short_failures_are_not_one_long(self):
+        self.ready()
+        later = 4 * 3600
+        for t in (30, later):
+            self.health(down=("ut:Video",))
+            self.go(t, t + 300, ok=False)
+            self.health("ut:Video")
+            self.go(t + 300, later if t == 30 else t + 330, ok=False)
+        (said,) = self.go(later + 330, later + 2400)
+        self.assertIn("(с %s до %s, с перерывами; сообщить" % (self.clock(30), self.clock(later + 300)), said)
+
+    def test_an_apply_is_no_break(self):
+        self.ready()
+        self.health(down=("ut:Video",))
+        self.go(30, 330, ok=False)
+        core.write_atomic(core.health_path(), "{}")
+        self.go(330, 390, ok=False)
+        self.health(down=("ut:Video",))
+        self.go(390, 600, ok=False)
+        self.health("ut:Video")
+        (said,) = self.go(600, 2400)
+        self.assertIn("(с %s до %s; сообщить" % (self.clock(30), self.clock(600)), said)
+
+    def test_the_hours_nobody_looked(self):
+        """The router was off, or the owner stopped the service: the weekly summary does not count that time either."""
+        for stop in (False, True):
+            for again in (False, True):
+                notify._write_state({})
+                self.ready()
+                self.health(down=("ut:Video",))
+                self.go(30, 330, ok=False)
+                core.write_atomic(core.health_path(), "{}")
+                on = 330 + 3600
+                if stop:
+                    self.active = "inactive"
+                    core.write_atomic(core.stopped_path(), "{}")
+                    self.go(330, on, ok=False)
+                    self.active = "active"
+                    os.unlink(core.stopped_path())
+                self.go(on, on + 60, ok=False)
+                until = 330 if stop else 300  # the last look
+                if again:
+                    self.health(down=("ut:Video",))
+                    until = on + 600
+                    self.go(on + 60, until, ok=False)
+                self.health("ut:Video")
+                (said,) = self.go(on + 600, on + 4200)
+                self.assertIn("(с %s до %s%s; сообщить" % (self.clock(30), self.clock(until), ", с перерывами" if again else ""), said)
+
+    def test_the_clock_is_set_back(self):
+        """The pause ended two days later, and nothing was said until then."""
+        ahead = 2 * 86400
+        self.ready()
+        self.health(down=("ut:Video",))
+        self.go(ahead, ahead + 90, ok=False)
+        self.assertEqual(self.go(120, 150), ["сервер секции «Video» не отвечает — её трафик пошёл напрямую"])
+        # one that is over by then is told by the right clock
+        notify._write_state({})
+        self.ready()
+        self.health(down=("ut:Video",))
+        self.go(ahead, ahead + 600, ok=False)
+        self.health("ut:Video")
+        (said,) = self.go(600, 630)
+        self.assertIn("(с %s до %s; сообщить" % (self.clock(30), self.clock(600)), said)
+        # and the service that is down
+        self.patch(core, "applied_revision", lambda: "r")
+        self.active = "failed"
+        self.go(ahead, ahead + 60)
+        self.assertEqual(self.go(660, 900), ["служба unikop не работает — трафик не идёт через секции"])
 
     def test_a_server_not_checked_yet_is_not_over(self):
         self.ready()

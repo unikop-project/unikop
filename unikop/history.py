@@ -16,7 +16,8 @@ past the VPN. The delay of a section's only server (no group, so no series) is k
 Connection log: a connection that was open at one read and gone at the next is kept, with its
 start, end, addresses and bytes (the last 1000). Errors come from the core's log stream (warnings
 and errors, the last 300), with the device and the destination read out of the message. 0.8.1: the peers of a
-torrent, most of which never answer, are counted together (History.peers) and kept out of both lists.
+torrent, most of which never answer, are counted together (History.peers) and kept out of both lists. When it is the
+server that failed, the errors hold KEEP_UNSERVED of them, and the last one counts the rest ("repeat").
 """
 import ipaddress
 import json
@@ -44,6 +45,7 @@ KEEP_HOURS = 48
 KEEP_EVENTS = 200
 KEEP_CLOSED = 1000
 KEEP_ERRORS = 300
+KEEP_UNSERVED = 60  # 0.8.1: of them of bare addresses behind a server that failed: a torrent asks it for thousands
 # 0.8.1: a torrent asks for up to a thousand addresses a minute, and most of them are switched off: 300 errors were
 # its last 18 seconds, and everything else had left the journal. Many silent addresses in many networks are peers: a
 # blocked service has its addresses in two or three.
@@ -88,6 +90,7 @@ class History:
         self.closed = []   # panel items plus "end", oldest first
         self.errors = []   # {"ts", "level", "text", "source", "host", "port", "outbound"}, oldest first
         self.peers = {}    # 0.8.1: outbound -> the silent addresses behind it and the attempts counted together, see _silent
+        self.unserved = {}  # 0.8.1: (outbound, "address:port") -> when the server failed for it: not the address's silence
         self.by_addr = None  # 0.8.1: host or IP -> its connections, open and just closed; made when an error asks
         self.cleared_at = None  # when the journal was last cleared from the panel
         self.idle_minutes = IDLE_DEFAULT
@@ -408,7 +411,7 @@ class History:
         """Forget closed connections and errors. Open ones stay: they are still there, and each is
         logged as closed when it goes. Kept in memory only, like the journal itself."""
         with self.lock:
-            self.closed, self.errors, self.peers, self.by_addr = [], [], {}, None
+            self.closed, self.errors, self.peers, self.unserved, self.by_addr = [], [], {}, {}, None
             self.cleared_at = round(now if now is not None else time.time(), 3)
             return self.cleared_at
 
@@ -444,17 +447,24 @@ class History:
         with self.lock:
             # 0.8.1: an address that did not answer itself, with no site's name and on a port no service has. The panel
             # does not call it blocked, and a torrent's are not journalled one by one.
-            named = self._attribute(item)
-            if not named and self._itself(item["text"]) and self._lone(item["host"], item["port"]):
-                item["lone"] = True
-                if self._silent(item["outbound"], item["host"], item["port"], item["source"], item["ts"]):
-                    return
+            named, many = self._attribute(item), False
+            if not named and self._lone(item["host"], item["port"]):
+                why = self.RE_WHY.search(item["text"])
+                if self._itself(item["text"]):
+                    item["lone"] = True
+                    if self._silent(item["outbound"], item["host"], item["port"], item["source"], item["ts"]):
+                        return
+                elif why:
+                    # the server failed, and a torrent has a line of it for each peer: the first ones, then a count
+                    item["why"] = re.sub(r"\S+->", "", why.group(1))  # but for the router's own port, new every time
+                    self.unserved[item["outbound"], "%s:%s" % (item["host"], item["port"])] = item["ts"]
+                    many = sum("why" in e for e in self.errors) >= KEEP_UNSERVED
             # a retry storm is one line, not three hundred. 0.8.1: also when several addresses take turns
             for i in range(len(self.errors) - 1, -1, -1):
                 last = self.errors[i]
                 if item["ts"] - last["ts"] >= 60:
                     break
-                if last["text"] == item["text"]:
+                if last["text"] == item["text"] or (many and all(last.get(k) == item[k] for k in ("why", "outbound", "source"))):
                     last["repeat"] = last.get("repeat", 1) + 1
                     last["ts"] = item["ts"]
                     self.errors.append(self.errors.pop(i))
@@ -465,6 +475,7 @@ class History:
     # «open connection to A using outbound/direct[direct]: dial tcp A: …» (a WireGuard server's says «connect tcp»):
     # the address itself did not answer. Another one after «dial» is the server's: that failure is never a peer's.
     RE_ITSELF = re.compile(r"\bconnection to (\S+) using outbound/[\w-]+\[.+?\]: (?:dial|connect) (?:tcp|udp)\d? \1: ")
+    RE_WHY = re.compile(r"\busing outbound/[\w-]+\[.+?\]: (.+)")
 
     def _itself(self, text):
         return self.RE_ITSELF.search(text) is not None
@@ -477,9 +488,10 @@ class History:
         except ValueError:  # a site's name; and there is no IPv6 in the tunnel
             return False
 
-    def _silent(self, outbound, host, port, src, ts):
+    def _silent(self, outbound, host, port, src, ts, count=True):
         """0.8.1: notes a lone address that did not answer. True: it is a torrent's, counted with the others and not to
         be journalled. False: too few so far to tell, a device with only a few of them, or one somebody insists on.
+        count=False: it is not known to be silent, the server failed: only whether it is a torrent's.
         Called for every line of a torrent: only the first ones, before it is recognised, look at the others."""
         f = self.peers.setdefault(outbound, {"addr": {}, "of": {}, "minutes": {}})
         key = "%s:%s" % (host, port)
@@ -502,6 +514,8 @@ class History:
         if sum(x["n"] for x in near) < PEER_ADDRS or (
                 max(len(x["nets"]) for x in near) < PEER_NETS and len(set().union(*(x["nets"] for x in near))) < PEER_NETS):
             return False
+        if not count:
+            return True
         # Those journalled before it was recognised come over: this device's, and those nobody could be named for
         rest = []
         for e in self.errors:
@@ -536,6 +550,7 @@ class History:
         f["minutes"][minute] = f["minutes"].get(minute, 0) + n
 
     def _forget_peers(self, ts):
+        self.unserved = {k: at for k, at in self.unserved.items() if ts - at < 60}  # its connection is gone by the next reading
         for out, f in list(self.peers.items()):
             while f["addr"]:
                 key = next(iter(f["addr"]))
@@ -560,11 +575,12 @@ class History:
         filled the thousand in two minutes. Through a server they are the only trace of its peers."""
         out = (c.get("chain") or [""])[-1]
         if not c.get("down") and c.get("host") == c.get("ip") and self._lone(c.get("ip"), c.get("port")):
-            a = self.peers.get(out, {"addr": {}})["addr"].get("%s:%s" % (c["ip"], c["port"]))
-            if a and a["at"] >= (c.get("start") or ts) - 1:  # its error is counted already
+            key, since = "%s:%s" % (c["ip"], c["port"]), (c.get("start") or ts) - 1
+            a, unserved = self.peers.get(out, {"addr": {}})["addr"].get(key), self.unserved.get((out, key), 0) >= since
+            if a and a["at"] >= since and not unserved:  # its error is counted already
                 peer = a["peer"]
             else:
-                peer = self._silent(out, c["ip"], c["port"], c.get("source") or "", ts)
+                peer = self._silent(out, c["ip"], c["port"], c.get("source") or "", ts, not unserved)
             if peer:
                 return
         self.closed.append(dict(c, end=ts))
