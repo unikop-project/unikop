@@ -306,6 +306,18 @@ class _HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
                     new.add_unredirected_header(key, value)
         return new
 
+    def http_error_302(self, req, fp, code, msg, headers):
+        """0.8.1: a server that sends the download on to one that does not answer did answer itself (_download)."""
+        try:
+            return super().http_error_302(req, fp, code, msg, headers)
+        except urllib.error.HTTPError:
+            raise
+        except OSError as exc:  # URLError and socket.timeout are both
+            exc.sent_on = True
+            raise
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
 
 PROVIDER_HEADERS = ("x-hwid", "x-device-os", "x-ver-os", "x-device-model")
 HAPP_UA = "Happ/3.6.0"
@@ -478,6 +490,8 @@ def _download(req, limit, timeout, deadline, via_proxy=False, **kw):
     except urllib.error.HTTPError:
         raise  # it did answer
     except (urllib.error.URLError, socket.timeout) as exc:
+        if getattr(exc, "sent_on", False):
+            raise  # it answered: github.com/…/raw/… goes to raw.githubusercontent.com, the other lists there do not
         run_.silent[server] = fetch_reason(exc, via_proxy)
         # Remembered when it did not connect at all. An address that connects and hangs has a pause of its own: with
         # one for the server it would be asked first each time, and the good ones after it never.
@@ -486,7 +500,7 @@ def _download(req, limit, timeout, deadline, via_proxy=False, **kw):
         raise
     except ValueError as exc:
         if cut and not isinstance(exc, NotYet) and time.monotonic() - began >= run_.left:
-            raise Skipped(tr("не хватило времени, попробуйте ещё раз"))
+            raise Skipped(tr("не успевает скачаться, пока панель ждёт — выполните «unikop apply» по SSH"))
         raise
     finally:
         run_.left -= time.monotonic() - began
@@ -1390,7 +1404,8 @@ def refresh_rule_sets(cfg, force=False, fetch=None, needed=None, check=False):
             except Exception as exc:
                 if not url.startswith("/") and not isinstance(exc, NotYet):
                     _note_failure("rs:" + key)
-                skipped = isinstance(exc, Skipped) and not force  # 0.8.1: the timer comes back to it
+                # 0.8.1: the timer comes back to it; a list the apply is refused for has its reason said
+                skipped = isinstance(exc, Skipped) and not force and key not in needed
                 # a refused tunnel names who refused it (the section's server, with «Скачивать через секцию»)
                 why = fetch_reason(exc, via) if "Tunnel connection failed" in str(exc) else str(exc)
                 if not skipped:
@@ -1529,7 +1544,7 @@ def _runs_without():
 
 def build(cfg, force_subs=False, with_items=False, meta=None, now=None, asked=False):
     from . import srcip
-    from .generator import generate_all
+    from .generator import generate_all, wanted_rule_sets
     keys = ensure_keys(cfg)
     without = _runs_without()
     needed = (_strict_lists(cfg) - without if service_state() == "active" else set()) if asked else None
@@ -1552,7 +1567,11 @@ def build(cfg, force_subs=False, with_items=False, meta=None, now=None, asked=Fa
         # 0.7.1: «Проверьте загрузку списков» cannot help when the way they are downloaded is not there yet
         via = isinstance(exc, ListMissing) and cfg["settings"].get("lists_via_section")
         why = _lists_way_missing() if via else None
-        raise UnikopError(why + " " + str(exc) if why else str(exc))
+        # 0.8.1: and which list, and why it did not come: warnings are not shown beside a refusal
+        failed = [] if why or not isinstance(exc, ListMissing) else [
+            "%s: %s" % (url.rsplit("/", 1)[-1], i18n.translate_line(_rs_log()[key]["error"])) for key, url, *_ in wanted_rule_sets(cfg)
+            if key in (needed or ()) and key not in rs_files and _rs_log().get(key, {}).get("error")]
+        raise UnikopError(" ".join(filter(None, [why, str(exc), "; ".join(failed)])))
     warnings, gen_warnings = merge_sub_warnings(cfg, subs, warnings, gen_warnings)
     if with_items:
         return sb, warnings + gen_warnings, changed, items
@@ -1838,6 +1857,17 @@ def save_language(lang):
         st["language"] = lang
         write_atomic(P.config, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
         os.utime(P.config, ns=(times.st_atime_ns, times.st_mtime_ns))
+
+
+def rebuild_wanted():
+    """0.8.1: the core runs a config of an older unikop, whose entries listed one address (see generator: with a
+    torrent everything was slow). An update rebuilds nothing by itself, and with nothing changed the panel had no
+    «Применить» to press. Told by the config itself: right after a rollback and after another update too."""
+    try:
+        return any(len(e.get("address") or []) < 2 for e in read_json(P.run_config, {}).get("endpoints") or []
+                   if str(e.get("tag", "")).startswith("in-"))
+    except (UnikopError, AttributeError, TypeError):
+        return False
 
 
 def _sb_entry_ports(sb):
@@ -2825,6 +2855,7 @@ def status():
     out["since"] = service_since() if state == "active" else None
     out["stopped_by_user"] = state != "active" and os.path.exists(stopped_path())
     out["config_changed"] = config_pending(cfg)
+    out["rebuild"] = state == "active" and rebuild_wanted()
     if state != "active":
         out["unit"] = service_detail()
     out["failover"] = failover_state()

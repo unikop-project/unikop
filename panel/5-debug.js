@@ -156,6 +156,7 @@ function routeReason(v) {
     case "devices": return T("секция ") + sec + T(" забирает весь трафик этого устройства");
     case "all_traffic": return T("секция ") + sec + T(" забирает весь трафик точки входа");
     case "private": return T("адрес локальной сети — всегда напрямую");
+    case "own": return T("это устройство само ходит через туннель, поэтому ядро отвечает за него и не подключает к нему");
     case "excluded": return T("устройство в исключениях (Настройки) — всегда напрямую");
     case "gateway": return T("адрес самого роутера — через туннель не ходит");
     case "final": return T("ни одна секция не подошла — всё остальное идёт напрямую");
@@ -201,6 +202,7 @@ function routeVerdict(r) {
     h("button", { class: "btn small", type: "button", onclick: () => srcipRun(() => runRoute()) }, T("Проверить и включить"))));
   else if ((r.device_sections || []).length) facts.push(h("li", {}, T("Только для отдельных устройств: ") + r.device_sections.map(q).join(", ") + T(". Укажите устройство, чтобы учесть их.")));
   if ((r.unchecked || []).length) facts.push(h("li", { class: "dbg-warn" }, T("Не проверены списки: ") + r.unchecked.join(", ") + T(" — на роутере нет файла ядра, чтобы их прочитать.")));
+  if (v.kind === "own") facts.push(h("li", { class: "dbg-warn" }, T("В домашней сети устройство доступно как обычно. Если к нему нужно подключаться через туннель: выключите «Сохранять IP устройств» и примените, откройте устройство через туннель и, не закрывая его, включите настройку и примените снова.")));
   if (!r.applied) facts.push(h("li", { class: "muted" }, T("Конфигурация ещё не применялась: показано по сохранённой.")));
   const chk = (outbound, label) => {
     const c = D.check[outbound], busy = !!(c && c.busy);

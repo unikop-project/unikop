@@ -1,6 +1,7 @@
 """0.8.1: downloads that break off or never begin, a power cut, a clock that is wrong, the way back after «Применить»."""
 import base64
 import contextlib
+import email.message
 import http.server
 import io
 import json
@@ -12,6 +13,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+import urllib.response
 import zlib
 from unittest import mock
 
@@ -243,6 +245,42 @@ class SilentServer(Web):
         self.assertEqual([bool(info[":servers/" + n].get("error")) for n in "PQ"], [True, False])
 
 
+class SentOn(Web):
+    """github.com/…/raw/… sends the download on to raw.githubusercontent.com, and that one is closed."""
+    OPEN = staticmethod(core._open)
+
+    def setUp(self):
+        super().setUp()
+        test = self
+
+        class Https(urllib.request.HTTPSHandler):
+            def https_open(self, req):
+                test.got.append(req.full_url)
+                test.clock[0] += 1
+                if "dead.example" in req.full_url:
+                    raise test.dead
+                headers = email.message.Message()
+                if req.full_url == ONE:
+                    headers["Location"] = "https://dead.example/one.srs"
+                r = urllib.response.addinfourl(io.BytesIO(SRS), headers, req.full_url, 302 if req.full_url == ONE else 200)
+                r.msg = ""
+                return r
+        self.patch((core, "_open", self.OPEN), (core, "_ShortConnect", Https))
+
+    def test_the_others_of_the_first_server_go_on(self):
+        for self.dead in (urllib.error.URLError("refused"), socket.timeout("timed out")):  # not reached; reached, and then nothing
+            self.save(config())
+            self.got.clear()
+            cfg = lists(ONE, TWO, action="bypass")
+            self.save(cfg)
+            self.assertTrue(os.path.exists(self.file(TWO)))
+            self.assertEqual(self.got[-1], TWO)
+            self.assertGreater(core._paused("rs:" + key(ONE), ONE), 0)  # the address has a pause of its own
+            self.assertEqual(core._paused("x", TWO), 0)                 # the server has none
+            os.unlink(self.file(TWO))
+            os.unlink(core._retry_path())
+
+
 class BigList(Web):
     """Over a slow line: data comes all the time."""
 
@@ -262,7 +300,7 @@ class BigList(Web):
 
     def test_the_timer_lets_it_finish_an_apply_does_not(self):
         self.assertTrue(self.fetch(100, core.TIMER_DOWNLOADS, False))
-        with self.assertRaises(core.Skipped):
+        with self.assertRaisesRegex(core.Skipped, "unikop apply"):
             self.fetch(100, core.APPLY_DOWNLOADS, True)
         self.assertTrue(self.fetch(40, core.APPLY_DOWNLOADS, True))
         self.assertEqual(core._retry_state(), {})
@@ -347,6 +385,18 @@ class AskedAgain(Web):
         self.assertEqual([self.asked_for(self.refused, lists(ONE, TWO)) for _ in range(2)], [[ONE], [ONE]])
         self.lists.update({ONE: SRS, TWO: SRS})
         self.assertEqual(self.asked_for(self.save, lists(ONE, TWO)), [ONE, TWO])
+
+    def test_the_refusal_names_the_list_and_why(self):
+        with self.assertRaises(core.UnikopError) as ctx:
+            self.save(lists(ONE, TWO))
+        self.assertIn("one.srs: ", str(ctx.exception))
+        self.assertIn(core.fetch_reason(SILENT), str(ctx.exception))
+        self.assertTrue(all(core._rs_log()[key(u)]["error"] for u in (ONE, TWO)))
+        # it comes all the time, but is too big for the minute the panel waits
+        too_long = core.Skipped("не успевает скачаться")
+        with mock.patch.object(core, "_download", side_effect=too_long), self.assertRaises(core.UnikopError) as ctx:
+            self.save(lists(ONE))
+        self.assertIn("one.srs: не успевает скачаться", str(ctx.exception))
 
     def test_that_list_goes_first(self):
         cfg = lists(ELSE, action="bypass")
@@ -513,6 +563,28 @@ class English(Checked):
             self.assertTrue(catalog.title(lid).startswith(item["title"]))
             i18n.set_language("en")
             self.assertNotRegex(catalog.title(lid), "[а-яё]")
+
+
+class AfterUpdate(Router):
+    """The core goes on with what the older unikop built, and with nothing changed there was no «Применить» to press."""
+    def test_the_panel_offers_an_apply(self):
+        self.save(config())
+        self.assertIs(core.status()["rebuild"], False)
+        sb = core.read_json(core.P.run_config)
+        for e in sb["endpoints"]:
+            e["address"] = e["address"][-1:]  # 0.8.0
+        core.write_atomic(core.P.run_config, json.dumps(sb))
+        st = core.status()
+        self.assertEqual((st["rebuild"], st["config_changed"]), (True, False))
+        self.state = "inactive"
+        self.assertIs(core.status()["rebuild"], False)  # its own button is there
+        self.state = "active"
+        self.save(core.load_config())
+        self.assertIs(core.status()["rebuild"], False)
+        for odd in ("{", "[]", '{"endpoints": [{"tag": "in-main"}, {"tag": "S/WireGuard", "address": ["10.8.0.2/32"]}, null]}'):
+            with open(core.P.run_config, "w") as f:
+                f.write(odd)
+            self.assertIsInstance(core.rebuild_wanted(), bool, odd)
 
 
 class Boot(Router):

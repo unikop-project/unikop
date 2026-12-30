@@ -472,6 +472,8 @@ EN = {
     "файл списка неполный или повреждён": "the list file is incomplete or damaged",
     "это не набор правил sing-box: нет полей version и rules": "this is not a sing-box rule set: it has no version and rules fields",
     "не хватило времени, попробуйте ещё раз": "there was not enough time, try again",
+    "не успевает скачаться, пока панель ждёт — выполните «unikop apply» по SSH":
+        "does not finish while the panel waits — run \"unikop apply\" over SSH",
     "загрузка не уложилась в %d с": "download took longer than %d s",
     "не удалось скачать %s: %s": "could not download %s: %s",
     "ссылка не разбирается: %s": "link cannot be parsed: %s",

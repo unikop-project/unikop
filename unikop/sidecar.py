@@ -499,7 +499,7 @@ def apply(tunnels, log_level="warn", log=print):
     if core.ns_core():
         raise UnikopError(tr("ядро sing-box-extended само ведёт AmneziaWG и xhttp — отдельный процесс не нужен"))
     try:
-        if not os.access(core.core_path("forkop"), os.X_OK):
+        if not core.core_runs("forkop"):  # 0.8.1: an empty file, after a power cut, is no core
             core.install_core("forkop", log=log)
         os.makedirs(run_dir(), mode=0o700, exist_ok=True)
         cfg = sidecar_config(tunnels, log_level)

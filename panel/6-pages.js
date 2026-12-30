@@ -2896,7 +2896,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     if (d && d.classList.contains("l2")) toast(T("Сначала «Готово» (Ctrl+Enter) в этой панели."), "warn");
     else if (d) { if (!d.querySelector("footer")._asking) d._save().then((ok) => { if (ok && !S.busy) saveAndApply(); }); }
-    else if (S.cfg && !S.busy && (dirty() || (S.status && S.status.config_changed))) saveAndApply();
+    else if (S.cfg && !S.busy && (dirty() || (S.status && (S.status.config_changed || S.status.rebuild)))) saveAndApply();
     return;
   }
   // D and C switch the views on the traffic page.

@@ -288,6 +288,20 @@ class RouteWithFakeIP(test_071_core.Router):
         self.assertEqual(self.go("site.example", "192.168.7.10", preserve_source_ip=False), ("VPN", True, []))
         self.assertEqual(self.go("site.example", "192.168.9.10", preserve_source_ip=False)[0], "RU")
 
+    def test_a_device_the_core_takes_for_itself(self):
+        """Its address is one of the entry's: refused before any rule, and «напрямую» was said."""
+        self.go("other.example")
+        core.write_atomic(core.P.run_config, json.dumps({"endpoints": [
+            {"tag": "in-main", "address": ["192.168.7.20/32", "10.77.1.2/32", "10.77.1.1/32"]}]}))
+        r = debug.route("192.168.7.20")
+        self.assertEqual([r["verdict"][k] for k in ("kind", "action", "section")], ["own", "reject", None])
+        self.assertNotIn("hit", [t["state"] for t in r["trail"]])
+        self.assertEqual(debug.route("192.168.7.21")["verdict"]["kind"], "private")
+        self.assertNotEqual(debug.route("192.168.7.20", port_number=53)["verdict"]["kind"], "own")  # its DNS is answered
+        self.assertNotEqual(debug.route("10.77.1.2")["verdict"]["kind"], "own")
+        core.write_atomic(core.P.run_config, "{")
+        self.assertEqual(debug.route("192.168.7.20")["verdict"]["kind"], "private")
+
     def test_no_device_named(self):
         self.assertEqual(self.go("site.example"), ("VPN", True, []))
         self.assertEqual(debug.route("site.example")["fakeip_device"], "192.168.7.0/24")  # said: assumed

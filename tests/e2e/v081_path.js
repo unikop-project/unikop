@@ -35,6 +35,40 @@ const check = (ok, what) => { if (!ok) fails.push(what); };
     await edit("add-entry", [[0, "kids"], [1, "Kids"]]);
     check((await entries()).endsWith(',{"id":"kids","name":"Kids","port":51821}]'), where + "a new one: " + await entries());
   }));
+  // After an update the core goes on with the older config: with nothing changed there was no «Применить» at all.
+  await Promise.all([["ru", 390, "Применить"], ["en", 1280, "Apply"]].map(async ([lang, width, apply]) => {
+    const where = "after an update, " + lang + " " + width + ": ";
+    const page = await (await browser.newContext({ viewport: { width, height: 1000 } })).newPage();
+    page.on("pageerror", (e) => fails.push(where + "script error: " + e.message));
+    let rebuild = true;
+    const applied = [];
+    await page.route("**/api/state", async (r) => {
+      const j = await (await r.fetch()).json();
+      j.config.settings.language = lang; j.applied = j.config; j.status.config_changed = false; j.status.rebuild = rebuild;
+      return r.fulfill({ json: j });
+    });
+    await page.route("**/api/apply*", (r) => { applied.push(r.request().method()); rebuild = false; return r.fulfill({ json: { ok: true, warnings: [] } }); });
+    await page.goto(URL + "#overview");
+    const note = page.locator(".svc .svc-note", { hasText: lang === "ru" ? "unikop обновлён" : "unikop is updated" });
+    await note.waitFor({ timeout: 8000 }).catch(() => fails.push(where + "nothing says to apply"));
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    check(wide <= 0, where + "wider than the screen by " + wide);
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/rebuild-" + lang + width + ".png" });
+    await note.getByRole("button", { name: apply, exact: true }).click().catch((e) => fails.push(where + e.message));
+    await note.waitFor({ state: "detached", timeout: 8000 }).catch(() => fails.push(where + "it stays after the apply"));
+    for (let i = 0; i < 50 && !applied.length; i++) await page.waitForTimeout(100);
+    check(applied.length === 1, where + "applies sent: " + applied.length);
+  }));
+  // «Куда пойдёт?» for a device the core takes for itself
+  {
+    const page = await (await browser.newContext({ viewport: { width: 390, height: 1000 } })).newPage();
+    page.on("pageerror", (e) => fails.push("own: script error: " + e.message));
+    await page.goto(URL + "#debug");
+    await page.waitForFunction(() => typeof S !== "undefined" && S.cfg && S.status && render.page);
+    const text = await page.evaluate(() => routeVerdict({ host: "192.168.0.42", ips: ["192.168.0.42"], port: 443, applied: true, trail: [],
+      verdict: { kind: "own", action: "reject", section: null, outbound: null } }).textContent);
+    check(/само ходит через туннель/.test(text) && /доступно как обычно/.test(text) && /^192\.168\.0\.42 → Блокируется/.test(text), "a device the core takes for itself: " + text);
+  }
   await browser.close();
   if (fails.length) { console.error(fails.join("\n")); process.exit(1); }
   console.log("ok");

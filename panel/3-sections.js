@@ -130,6 +130,9 @@ function serviceCard() {
     // Right after an apply the way back is one click away, not three levels deep in Settings.
     const back = recentApply();
     lines.push(h("div", { class: "muted" }, T("применено ") + fmtAgo(st.applied_at)));
+    // 0.8.1: with nothing changed there was no «Применить» to press after an update, and the core went on as it was
+    if (st.rebuild && !dirty() && !st.config_changed) lines.push(h("div", { class: "svc-warn svc-note" },
+      T("unikop обновлён, а ядро ещё работает с прежними настройками. Нажмите «Применить», чтобы исправления заработали: открытые соединения прервутся на пару секунд."), " ", applyNowButton(T("Применить"))));
     lines.push(directNote());  // 0.4.7: «Всё напрямую» from «Отладка» is never forgotten
     // 0.5.9: not twice: the result of «Применить» above carries the same button
     if (back && !S.busy && !(S.notice && S.notice.snapshot && !S.notice.mini)) lines.push(h("div", { class: "svc-undo" }, undoButton(back.snapshot, back.at, "svc-undo")));

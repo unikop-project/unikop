@@ -1837,5 +1837,8 @@
  " этих устройств": " of these devices",
  "Весь трафик": "All traffic",
  "Устройство получает адрес FakeIP (198.18.x.x), поэтому сайт определяется по имени, а правила по IP-адресам его не видят.": "The device gets a FakeIP address (198.18.x.x), so the site is recognised by its name and rules by IP address do not see it.",
- " Показано для устройства из «Только для устройств» в настройках DNS: ": " Shown for a device from \"Only for devices\" in the DNS settings: "
+ " Показано для устройства из «Только для устройств» в настройках DNS: ": " Shown for a device from \"Only for devices\" in the DNS settings: ",
+ "это устройство само ходит через туннель, поэтому ядро отвечает за него и не подключает к нему": "this device itself goes through the tunnel, so the core answers for it and does not connect to it",
+ "В домашней сети устройство доступно как обычно. Если к нему нужно подключаться через туннель: выключите «Сохранять IP устройств» и примените, откройте устройство через туннель и, не закрывая его, включите настройку и примените снова.": "On the home network the device is reachable as usual. If you need to connect to it through the tunnel: turn off \"Keep device IPs\" and apply, open the device through the tunnel and, without closing it, turn the setting on and apply again.",
+ "unikop обновлён, а ядро ещё работает с прежними настройками. Нажмите «Применить», чтобы исправления заработали: открытые соединения прервутся на пару секунд.": "unikop is updated, but the core still runs with the previous settings. Press \"Apply\" for the fixes to take effect: open connections will break for a couple of seconds."
 }

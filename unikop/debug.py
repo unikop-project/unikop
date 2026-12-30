@@ -622,6 +622,9 @@ def route(query, device=None, port_number=None, entry=None, cfg=None, matchers=N
             elif detail and detail[0]:
                 hit["item"] = {"field": detail[0], "value": detail[1]}
             break
+    if port_number != 53 and any(i in own_addresses(entry) for i in ips):
+        hit = {"index": None, "kind": "own", "section": None, "action": "reject", "outbound": None}
+        tried.clear()
     if hit is None:
         hit = {"index": None, "kind": "final", "section": None, "action": "route", "outbound": sb["route"]["final"]}
     if hit["action"] == "route" and hit["outbound"] not in (None, "direct"):
@@ -656,6 +659,19 @@ def route(query, device=None, port_number=None, entry=None, cfg=None, matchers=N
             "device": device, "device_ignored": bool(device) and not preserve, "entry": entry,
             "applied": applied is not None, "verdict": hit, "device_sections": device_sections,
             "trail": trail, "unchecked": [titles.get(k, k) for k in unchecked]}
+
+
+def own_addresses(entry):
+    """0.8.1: the devices the running core takes for itself (generator, "address" of an entry): a connection to one
+    through the tunnel is refused before any rule, except for DNS."""
+    from .generator import inbound_tag
+    try:
+        for e in core.read_json(core.P.run_config, {}).get("endpoints") or []:
+            if e.get("tag") == inbound_tag(entry):
+                return {a.split("/")[0] for a in e["address"][:-2]}  # the last two are the tunnel's own
+    except (core.UnikopError, AttributeError, KeyError, TypeError):
+        pass
+    return set()
 
 
 def shown_host(host):
