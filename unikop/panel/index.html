@@ -1400,6 +1400,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 " — изменены": " — changed",
 " — имя подменяют или блокируют. Отправьте сайт через секцию с сервером.": " — the name is being spoofed or blocked. Send the site through a section with a server.",
 " — на роутере нет файла ядра, чтобы их прочитать.": " (the router has no core file to read them with).",
+" — не через сервер": " — not via server",
 " — останутся без интернета;": " — they stay without internet;",
 " — первой": " — first",
 " — пойдут напрямую через провайдера, мимо секций.": " — they go direct through the provider, past the sections.",
@@ -3845,11 +3846,12 @@ function mergeDraft(mine, was, now, renamed = new Map()) {
     const near = (a, b) => { const n = share(a, b); return n > 0.5 ? n + (named(a, b) ? 0.25 : 0) + (same(a, b) ? 0.2 : 0) : 0; };
     const pair = (k, ok) => list.forEach((t) => { const z = t[k] && !t[2] && [...left].find((z) => ok(t[k], z)); if (z) { t[2] = z; left.delete(z); } });
     pair(1, (y, z) => named(y, z) && same(y, z)); const open = [...left];
+    pair(1, (y, z) => named(y, z) && (share(y, z) || (kind === "sections" && !size(y) && !size(z))) && !ys.some((o) => o !== y && (near(o, z) > near(y, z) || (same(o, z) && !same(y, z)))));
     list.filter((t) => !t[2]).flatMap((t) => [...left].map((z) => [near(t[1], z), t, z])).filter(([n]) => n).sort((a, b) => b[0] - a[0]).forEach(([, t, z]) => { if (!t[2] && left.delete(z)) t[2] = z; });
     pair(1, same); pair(1, named);
     const rest = (o) => JSON.stringify(lean(Object.assign({}, o, { destinations: 0, lists: 0, rule_sets: 0 })));
     const other = (y, z) => !same(y, z) && (!named(y, z) ? share(y, z) < 1 : kind === "sections" && size(y) && size(z) && !near(y, z) && rest(y) !== rest(z));
-    const unsure = new Set(list.filter(([, y, z]) => open.includes(z) && (other(y, z) || open.some((o) => o !== z && (near(y, o) || (named(y, o) && (!same(y, z) || share(y, o))))))));
+    const unsure = new Set(list.filter(([, y, z]) => open.includes(z) && (other(y, z) || open.some((o) => o !== z && (near(y, o) || (same(y, o) && !size(y)) || (named(y, o) && (!same(y, z) || share(y, o))))))));
     xs.forEach((x, i) => { const t = list[from(mine[kind][i], ys)]; if (t && !t[0]) t[0] = x; else list.push([x]); });
     pair(0, (x, z) => named(x, z) && same(x, z));  // added on both sides, word for word: one thing
     left.forEach((z) => list.push([undefined, undefined, z]));
@@ -3910,7 +3912,7 @@ function mergeDraft(mine, was, now, renamed = new Map()) {
     const r = fields(x, y, z, () => x.id || x.name);
     if (kind !== "sections") return r;
     const wide = (s) => s.enabled !== false && (s.all_traffic || (hasPorts(s) && !hasAddresses(s))), has = (s, k) => (s[k] || []).length > 0;
-    const sites = wide(r) && ![x, z].some((s) => wide(s) && ["devices", "entries"].every((k) => has(r, k) || !has(s, k)));
+    const sites = wide(r) && ![x, z].some((s) => wide(s) && (s.action === r.action || r.action === "bypass") && (!s.schedule || r.schedule) && ["devices", "entries"].every((k) => has(r, k) || !has(s, k)));
     const entry = r.enabled !== false && !has(r, "entries") && (orphans.has(x.entries) || orphans.has(z.entries)) && ![x, z].some((s) => s.enabled !== false && !has(s, "entries"));
     if (sites || entry) {
       ["enabled", "destinations", "lists", "rule_sets", "ports", "devices", "entries", "all_traffic"].forEach((k) => { if (k in x) r[k] = x[k]; else delete r[k]; });
@@ -8900,8 +8902,8 @@ VIEWS.settings = () => {
   const st = ST();
   const rerender = () => render();
   const sectionOpts = (empty, key) => [{ v: "", t: empty }, ...S.cfg.sections
-    .filter((s) => s.action === "connection" && (s.enabled !== false || s.name === st[key]))
-    .map((s) => ({ v: s.name, t: s.enabled === false ? s.name + T(" — выключена") : s.name }))];
+    .filter((s) => (s.action === "connection" && s.enabled !== false) || s.name === st[key])
+    .map((s) => ({ v: s.name, t: s.name + (s.action !== "connection" ? T(" — не через сервер") : s.enabled === false ? T(" — выключена") : "") }))];
   const onBlur = (el) => { el.addEventListener("change", () => afterPress(rerender)); return el; };
   const system = S.setTab === "system";
   const draftHere = changes().some((c) => c.go === "settings");

@@ -257,11 +257,12 @@ class SitesBehindAmneziaWG(unittest.TestCase):
         self.assertEqual(self.second_process(items, {"log_level": "info"})["log"]["level"], "info")
 
     def test_a_dns_server_given_by_name_or_at_home(self):
-        """Its name is asked in plain DNS, which a provider may block: the main core knows it already. One at home, or on
-        the router, only the main core reaches."""
-        named = {"type": "https", "tag": "dns-0", "server": "dns.example", "domain_resolver": "dns", "detour": "awg-0"}
+        """Its name is asked in plain DNS, through the tunnel: the provider may block that. The main core knows it already.
+        One at home, or on the router, only the main core reaches."""
+        name = {"type": "udp", "tag": "name-0", "server": "1.1.1.1", "detour": "awg-0"}
+        named = {"type": "https", "tag": "dns-0", "server": "dns.example", "domain_resolver": "name-0", "detour": "awg-0"}
         _, dns = self.config(awg(1), dns_servers=["https://dns.example/dns-query"])
-        self.assertEqual(dns["servers"][1:], [named, MAIN])
+        self.assertEqual(dns["servers"][1:], [name, named, MAIN])
         self.assertEqual(dns["rules"], first("socks-0", "main") + [{"inbound": ["socks-0"], "action": "route", "server": "dns-0"}])
         for server in ("192.168.0.42", "udp://127.0.0.1:5353", "https://[fd00::1]/dns-query"):
             _, dns = self.config(awg(1), awg(2), dns_servers=[server])
@@ -276,10 +277,22 @@ class SitesBehindAmneziaWG(unittest.TestCase):
         self.assertEqual(dns["servers"][1:], [{"type": "https", "tag": "dns-%d" % i, "server": "9.9.9.9", "detour": "awg-%d" % i}
                                               for i in (0, 2)])
         self.assertEqual(dns["rules"], [{"inbound": ["socks-%d" % i], "action": "route", "server": "dns-%d" % i} for i in (0, 2)])
-        # a DNS server given by name: its own name is asked outside the tunnel
-        _, dns = self.config(awg(1), dns_detour_section="S1", dns_servers=["https://dns.example/dns-query"])
-        self.assertEqual(dns["servers"][1], {"type": "https", "tag": "dns-0", "server": "dns.example", "domain_resolver": "dns",
-                                             "detour": "awg-0"})
+        # a DNS server given by name: its own name goes the same way, unless 1.1.1.1 is not behind this tunnel
+        named = {"dns_detour_section": "S1", "dns_servers": ["https://dns.example/dns-query"]}
+        _, dns = self.config(awg(1), **named)
+        own = {"type": "https", "tag": "dns-0", "server": "dns.example", "domain_resolver": "name-0", "detour": "awg-0"}
+        self.assertEqual(dns["servers"][1:], [{"type": "udp", "tag": "name-0", "server": "1.1.1.1", "detour": "awg-0"}, own])
+        _, dns = self.config(awg(1, allowed="198.51.100.0/24"), **named)
+        self.assertEqual(dns["servers"][1:], [dict(own, domain_resolver="dns")])
+
+    def test_a_signature_the_second_process_dies_on(self):
+        """`check` passes it, the start does not: every AmneziaWG and xhttp section was down for one server."""
+        for sig, want in (("<b 0xdeadbeef><c><t><r 16>", "<b 0xdeadbeef><r 4><t><r 16>"), ("< c x><r -5>", "<r 4><r 0>"), ("<rc 70000><dz -2>", "<rc 65535><dz 0>"),
+                          ("<b 0xaa><r 0><rd 5 x><rc 65535><t><d><ds>", "<b 0xaa><r 0><rd 5 x><rc 65535><t><d><ds>")):
+            endpoint = {"type": "amneziawg", "tag": "S1/W1", "amnezia": {"jc": 4, "i1": sig, "i5": sig}}
+            got = sidecar.sidecar_config([("S1/W1", "awg", endpoint)])["endpoints"][0]["amnezia"]
+            self.assertEqual(got, {"jc": 4, "i1": want, "i5": want})
+            self.assertEqual(endpoint["amnezia"]["i1"], sig)  # the main config's own stays
 
     def test_a_tunnel_that_does_not_lead_to_the_dns_server(self):
         def asks(dns):

@@ -833,12 +833,14 @@ function mergeDraft(mine, was, now, renamed = new Map()) {
     const pair = (k, ok) => list.forEach((t) => { const z = t[k] && !t[2] && [...left].find((z) => ok(t[k], z)); if (z) { t[2] = z; left.delete(z); } });
     // 0.8.1: untouched; renamed (the old name may be another one's by now); edited, maybe renamed too; the name alone
     pair(1, (y, z) => named(y, z) && same(y, z)); const open = [...left];
+    // it kept its name and some of its addresses, and is not more like another one: that with more of them is a copy, or was split off
+    pair(1, (y, z) => named(y, z) && (share(y, z) || (kind === "sections" && !size(y) && !size(z))) && !ys.some((o) => o !== y && (near(o, z) > near(y, z) || (same(o, z) && !same(y, z)))));
     list.filter((t) => !t[2]).flatMap((t) => [...left].map((z) => [near(t[1], z), t, z])).filter(([n]) => n).sort((a, b) => b[0] - a[0]).forEach(([, t, z]) => { if (!t[2] && left.delete(z)) t[2] = z; });
     pair(1, same); pair(1, named);
     // …and two of them may be it, or it is another one: under the old name with other addresses, and not only they; much like it
     const rest = (o) => JSON.stringify(lean(Object.assign({}, o, { destinations: 0, lists: 0, rule_sets: 0 })));
     const other = (y, z) => !same(y, z) && (!named(y, z) ? share(y, z) < 1 : kind === "sections" && size(y) && size(z) && !near(y, z) && rest(y) !== rest(z));
-    const unsure = new Set(list.filter(([, y, z]) => open.includes(z) && (other(y, z) || open.some((o) => o !== z && (near(y, o) || (named(y, o) && (!same(y, z) || share(y, o))))))));
+    const unsure = new Set(list.filter(([, y, z]) => open.includes(z) && (other(y, z) || open.some((o) => o !== z && (near(y, o) || (same(y, o) && !size(y)) || (named(y, o) && (!same(y, z) || share(y, o))))))));
     xs.forEach((x, i) => { const t = list[from(mine[kind][i], ys)]; if (t && !t[0]) t[0] = x; else list.push([x]); });
     pair(0, (x, z) => named(x, z) && same(x, z));  // added on both sides, word for word: one thing
     left.forEach((z) => list.push([undefined, undefined, z]));
@@ -906,9 +908,9 @@ function mergeDraft(mine, was, now, renamed = new Map()) {
     const r = fields(x, y, z, () => x.id || x.name);
     if (kind !== "sections") return r;
     // 0.8.1: two edits, each narrow by itself, may add up to a section that takes everybody's traffic: the last address removed
-    // here, the last list there, and «порты 443» is left alone. What it catches is then as it is here
+    // here, the last list there, and «порты 443» is left alone; blocked here for one device, for everybody there. It is then as it is here
     const wide = (s) => s.enabled !== false && (s.all_traffic || (hasPorts(s) && !hasAddresses(s))), has = (s, k) => (s[k] || []).length > 0;
-    const sites = wide(r) && ![x, z].some((s) => wide(s) && ["devices", "entries"].every((k) => has(r, k) || !has(s, k)));
+    const sites = wide(r) && ![x, z].some((s) => wide(s) && (s.action === r.action || r.action === "bypass") && (!s.schedule || r.schedule) && ["devices", "entries"].every((k) => has(r, k) || !has(s, k)));
     // …or switched on here while its only entry point was deleted there (keepEntries switches it off)
     const entry = r.enabled !== false && !has(r, "entries") && (orphans.has(x.entries) || orphans.has(z.entries)) && ![x, z].some((s) => s.enabled !== false && !has(s, "entries"));
     if (sites || entry) {

@@ -78,6 +78,19 @@ def _leads_to(endpoint, host, dns_section):
         any(ip in ipaddress.ip_network(n) for p in endpoint.get("peers") or [] for n in p.get("allowed_ips") or [])
 
 
+def _signature(value):
+    """0.8.1: I1–I5 as sing-box-forkop takes them. It dies as it starts, with every AmneziaWG and xhttp server, on the counter
+    <c> and on a length outside 0…65535; its `check` says nothing. These packets are decoys: four random bytes do for a counter."""
+    def tag(m):
+        words = m.group(1).split()
+        if words[:1] == ["c"]:
+            return "<r 4>"
+        if words[:1] and words[0] in ("r", "rc", "rd", "dz") and len(words) > 1 and not 0 <= int(words[1]) <= 65535:
+            return "<%s %d>" % (words[0], 0 if int(words[1]) < 0 else 65535)
+        return m.group(0)
+    return re.sub(r"<([^>]*)>", tag, value)
+
+
 def sidecar_config(items, log_level="warn", settings=None, refused=()):
     """items: [(tag, kind, payload)] in the port order the main config used.
 
@@ -109,17 +122,23 @@ def sidecar_config(items, log_level="warn", settings=None, refused=()):
         if kind == "awg":
             e = dict(payload)
             e["tag"] = "awg-%d" % i
+            if e.get("amnezia"):
+                e["amnezia"] = {k: _signature(v) if k in ("i1", "i2", "i3", "i4", "i5") and isinstance(v, str) else v for k, v in e["amnezia"].items()}
             endpoints.append(e)
             target = e["tag"]
             ways = ["main"] if main else []
             own = dns_server(main, "dns-%d" % i, "dns", target) if main else None
             if own and _leads_to(e, own["server"], via and tag.startswith(via + "/")):
+                if "domain_resolver" in own and _leads_to(e, DNS, False):
+                    # its own name too: asked outside the tunnel it hung for 10 s where the provider blocks plain DNS
+                    own["domain_resolver"] = "name-%d" % i
+                    dns["servers"].append({"type": "udp", "tag": "name-%d" % i, "server": DNS, "detour": target})
                 dns["servers"].append(own)
                 # 0.8.1: each server asks through itself, and without «DNS через секцию» in the other way when that fails.
                 # The main core's DNS alone took servers that work for dead ones: the provider blocks the DNS server; 0.8.0
                 # is back («Вернуть»), and its guard keeps this process out; a dead server in the DNS section. The
                 # tunnel alone does too: the DNS server may not answer where it leads, or be the provider's own.
-                # One given by name comes second: that name is asked in plain DNS, which may be blocked as well.
+                # One given by name comes second: that name is asked first, in plain DNS, which the server may not let out.
                 ways = [own["tag"]] if via else ["main", own["tag"]] if "domain_resolver" in own else [own["tag"], "main"]
             if len(ways) > 1:
                 dns_rules += [{"inbound": [itag], "action": "evaluate", "server": ways[0], "timeout": "2s"},

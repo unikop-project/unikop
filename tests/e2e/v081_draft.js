@@ -71,6 +71,7 @@ const HELP = `
   const link = (host) => "trojan://pw@" + host + ":443?security=tls&sni=" + host;
 `;
 const A = "Реклама", R = "Российское", Z = "Заблокированное", V = "ТВ";
+const FOUR = (c) => Object.assign(sec(c, "Заблокированное"), { lists: [], destinations: "a.example\nb.example\nc.example\nd.example" });
 const M = {
   "nothing here": [() => {}, (c) => { drop(c, "sections", "ТВ"); add(c, { name: "Игры", action: "bypass", destinations: "a.example" }, 0); c.settings.disable_quic = true; },
     { list: [], names: ["Игры", A, R, Z] }],
@@ -144,6 +145,22 @@ const M = {
     { list: ["Изменена секция «Старое» | выключена"], names: [A, R, "Старое", V, Z], off: ["Старое"], text: { [Z]: "new.example" } }],
   "copied there and then edited, edited here": [(c) => { sec(c, "Заблокированное").enabled = false; }, (c) => { add(c, Object.assign(JSON.parse(JSON.stringify(sec(c, "Заблокированное"))), { name: "Копия" })); sec(c, "Заблокированное").ports = "443"; },
     { list: 1, names: [A, R, Z, V, "Копия"], off: [Z], said: "«Заблокированное»" }],
+  // …also when a copy, or what was split off, has more of the old addresses than the section that kept its name
+  "split there, switched off here": [(c) => { sec(c, "Заблокированное").enabled = false; }, (c) => { const s = sec(c, "Заблокированное"); s.destinations = "d.example"; add(c, Object.assign(JSON.parse(JSON.stringify(s)), { name: "Кино", destinations: "a.example\nb.example\nc.example" })); },
+    { base: FOUR, list: 1, names: [A, R, Z, V, "Кино"], off: [Z], said: "«Заблокированное»", text: { [Z]: "d.example" } }],
+  "copied there and then narrowed, switched off here": [(c) => { sec(c, "Заблокированное").enabled = false; }, (c) => { const s = sec(c, "Заблокированное"); add(c, Object.assign(JSON.parse(JSON.stringify(s)), { name: "Копия" })); s.destinations = "d.example"; },
+    { base: FOUR, list: 1, names: [A, R, Z, V, "Копия"], off: [Z], said: "«Заблокированное»", text: { [Z]: "d.example" } }],
+  "ports alone, copied there and then changed, switched off here": [(c) => { sec(c, "Заблокированное").enabled = false; }, (c) => { const s = sec(c, "Заблокированное"); add(c, Object.assign(JSON.parse(JSON.stringify(s)), { name: "Копия" })); s.ports = "51413"; },
+    { base: (c) => Object.assign(sec(c, "Заблокированное"), { lists: [], destinations: "", ports: "6881-6889" }), list: 1, names: [A, R, Z, V, "Копия"], off: [Z], said: "«Заблокированное»", see: (c) => sec(c, "Заблокированное").ports === "51413" }],
+  "a device's traffic, copied there and then changed, switched off here": [(c) => { sec(c, "Заблокированное").enabled = false; }, (c) => { const s = sec(c, "Заблокированное"); add(c, Object.assign(JSON.parse(JSON.stringify(s)), { name: "Копия" })); s.devices = ["192.168.0.60"]; },
+    { base: (c) => Object.assign(sec(c, "Заблокированное"), { lists: [], destinations: "", all_traffic: true, devices: ["192.168.0.31"] }), list: 1, names: [A, R, Z, V, "Копия"], off: [Z], said: "«Заблокированное»", see: (c) => sec(c, "Заблокированное").devices.join() === "192.168.0.60" }],
+  "its sites moved to another section there, deleted here": [(c) => drop(c, "sections", "Заблокированное"), (c) => { sec(c, "Заблокированное").destinations = "d.example"; sec(c, "ТВ").destinations = "a.example\nb.example\nc.example"; },
+    { base: FOUR, list: ["Удалена секция «Заблокированное»"], names: [A, R, V], said: "«Заблокированное»", text: { [V]: "a.example\nb.example\nc.example" } }],
+  // two edits, each for one device or for the night, are not «заблокировать всё и всем»
+  "blocked here for one device, for all of them there": [(c) => { sec(c, "ТВ").action = "block"; }, (c) => { sec(c, "ТВ").devices = []; },
+    { base: (c) => Object.assign(sec(c, "ТВ"), { action: "bypass", connections: [], all_traffic: true, all_traffic_devices: [], devices: ["192.168.0.60"] }), names: [A, R, Z, V], said: "«ТВ»", see: (c) => sec(c, "ТВ").action === "block" && sec(c, "ТВ").devices.join() === "192.168.0.60" }],
+  "round the clock here, for all the devices there": [(c) => { delete sec(c, "ТВ").schedule; }, (c) => { sec(c, "ТВ").devices = []; },
+    { base: (c) => Object.assign(sec(c, "ТВ"), { action: "block", connections: [], all_traffic: true, all_traffic_devices: [], devices: ["192.168.0.60"], schedule: { days: [0, 1], from: "23:00", to: "07:00" } }), names: [A, R, Z, V], said: "«ТВ»", see: (c) => !sec(c, "ТВ").schedule && sec(c, "ТВ").devices.join() === "192.168.0.60" }],
   "two names swapped there": [(c) => { sec(c, "Заблокированное").enabled = false; }, (c) => { const a = sec(c, "Российское"), b = sec(c, "Заблокированное"); a.name = "Заблокированное"; b.name = "Российское"; },
     { list: ["Изменена секция «Российское» | выключена"], names: [A, Z, R, V], off: [R], see: (c) => sec(c, "Российское").lists.join() === "ru_blocked_all" }],
   "three names moved round there": [(c) => { sec(c, "Заблокированное").ports = "443"; sec(c, "Реклама").enabled = false; }, (c) => { const [a, b, d] = c.sections; a.name = "Российское"; b.name = "Заблокированное"; d.name = "Реклама"; },
@@ -588,6 +605,18 @@ T.listbox = async (ctx) => {
     check(await page.evaluate(() => ST().lists_via_section) === "" && !(await rows.count()), "listbox, " + how + ": «ТВ» is gone, set " + await page.evaluate(() => ST().lists_via_section));
     await page.close();
   }
+};
+
+// The section of a setting does not go through a server any more: the field said «Напрямую», and pressing that did nothing
+T.stuck = async (ctx) => {
+  const { page, router } = await open(ctx, "#sections");
+  router.elsewhere((c) => { c.settings.lists_via_section = "ТВ"; }); await page.evaluate(() => beat());
+  await page.evaluate(() => { S.cfg.sections.find((s) => s.name === "ТВ").action = "bypass"; go("settings"); });
+  const sel = page.locator("#content .field", { hasText: "Скачивать через секцию" }).locator("select"), shown = await sel.evaluate((e) => e.selectedOptions[0].textContent);
+  check(shown === "ТВ — не через сервер", "stuck: the field says «" + shown + "»");
+  await sel.click(); await page.locator(".dd-pop > *").first().click();
+  check(await page.evaluate(() => ST().lists_via_section) === "", "stuck: pressed «Напрямую», set " + await page.evaluate(() => ST().lists_via_section));
+  check(!(await sel.evaluate((e) => [...e.options].some((o) => /ТВ/.test(o.textContent)))), "stuck: still offered");
 };
 
 // Saved elsewhere and not running: said, as after a reload, but not in the moment another device's «Применить» needs

@@ -678,11 +678,11 @@ function editEntry(e) {
 VIEWS.settings = () => {
   const st = ST();
   const rerender = () => render();
-  // Sections «через сервер» that are on. One that is off stays listed only while it is the current
-  // choice, marked: the core then refuses (or sends direct, per «При сбое») until it is on again.
+  // Sections «через сервер» that are on. Any other stays listed only while it is the current choice, marked: the core then
+  // refuses (or sends direct, per «При сбое»). 0.8.1: also one whose action was changed: the field said «Напрямую» and took no press
   const sectionOpts = (empty, key) => [{ v: "", t: empty }, ...S.cfg.sections
-    .filter((s) => s.action === "connection" && (s.enabled !== false || s.name === st[key]))
-    .map((s) => ({ v: s.name, t: s.enabled === false ? s.name + T(" — выключена") : s.name }))];
+    .filter((s) => (s.action === "connection" && s.enabled !== false) || s.name === st[key])
+    .map((s) => ({ v: s.name, t: s.name + (s.action !== "connection" ? T(" — не через сервер") : s.enabled === false ? T(" — выключена") : "") }))];
   const onBlur = (el) => { el.addEventListener("change", () => afterPress(rerender)); return el; };
   const system = S.setTab === "system";
   const draftHere = changes().some((c) => c.go === "settings");

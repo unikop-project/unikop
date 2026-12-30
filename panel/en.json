@@ -86,6 +86,7 @@
  " — в подробностях": " more — see details",
  " — возможно, этого устройства": " possibly this device's",
  " — выключена": " — off",
+ " — не через сервер": " — not via server",
  " — выключено «Сохранять IP устройств».": " — \"Keep device IPs\" is off.",
  " — до выхода релиза. Может содержать ошибки; архив скачивается с GitHub по HTTPS, без файла SHA256SUMS. Вернуться на релизы можно в любой момент.": " — before it is released. May have bugs; the archive comes from GitHub over HTTPS, with no SHA256SUMS file. You can go back to releases at any time.",
  " — добавлять их не нужно.": " — no need to add them.",
