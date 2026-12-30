@@ -35,12 +35,14 @@ class World(Root):
     internet: is there any; dns: does the DNS server of the settings answer; dead: servers that do not;
     test_url: does the provider let the test URL through for the router and for "direct"; None: it opens nowhere at all."""
     dns_down_kills = ()  # the servers named by a domain: the core cannot find them without that DNS server
+    dns_down_names = ()  # WireGuard by an address: carries everything, but the core cannot find the name of the test URL
 
     def setUp(self):
         super().setUp()
         self.now, self.internet, self.dns, self.dead, self.test_url, self.telegram = NOW, True, True, set(), True, True
+        self.lost = {}  # server: how many of its next checks get no answer in time
         self.proxies = {"fo:" + DEAD: {"type": "Selector", "now": DEAD, "all": [DEAD, "direct"]}, DEAD: {"type": "VLESS"}, "direct": {"type": "Direct"}}
-        self.said, self.selected, self.restarted = [], [], []
+        self.said, self.selected, self.restarted, self.lock = [], [], [], threading.Lock()
         self.applied({"dns_mode": "singbox"})
         core.write_atomic(core.P.run_config, json.dumps({"outbounds": [{"type": "selector", "tag": t} for t in self.proxies if t.startswith("fo:")]}))
         for obj, name, value in ((core, "clash", self.clash), (core, "run_dns_port", lambda: 5399), (core, "service_state", lambda: "active"),
@@ -63,6 +65,8 @@ class World(Root):
             return False
         if url != core.HEALTH_URL:
             return True
+        if not self.dns and tag in self.dns_down_names:
+            return False
         return self.test_url is not None and (tag != "direct" or self.dns and self.test_url)  # its name is resolved by that same server
 
     def clash(self, path, method="GET", body=None, timeout=5):
@@ -77,6 +81,13 @@ class World(Root):
             self.proxies[part[2]]["now"] = body["name"]
             return {}
         asked = self.proxies[part[2]]["all"] if part[1] == "group" else [part[2]]
+        through = part[2]
+        while (self.proxies.get(through) or {}).get("type") == "Selector":
+            through = self.proxies[through]["now"]
+        with self.lock:
+            if self.lost.get(through):
+                self.lost[through] -= 1
+                raise core.UnikopError("Clash API: 504")
         got = {t: 40 for t in asked if self.answers(t, url)}
         for t in asked:  # the core forgets the delay of a server whose check failed
             while (self.proxies.get(t) or {}).get("all"):
@@ -244,6 +255,86 @@ class Counted(World):
             t.join(5)
         with mock.patch.object(socket, "create_connection", side_effect=socket.timeout("timed out")):
             self.assertIs(real("192.0.2.1", "dns.example"), False)
+
+
+class Lossy(World):
+    """The way to a server loses packets: a check of 5 s fails now and then, two in a row every half an hour. Its section
+    went past it for a minute and a half, and the chat was told that the server does not answer."""
+
+    def slow(self, tag, times):
+        self.lost = {tag: times}
+        self.tick()
+
+    def test_two_lost_checks_in_a_row(self):
+        for asked_again in (0, 1, 2):  # the answer comes to the first, the second or the last of the further checks
+            with self.subTest(asked_again):
+                self.slow(DEAD, 1)
+                self.slow(DEAD, 1 + asked_again)
+                self.tick(3)
+                self.assertEqual((self.said, self.selected, core.failover_health()), ([], [], {DEAD: "up"}))
+
+    def test_a_dead_server_is_left_as_soon_as_before(self):
+        self.dead = {DEAD}
+        self.tick()
+        self.assertEqual(self.selected, [])
+        self.tick()
+        self.assertEqual((self.selected, len(self.said)), ([("fo:" + DEAD, "direct")], 1))
+
+    def test_a_section_that_blocks(self):
+        self.proxies = {"Work/C": {"type": "VLESS"}, "direct": {"type": "Direct"}}
+        core.write_atomic(core.P.run_config, json.dumps({"route": {"rules": [{"outbound": "Work/C"}]}, "outbounds": []}))
+        self.assertEqual(core.watched_targets(), ["Work/C"])
+        self.slow("Work/C", 1)
+        self.slow("Work/C", 3)
+        self.tick()
+        self.assertEqual((self.said, core.watch_down()), ([], {}))
+        self.dead = {"Work/C"}
+        self.tick(2)
+        self.assertEqual((len(self.said), list(core.watch_down())), (1, ["Work/C"]))
+
+    def test_by_priority(self):
+        """The first server that answers: it was left for the second one after a single lost check."""
+        self.proxies = {"fb:Tv": {"type": "Selector", "now": "Tv/A", "all": ["Tv/A", "Tv/B", "direct"]}, "Tv/A": {"type": "VLESS"},
+                        "Tv/B": {"type": "VLESS"}, "fo:fb:Tv": {"type": "Selector", "now": "fb:Tv", "all": ["fb:Tv", "direct"]}, "direct": {"type": "Direct"}}
+        for _ in range(3):
+            self.slow("Tv/A", 2)
+            self.tick(3)
+        self.assertEqual((self.said, self.selected), ([], []))
+        self.dead = {"Tv/A"}
+        self.tick()
+        self.assertEqual(self.selected, [("fb:Tv", "Tv/B")])
+
+
+class NoNames(World):
+    """The DNS server of the settings is blocked. WireGuard and AmneziaWG find names on this side, so the test URL opens
+    through none of them; the servers themselves are alive, and the devices are about to get UniFi's DNS."""
+    dns_down_names = (DEAD, "Tv/A", "Tv/B")
+
+    def setUp(self):
+        super().setUp()
+        self.proxies.update({"fb:Tv": {"type": "Selector", "now": "Tv/A", "all": ["Tv/A", "Tv/B"]}, "Tv/A": {"type": "WireGuard"}, "Tv/B": {"type": "WireGuard"},
+                             "fo:fb:Tv": {"type": "Selector", "now": "fb:Tv", "all": ["fb:Tv", "direct"]}})
+
+    def test_the_sections_stay_on_their_servers(self):
+        for other in (False, True):  # another section, whose server finds names by itself
+            with self.subTest(other):
+                if other:
+                    self.proxies.update({"fo:Work/C": {"type": "Selector", "now": "Work/C", "all": ["Work/C", "direct"]}, "Work/C": {"type": "VLESS"}})
+                self.tick(4)
+                self.dns = False
+                self.tick(6)
+                self.assertEqual((self.selected, self.state()), ([], (DEAD, True)))
+                self.assertEqual(len(self.said), 1, self.said)
+                self.assertIn("DNS", self.said[0])
+                self.dns = True
+                self.tick(3)
+                self.said.clear()
+
+    def test_a_dead_one_among_them(self):
+        self.tick(4)
+        self.dns, self.dead = False, {DEAD}
+        self.tick(3)
+        self.assertEqual((self.selected, self.state()), ([("fo:" + DEAD, "direct")], ("direct", True)))
 
 
 class Damaged(World):

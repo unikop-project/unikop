@@ -3458,6 +3458,10 @@ FAILS_TO_SWITCH = 2
 # Going back up takes three good checks in a row (DjGreeZ/UniFi-AmneziaWG does the same): fail-open
 # selectors interrupt connections on every switch, so a flapping node must not bounce a section.
 OKS_TO_RETURN = 3
+# 0.8.1: when a server that is about to be given up is asked again, in seconds. A poor way to it (a full uplink, a provider
+# that loses packets) made two checks of 5 s fail in a row every half an hour: the section went past a working server for
+# a minute and a half, and the chat was told each time.
+LAST_ASKS = (0, 1.5, 3)
 
 
 def health_path():
@@ -3517,6 +3521,17 @@ def _parallel(fn, items):
         return dict(zip(items, pool.map(fn, items)))
 
 
+def _answers_yet(ask):
+    """0.8.1: the last word on a server: asked LAST_ASKS more times, one answer is enough."""
+    answered = threading.Event()
+
+    def once(wait):
+        if not answered.wait(wait) and ask():
+            answered.set()
+    _parallel(once, LAST_ASKS)
+    return answered.is_set()
+
+
 def health_tick(now=None, probe=None, log=print, url=None):
     """Flip each failover selector fo:<target> to direct after FAILS_TO_SWITCH failed checks of the
     target, and back after OKS_TO_RETURN good ones. An urltest target gets a full group test before it
@@ -3527,12 +3542,13 @@ def health_tick(now=None, probe=None, log=print, url=None):
     0.8.1: and the router itself has none past the core. The core reaches nothing at all, "direct" included, when the DNS
     server of the settings is dead or blocked: that looked the same, and no section ever went direct.
 
-    any server | direct | the router | what the failed servers are, and a failed DNS probe (dns_health_tick)
-    answers    | -      | -          | counted
-    no         | yes    | -          | counted
-    no         | no     | online     | counted: a dead DNS server. When the test URL does not open for the router either,
-                                       the servers are asked by another address first: it may be the only thing dead
-    no         | no     | offline    | not counted, nothing is switched or said"""
+    direct | any server | the router | what the failed servers are, and a failed DNS probe (dns_health_tick)
+    yes    | -          | -          | counted
+    no     | answers    | -          | counted, but asked by an address without a name first: the name of the test URL may be
+    no     | no         | online     | the only thing dead, by the DNS server (WireGuard finds names itself) or as a site
+    no     | no         | offline    | not counted, nothing is switched or said
+
+    0.8.1: before a section leaves its server, the server is asked again: see LAST_ASKS."""
     # One URL for every check of this tick: the servers, the URLTest group retest and direct. A direct
     # check against gstatic while the servers are checked against the admin's URL would read
     # "gstatic blocked here" as "the internet is down" and never fail a dead server over. 0.7.1: but for
@@ -3618,15 +3634,35 @@ def health_tick(now=None, probe=None, log=print, url=None):
     targets = _parallel(target_alive, judged)
     if seen or targets:
         from .applycheck import KNOWN_URL, online
-        way = any(seen.values()) or any(targets.values()) or direct_ok() or online()
-        _internet = bool(way)
-        if not way:
+        some, named = any(seen.values()) or any(targets.values()), True
+        if not (some and all(seen.values()) and all(targets.values())):
+            named = direct_ok()
+        _internet = bool(some or named or online())
+        if not _internet:
             return []
-        if way == "known":
-            # Blocked here, or gone for everybody, or mistyped: every section would go direct with its servers alive
+        if not named:
             url, own_urls = KNOWN_URL, {}
-            seen = _parallel(target_alive, members)
-            targets = _parallel(target_alive, judged)
+            seen.update(_parallel(target_alive, [m for m, ok in seen.items() if not ok]))
+            targets.update(_parallel(target_alive, [t for t, ok in targets.items() if not ok]))
+
+    def last_fail(target):
+        """This failure would send the sections of the target past it, or call it dead."""
+        if target in watched:
+            st = state.get(WATCH_PREFIX + target) or {}
+            return st.get("mode") != "down" and st.get("fails", 0) + 1 >= FAILS_TO_SWITCH
+        return proxies["fo:" + target].get("now") != "direct" and (state.get("fo:" + target) or {}).get("fails", 0) + 1 >= FAILS_TO_SWITCH
+
+    def answers_yet(target):
+        current = (proxies.get(target) or {}).get("now")
+        if target.startswith("fb:") and current in seen:
+            target = current
+        return target_alive(target) if target in http else _answers_yet(lambda: probe(target))
+
+    # «По приоритету» leaves its server at the first failure when another one answers
+    leaving = [p.get("now") for tag, p in proxies.items() if tag.startswith("fb:") and seen.get(p.get("now")) is False
+               and ((state.get(tag) or {}).get("fails") or {}).get(p.get("now"), 0) < FAILS_TO_SWITCH]
+    seen.update(_parallel(answers_yet, leaving))
+    targets.update(_parallel(answers_yet, [t for t, ok in targets.items() if not ok and last_fail(t)]))
     # Fallback groups first: keep each on its first working member, in the order the user set.
     for tag, p in proxies.items():
         if not tag.startswith("fb:"):
