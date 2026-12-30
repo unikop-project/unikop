@@ -216,6 +216,93 @@ class Reasons(unittest.TestCase):
                          [("old", "D0", history.REASON_GONE), ("D0", "new", history.REASON_START)])
 
 
+class Missed(State):
+    """bot-2: an outage that began and ended while Telegram could not be reached."""
+
+    def go(self, since, until, ok=True):
+        out = []
+
+        def send(text, *_):
+            if not ok:
+                raise core.UnikopError("нет связи с Telegram")
+            out.append(text)
+        for t in range(since, until, 30):
+            notify.tick(NOW + t, send_fn=send)
+        return out
+
+    def ready(self):
+        self.runs(config(section()), [])
+        self.assertEqual(self.go(0, 30), [])
+
+    def clock(self, t):
+        return time.strftime("%d.%m %H:%M", time.localtime(NOW + t))
+
+    def test_said_once_when_it_is_over(self):
+        self.ready()
+        self.health(down=("ut:Video",))
+        self.assertEqual(self.go(30, 7230, ok=False), [])
+        self.health("ut:Video")
+        (said,) = self.go(7230, 14400)
+        self.assertIn("не отвечает", said)
+        self.assertIn("(с %s до %s; сообщить сразу не вышло: не было связи с Telegram)" % (self.clock(30), self.clock(7230)), said)
+
+    def test_the_ordinary_messages_are_as_they_were(self):
+        self.ready()
+        self.health(down=("ut:Video",))
+        self.assertEqual(self.go(30, 60, ok=False), [])
+        down = self.go(60, 600)
+        self.health("ut:Video")
+        self.assertEqual((down, self.go(600, 1200)), (["сервер секции «Video» не отвечает — её трафик пошёл напрямую"], ["сервер секции «Video» снова отвечает"]))
+
+    def test_all_of_it_inside_a_pause(self):
+        """After a failed try nothing is sent for up to 32 minutes: what began and ended meanwhile was not even noted."""
+        self.runs(config(section(), section("Two")), [])
+        self.go(0, 30)
+        self.health("ut:Two", down=("ut:Video",))
+        self.go(30, 3000, ok=False)
+        pause = notify._read_state()["retry_at"] - NOW
+        self.assertGreater(pause, 3000 + 600)
+        tried = mock.Mock(side_effect=AssertionError("no try during the pause"))
+        for t, down in ((3000, "ut:Two"), (3300, None)):
+            self.health(*({"ut:Two", "ut:Video"} - {down}), down=(down,) if down else ())
+            for k in range(0, 300, 30):
+                self.assertEqual(notify.tick(NOW + t + k, send_fn=tried), 0)
+        self.assertEqual(notify._read_state()["error"], "нет связи с Telegram")  # the panel goes on saying it
+        said = self.go(pause, pause + 600)
+        self.assertEqual(sorted(x.split("«")[1].split("»")[0] for x in said), ["Two", "Video"])
+        self.assertIn("с %s до %s" % (self.clock(3000), self.clock(3300)), next(x for x in said if "Two" in x))
+
+    def test_many_at_once_are_all_said(self):
+        names = ["S%d" % i for i in range(9)]
+        self.runs(config(*(section(n) for n in names)), [])
+        self.go(0, 30)
+        self.health(down=["ut:" + n for n in names])
+        self.go(30, 600, ok=False)
+        self.health(*("ut:" + n for n in names))
+        first = notify._read_state()["retry_at"] - NOW
+        got = [self.go(first, first + 30), self.go(first + 30, first + 60), self.go(first + 60, first + 3600)]
+        self.assertTrue(all(len(x) <= notify.MAX_PER_TICK for x in got))
+        self.assertEqual(sorted(x.split("«")[1].split("»")[0] for x in sum(got, [])), names)
+
+    def test_the_service_itself(self):
+        self.ready()
+        self.patch(core, "applied_revision", lambda: "r")
+        self.active = "failed"
+        self.go(30, 7200, ok=False)
+        self.active = "active"
+        (said,) = self.go(9000, 9600)
+        self.assertIn("служба unikop не работает", said)
+
+    def test_a_server_not_checked_yet_is_not_over(self):
+        self.ready()
+        self.health(down=("ut:Video",))
+        self.go(30, 60, ok=False)
+        core.write_atomic(core.health_path(), "{}")
+        self.assertEqual(self.go(120, 600), [])
+        self.health("ut:Video")
+        self.assertEqual(len(self.go(600, 1200)), 1)
+
+
 class SharedServer(State):
     """bot-5: one WireGuard server in two sections."""
 
@@ -258,6 +345,14 @@ class SharedServer(State):
         g = next(g for g in botctl.groups() if g["name"] == "Работа")
         self.assertEqual((g["pick"], botctl._name(g, g["now"])), (False, "Home"))
         self.assertEqual(bot._server("Работа/a/b", "Работа"), "a/b")
+
+
+class Words(State):
+    def test_the_last_megabytes_of_a_plan(self):  # bot-6
+        mb = 1024 ** 2
+        for total, left, said in ((500 * mb, 40 * mb, "40 МБ"), (102400 * mb, 30 * mb, "30 МБ"), (102400 * mb, 5 * 1024 * mb, "5.0 ГБ"), (500 * mb, 1000, "1 МБ")):
+            self.patch(core, "subscription_info", lambda cfg: {"X/T": {"userinfo": {"total": total, "used": total - left}}})
+            self.assertEqual(notify.facts(NOW)["quota:X/T"], ("low", "подписка «T»: осталось %s трафика" % said))
 
 
 if __name__ == "__main__":

@@ -596,8 +596,8 @@ def facts(now=None):
         ui = i.get("userinfo") or {}
         total, used, expire = ui.get("total") or 0, ui.get("used") or 0, ui.get("expire") or 0
         if total and total - used < total / 10:
-            left = max(0, total - used) / 1024 ** 3
-            out["quota:" + key] = ("low" if left else "out", tr("подписка «%s»: осталось %.1f ГБ трафика") % (name, left) if left else
+            left = max(0, total - used)  # 0.8.1: «0.0 ГБ» was said of the last 50 МБ; not «0 МБ» of the very last
+            out["quota:" + key] = ("low" if left else "out", tr("подписка «%s»: осталось %s трафика") % (name, _gb(max(left, 1024 ** 2))) if left else
                                    tr("подписка «%s»: трафик закончился") % name)
         if expire and expire - now < 3 * 86400:
             out["expire:" + key] = ("soon" if expire > now else "expired", tr("подписка «%s» заканчивается %s") % (name, time.strftime("%d.%m %H:%M", time.localtime(expire)))
@@ -653,11 +653,13 @@ def tick(now=None, send_fn=None):
         if log and n < log[-1][1]:
             log = []  # the counter starts again when the unit is reset
         st["restart_log"] = (log + [[int(now), n]])[-40:]
+    looked = st.get("looked_at") or now
     _note_outages(st, now)
     _note_quota(st, now)
     _write_state(st)
-    if now < (st.get("retry_at") or 0):
-        return 0  # 0.4.8: Telegram did not answer a moment ago: not 20 s of waiting on every run
+    # 0.4.8: Telegram did not answer a moment ago: not 20 s of waiting on every run. 0.8.1: but what begins and ends
+    # meanwhile (up to 32 minutes) is noted, as what could not be sent
+    paused = now < (st.get("retry_at") or 0)
     known = bypass.known()
     cur = facts(now)
     # 0.7.1: «over» is said apart from «running out». 0.7.0 has one value for both and would say either again after
@@ -722,9 +724,24 @@ def tick(now=None, send_fn=None):
                                   (tag in on and (through(tag) == "" or
                                                   (kind == "partly" and ("bypass:" + tag in cur or through(tag) == "down"))))):
             new_seen[key] = value
+    # 0.8.1: trouble that began and ended while Telegram could not be reached (a provider blocks it, and the way to it
+    # was the very server that failed) was never said. {key: [since, its words, until or 0]}: said once it is over.
+    missed = {k: list(m) for k, m in (st.get("missed") or {}).items()
+              if k not in seen and KIND[k.split(":", 1)[0]] in wanted and not (m[2] and now - m[2] > WEEK)}
+    for key, m in missed.items():
+        kind, _, tag = key.partition(":")
+        if key in cur:
+            over = cur[key][0] == "up"
+        else:  # not checked yet, off by its schedule: not known
+            over = sure and tag not in resting and not (tag in watched if kind == "server" else kind == "dns" and core.run_dns_port())
+        # nobody looked for long (the router was off): it is known up to then
+        m[2] = 0 if not over else m[2] or int(looked if now - looked > UNSEEN else now)
+        if over and len(msgs) < MAX_PER_TICK - 1:  # one place is the summary's; the rest on the next run
+            msgs.append((key, tr("%s (с %s до %s; сообщить сразу не вышло: не было связи с Telegram)") % (
+                m[1], *(time.strftime("%d.%m %H:%M", time.localtime(t)) for t in (m[0], m[2]))), False))
     if first:
         msgs = []  # alerts just turned on: what is, is noted
-    week = _summary_due(st, now) if "summary" in wanted else None
+    week = _summary_due(st, now) if "summary" in wanted and not paused else None
     if week and first:
         _mark_summary(week)  # alerts just turned on, on a Monday: the summary starts next week
     elif week:
@@ -737,9 +754,9 @@ def tick(now=None, send_fn=None):
             msgs.insert(0, ("summary:" + week, text, False))  # first: never folded into «и ещё N»
         elif text is None:
             _mark_summary(week)  # nothing to tell this week: not asked again every 30 s
-    sent, error, unsent = 0, None, []
+    sent, error, unsent = 0, None, msgs if paused else []
     t0 = time.monotonic()
-    for i, (key, text, _) in enumerate(msgs[:MAX_PER_TICK]):
+    for i, (key, text, _) in enumerate(() if paused else msgs[:MAX_PER_TICK]):
         if i and time.monotonic() - t0 > SEND_BUDGET:
             unsent = msgs[i:]  # 0.4.8: a slow Telegram does not hold the timer; the rest go on the next run
             break
@@ -760,20 +777,25 @@ def tick(now=None, send_fn=None):
         except UnikopError as exc:
             error, unsent = str(exc), msgs[MAX_PER_TICK:]
     # 0.4.8: what did not go out is news on the next try too, whether none or some went before it
-    for key, _, recovery in unsent:
+    for key, text, recovery in unsent:
         if key.startswith("summary:"):
             continue  # not a state: _summary_due asks again
         if recovery or key in seen:
             new_seen[key] = seen[key]
         else:
             new_seen.pop(key, None)
+            if key.split(":", 1)[0] in BACK:
+                missed.setdefault(key, [int(now), text, 0])
+    told = {k for k, _, _ in msgs} - {k for k, _, _ in unsent}
     st = _read_state()
-    st.update(seen={k: OVER.get(v, v) for k, v in new_seen.items()}, error=error,
+    st.update(seen={k: OVER.get(v, v) for k, v in new_seen.items()}, missed={k: m for k, m in missed.items() if k not in told},
               ends={k: v for k, v in new_seen.items() if v in OVER or v in OVER.values()})
+    if not paused:  # or the pause goes on, and what the panel says of it
+        st["error"] = error
     if error:
         st["fails"] = n = min(int(st.get("fails") or 0) + 1, 6)
         st["retry_at"] = int(now) + 60 * 2 ** (n - 1)  # 1, 2, 4 … 32 minutes
-    else:
+    elif not paused:
         st.pop("fails", None)
         st.pop("retry_at", None)
     if sent:
