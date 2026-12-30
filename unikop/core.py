@@ -2002,6 +2002,9 @@ def _guard():
         dns = run_dns_port() if tool == "iptables" else None
         if dns:  # sing-box's DNS listens on all addresses: reachable only through our redirect
             for proto in ("udp", "tcp"):
+                if not ns:  # 0.8.1: the second process asks for the sites behind AmneziaWG (sidecar.sidecar_config)
+                    want.append(["-s", "%s/32" % NS_IP, "-i", "unikop-awg0", "-p", proto, "-m", proto, "--dport", str(dns),
+                                 "-j", "ACCEPT"])
                 # 0.7.1: not on lo: with the core on the gateway itself our own checks of its DNS
                 # (dns_probe, applycheck) come this way, and read as a DNS that does not answer
                 want.append(["!", "-i", "lo", "-p", proto, "-m", proto, "--dport", str(dns), "-m", "conntrack",
@@ -2484,7 +2487,7 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
         suspended = dns_suspended()
         same_dns = ran is not None and suspended and _dns_settings(ran) == _dns_settings(cfg)
         try:
-            warnings += sidecar.apply(items, cfg["settings"].get("log_level", "warn"), log=log)
+            warnings += sidecar.apply(items, cfg["settings"], log=log)
         except UnikopError as exc:
             warnings.append(tr("AmneziaWG/xhttp не запущены: %s") % exc)
         try:

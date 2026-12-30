@@ -680,8 +680,9 @@ def devices_meet(one, other):
     return any(a.version == b.version and a.overlaps(b) for a in nets[0] for b in nets[1])
 
 
-def build_dns(settings, section_targets, fakeip_rules=(), warnings=None):
+def build_dns(settings, section_targets, fakeip_rules=(), warnings=None, sidecar_asks=False):
     """fakeip_rules: the sections' domain conditions, answered with fake addresses (FakeIP on).
+    sidecar_asks: 0.8.1, there are AmneziaWG servers in the second process, which asks here (sidecar.sidecar_config).
     section_targets: the usable sections only (enabled, with a server). A DNS section that is not one of
     them never turns into a silent direct path: with on_failure "block" the queries fail instead."""
     warnings = warnings if warnings is not None else []
@@ -737,6 +738,8 @@ def build_dns(settings, section_targets, fakeip_rules=(), warnings=None):
         servers.append({"type": "fakeip", "tag": "fakeip", "inet4_range": FAKEIP_RANGE})
         # Only the devices' own queries (dns-in): the core resolves the real name for the server and
         # for direct connections through default_domain_resolver, which no rule reaches.
+        if sidecar_asks and final == "dns-main":  # with «Только для устройств» 0.0.0.0/0 it is one of the devices
+            rules.append({"inbound": ["dns-in"], "source_ip_cidr": [NS_IP + "/32"], "action": "route", "server": final})
         for cond in fakeip_rules:
             rules.append(dict(cond, inbound=["dns-in"], query_type=["A", "AAAA"], action="route", server="fakeip"))
             # HTTPS/SVCB records carry the real addresses (ipv4hint) and ECH: Chrome and Apple would
@@ -780,6 +783,10 @@ def _server_hosts(x):
     return [x.get("server")] + [p.get("address") for p in x.get("peers") or []]
 
 
+# 0.8.1: the way of an xhttp download leg in a checked link (links._download_for_core)
+DOWNLOAD_DIRECT, DOWNLOAD_TAG = "%22detour%22%3A%22direct%22", "direct-download"
+
+
 def dns_section_servers_resolver(config, resolver):
     """0.5.8: «DNS через секцию» with the devices' DNS in sing-box. The core resolves a server's name by
     default_domain_resolver, dns-main, and dns-main goes through that very section: a server of it named by
@@ -805,6 +812,14 @@ def dns_section_servers_resolver(config, resolver):
         # Not the mask relay (the 0.5.6 resolver it needs) nor a WireGuard endpoint (resolves here anyway).
         chained = detour and tag not in endpoints and not str(detour).startswith(MASK_TAG) and \
             by_tag.get(detour, {}).get("type") != "direct"
+        if x.get("type") == "parser" and DOWNLOAD_DIRECT in x.get("link", ""):
+            # 0.8.1: the name of its download leg resolves as "direct" does, by dns-main: the same loop. A way out of
+            # its own, before the server (the core looks for it while it builds that one); the traffic that goes
+            # direct keeps the DNS of the settings.
+            x["link"] = x["link"].replace(DOWNLOAD_DIRECT, DOWNLOAD_DIRECT.replace("direct", DOWNLOAD_TAG))
+            if DOWNLOAD_TAG not in by_tag:
+                by_tag[DOWNLOAD_TAG] = {"type": "direct", "tag": DOWNLOAD_TAG, "domain_resolver": resolver}
+                config["outbounds"].insert(1, by_tag[DOWNLOAD_TAG])
         hosts = [h for h in _server_hosts(x) if h]
         if hosts and not chained and x.get("domain_resolver") in (None, "dns-main") and \
                 not all(_is_ip(h) for h in hosts):
@@ -1139,7 +1154,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
                               % (tr("секция %r") % name, ", ".join(below)))
 
     dns, resolver = build_dns(settings, {n: failover_tag(settings, t) for n, t in targets.items() if t}, fakeip_rules,
-                              b.warnings)
+                              b.warnings, any(kind == "awg" for _, kind, _ in b.items))
     if settings.get("fakeip") and settings.get("dns_mode") == "singbox" and not fakeip and \
             any(s["action"] == "connection" for s in sections):
         b.warnings.append(tr("FakeIP ждёт устройств: укажите в Настройках → DNS «Только для устройств» те "

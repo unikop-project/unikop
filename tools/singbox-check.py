@@ -40,6 +40,11 @@ MASKED_TCP = _REALITY % ("mask.example.com", "type=tcp&flow=xtls-rprx-vision&fm=
     {"tcp": [{"type": "header-custom", "settings": {"clients": [[]], "servers": [[{"type": "hex", "packet": "00"}]]}}]},
     separators=(",", ":"))) + "#MASK")
 REALITY_XHTTP = _REALITY % ("rx.example.com", "type=xhttp&path=%2Fx#RX")
+# 0.8.1: an xhttp server with a separate download by name
+XHTTP_DOWNLOAD = _REALITY % ("203.0.113.8", "type=xhttp&path=%2Fx&alpn=h3%2Ch2&extra=" + urllib.parse.quote(json.dumps(
+    {"downloadSettings": {"address": "cdn.example.com", "port": 443, "network": "xhttp", "security": "tls",
+                          "tlsSettings": {"serverName": "cdn.example.com", "alpn": ["h3"], "fingerprint": "chrome"},
+                          "xhttpSettings": {"path": "/x"}}}), safe="") + "#DOWN")
 NOW = time.mktime((2026, 12, 14, 12, 0, 0, 0, 0, -1))  # a weekday at noon: the schedule scenarios
 
 
@@ -69,6 +74,12 @@ def scenarios():
     # 0.5.8: the section's own servers resolve with the gateway's resolver (domain_resolver), not dns-main
     variant("dns-section", lambda c: c["settings"].update(dns_mode="singbox", fakeip=False,
                                                            dns_detour_section=_section(c, "connection")["name"]))
+
+    def dns_section_download(c):  # 0.8.1: the way out of a download by name: the core looks for it while it builds the server
+        s = _section(c, "connection")
+        s["connections"] = s["connections"] + [{"type": "link", "name": "DOWN", "link": XHTTP_DOWNLOAD}]
+        c["settings"].update(dns_mode="singbox", fakeip=False, dns_detour_section=s["name"])
+    variant("dns-section-download", dns_section_download)
     variant("fakeip", lambda c: c["settings"].update(dns_mode="singbox", fakeip=True, dns_devices=["192.168.0.0/24"]))
 
     def fallback(c):

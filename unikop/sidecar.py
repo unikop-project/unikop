@@ -25,12 +25,14 @@ AmneziaWG and xhttp built in): then there is no sidecar, and the gateway reaches
                                                     on 127.0.0.1:5397 (maskrelay.py) --> the server
     Clash API and the lists proxy: 169.254.77.2, from the gateway only (FORWARD drops the LAN)
 """
+import ipaddress
 import os
 import shutil
 import time
 
 from . import core, dnsrelay, maskrelay
 from .core import UnikopError
+from .generator import DNS_PORT, dns_server, route_resolver
 from .i18n import tr
 
 NS = "unikop-awg"
@@ -63,19 +65,40 @@ def socks_outbound(tag, index):
     return {"type": "socks", "tag": tag, "server": NS_IP, "server_port": BASE_PORT + index, "version": "5"}
 
 
-def sidecar_config(items, log_level="warn"):
+def _leads_to(endpoint, host, dns_section):
+    """Is the DNS server reached through this tunnel? A name is taken for a public server; a private address is one
+    behind «DNS через секцию», so only behind the servers of that section."""
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return True
+    return (dns_section or ip.is_global) and \
+        any(ipaddress.ip_interface(a).version == ip.version for a in endpoint.get("address") or []) and \
+        any(ip in ipaddress.ip_network(n) for p in endpoint.get("peers") or [] for n in p.get("allowed_ips") or [])
+
+
+def sidecar_config(items, log_level="warn", settings=None):
     """items: [(tag, kind, payload)] in the port order the main config used.
 
     kind "awg": payload is an AmneziaWG endpoint. kind "link": payload is a share link only
     sing-box-forkop can dial (xhttp); it goes in as a "parser" outbound, so the core's own link
     parser reads every xhttp parameter — the same way Forkop adds links pasted by hand.
     Two-element (tag, endpoint) items are AmneziaWG, for older callers.
+    settings: 0.8.1, those of config.json, for the DNS of the names dialled here.
     """
     inbounds, endpoints, outbounds, rules = [], [], [{"type": "direct", "tag": "direct"}], []
+    # 0.8.1: a site dialled by its name (FakeIP) resolves here for AmneziaWG, as WireGuard carries addresses only, and
+    # the provider read every such name in plain DNS, past the DNS server of the settings. The names of the servers
+    # themselves stay with DNS: asked through a section, they would wait for one another.
+    dns = {"servers": [{"type": "udp", "tag": "dns", "server": DNS}], "final": "dns"}
+    settings, dns_rules, asked = settings or {}, [], []
+    main, via = next((x for x in settings.get("dns_servers") or [] if str(x).strip()), ""), settings.get("dns_detour_section")
+    if route_resolver(settings, "") != "dns-main":
+        main = ""
     for i, item in enumerate(items):
         if len(item) == 2:
             item = (item[0], "awg", item[1])
-        _, kind, payload = item
+        tag, kind, payload = item
         itag = "socks-%d" % i
         inbounds.append({"type": "mixed", "tag": itag, "listen": NS_IP, "listen_port": BASE_PORT + i})
         if kind == "awg":
@@ -83,6 +106,14 @@ def sidecar_config(items, log_level="warn"):
             e["tag"] = "awg-%d" % i
             endpoints.append(e)
             target = e["tag"]
+            # «DNS через секцию»: each server asks through itself. By way of the section, a dead server of it left
+            # the check of the others without an answer, and the section never moved to one that works.
+            own = dns_server(main, "dns-%d" % i, "dns", target) if main and via else None
+            if own and _leads_to(e, own["server"], tag.startswith(via + "/")):
+                dns["servers"].append(own)
+                dns_rules.append({"inbound": [itag], "action": "route", "server": own["tag"]})
+            elif main:
+                asked.append(itag)
         else:
             target = "link-%d" % i
             outbounds.append({"type": "parser", "tag": target, "link": payload})
@@ -91,9 +122,14 @@ def sidecar_config(items, log_level="warn"):
     # through here), and only to public addresses: private ones go direct in the main core already.
     rules[:0] = [{"inbound": ["socks-%d" % i for i in range(len(items))], "invert": True, "action": "reject"},
                  {"ip_is_private": True, "action": "reject"}]
+    if asked:  # the main core's DNS (dns-in) reaches what this namespace does not: a server at home or on the gateway
+        dns["servers"].append({"type": "udp", "tag": "main", "server": ROOT_IP, "server_port": DNS_PORT})
+        dns_rules.append({"inbound": asked, "action": "route", "server": "main"})
+    if dns_rules:
+        dns["rules"] = dns_rules
     return {
         "log": {"level": log_level, "timestamp": True},
-        "dns": {"servers": [{"type": "udp", "tag": "dns", "server": DNS}], "final": "dns"},
+        "dns": dns,
         "inbounds": inbounds,
         "endpoints": endpoints,
         "outbounds": outbounds,
@@ -473,8 +509,9 @@ def touched():
     return _touched
 
 
-def apply(tunnels, log_level="warn", log=print):
-    """Bring the sidecar in line with the main config. `tunnels` are sidecar items. Returns warnings.
+def apply(tunnels, settings=None, log=print):
+    """Bring the sidecar in line with the main config. `tunnels` are sidecar items, `settings` those the main
+    config was built with. Returns warnings.
 
     The config it replaces is kept as config.json.prev until the next apply, so rollback() can put
     the sidecar back if the main core then refuses its new config."""
@@ -502,7 +539,7 @@ def apply(tunnels, log_level="warn", log=print):
         if not core.core_runs("forkop"):  # 0.8.1: an empty file, after a power cut, is no core
             core.install_core("forkop", log=log)
         os.makedirs(run_dir(), mode=0o700, exist_ok=True)
-        cfg = sidecar_config(tunnels, log_level)
+        cfg = sidecar_config(tunnels, (settings or {}).get("log_level") or "warn", settings)
         staged = config_path() + ".new"
         core.write_atomic(staged, json.dumps(cfg, ensure_ascii=False, indent=2))
         p = run(core.core_path("forkop"), "check", "-c", staged, "-D", run_dir(), check=False)
