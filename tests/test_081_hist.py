@@ -1,0 +1,220 @@
+"""0.8.1: the journal under a torrent, the reasons of switches, what Telegram was not told, one server in two sections."""
+import json
+import os
+import random
+import sys
+import time
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+
+from test_080_bypass import KEYS, NOW, WG, State, config, section  # noqa: E402
+from unikop import bot, botctl, bypass, core, history, i18n, notify  # noqa: E402
+from unikop.generator import generate_all  # noqa: E402
+from unikop.history import History  # noqa: E402
+from unikop.model import normalize  # noqa: E402
+
+T = 1798599000
+TORRENT, PHONE = "192.168.0.77", "192.168.0.20"
+
+
+def failed(h, ip, port, now, out="direct[direct]", said="dial tcp", why="i/o timeout", dialled=None):
+    h.record_log({"type": "error", "payload": "[123 5.0s] connection: open connection to %s:%s using outbound/%s: %s %s: %s"
+                                              % (ip, port, out, said, dialled or "%s:%s" % (ip, port), why)}, now=now)
+
+
+def conn(ip, port, src, start, chain=("direct",), down=0, host="", n=[0]):
+    n[0] += 1
+    return {"id": "c%d" % n[0], "chains": list(chain), "rule": "final", "upload": 68, "download": down,
+            "start": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(start)),
+            "metadata": {"sourceIP": src, "destinationIP": ip, "destinationPort": str(port), "host": host, "network": "tcp", "type": "wireguard/in-main"}}
+
+
+class Torrent:
+    """What a torrent does to the core: `rate` new addresses a second, each asked `tries` times in a row (Windows: 3).
+    extra: [(every, source, ip, port)], failures of others among it. Read every 10 s, as the router reads."""
+
+    def __init__(self, h, seconds, rate=17, tries=2, extra=(), src=TORRENT, start=T, seen=.5, out="direct[direct]", said="dial tcp", chain=("direct",), errors=True):
+        rnd, live, reads, self.asked, self.lines = random.Random(5), [], 0, set(), 0
+        todo = []  # (when, what)
+        for i in range(int(seconds * rate)):
+            ip = "%d.%d.%d.%d" % (rnd.choice((5, 31, 46, 77, 91, 94, 109, 176, 188, 213)), rnd.randint(1, 250), rnd.randint(1, 250), rnd.randint(1, 250))
+            port, t = rnd.choice((6881, 51413, rnd.randint(10000, 65000))), start + i / rate
+            self.asked.add((ip, port))
+            c = conn(ip, port, src, t, chain) if rnd.random() < seen else None  # the refused ones are gone before a read
+            for k in range(tries):
+                todo.append((t + 5 * (k + 1), "peer", ip, port, None))
+            if c:
+                todo += [(t, "open", c, None, None), (t + 5 * tries, "close", c, None, None)]
+        for every, source, ip, port in extra:
+            c = conn(ip, port, source, start) if source else None
+            t = start + 20
+            while t < start + seconds:
+                if c:
+                    todo += [(t - 5, "open", c, None, None), (t + 1, "close", c, None, None)]
+                todo.append((t, "real", ip, port, None))
+                t += every
+        for t, what, a, b, _ in sorted(todo, key=lambda x: x[0]):
+            while t >= start + 10 * reads:
+                h.record_traffic(live, now=start + 10 * reads)
+                reads += 1
+            if what == "open":
+                live.append(a)
+            elif what == "close":
+                live.remove(a)
+            elif what == "real":
+                failed(h, a, b, t)
+            elif errors:
+                self.lines += 1
+                failed(h, a, b, t, out, said)
+        h.record_traffic(live, now=start + 10 * reads)
+
+
+def journal(h):
+    """{"address:port": attempts} of the errors."""
+    out = {}
+    for e in h.connlog()["errors"]:
+        k = "%s:%s" % (e["host"], e["port"])
+        out[k] = out.get(k, 0) + e.get("repeat", 1)
+    return out
+
+
+class Peers(unittest.TestCase):
+    """bot-1: 300 errors were the last 18 seconds of a torrent."""
+
+    def setUp(self):
+        self.h = History()
+        self.h.record_traffic([], now=T - 10)
+
+    def test_real_failures_outlive_a_torrent(self):
+        h = self.h
+        h.record_traffic([conn("142.250.1.1", 443, PHONE, T - 9, ("nl", "ut:Видео"), 900000, "video.example")], now=T - 9)
+        h.record_traffic([], now=T - 8)
+        failed(h, "149.154.167.51", 443, T - 5)
+        failed(h, "157.240.205.174", 443, T - 4, "vless[Видео/NL]", dialled="203.0.113.7:443")
+        t = Torrent(h, 300, tries=3)
+        log = h.connlog()
+        self.assertEqual([(e["host"], e["outbound"]) for e in log["errors"]], [("149.154.167.51", "direct"), ("157.240.205.174", "Видео/NL")])
+        self.assertEqual([c["host"] for c in log["closed"]], ["video.example"])  # nor do the peers' empty connections push it out
+        (p,) = log["peers"]
+        self.assertEqual((p["outbound"], p["attempts"], p["addresses"], list(p["devices"])), ("direct", t.lines, 5000, [TORRENT]))
+        self.assertEqual((len(t.asked) > 5000, p["more"]), (True, True))  # more than it remembers: said so
+
+    def test_the_numbers_are_the_torrents_own(self):
+        t = Torrent(self.h, 60)
+        (p,) = self.h.connlog()["peers"]
+        self.assertEqual((p["attempts"], p["addresses"], p["more"]), (t.lines, len(t.asked), False))
+        self.assertEqual(self.h.connlog()["errors"], [])
+
+    def test_a_blocked_service_on_the_same_device(self):
+        """Never below 1024 nor a service's port; and addresses that take turns are a line each."""
+        real = [("149.154.167.%d" % n, p) for n, p in ((41, 443), (50, 80), (51, 5222), (91, 443))] + [("91.108.56.%d" % n, 443) for n in (100, 130)] + \
+            [("%d.20.30.40" % n, 8443) for n in range(20, 45)]
+        Torrent(self.h, 200, extra=[(9, TORRENT, ip, port) for ip, port in real])
+        self.assertEqual(journal(self.h), {"%s:%s" % x: 20 for x in real})
+        self.assertEqual(len(self.h.connlog()["errors"]), len(real))
+
+    def test_an_address_somebody_needs(self):
+        own = "45.130.1.2", 25565
+        for source in (TORRENT, ""):  # asked for again and again, from the torrent's own device or nobody knows whose
+            h = History()
+            Torrent(h, 300, extra=[(5, source) + own])
+            self.assertGreater(journal(h).get("%s:%s" % own, 0), 30, source)
+            self.assertEqual(len(h.connlog()["errors"]), 1)
+        h = History()
+        Torrent(h, 300, extra=[(200, PHONE) + own])  # another device: the torrent does not explain its failure
+        self.assertEqual(journal(h), {"%s:%s" % own: 2})
+
+    def test_a_service_on_an_unusual_port(self):
+        for i in range(300):
+            failed(self.h, "5.45.%d.%d" % (i % 2, i % 30), 10443, T + i)
+        self.assertEqual((len(journal(self.h)), self.h.connlog()["peers"]), (30, []))
+
+    def test_a_dead_server_is_not_a_torrent(self):
+        for i in range(60):
+            failed(self.h, "%d.1.1.1" % (i + 20), 20000 + i, T + i, "vless[Видео/NL]", dialled="203.0.113.7:443")
+        self.assertEqual((len(journal(self.h)), self.h.connlog()["peers"]), (60, []))
+
+    def test_through_a_wireguard_server(self):
+        Torrent(self.h, 60, out="wireguard[Видео/Home]", said="connect tcp", chain=("Видео/Home", "fo:Видео/Home"))
+        self.assertEqual(self.h.connlog()["errors"], [])
+        self.assertEqual([p["outbound"] for p in self.h.connlog()["peers"]], ["Видео/Home"])
+
+    def test_through_a_server_that_says_nothing_of_them(self):
+        """VLESS and the like: the core logs no error, a peer that is off is a connection without a byte back."""
+        h = self.h
+        h.record_traffic([conn("142.250.1.1", 443, PHONE, T - 9, ("nl",), 900000, "video.example"), conn("5.6.7.8", 51413, TORRENT, T - 9, ("nl",), 500)], now=T - 9)
+        t = Torrent(h, 200, tries=1, seen=1, errors=False, chain=("Видео/NL", "ut:Видео"))
+        h.record_traffic([], now=T + 300)
+        (p,) = h.connlog()["peers"]
+        self.assertEqual(p["outbound"], "Видео/NL")
+        self.assertGreater(p["addresses"], len(t.asked) * .4)  # those a reading has seen: 5 s of life, a reading in 10 s
+        self.assertEqual([c["host"] for c in h.connlog()["closed"]][:2], ["video.example", "5.6.7.8"])  # one that did answer stays
+        self.assertLess(len(h.connlog()["closed"]), 40)
+
+    def test_a_few_silent_addresses_are_told_from_blocked_sites(self):
+        for i in range(5):
+            failed(self.h, "%d.1.1.1" % (i + 20), 50000 + i, T + i)
+        failed(self.h, "149.154.167.51", 443, T + 9)
+        self.h.record_traffic([conn("77.1.2.3", 9999, PHONE, T + 10, host="own.example")], now=T + 10)
+        failed(self.h, "77.1.2.3", 9999, T + 11)  # the core knows its name
+        failed(self.h, "192.168.7.7", 9999, T + 12)
+        self.assertEqual([bool(e.get("lone")) for e in self.h.connlog()["errors"]], [True] * 5 + [False] * 3)
+
+    def test_it_ends(self):
+        Torrent(self.h, 60)
+        self.h.record_traffic([], now=T + 1100)
+        self.assertEqual((self.h.connlog()["peers"], self.h.peers), ([], {}))
+        Torrent(self.h, 60, start=T + 1200)
+        self.assertTrue(self.h.connlog()["peers"])
+        self.h.clear_connlog()
+        self.assertEqual(self.h.connlog()["peers"], [])
+
+    def test_a_line_does_not_look_through_all_the_others(self):
+        Torrent(self.h, 300)
+        self.h.record_traffic([conn("8.8.%d.%d" % (i // 250, i % 250), 443, PHONE, T + 400) for i in range(1500)], now=T + 400)
+        t0 = time.process_time()
+        for i in range(2000):
+            failed(self.h, "46.%d.%d.7" % (i % 250, i // 250), 40000, T + 401 + i / 50)
+        self.assertLess(time.process_time() - t0, 1.5)  # 0.1 s here; with a look at 5000 addresses on each line it was 2
+
+
+class Errors(unittest.TestCase):
+    def test_brackets_in_a_servers_name(self):  # bot-4
+        h = History()
+        for i, name in enumerate(("[VIP] NL", "NL [1]", "NL")):
+            failed(h, "1.1.1.%d" % i, 443, T + i, "shadowsocks[Видео/%s]" % name, dialled="203.0.113.7:8388")
+        h.record_log({"type": "warning", "payload": "outbound/vless[Видео/DE] says something"}, now=T + 9)
+        self.assertEqual([e["outbound"] for e in h.connlog()["errors"]], ["Видео/[VIP] NL", "Видео/NL [1]", "Видео/NL", "Видео/DE"])
+
+
+class Reasons(unittest.TestCase):
+    """bot-3: why a server was changed."""
+
+    def reasons(self, *steps, tag="ut:S", kind="URLTest"):
+        h = History()
+        for i, (now, delays) in enumerate(steps):
+            p = {t: {"type": "VLESS", "history": [{"delay": d}] if d else []} for t, d in delays.items()}
+            h.record(dict(p, **{tag: {"type": kind, "now": now, "all": list(delays)}}), now=1000 + 60 * i)
+        return [(e["from"], e["to"], e["reason"]) for e in h.events]
+
+    def test_after_a_start(self):
+        up, new = {"D0": 0, "S1": 50}, {"D0": 0, "S1": 0}
+        self.assertEqual(self.reasons(("S1", up), ("D0", new), ("S1", up)),
+                         [("S1", "D0", history.REASON_START), ("D0", "S1", history.REASON_START)])
+        # a failure after it is a failure again
+        self.assertEqual(self.reasons(("S1", up), ("D0", new), ("S1", up), ("D0", {"D0": 70, "S1": 0}))[2], ("S1", "D0", history.REASON_DOWN))
+        self.assertEqual(self.reasons(("S1", up), ("D0", new), ("D0", {"D0": 90, "S1": 50}), ("S1", {"D0": 90, "S1": 50}))[1:], [("D0", "S1", history.REASON_FASTER)])
+
+    def test_a_server_renamed_by_the_provider(self):
+        for tag, kind in (("ut:S", "URLTest"), ("fb:S", "Selector"), ("s:S", "Selector")):
+            self.assertEqual(self.reasons(("NL 1", {"NL 1": 50, "DE": 60}), ("NL-1", {"NL-1": 50, "DE": 60}), tag=tag, kind=kind), [("NL 1", "NL-1", history.REASON_GONE)])
+        self.assertEqual(self.reasons(("old", {"D0": 0, "old": 50}), ("D0", {"D0": 0, "new": 0}), ("new", {"D0": 0, "new": 50})),
+                         [("old", "D0", history.REASON_GONE), ("D0", "new", history.REASON_START)])
+
+
+if __name__ == "__main__":
+    unittest.main()

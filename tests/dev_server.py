@@ -133,7 +133,24 @@ def demo_clients(hist, now):
          "source": "", "maybe": ["192.168.0.20", "192.168.0.45"], "host": "203.0.113.7", "port": "443", "outbound": "Заблокированное/NL", "rule": blk_rule, "chain": blk},
         {"ts": now - 120, "first": now - 120, "level": "error", "text": "inbound/tun[in-main]: process connection from 192.168.0.31:50012: dns: lookup googlevideo.com: no such host",
          "source": "192.168.0.31", "host": "googlevideo.com", "port": "", "outbound": ""}]
+    demo_torrent(hist, now)
     hist.record_traffic = lambda conns, now=None: None  # keep the demo numbers
+
+
+def demo_torrent(hist, now):
+    """0.8.1: a torrent on the MacBook, four minutes of it, through the same door as the core's own lines: the router
+    counts its attempts together, and the demo's errors stay in the journal."""
+    import random
+    rnd = random.Random(81)
+    for i in range(1500):
+        ts = now - 240 + i * 0.15
+        ip, port = "%d.%d.%d.%d" % (rnd.choice((46, 77, 91, 178, 188)), rnd.randint(1, 250), rnd.randint(1, 250), rnd.randint(1, 250)), rnd.randint(10000, 65000)
+        c = {"id": "peer", "metadata": {"destinationIP": ip, "destinationPort": str(port), "network": "tcp", "sourceIP": "192.168.0.20"}, "chains": ["direct"]}
+        hist.open, hist.by_addr = {"peer": core.conn_item(dict(c, start=_time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime(ts - 5))))}, None
+        for why in ("i/o timeout", "connect: connection refused")[:rnd.randint(1, 2)]:
+            hist.record_log({"type": "error", "payload": "connection: open connection to %s:%d using outbound/direct[direct]: dial tcp %s:%d: %s"
+                             % (ip, port, ip, port, why)}, now=ts)
+    hist.open, hist.by_addr = {}, None
 
 
 class DemoHistory(History):
@@ -170,6 +187,10 @@ class DemoHistory(History):
             for e in self.errors:
                 e["ts"] += shift
                 e["first"] += shift
+            for f in self.peers.values():
+                f["minutes"] = {m + shift: n for m, n in f["minutes"].items()}
+                for a in f["addr"].values():
+                    a["at"] += shift
             if self.last_read is not None:
                 self.last_read += shift
 

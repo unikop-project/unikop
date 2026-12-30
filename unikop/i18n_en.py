@@ -983,6 +983,8 @@ EN = {
 
     "DNS ядра для устройств перестал отвечать — у них не открываются сайты (при сбое DNS: не переключать)": "the core's DNS for the devices stopped answering — sites do not open on them (on DNS failure: do not switch)",
     "снова отвечает сервер выше по порядку": "a server higher in the order answers again",
+    "прежнего сервера больше нет в списке": "the previous server is no longer in the list",
+    "служба перезапущена, серверы проверяются заново": "the service restarted, the servers are being checked again",
     "%s: %s ещё не скачан(ы) — остальные условия секции работают, а этот трафик идёт по секциям ниже (в итоге напрямую)": "%s: %s not downloaded yet — the section's other conditions work, but this traffic goes to the sections below (in the end, direct)",
     "%s: под «Какие серверы участвуют» не подошёл ни один сервер — участвуют все. Возможно, провайдер их переименовал: выберите серверы заново.": "%s: no server matches \"Servers to use\" — all of them are used. The provider may have renamed them: choose the servers again.",
     "%s: под группу «%s» не подошёл ни один сервер — возможно, провайдер их переименовал. Выберите серверы группы заново.": "%s: no server matches the group \"%s\" — the provider may have renamed them. Choose the group's servers again.",

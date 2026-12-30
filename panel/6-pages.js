@@ -550,7 +550,7 @@ VIEWS.servers = () => {
     // the last 15 minutes (as «Что не работает» counts them) stand beside it and open in «Трафике».
     const tags = users.map((u) => u.name + "/" + c.name);
     // 0.5.6: the journal read once for the table, not once per row (200 servers took 0.9 s on a phone)
-    const errs = S.connlog && !S.connlog.error ? (recentAll || (recentAll = recentErrors())).filter((e) => tags.some((t) => viaServer(e, t))) : [];
+    const errs = S.connlog && !S.connlog.error ? (recentAll || (recentAll = recentErrors().filter((e) => !itself(e)))).filter((e) => tags.some((t) => viaServer(e, t))) : [];
     if (!errs.length) return delayBadge(x.d, x.failed);
     const tag = tags.find((t) => errs.some((e) => viaServer(e, t)));
     return h("div", { class: "srv-health" }, delayBadge(x.d, x.failed), h("button", { class: "btn link-btn srv-errs", type: "button", "data-focus-key": "srv-errs:" + i,
@@ -1273,7 +1273,7 @@ function serverDrawer(secName, tag) {
     const groups = rt ? rt.groups.filter((g) => g.section === runs) : [];
     const now = Date.now() / 1000;
     const all = connEntries();
-    const errs = all.filter((c) => c.state === "error" && c.outbound === tag && c.start >= now - RECENT);
+    const errs = all.filter((c) => c.state === "error" && c.outbound === tag && !itself(c) && c.start >= now - RECENT);
     const sec = sectionByRunning(runs) || S.cfg.sections.find((s) => s.name === secName);
     // Its last measured delay: the health check probes every server, a group also measures its members.
     const member = groups.flatMap((g) => g.members).find((m) => m.tag === tag);
@@ -1402,13 +1402,20 @@ function realityCause(tag) {
   return T("Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): тогда включите у него или у его подписки «REALITY для новых серверов» в «Дополнительно».");
 }
 
+// 0.8.1: failures of the address itself, not of the way to it. One without a site's name on a port no service has
+// (the router says so: lone) is a computer that is switched off. A refusal through a WireGuard server came from the
+// address, so the server works.
+const WG_REFUSED = /outbound\/wireguard\[.+?\]: .*refused/;
+const itself = (e) => !!e.lone || WG_REFUSED.test(e.text || "");
 // sing-box's error text in plain words: what happened and the usual cause. The original stays in «Подробности».
 function errDiagnosis(e) {
   const t = e.text || "", direct = e.outbound === "direct", srv = e.outbound && !direct ? tagLabel(e.outbound) : "";
   const via = srv ? T(" через сервер «") + srv + T("»") : "";
   const reality = srv && / REALITY /.test(" " + (((S.runtime && S.runtime.formats) || {})[e.outbound] || "").replace(/·/g, " ") + " ");
   // Straight to the address, no server: what fails is the provider's path to it, most often a block.
-  const blocked = T("Прямое соединение не прошло — скорее всего, провайдер блокирует этот адрес. Если он нужен, добавьте его в секцию «через сервер».");
+  // 0.8.1: not of a lone one: a torrent's peers were «blocked», with a button to send them all through a server.
+  const off = T("Это адрес без имени сайта и на необычном порту: скорее всего, компьютер там выключен или закрыт снаружи. У торрентов и игр так бывает постоянно.");
+  const blocked = e.lone ? off : T("Прямое соединение не прошло — скорее всего, провайдер блокирует этот адрес. Если он нужен, добавьте его в секцию «через сервер».");
   // A name that opened before failing now points at DNS rather than at the site.
   const dnsCause = seenHosts().has(String(e.host || "").toLowerCase())
     ? T("Раньше этот адрес открывался — скорее всего, сбой DNS, а не сайта. Если так со всеми сайтами — проверьте DNS роутера.")
@@ -1427,6 +1434,9 @@ function errDiagnosis(e) {
     [reality ? /tls|handshake|certificate|x509/i : /$^/, "server", T("Сервер не принял REALITY") + via, realityCause(e.outbound)],
     [/tls|handshake|certificate|x509|reality/i, "server", T("Ошибка шифрования") + via, T("Обычно это неверные настройки сервера (SNI, ключ, Reality) или подмена трафика по пути.")],
     [/authenticat|unauthori[sz]ed|invalid user|bad password|uuid/i, "server", T("Сервер не принял ключ") + via, T("Неверный пароль или UUID, либо подписка истекла.")],
+    [e.lone ? /refused/i : /$^/, "site", T("Адрес отказал в соединении"), off],
+    [WG_REFUSED, "site", T("Адрес отказал в соединении"), T("Сервер «") + srv + T("» работает: отказал сам адрес — он выключен или не принимает соединения на этом порту.")],
+    [e.lone ? /i\/o timeout|timed out|deadline exceeded|timeout/i : /$^/, "site", T("Адрес не ответил"), off],
     [/refused/i, srv ? "server" : "site", srv ? T("Сервер «") + srv + T("» отказал в соединении") : T("Адрес отказал в соединении"), T("Сервер перегружен, не пускает к этому сайту или не работает на этом порту.")],
     [/i\/o timeout|timed out|deadline exceeded|timeout/i, srv ? "server" : "site", srv ? T("Сервер «") + srv + T("» не ответил вовремя") : direct ? T("Адрес не ответил напрямую") : T("Адрес не ответил вовремя"),
       direct ? blocked : T("Сервер недоступен или перегружен, либо связь с ним блокируется.")],
@@ -1455,8 +1465,10 @@ function seenHosts() {
 // How bad it is, by what it did: repeats, or several sites or devices hit through the same server.
 // «high» is red, «low» (a single miss) amber.
 function errSeverity(c, recent) {
+  // 0.8.1: a lone address says nothing of the way to the others. Windows alone asks it three times in a row.
+  if (c.lone) return recent.reduce((a, x) => a + (x.lone && x.host === c.host ? x.repeat || 1 : 0), 0) >= 10 ? "high" : "low";
   if ((c.repeat || 1) >= 3) return "high";
-  const same = recent.filter((x) => (c.outbound ? x.outbound === c.outbound : x.host === c.host));
+  const same = recent.filter((x) => !x.lone && (c.outbound ? x.outbound === c.outbound : x.host === c.host));
   const hosts = new Set(same.map((x) => x.host)), devs = new Set(same.map((x) => x.source).filter(Boolean));
   return hosts.size >= 2 || devs.size >= 2 || same.reduce((a, x) => a + (x.repeat || 1), 0) >= 3 ? "high" : "low";
 }
@@ -2101,7 +2113,7 @@ function connEntries() {
     // 0.5.0: the route and the text are in the key: two errors of one moment to one address opened and closed together
     out.push({ key: "e" + (e.first || e.ts) + e.host + e.level + "|" + (e.outbound || "") + "|" + hashText(e.text || ""), state: "error", level: e.level, text: e.text, repeat: e.repeat || 1, start: e.ts, first: e.first || e.ts, dur: null,
       source: e.source, guess: !!e.guess, maybe: e.maybe || [], host: e.host, ip: isIp ? e.host : "", port: e.port, outbound: e.outbound,
-      chain: e.chain || (e.outbound ? [e.outbound] : []), rule: e.rule || "", up: 0, down: 0, network: "" });
+      lone: !!e.lone, chain: e.chain || (e.outbound ? [e.outbound] : []), rule: e.rule || "", up: 0, down: 0, network: "" });
   }
   return out;
 }
@@ -2129,7 +2141,7 @@ const viaServer = (c, tag) => c.outbound === tag || (c.chain || []).includes(tag
 // One term of each kind, a line each: a device, then an address inside it, narrow together.
 const onlyTerms = () => (S.connOnly ? S.connOnly.split("\n") : []);
 const onlyKind = (t) => t.slice(0, t.indexOf(":"));
-const onlyValid = (t) => /^(host|dev):./.test(t) || /^prob:(dns|direct|srv:.+|host:.*)$/.test(t);
+const onlyValid = (t) => /^(host|dev):./.test(t) || /^prob:(dns|direct|lone|srv:.+|host:.*)$/.test(t);
 function addOnly(term) { S.connOnly = onlyTerms().filter((t) => onlyKind(t) !== onlyKind(term)).concat([term]).join("\n"); }
 function matchesOnly(c, only) {
   const i = only.indexOf(":"), kind = only.slice(0, i), key = only.slice(i + 1);
@@ -2141,7 +2153,7 @@ function onlyLabel(only) {
   const i = only.indexOf(":"), kind = only.slice(0, i), key = only.slice(i + 1);
   if (kind === "host") return T("Адрес: ") + key;
   if (kind === "dev") return T("Устройство: ") + (deviceName(key) || key);
-  return T("Проблема: ") + (key === "dns" ? T("DNS не отвечает") : key === "direct" ? T("не открывается напрямую") : key.startsWith("srv:") ? T("сервер ") + tagLabel(key.slice(4)) : key.slice(5) || T("адрес не определён"));
+  return T("Проблема: ") + (key === "dns" ? T("DNS не отвечает") : key === "direct" ? T("не открывается напрямую") : key === "lone" ? T("адрес не отвечает") : key.startsWith("srv:") ? T("сервер ") + tagLabel(key.slice(4)) : key.slice(5) || T("адрес не определён"));
 }
 function connFiltered(all, anyTime) {
   const qs = S.filter.trim().toLowerCase(), since = anyTime || S.connWindow === "all" ? 0 : Date.now() / 1000 - (+S.connWindow) * 60;
@@ -2392,7 +2404,8 @@ function journalCoverage() {
   if (!log) return "";
   const first = Math.min(...log.closed.map((c) => c.start || c.end || Infinity), ...log.errors.map((e) => e.first || e.ts));
   const cleared = log.cleared_at ? T("Очищен в ") + fmtStamp(log.cleared_at) + ". " : "";
-  return cleared + (isFinite(first) ? T("История хранит соединения с ") + fmtStamp(first) + T(": последние 1000 закрытых и 300 ошибок. ") : "");
+  return cleared + (isFinite(first) ? T("История хранит соединения с ") + fmtStamp(first) + T(": последние 1000 закрытых и 300 ошибок. ") : "")
+    + ((log.peers || []).length ? T("Попытки торрентов, на которые никто не ответил, сюда не входят: их число — вверху страницы. ") : "");
 }
 
 // ------------------------------------------------------------------ what is broken now
@@ -2401,6 +2414,8 @@ function journalCoverage() {
 // problem (it was titled «Сервер «Напрямую»: DNS не ответил»).
 function problemKey(c) {
   const dns = errDiagnosis(c).kind === "dns";
+  if (c.lone) return "lone";  // 0.8.1: apart from the sites that do not open, and never a server's fault
+  if (itself(c)) return "host:" + (c.host || "");
   if (c.outbound === "direct") return dns ? "dns" : "direct";
   return c.outbound ? "srv:" + c.outbound : dns ? "dns" : "host:" + (c.host || "");
 }
@@ -2448,8 +2463,25 @@ function problemTitle(p) {
     return hosts.length === 1 ? T("Не открывается напрямую: ") + hosts[0]
       : T("Напрямую не открываются ") + plural(hosts.length, "адрес", "адреса", "адресов") + ": " + hosts.slice(0, 2).join(", ") + (hosts.length > 2 ? T(" и ещё ") + (hosts.length - 2) : "");
   }
+  if (p.key === "lone") {
+    const hosts = [...p.hosts];
+    return hosts.length === 1 ? T("Не отвечает адрес ") + hosts[0]
+      : T("Не отвечают ") + plural(hosts.length, "адрес", "адреса", "адресов") + ": " + hosts.slice(0, 2).join(", ") + (hosts.length > 2 ? T(" и ещё ") + (hosts.length - 2) : "");
+  }
   const title = errDiagnosis(p.latest).title;
   return p.host ? title + ": " + p.host : title;
+}
+// 0.8.1: a torrent asks for hundreds of addresses a minute, and most of them are switched off. The router counts
+// those attempts apart from the errors: one calm line under the failures, in no count and no badge.
+function peersLines() {
+  return ((S.connlog && !S.connlog.error && S.connlog.peers) || []).map((p) => {
+    const devs = Object.entries(p.devices || {}).sort((a, b) => b[1] - a[1]).slice(0, 3)
+      .map(([ip]) => h("button", { type: "button", class: "link-btn", "data-focus-key": "peers-dev:" + ip, onclick: () => deviceDrawer(ip) }, deviceName(ip) || ip));
+    return h("div", { class: "fail-peers muted" }, h("b", {}, T("Торренты")), devs.length ? [" (", devs.flatMap((d, i) => (i ? [", ", d] : [d])), ")"] : null,
+      p.outbound === "direct" ? "" : T(" через сервер «") + tagLabel(p.outbound) + T("»"),
+      T(": без ответа ") + (p.more ? T("более ") : "") + plural(p.addresses, "адрес", "адреса", "адресов") + ", " + plural(p.attempts, "попытка", "попытки", "попыток")
+        + T(" за 15 минут. Для торрентов это обычно: не сбой и не блокировка."));
+  });
 }
 let showAllProblems = false, failOpen = false;
 function failuresCard() {
@@ -2460,12 +2492,12 @@ function failuresCard() {
   if (!list.length) {
     const last = (log.errors || []).reduce((a, e) => Math.max(a, e.ts || 0), 0);
     return h("div", { id: "fail-summary" }, h("div", { class: "fail-ok", role: "status" }, h("span", { class: "dot ok", "aria-hidden": "true" }), T("Сбоев за 15 минут нет"),
-      last ? h("span", { class: "muted" }, T(" · последняя ошибка ") + fmtStamp(last)) : null));
+      last ? h("span", { class: "muted" }, T(" · последняя ошибка ") + fmtStamp(last)) : null), peersLines());
   }
   if (PHONE.matches && !failOpen) {
     return h("div", { id: "fail-summary" }, h("button", { type: "button", class: "fail-line sev-" + list[0].sev, "aria-expanded": "false", "data-focus-key": "fail-open",
       onclick: () => { failOpen = true; paintMonitor(true); focusKey("fail-close"); } },
-      icon("warn"), h("span", { class: "grow" }, h("b", {}, problemCount(list) + T(" за 15 мин")), h("span", { class: "fail-first" }, problemTitle(list[0]) + (list.length > 1 ? T(" и ещё ") + (list.length - 1) : ""))), chevIcon(false)));
+      icon("warn"), h("span", { class: "grow" }, h("b", {}, problemCount(list) + T(" за 15 мин")), h("span", { class: "fail-first" }, problemTitle(list[0]) + (list.length > 1 ? T(" и ещё ") + (list.length - 1) : ""))), chevIcon(false)), peersLines());
   }
   const shown = showAllProblems ? list : list.slice(0, 3);
   const names = (set) => [...set].map((ip) => deviceName(ip) || ip);
@@ -2484,14 +2516,14 @@ function failuresCard() {
       h("div", { class: "toolbar" }, p.key === "direct" ? act(T("Через сервер…"), () => routeViaDrawer([...p.hosts]), "prob-via:" + p.key) : null,
         p.key === "direct" && p.hosts.size ? act(T("Заблокирован?"), () => debugHost([...p.hosts][0], null, true), "prob-rkn:" + p.key) : null,
         p.outbound ? act(T("Открыть сервер"), () => { const r = connRoute(p.latest); serverDrawer(r.sec ? r.sec.name : tagSection(p.outbound), p.outbound); }, "prob-srv:" + p.key) : null,
-        p.host && !p.outbound ? act(T("Проверить"), () => (p.key === "dns" ? debugCmd(p.host, "dns") : debugHost(p.host)), "prob-dbg:" + p.key) : null,
+        p.host && !p.outbound && (p.key !== "lone" || p.hosts.size === 1) ? act(T("Проверить"), () => (p.key === "dns" ? debugCmd(p.host, "dns") : debugHost(p.host)), "prob-dbg:" + p.key) : null,
         act(T("Показать"), show, "prob:" + p.key)));
   };
   const fold = PHONE.matches ? h("button", { class: "btn small", type: "button", "aria-expanded": "true", "data-focus-key": "fail-close", onclick: () => { failOpen = false; paintMonitor(true); focusKey("fail-open"); } }, T("Свернуть")) : null;
   return h("div", { id: "fail-summary" }, card(T("Что не работает"), T("за 15 минут: ") + problemCount(list), fold,
     [h("ul", { class: "problems" }, shown.map(row)),
       list.length > 3 ? h("div", { class: "more-row" }, h("button", { class: "btn small", type: "button", "data-focus-key": "prob-more", onclick: () => { showAllProblems = !showAllProblems; paintMonitor(true); focusKey("prob-more"); } },
-        showAllProblems ? T("Свернуть") : T("Ещё ") + (list.length - 3))) : null], { help: helpLink("failures", T("Что не работает")) }));
+        showAllProblems ? T("Свернуть") : T("Ещё ") + (list.length - 3))) : null], { help: helpLink("failures", T("Что не работает")) }), peersLines());
 }
 
 // ------------------------------------------------------------------ the page, its address and its refresh
