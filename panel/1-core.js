@@ -809,6 +809,10 @@ async function applyFailed(e, draft, base, baseRev, sent) {
     S.notice = { kind: "err", title: T("Результат неизвестен: нет ответа от роутера"), lines: [T("Правки остались в черновике. Обновите состояние, прежде чем применять снова.")], reload: true, warnings: [e.message] };
     return;
   }
+  if (e.status === 401) {  // 0.8.1: nothing was checked, the panel was signed out: it said «не прошла проверку»
+    S.notice = { kind: "err", title: T("Не сохранено: нужно снова войти в UniFi"), lines: [e.message, T("Правки остались в черновике.")] };
+    return;
+  }
   // The router said no: the draft did not pass the check, or the core did not run it and the previous
   // config is running again. config.json is as it was; the edits stay the draft.
   let kept = false;

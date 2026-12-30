@@ -114,7 +114,9 @@ function serviceWarnings() {
 const issueCount = () => [directNote(), ...serviceWarnings()].filter((el) => el && !el.classList.contains("svc-note")).length
   + (S.connlog && !S.connlog.error ? problems().length : 0)
   // 0.8.0: the banners above the card too: «Работает» in green stood under «сервер не отвечает»
-  + Object.keys((S.status || {}).failover || {}).length + Object.keys((S.status || {}).blocked_down || {}).length;
+  + Object.keys((S.status || {}).failover || {}).length + Object.keys((S.status || {}).blocked_down || {}).length
+  // 0.8.1: and the ones about DNS: it was green over «у устройств не открываются сайты»
+  + ((S.status || {}).dns_suspended ? 1 : 0) + ((S.status || {}).dns_failing ? 1 : 0);
 
 // One place for the service: its state, why it is so and the next step, or what it is carrying now.
 function serviceCard() {

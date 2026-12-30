@@ -845,7 +845,9 @@ function importConfig() {
     try { file = JSON.parse(await f.text()); } catch (e) { toast(T("Файл не JSON: ") + e.message, "err"); return; }
     const setup = file && file.kind === SETUP_KIND;
     const cfg = setup ? file.config : file;  // a configuration alone: the file of 0.4.6–0.4.8
-    if (!cfg || typeof cfg !== "object" || !Array.isArray(cfg.sections)) { toast(T("Это не конфигурация unikop: в файле нет списка секций."), "err"); return; }
+    // 0.8.1: a null for a section or an entry broke every page, with no word why
+    const whole = (list) => Array.isArray(list) && list.every((x) => x && typeof x === "object");
+    if (!cfg || !whole(cfg.sections) || (cfg.entries && !whole(cfg.entries))) { toast(T("Это не конфигурация unikop: в файле нет списка секций."), "err"); return; }
     let missing = [], off = [];
     if (setup && !file.servers) {
       // a section of the same name keeps this router's servers; the shared list comes along for them
@@ -859,6 +861,9 @@ function importConfig() {
         const mine = (cur.sections || []).find((x) => x.name === s.name && (x.connections || []).length);
         if (mine) s.connections = clone(mine.connections); else missing.push(s.name);
       });
+    } else if (!cfg.entries) {  // 0.8.1: a file of sections alone, written by hand: the same dead pages
+      cfg.entries = JSON.parse(S.saved || "{}").entries || [];
+      off = keepEntries(cfg.sections, cfg.entries);
     }
     openConfig(cfg, T("Конфигурация из файла ") + q(f.name) + T(" открыта как черновик: проверьте изменения и нажмите «Применить».") +
       (missing.length ? " " + T("Без серверов: ") + firstN(missing.map(q), 3) + T(" — добавьте их в секциях.") : "") + offText(off));
