@@ -730,6 +730,11 @@ def tick(now=None, send_fn=None):
                                   (tag in on and (through(tag) == "" or
                                                   (kind == "partly" and ("bypass:" + tag in cur or through(tag) == "down"))))):
             new_seen[key] = value
+        # 0.8.1: no servers in the section since a moment ago (bypass.facts waits before it says so): what was said of
+        # its server is not over, and gets its end when that answers again
+        elif kind == "server" and key not in cur and value == "down" and \
+                cur.get("bypass:" + str(_section_of(tag, list(on.values()))), ("",))[0] == "starting":
+            new_seen[key] = value
     # 0.8.1: trouble that began and ended while Telegram could not be reached (a provider blocks it, and the way to it
     # was the very server that failed) was never said. {key: [since, its words, until or 0, 1 if with breaks]}: said once
     # it is over.
@@ -753,6 +758,12 @@ def tick(now=None, send_fn=None):
         if over and len(msgs) < MAX_PER_TICK - 1:  # one place is the summary's; the rest on the next run
             msgs.append((key, tr("%s (с %s до %s%s; сообщить сразу не вышло: не было связи с Telegram)") % (
                 m[1], *(time.strftime("%d.%m %H:%M", time.localtime(t)) for t in (m[0], m[2])), tr(", с перерывами") if m[3:] else ""), False))
+    # the same trouble again while the last one was not told of yet: one message, from when it all began
+    for i, (key, text, recovery) in enumerate(msgs):
+        m = missed.get(key)
+        if m and m[3:] and not recovery and cur.get(key, ("up",))[0] not in quiet_values:
+            msgs[i] = (key, tr("%s (с %s, с перерывами; сообщить сразу не вышло: не было связи с Telegram)") % (
+                text, time.strftime("%d.%m %H:%M", time.localtime(m[0]))), recovery)
     if first:
         msgs = []  # alerts just turned on: what is, is noted
     week = _summary_due(st, now) if "summary" in wanted and not paused else None

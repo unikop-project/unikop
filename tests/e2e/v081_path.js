@@ -60,6 +60,28 @@ const check = (ok, what) => { if (!ok) fails.push(what); };
     for (let i = 0; i < 50 && !applied.length; i++) await page.waitForTimeout(100);
     check(applied.length === 1, where + "applies sent: " + applied.length);
   }));
+  // A refused «Применить» names the section and the list: by its reason the panel took it for a dead server.
+  await Promise.all([
+    ["ru", 390, "Применить", "секция 'Реклама': набор правил не скачан(ы), а без них секция не действует (блокировка) — применение отменено, работает прежняя конфигурация. Проверьте загрузку списков или уберите их из секции. ads.srs: сервер не ответил вовремя"],
+    ["en", 1280, "Apply", "section 'Ads': rule set not downloaded, and without them the section does nothing (block) — apply cancelled, the previous configuration keeps running. Check the list downloads or remove them from the section. ads.srs: could not verify the server's certificate (TLS)"],
+  ].map(async ([lang, width, apply, refusal]) => {
+    const where = "a refusal, " + lang + " " + width + ": ";
+    const page = await (await browser.newContext({ viewport: { width, height: 1000 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 })).newPage();
+    page.on("pageerror", (e) => fails.push(where + "script error: " + e.message));
+    await page.route("**/api/state", async (r) => {
+      const j = await (await r.fetch()).json();
+      j.config.settings.language = lang; j.applied = j.config; j.status.config_changed = false; j.status.rebuild = true;
+      return r.fulfill({ json: j });
+    });
+    await page.route("**/api/apply*", (r) => r.fulfill({ status: 400, json: { error: refusal } }));
+    await page.goto(URL + "#overview");
+    await page.locator(".svc .svc-note").getByRole("button", { name: apply, exact: true }).click({ timeout: 8000 }).catch((e) => fails.push(where + e.message));
+    const said = page.locator(".banner.err").filter({ hasText: "ads.srs" }).first();
+    await said.waitFor({ timeout: 8000 }).catch(async () => fails.push(where + "says: " + (await page.locator(".banner").allInnerTexts()).join(" | ")));
+    check((await said.innerText().catch(() => "")).includes(refusal), where + "not in full: " + await said.innerText().catch(() => ""));
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where + "wider than the screen");
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/refusal-" + lang + width + ".png" });
+  }));
   // «Куда пойдёт?» for a device the core takes for itself
   {
     const page = await (await browser.newContext({ viewport: { width: 390, height: 1000 } })).newPage();

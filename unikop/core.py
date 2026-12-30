@@ -320,14 +320,10 @@ class _HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
         return new
 
     def http_error_302(self, req, fp, code, msg, headers):
-        """0.8.1: a server that sends the download on to one that does not answer did answer itself (_download)."""
-        try:
-            return super().http_error_302(req, fp, code, msg, headers)
-        except urllib.error.HTTPError:
-            raise
-        except OSError as exc:  # URLError and socket.timeout are both
-            exc.sent_on = True
-            raise
+        """0.8.1: a server that sends the download on to one that does not answer, or stops half-way, did answer
+        itself (_download)."""
+        req.sent_on = True
+        return super().http_error_302(req, fp, code, msg, headers)
 
     http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
 
@@ -503,7 +499,7 @@ def _download(req, limit, timeout, deadline, via_proxy=False, **kw):
     except urllib.error.HTTPError:
         raise  # it did answer
     except (urllib.error.URLError, socket.timeout) as exc:
-        if getattr(exc, "sent_on", False):
+        if getattr(req, "sent_on", False):
             raise  # it answered: github.com/…/raw/… goes to raw.githubusercontent.com, the other lists there do not
         run_.silent[server] = fetch_reason(exc, via_proxy)
         # Remembered when it did not connect at all. An address that connects and hangs has a pause of its own: with
@@ -513,7 +509,7 @@ def _download(req, limit, timeout, deadline, via_proxy=False, **kw):
         raise
     except ValueError as exc:
         if cut and not isinstance(exc, NotYet) and time.monotonic() - began >= run_.left:
-            raise Skipped(tr("не успевает скачаться, пока панель ждёт — выполните «unikop apply» по SSH"))
+            raise Skipped(tr("не успевает скачаться за минуту, которую ждёт панель"))
         raise
     finally:
         run_.left -= time.monotonic() - began
@@ -1436,7 +1432,11 @@ def refresh_rule_sets(cfg, force=False, fetch=None, needed=None, check=False):
                 # 0.8.1: the timer comes back to it; a list the apply is refused for has its reason said
                 skipped = isinstance(exc, Skipped) and not force and key not in needed
                 # a refused tunnel names who refused it (the section's server, with «Скачивать через секцию»)
-                why = fetch_reason(exc, via) if "Tunnel connection failed" in str(exc) else str(exc)
+                # 0.8.1: nor «<urlopen error timed out>»: the refusal of an «Применить» shows it to the owner
+                if isinstance(exc, urllib.error.HTTPError) and exc.code >= 400:
+                    why = tr("сервер ответил %d") % exc.code  # fetch_reason's words for these are a subscription's
+                else:
+                    why = fetch_reason(exc, via) if isinstance(exc, OSError) and not isinstance(exc, urllib.error.HTTPError) else str(exc)
                 if not skipped:
                     log[key] = {"at": time.time(), "error": i18n.to_russian(why)[:300]}
                     if src and isinstance(exc, ValueError):
@@ -1894,7 +1894,7 @@ def rebuild_wanted():
     «Применить» to press. Told by the config itself: right after a rollback and after another update too."""
     try:
         return any(len(e.get("address") or []) < 2 for e in read_json(P.run_config, {}).get("endpoints") or []
-                   if str(e.get("tag", "")).startswith("in-"))
+                   if str(e.get("tag", "")).startswith("in-") and "listen_port" in e)  # not a server of a section «in-…»
     except (UnikopError, AttributeError, TypeError):
         return False
 

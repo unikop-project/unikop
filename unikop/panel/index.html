@@ -947,6 +947,7 @@ table.connlog col.c-route{width:22%}
   .drawer .seg:has(>button:nth-child(4)):not(.states){grid-auto-flow:row;grid-template-columns:1fr 1fr}
   .chips-row{padding:10px 12px 0}
   .problem{flex-direction:column;gap:8px;padding:12px 14px}
+  .problem .toolbar{flex-wrap:wrap}  /* 0.8.1: four Russian buttons made the page 430 px wide */
   table.connlog:not(.grouped) tr.err-row,table.connlog:not(.grouped) tr.err-row.warnlvl{background:var(--warn-soft);border-bottom:0;padding-bottom:4px}
   table.connlog:not(.grouped) tr.err-row.sev-high,table.connlog:not(.grouped) tr.err-diag.sev-high{background:var(--red-soft)}
   table.connlog:not(.grouped) tr.err-diag{display:block;padding:0 14px 12px;background:var(--warn-soft)}
@@ -1301,6 +1302,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 " · проверка ": " · check ",
 " · проверю после перезапуска": " · will check after the restart",
 " · проверяю серверы…": " · probing servers…",
+" · разные адреса": " · various addresses",
 " · с ": " · since ",
 " · с их начала ↓ ": " · since they opened ↓ ",
 " · сейчас ": " · now ",
@@ -1428,6 +1430,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 ". Секции выбирают их в шаге «Куда отправлять».": ". Sections pick them in the \"Where to send\" step.",
 ". Стрелки — по шагам.": ". Arrow keys step through.",
 ". Укажите устройство, чтобы учесть их.": ". Enter a device to take them into account.",
+". Это вместе с другими адресами: не отвечал сам сервер, через который они идут.": ". That includes other addresses: the server they all go through did not answer.",
 ". Этот трафик пока идёт по секциям ниже или напрямую.": ". For now this traffic goes by the sections below or directly.",
 "1 ч": "1 h",
 "1 час": "1 hour",
@@ -1500,6 +1503,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "sing-box 1.14 в отдельном сетевом пространстве; VPN Client UniFi подключается к нему через NAT.": "sing-box 1.14 in its own network namespace; UniFi's VPN Client reaches it through NAT.",
 "systemctl не ответил. Проверьте по SSH:": "systemctl did not answer. Check over SSH:",
 "unikop не запустится сам, и панели не будет: после обновления выполните по SSH": "unikop will not start by itself, and there will be no panel: after the update run over SSH",
+"unikop обновлён, а ядро ещё работает с прежними настройками. Нажмите «Применить», чтобы исправления заработали: открытые соединения прервутся на пару секунд.": "unikop is updated, but the core still runs with the previous settings. Press \"Apply\" for the fixes to take effect: open connections will break for a couple of seconds.",
 "unikop сам не VPN: трафик секций уходит через ваш сервер. Обычно это подписка VPN-провайдера — https-адрес из его приложения или личного кабинета; подойдёт и одна ссылка vless://, trojan:// и т. п., или конфиг WireGuard.": "unikop is not a VPN itself: section traffic leaves through your server. Usually it is your VPN provider's subscription, an https address from its app or account page; a single vless://, trojan:// etc. link or a WireGuard config works too.",
 "unikop сам ответит им на DNS: сайты из списков получат FakeIP и откроются через сервер по имени, даже если DNS провайдера подменяет адреса. Вступит в силу после «Применить».": "unikop will answer their DNS itself: the sites in the lists get FakeIP and open through the server by name, even if the ISP's DNS swaps addresses. Takes effect after \"Apply\".",
 "«": "\"",
@@ -1507,6 +1511,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "«Готово» в открытой панели": "\"Done\" in the open panel",
 "«Готово» сохранит правку в черновик, заработает она после «Применить».": "\"Done\" keeps the edit in the draft; it takes effect after \"Apply\".",
 "«Порты» не сужают «Весь трафик устройств»: от этих устройств секция заберёт всё, от остальных — порты ": "\"Ports\" do not narrow \"All traffic of devices\": the section will take everything from these devices, and from the others ports ",
+"«Порты» не сужают «Весь трафик устройств»: от этих устройств секция заберёт всё, от устройств из «Только для устройств» — порты ": "\"Ports\" do not narrow \"All traffic of devices\": the section will take everything from these devices, and from the devices in \"Only for devices\" ports ",
 "«Порты» не сужают «Весь трафик этих точек входа»: секция заберёт всё, а не только порты ": "\"Ports\" do not narrow \"All traffic of these entry points\": the section will take everything, not only ports ",
 "«Применить» запустит её снова, или по SSH:": "\"Apply\" starts it again, or over SSH:",
 "«Применить» не удастся: файл ядра не установлен": "Apply will fail: the core file is not installed",
@@ -1583,6 +1588,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "В «Серверах» уже есть сервер ": "\"Servers\" already has a server ",
 "В «Серверах»: ": "In \"Servers\": ",
 "В архиве версии, состояние службы и конфиги. Ссылки, ключи, пароли, HWID, адреса серверов и публичные IP из него убраны. Без логов разобрать сбой труднее, но сайты, которые открывают устройства, в архив не попадут.": "The archive holds versions, the service state and the configs. Links, keys, passwords, HWID, server addresses and public IPs are taken out. Without the logs a failure is harder to work out, but the sites your devices open do not go in.",
+"В домашней сети устройство доступно как обычно. Если к нему нужно подключаться через туннель: выключите «Сохранять IP устройств» и примените, откройте устройство через туннель и, не закрывая его, включите настройку и примените снова.": "On the home network the device is reachable as usual. If you need to connect to it through the tunnel: turn off \"Keep device IPs\" and apply, open the device through the tunnel and, without closing it, turn the setting on and apply again.",
 "В другое время секции как будто нет. В момент переключения ядро перезапускается — связь прерывается на несколько секунд. Время — роутера.": "At other times the section is as if it were not there. At each switch the core restarts — the connection drops for a few seconds. The router's clock is used.",
 "В имени не может быть «/»": "The name can't contain \"/\"",
 "В конец списка": "Move to bottom",
@@ -2677,10 +2683,12 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Уточнить: порты, устройства, точки входа, расписание": "Narrow down: ports, devices, entries, schedule",
 "Уточнить: устройство, порт": "Refine: device, port",
 "Учитывается только с «Сохранять IP устройств».": "Only counts with \"Keep device IPs\" on.",
+"Файл конфигурации повреждён: ": "The configuration file is damaged: ",
 "Файл настроек config.json не читается": "The settings file config.json cannot be read",
 "Файл настроек заменён, прежний — в config.json.broken": "The settings file is replaced; the old one is in config.json.broken",
 "Файл не JSON: ": "The file is not JSON: ",
 "Файл по-прежнему не читается": "The file still cannot be read",
+"Файл слишком старого формата (версия 1): панель его не открывает.": "The file's format is too old (version 1): the panel does not open it.",
 "Файл точки входа": "Entry point file",
 "Файл ядра не установлен: сначала он скачается, затем правки применятся": "The core file is not installed: it is downloaded first, then the edits are applied",
 "Фильтр серверов": "Server filter",
@@ -3116,6 +3124,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "через сервер": "via server",
 "четверг": "Thursday",
 "шаблон": "pattern",
+"это устройство само ходит через туннель, поэтому ядро отвечает за него и не подключает к нему": "this device itself goes through the tunnel, so the core answers for it and does not connect to it",
 "↑ Отдано": "↑ Sent",
 "↓ Получено": "↓ Received"
 }</script>
@@ -3433,6 +3442,7 @@ document.addEventListener("click", (e) => { if (helpOpen && !e.target.closest(".
 const q = (name) => T("«") + name + T("»");
 function plainError(msg) {
   const m = String(msg || "");
+  if (/применение отменено|apply cancelled/.test(m)) return { text: m, raw: null };
   const rules = [
     [/нет связи с Telegram|cannot reach Telegram/i, T("Нет связи с Telegram: роутер не достучался ни напрямую, ни через серверы секций. Проверьте страницу «Серверы» или задайте свой адрес Bot API (внизу карточки).")],
     [/Clash API.*(refused|reset|unreachable|disconnected|closed|timed? ?out)/i, T("Ядро не отвечает: служба unikop запускается или упала.")],
@@ -4368,7 +4378,7 @@ function tagLabel(tag) {
   if (!sec && /^[^/]+\/./.test(t)) return t.slice(t.indexOf("/") + 1) + T(" (секции больше нет)");
   return sec || t;
 }
-const memberLabel = (g, t) => (t === "direct" ? T("Напрямую") : t.startsWith("ut:") ? T(MODES.urltest) : t.slice(g.section.length + 1) || t);
+const memberLabel = (g, t) => (t.startsWith(g.section + "/") ? t.slice(g.section.length + 1) : tagLabel(t));
 
 const coreMissing = () => { const c = S.core && (S.core.available || []).find((x) => x.name === S.core.current); return c && !c.installed ? c : null; };
 const CORE_MB = { extended: 35 };
@@ -5649,6 +5659,8 @@ function serviceCard() {
   } else if (live) {
     const back = recentApply();
     lines.push(h("div", { class: "muted" }, T("применено ") + fmtAgo(st.applied_at)));
+    if (st.rebuild && !dirty() && !st.config_changed) lines.push(h("div", { class: "svc-warn svc-note" },
+      T("unikop обновлён, а ядро ещё работает с прежними настройками. Нажмите «Применить», чтобы исправления заработали: открытые соединения прервутся на пару секунд."), " ", applyNowButton(T("Применить"))));
     lines.push(directNote());  // 0.4.7: «Всё напрямую» from «Отладка» is never forgotten
     if (back && !S.busy && !(S.notice && S.notice.snapshot && !S.notice.mini)) lines.push(h("div", { class: "svc-undo" }, undoButton(back.snapshot, back.at, "svc-undo")));
     if (rt && rt.total) lines.push(h("div", {}, trafficLine(rt), " ", toTraffic()));
@@ -6261,12 +6273,15 @@ function editSection(orig, preset, at, step, { onCancel, focus, err } = {}) {
       }
       const wholeDevs = (w.all_traffic_devices || []).length && !hasAddresses(w);
       if (hasPorts(w) && (w.all_traffic || wholeDevs) && !st.portsOk) {
+        const some = (w.devices || []).length > 0;  // «Только для устройств»: the ports are taken of those alone
         const only = () => {
+          if (wholeDevs && (some || !w.all_traffic)) w.devices = [...new Set([...(w.devices || []), ...w.all_traffic_devices])];
+          if (wholeDevs) w.all_traffic_devices = [];
           w.all_traffic = false;
-          if (wholeDevs) { w.devices = [...new Set([...(w.devices || []), ...w.all_traffic_devices])]; w.all_traffic_devices = []; }
         };
-        throw new Question(w.all_traffic ? T("«Порты» не сужают «Весь трафик этих точек входа»: секция заберёт всё, а не только порты ") + w.ports + "."
-          : T("«Порты» не сужают «Весь трафик устройств»: от этих устройств секция заберёт всё, от остальных — порты ") + w.ports + ".", [
+        throw new Question((w.all_traffic ? T("«Порты» не сужают «Весь трафик этих точек входа»: секция заберёт всё, а не только порты ")
+          : some ? T("«Порты» не сужают «Весь трафик устройств»: от этих устройств секция заберёт всё, от устройств из «Только для устройств» — порты ")
+            : T("«Порты» не сужают «Весь трафик устройств»: от этих устройств секция заберёт всё, от остальных — порты ")) + w.ports + ".", [
           [T("Только порты ") + w.ports + (w.all_traffic ? "" : T(" этих устройств")), answer(only), true],
           w.all_traffic ? [T("Весь трафик"), answer(() => { w.ports = ""; })] : [T("Оставить как есть"), answer(() => { st.portsOk = true; })]]);
       }
@@ -7178,6 +7193,7 @@ function routeReason(v) {
     case "devices": return T("секция ") + sec + T(" забирает весь трафик этого устройства");
     case "all_traffic": return T("секция ") + sec + T(" забирает весь трафик точки входа");
     case "private": return T("адрес локальной сети — всегда напрямую");
+    case "own": return T("это устройство само ходит через туннель, поэтому ядро отвечает за него и не подключает к нему");
     case "excluded": return T("устройство в исключениях (Настройки) — всегда напрямую");
     case "gateway": return T("адрес самого роутера — через туннель не ходит");
     case "final": return T("ни одна секция не подошла — всё остальное идёт напрямую");
@@ -7221,6 +7237,7 @@ function routeVerdict(r) {
     h("button", { class: "btn small", type: "button", onclick: () => srcipRun(() => runRoute()) }, T("Проверить и включить"))));
   else if ((r.device_sections || []).length) facts.push(h("li", {}, T("Только для отдельных устройств: ") + r.device_sections.map(q).join(", ") + T(". Укажите устройство, чтобы учесть их.")));
   if ((r.unchecked || []).length) facts.push(h("li", { class: "dbg-warn" }, T("Не проверены списки: ") + r.unchecked.join(", ") + T(" — на роутере нет файла ядра, чтобы их прочитать.")));
+  if (v.kind === "own") facts.push(h("li", { class: "dbg-warn" }, T("В домашней сети устройство доступно как обычно. Если к нему нужно подключаться через туннель: выключите «Сохранять IP устройств» и примените, откройте устройство через туннель и, не закрывая его, включите настройку и примените снова.")));
   if (!r.applied) facts.push(h("li", { class: "muted" }, T("Конфигурация ещё не применялась: показано по сохранённой.")));
   const chk = (outbound, label) => {
     const c = D.check[outbound], busy = !!(c && c.busy);
@@ -8671,7 +8688,7 @@ VIEWS.settings = () => {
         h("div", { class: "hint muted hint-sub" }, T("Устройства получают для сайтов из списков адрес 198.18.x.x, а sing-box подключается к серверу по имени сайта — не по адресу, который выдал чужой DNS. Только для устройств выше: устройство, чей трафик идёт мимо unikop, по такому адресу никуда не попадёт."),
           st.fakeip && !(st.dns_devices || []).some((x) => String(x).split("#")[0].trim()) ? [" ", h("span", { class: "fail-text" }, T("Не включён: укажите устройства выше."))] : null)] : null,
       st.dns_mode === "singbox" ? field(T("DNS-серверы"), onBlur(bList(st, "dns_servers", { class: "ta-3", placeholder: "https://1.1.1.1/dns-query\ntls://dns.google\n8.8.8.8" })), T("Используется первый сервер из списка.")) : null,
-      h("details", { class: "more", open: S.dnsMore || (st.bootstrap_dns || []).some((x) => String(x).trim()) || (st.dns_strategy && st.dns_strategy !== "prefer_ipv4") || String(st.static_hosts || "").trim()
+      h("details", { class: "more", oninput: () => { S.dnsMore = true; }, open: S.dnsMore || (st.bootstrap_dns || []).some((x) => String(x).trim()) || (st.dns_strategy && st.dns_strategy !== "prefer_ipv4") || String(st.static_hosts || "").trim()
           || st.dns_detour_section || (st.dns_mode === "singbox" ? st.dns_fallback === "none" : (st.dns_servers || []).some((x) => (x = String(x).trim()) && x !== "https://1.1.1.1/dns-query")) ? true : null },
         h("summary", { "data-focus-key": "dns-more", onclick: (e) => { S.dnsMore = !e.currentTarget.parentElement.open; } }, T("Дополнительно")),
         st.dns_mode === "singbox" ? null : field(T("DNS-серверы"), onBlur(bList(st, "dns_servers", { class: "ta-3", placeholder: "https://1.1.1.1/dns-query\ntls://dns.google\n8.8.8.8" })), T("Используется первый сервер из списка. Пусто — резолвер самого роутера: надёжнее, не зависит от внешнего DNS.")),
@@ -8762,6 +8779,14 @@ async function importExtras(file) {
     render();
   } catch (e) { toast(plainError(e.message).text, "err"); }
 }
+const whole = (list) => Array.isArray(list) && list.every((x) => x && typeof x === "object");
+function configFlaw(cfg) {
+  const lists = (x, like) => Object.keys(like).every((k) => !x[k] || !Array.isArray(like[k]) || Array.isArray(x[k]));
+  const sound = (s) => ACTIONS[s.action] && lists(s, newSection()) && [s.connections, s.rule_sets].every((v) => !v || whole(v));
+  const i = cfg.sections.findIndex((s) => !sound(s));
+  return i >= 0 ? T("секция ") + q(cfg.sections[i].name || "№" + (i + 1)) : cfg.servers && !whole(cfg.servers) ? T("серверы")
+    : cfg.entries && !whole(cfg.entries) ? T("точки входа") : !lists(cfg.settings || {}, ST()) ? T("настройки") : null;
+}
 function importConfig() {
   const inp = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: async () => {
     const f = inp.files && inp.files[0]; inp.remove();
@@ -8770,8 +8795,12 @@ function importConfig() {
     try { file = JSON.parse(await f.text()); } catch (e) { toast(T("Файл не JSON: ") + e.message, "err"); return; }
     const setup = file && file.kind === SETUP_KIND;
     const cfg = setup ? file.config : file;  // a configuration alone: the file of 0.4.6–0.4.8
-    const whole = (list) => Array.isArray(list) && list.every((x) => x && typeof x === "object");
-    if (!cfg || !whole(cfg.sections) || (cfg.entries && !whole(cfg.entries))) { toast(T("Это не конфигурация unikop: в файле нет списка секций."), "err"); return; }
+    if (!cfg || !whole(cfg.sections)) { toast(T("Это не конфигурация unikop: в файле нет списка секций."), "err"); return; }
+    if (cfg.version < 2 || (!cfg.version && cfg.sections.some((s) => "outbound" in s))) { toast(T("Файл слишком старого формата (версия 1): панель его не открывает."), "err"); return; }
+    if (!cfg.version) cfg.version = JSON.parse(S.saved || "{}").version || 3;
+    for (const s of cfg.sections) if (!s.action) s.action = "connection";
+    const flaw = configFlaw(cfg);
+    if (flaw) { toast(T("Файл конфигурации повреждён: ") + flaw + ".", "err"); return; }
     let missing = [], off = [];
     if (setup && !file.servers) {
       const cur = JSON.parse(S.saved || "{}");
@@ -9899,7 +9928,7 @@ function connEntries() {
   for (const c of log.closed) { const end = Math.min(c.end, Math.max(seen, c.start || 0)); out.push(Object.assign({}, c, { key: "c" + c.id, state: "closed", end, dur: c.start != null ? end - c.start : null })); }
   for (const e of log.errors) {
     const isIp = /^[\d.]+$|:/.test(e.host || "");
-    out.push({ key: "e" + (e.first || e.ts) + e.host + e.level + "|" + (e.outbound || "") + "|" + hashText(e.text || ""), state: "error", level: e.level, text: e.text, repeat: e.repeat || 1, start: e.ts, first: e.first || e.ts, dur: null,
+    out.push({ key: "e" + (e.first || e.ts) + e.host + e.level + "|" + (e.outbound || "") + "|" + hashText(e.text || ""), state: "error", level: e.level, text: e.text, repeat: e.repeat || 1, others: !!e.others, start: e.ts, first: e.first || e.ts, dur: null,
       source: e.source, guess: !!e.guess, maybe: e.maybe || [], host: e.host, ip: isIp ? e.host : "", port: e.port, outbound: e.outbound,
       lone: !!e.lone, chain: e.chain || (e.outbound ? [e.outbound] : []), rule: e.rule || "", up: 0, down: 0, network: "" });
   }
@@ -9971,8 +10000,9 @@ function statusOf(c, recent) {
   if (c.state === "open") return h("div", { class: "st st-open" }, T("открыто"));
   if (c.state === "closed") return h("div", { class: "st st-closed" }, T("закрыто"));
   const sev = errSeverity(c, recent);
-  return h("div", { class: "st st-error sev-" + sev, title: sev === "high" ? T("Повторяется или задевает несколько сайтов и устройств") : T("Разовый сбой") },
-    kindLabel(errDiagnosis(c).kind), h("span", { class: "st-sev" }, sev === "high" ? T("повторяется") : T("разово")));
+  const once = sev !== "high" && !(c.repeat > 1);  // 0.8.1: «разово» stood beside «×9»
+  return h("div", { class: "st st-error sev-" + sev, title: once ? T("Разовый сбой") : T("Повторяется или задевает несколько сайтов и устройств") },
+    kindLabel(errDiagnosis(c).kind), h("span", { class: "st-sev" }, once ? T("разово") : T("повторяется")));
 }
 function whenCell(c, recent) {
   const open = connOpen.has(c.key);
@@ -9985,7 +10015,8 @@ function detailRow(c) {
   const r = connRoute(c), dl = [];
   const item = (k, v) => { if (v !== null && v !== undefined && v !== "") dl.push(h("dt", {}, k), h("dd", {}, v)); };
   if (c.state === "error") {
-    item(T("Когда"), c.repeat > 1 ? plural(c.repeat, "раз", "раза", "раз") + T(": с ") + fmtFull(c.first) + T(" по ") + fmtFull(c.start) : fmtFull(c.start));
+    item(T("Когда"), c.repeat > 1 ? plural(c.repeat, "раз", "раза", "раз") + T(": с ") + fmtFull(c.first) + T(" по ") + fmtFull(c.start) +
+      (c.others ? T(". Это вместе с другими адресами: не отвечал сам сервер, через который они идут.") : "") : fmtFull(c.start));
     item(T("Что случилось"), errDiagnosis(c).title);
     item(T("Сообщение sing-box"), h("code", { class: "raw" }, c.text));
     if (c.guess) item(T("Устройство"), T("определено предположительно: по соединениям к этому адресу в то же время"));
@@ -10033,7 +10064,7 @@ function connRow(c, recent) {
   if (c.state === "error") {
     const dg = errDiagnosis(c), sev = errSeverity(c, recent), sig = rowSig(c, sev);
     return [h("tr", { class: "err-row clickable sev-" + sev, onclick: toggle, "data-sig": sig }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
-      journalCols() > 4 ? h("td", { colspan: journalCols() - 4, class: "num muted rep" }, c.repeat > 1 ? "×" + c.repeat + T(" с ") + fmtStamp(c.first) : "") : null),
+      journalCols() > 4 ? h("td", { colspan: journalCols() - 4, class: "num muted rep" }, c.repeat > 1 ? "×" + c.repeat + T(" с ") + fmtStamp(c.first) + (c.others ? T(" · разные адреса") : "") : "") : null),
       h("tr", { class: "err-diag sev-" + sev, onclick: toggle, "data-sig": "d" + sig }, h("td", {}), h("td", { colspan: journalCols() - 1 }, h("span", { class: "err-title" }, dg.title), h("span", { class: "muted" }, " — " + dg.cause)))];
   }
   return h("tr", { class: (c.state === "closed" ? "closed " : "") + "clickable", onclick: toggle, "data-sig": rowSig(c, "") }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
@@ -10586,7 +10617,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     if (d && d.classList.contains("l2")) toast(T("Сначала «Готово» (Ctrl+Enter) в этой панели."), "warn");
     else if (d) { if (!d.querySelector("footer")._asking) d._save().then((ok) => { if (ok && !S.busy) saveAndApply(); }); }
-    else if (S.cfg && !S.busy && (dirty() || (S.status && S.status.config_changed))) saveAndApply();
+    else if (S.cfg && !S.busy && (dirty() || (S.status && (S.status.config_changed || S.status.rebuild)))) saveAndApply();
     return;
   }
   if (S.page === "monitor" && singleKeys() && !d && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(e) && (e.code === "KeyD" || e.code === "KeyC")) {

@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
-from test_071_core import Router, config as router_config  # noqa: E402
+from test_071_core import WG, Router, config as router_config  # noqa: E402
 from unikop import bypass, cli, core, srcip  # noqa: E402
 from unikop.history import History  # noqa: E402
 from unikop.generator import GATEWAY_ONLY, ConfigError, client_conf, generate_all, validate_entries  # noqa: E402
@@ -419,6 +419,15 @@ class Gateway(Router):
         self.save(router_config())
         self.assertEqual((got["port"], got), (40404, self.entry()["peers"][0]))
 
+    def test_a_section_named_like_an_entry(self):
+        """Its WireGuard server is «in-home/WG», and has no port: the core's start was not told of the new one."""
+        self.save(dict(router_config(), sections=[{"name": "in-home", "action": "connection", "destinations": "example.com",
+                                                   "connections": [{"type": "wireguard", "name": "WG", "conf": WG}]}]))
+        self.assertIn("in-home/WG", [e["tag"] for e in core.read_json(core.P.run_config)["endpoints"]])
+        self.wg = {"wgclt1": (51821, "50505")}
+        self.guard()
+        self.assertEqual(self.entry()["peers"][0]["port"], 50505)
+
     def test_nothing_new_or_not_clear(self):
         self.save(router_config())
         was = self.state_of()
@@ -471,9 +480,11 @@ class Gateway(Router):
         # namespace nobody was there: no internet, whatever was restarted
         self.save(router_config())
         self.peer_key, self.wg = core.read_json(core.P.keys)["main"]["server_public"], {"wgclt1": (36235, "40404")}
+        self.ran("sing-box")
         self.guard()
         self.assertEqual(self.wg, {"wgclt1": (51821, "40404")})
         self.assertEqual(self.entry()["peers"][0]["port"], 40404)
+        self.ran("sing-box")
         self.peer_key, self.wg = "somebody", {"wgclt1": (36235, "40404")}  # not our client
         self.guard()
         self.assertEqual(self.wg, {"wgclt1": (36235, "40404")})
@@ -482,6 +493,36 @@ class Gateway(Router):
         core.apply(log=lambda *_: None)
         self.guard()  # on the gateway it is there that the core answers
         self.assertEqual(self.wg, {"wgclt1": (36235, "40404")})
+
+    def ran(self, name):
+        """The core before the one that starts now."""
+        core.write_atomic(core.applied_path(), json.dumps(dict(core.read_json(core.applied_path()), core=name)))
+
+    def test_the_entrys_port_was_changed(self):
+        """UniFi's client has the old one in its .conf: it is «Нет VPN Client» at once, and not after its next restart."""
+        self.save(router_config())
+        self.peer_key, self.wg = core.read_json(core.P.keys)["main"]["server_public"], {"wgclt1": (51821, "40404")}
+        cfg = core.load_config()
+        cfg["entries"][0]["port"] = 51899
+        self.save(cfg)
+        self.guard()
+        self.assertEqual((self.entry()["listen_port"], self.wg), (51899, {"wgclt1": (51821, "40404")}))
+
+    def test_a_scan_of_another_network(self):
+        """One packet to every address, and nobody answered: the hosts of the history said they were opened."""
+        h = History(os.path.join(core.P.run, "history.json"))
+        for i in range(2, 200):
+            self.conn("192.168.0.42", "192.168.78.%d" % i, down=0)
+        self.conn("192.168.0.42", "192.168.78.250")
+        self.conn("192.168.0.42", "203.0.113.9", down=0)
+        for ago, conns in ((200, []), (190, self.conns), (10, [])):  # the minute of it is over
+            h.record_traffic(conns, now=time.time() - ago)
+        h.save()
+        with open(h.path, encoding="utf-8") as f:
+            text = f.read()
+        self.assertEqual(sorted(set(re.findall(r"192\.168\.78\.\d+|203\.0\.113\.9", text))), ["192.168.78.250", "203.0.113.9"])
+        srcip.listed_devices()
+        self.assertEqual(self.reached(), ["192.168.78.250"])
 
     # ---- the build
 

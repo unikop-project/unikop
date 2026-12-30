@@ -80,6 +80,21 @@ const check = (ok, what) => { if (!ok) fails.push(what); };
     [t] = await problems(err("151.101.1.1", "443", { outbound: section + "/NL", text: "connection: open connection to 151.101.1.1:443 using outbound/vless[" + section + "/NL]: dial tcp 203.0.113.7:443: connect: connection refused" }));
     check((ru ? /Сервер «NL».* отказал/ : /Server "NL".* refused/).test(t), where + "a server's refusal: " + t);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where + "wider than the screen with failures");
+    // the server itself failed under a torrent: the count is of all its addresses, not of the one in the row
+    const dead = err("188.144.71.63", "6881", { outbound: section + "/NL", repeat: 2453, others: true, text: "connection: open connection to 188.144.71.63:6881 using outbound/vless[" + section + "/NL]: dial tcp 203.0.113.7:443: i/o timeout" });
+    for (const [e, others] of [[dead, true], [Object.assign({}, dead, { others: undefined }), false]]) {
+      await load((j) => { j.errors = [e]; j.peers = []; });
+      const row = page.locator("tr.err-row", { hasText: "188.144.71.63" }).first();
+      const short = (await row.innerText().catch(() => "")).replace(/\s+/g, " ");
+      if (width > 1000) check((ru ? /×2453 с .+ разные адреса/ : /×2453 from .+ various addresses/).test(short) === others, where + "the row of " + others + ": " + short);
+      await row.locator(".row-toggle").click().catch((x) => fails.push(where + x.message.split("\n")[0]));
+      const all = await text("tr.detail");
+      check((ru ? /вместе с другими адресами/ : /includes other addresses/).test(all) === others, where + "the details of " + others + ": " + all.slice(0, 200));
+      if (!ru) check(!cyr.test(all.split(section).join("")), where + "Russian: " + all);
+      if (others && process.env.SHOTS) { await row.scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.SHOTS, "others-" + lang + "-" + width + ".png") }); }
+      await row.locator(".row-toggle").click().catch(() => {});
+    }
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where + "wider than the screen with a dead server");
     await page.unrouteAll({ behavior: "ignoreErrors" });  // the page's own requests are still on their way
   }));
   await browser.close();

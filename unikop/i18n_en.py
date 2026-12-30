@@ -472,8 +472,7 @@ EN = {
     "файл списка неполный или повреждён": "the list file is incomplete or damaged",
     "это не набор правил sing-box: нет полей version и rules": "this is not a sing-box rule set: it has no version and rules fields",
     "не хватило времени, попробуйте ещё раз": "there was not enough time, try again",
-    "не успевает скачаться, пока панель ждёт — выполните «unikop apply» по SSH":
-        "does not finish while the panel waits — run \"unikop apply\" over SSH",
+    "не успевает скачаться за минуту, которую ждёт панель": "does not finish within the minute the panel waits",
     "загрузка не уложилась в %d с": "download took longer than %d s",
     "не удалось скачать %s: %s": "could not download %s: %s",
     "ссылка не разбирается: %s": "link cannot be parsed: %s",
@@ -762,6 +761,7 @@ EN = {
     "сервер секции «%s» снова отвечает": "the server of section \"%s\" answers again",
     "%s (с %s до %s%s; сообщить сразу не вышло: не было связи с Telegram)": "%s (from %s to %s%s; it could not be said at once: Telegram was out of reach)",
     ", с перерывами": ", on and off",
+    "%s (с %s, с перерывами; сообщить сразу не вышло: не было связи с Telegram)": "%s (since %s, on and off; it could not be said at once: Telegram was out of reach)",
     "служба unikop не работает — трафик не идёт через секции": "the unikop service is not running — traffic does not go through the sections",
     "служба unikop снова работает": "the unikop service runs again",
     "сначала токен бота": "the bot token first",

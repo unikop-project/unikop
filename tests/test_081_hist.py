@@ -179,6 +179,23 @@ class Peers(unittest.TestCase):
                                "203.0.113.7:443: read: connection reset by peer" % (i % 90 + 20, i % 7 + 1, 30000 + i)}, now=T + i / 10)
         self.assertLess(len(self.h.connlog()["errors"]), 70)
 
+    def test_an_xhttp_server(self):
+        """The address of the request, with a number of its own, is in every line: none was like another."""
+        failed(self.h, "video.example", 443, T - 4, "vless[Видео/NL]", dialled="127.0.0.1:9126", why="connection refused")
+        for i in range(400):
+            self.h.record_log({"type": "error", "payload": "[1 0.1s] connection: open connection to %d.1.%d.1:40000 using outbound/vless[Видео/NL]: Get \"https://www.example.com/x/"
+                               "82934d57-f538-44e1-a54d-%012x\": dial tcp 127.0.0.1:9126: connect: connection refused" % (i % 90 + 20, i % 251, i)}, now=T + i / 17)
+        log = self.h.connlog()["errors"]
+        self.assertEqual((log[0]["host"], len(log), log[-1]["repeat"]), ("video.example", 1 + history.KEEP_UNSERVED, 400 - history.KEEP_UNSERVED + 1))
+
+    def test_a_count_of_many_addresses_says_so(self):
+        for i in range(100):
+            failed(self.h, "%d.1.1.1" % (i + 20), 40000, T + i / 10, "vless[Видео/NL]", dialled="203.0.113.7:443")
+        failed(self.h, "149.154.167.51", 443, T + 20)
+        failed(self.h, "149.154.167.51", 443, T + 21)
+        (many, same) = [e for e in self.h.connlog()["errors"] if e.get("repeat", 1) > 1]
+        self.assertEqual((many.get("others"), many["repeat"], same.get("others"), same["repeat"]), (True, 100 - history.KEEP_UNSERVED + 1, None, 2))
+
     def test_a_dead_servers_failures_are_not_the_peers(self):
         """«Не сбой и не блокировка» was said of what the server failed to do."""
         h = self.h
@@ -363,6 +380,39 @@ class Missed(State):
             got = self.go(1600, 3600)
             self.assertEqual((got[0], len(got)), (back, 2))
             self.assertIn("не было связи с Telegram", got[1])
+
+    def test_nor_is_it_lost_while_the_section_has_no_servers(self):
+        """The way past the VPN is said only when it lasts: in that time what was said of the server was forgotten."""
+        for minutes in (1, 15):
+            notify._write_state({})
+            self.ready()
+            self.health(down=("ut:Video",))
+            self.assertEqual(len(self.go(30, 600)), 1)
+            self.runs(config(section()), [("Video", "empty", "")], NOW + 600, {})
+            self.assertEqual(self.go(600, 600 + 60 * minutes, ok=False), [])
+            self.runs(config(section()), [], NOW + 600 + 60 * minutes)
+            self.assertEqual(self.go(600 + 60 * minutes, 6000)[0], "сервер секции «Video» снова отвечает")
+        self.health(down=("ut:Video",))  # with Telegram there: the news of the section takes its place
+        self.assertEqual(len(self.go(6000, 6600)), 1)
+        self.runs(config(section()), [("Video", "empty", "")], NOW + 6600, {})
+        self.assertIn("нет ни одного сервера", *self.go(6600, 7500))
+        self.runs(config(section()), [], NOW + 7500)
+        self.assertEqual(self.go(7500, 9000), ["секция «Video» снова идёт через VPN"])
+
+    def test_the_next_one_goes_on(self):
+        """The first one, of an hour and a half, was never mentioned."""
+        self.ready()
+        self.health(down=("ut:Video",))
+        self.go(30, 5400, ok=False)
+        self.health("ut:Video")
+        self.go(5400, 6900, ok=False)
+        self.health(down=("ut:Video",))
+        self.go(6900, 7650, ok=False)
+        (said,) = self.go(7650, 12000)
+        self.assertEqual(said, "сервер секции «Video» не отвечает — её трафик пошёл напрямую (с %s, с перерывами; сообщить сразу не вышло: "
+                               "не было связи с Telegram)" % self.clock(30))
+        self.health("ut:Video")
+        self.assertEqual(self.go(12000, 13000), ["сервер секции «Video» снова отвечает"])
 
     def test_two_short_failures_are_not_one_long(self):
         self.ready()

@@ -278,7 +278,9 @@ class History:
                 if past:
                     b[4][past] = b[4].get(past, 0) + du + dd
                 host = meta.get("host") or meta.get("destinationIP") or ""
-                if host:
+                # 0.8.1: not a device of the home network that never answered: a scan of a VLAN made each address of it one
+                # that is opened through the tunnel (srcip.listed_devices), and slow beside a torrent for good
+                if host and (down or not srcip._device(host)):
                     b[3][host] = b[3].get(host, 0) + du + dd
             self.conn_seen = seen
             for cid in [k for k in self.open if k not in seen]:
@@ -458,7 +460,8 @@ class History:
                         return
                 elif why:
                     # the server failed, and a torrent has a line of it for each peer: the first ones, then a count
-                    item["why"] = re.sub(r"\S+->", "", why.group(1))  # but for the router's own port, new every time
+                    # but for what is new every time: the router's own port, the address of an xhttp request
+                    item["why"] = re.sub(r'\S+->|"https?://[^"]*"', "", why.group(1))
                     self.unserved[item["outbound"], "%s:%s" % (item["host"], item["port"])] = item["ts"]
                     many = sum("why" in e for e in self.errors) >= KEEP_UNSERVED
             # a retry storm is one line, not three hundred. 0.8.1: also when several addresses take turns
@@ -467,6 +470,8 @@ class History:
                 if item["ts"] - last["ts"] >= 60:
                     break
                 if last["text"] == item["text"] or (many and all(last.get(k) == item[k] for k in ("why", "outbound", "source"))):
+                    if last["text"] != item["text"]:
+                        last["others"] = True  # the count is not of this address alone: the panel says so
                     last["repeat"] = last.get("repeat", 1) + 1
                     last["ts"] = item["ts"]
                     self.errors.append(self.errors.pop(i))

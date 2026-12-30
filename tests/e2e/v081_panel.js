@@ -296,7 +296,7 @@ T.file = async (ctx) => {
     await page.locator("#toasts > *").first().waitFor().catch(() => {});  // a file that breaks the pages says nothing
     return flat((await page.locator("#toasts > *").allInnerTexts()).join(" "));
   };
-  const walk = (page) => page.evaluate(async () => { try { showChanges(false); for (const p of ["overview", "sections", "entries", "servers", "settings"]) { await go(p); render(); } return { names: S.cfg.sections.map((s) => s.name), entries: S.cfg.entries, saved: JSON.parse(S.saved).entries, secs: S.cfg.sections }; } catch (e) { return { error: e.message }; } });
+  const walk = (page) => page.evaluate(async () => { try { showChanges(false); for (const p of ["overview", "sections", "entries", "servers", "settings"]) { await go(p); render(); } return { names: S.cfg.sections.map((s) => s.name), entries: S.cfg.entries, saved: JSON.parse(S.saved).entries, secs: S.cfg.sections, version: S.cfg.version }; } catch (e) { return { error: e.message }; } });
   const load = async (what, make, opens) => {
     const { page } = await open(ctx, "#settings");
     const cfg = await page.evaluate(() => JSON.parse(S.saved));
@@ -312,6 +312,16 @@ T.file = async (ctx) => {
   check(JSON.stringify(r.entries) === JSON.stringify(r.saved), "file: the entries are not the router's: " + JSON.stringify(r.entries));
   check(r.secs && !r.secs[1].entries.length && r.secs[1].enabled === false, "file: a section for an entry the router has not: " + JSON.stringify(r.secs && r.secs[1]));
   await load("whole", (c) => Object.assign(c, { sections: c.sections.concat(ad) }), true);
+  // written by hand: the router takes a section without an action for «через сервер», and a file without a version for
+  // its first one, where «Блокировать» would come out as «Напрямую»
+  const own = await load("no action", () => ({ sections: [{ name: "Из файла", destinations: "a.example" }, Object.assign({}, ad, { name: "Реклама2" })] }), true);
+  check(own.secs && own.secs[0].action === "connection" && own.secs[1].action === "block" && own.version === 3, "file: by hand: " + JSON.stringify([own.version, own.secs]));
+  for (const old of [{ version: 1, sections: [{ name: "Из файла", outbound: "nl" }] }, { sections: [{ name: "Из файла", outbound: "block" }] }]) {
+    const { page } = await open(ctx, "#settings");
+    const said = await choose(page, old), after = await walk(page);
+    check(/слишком старого формата/.test(said) && !after.error && !after.names.includes("Из файла"), "file: version 1: " + said + " " + (after.error || after.names));
+    await page.close();
+  }
   await load("a null section", (c) => Object.assign(c, { sections: [null, ad] }), false);
   await load("a word for a section", (c) => Object.assign(c, { sections: ["ads"] }), false);
 
@@ -328,7 +338,7 @@ T.file = async (ctx) => {
       ["a null connection", { sections: [ad, Object.assign({}, ad, { action: "connection", connections: [null] })] }, sec],
       ["a word for the lists", { sections: [Object.assign({}, ad, { lists: "ads" })] }, sec],
       ["a null rule set", { sections: [Object.assign({}, ad, { rule_sets: [null] })] }, sec],
-      ["no action", { sections: [{ name: "Из файла" }] }, sec],
+      ["an action there is not", { sections: [{ name: "Из файла", action: "vpn" }] }, sec],
       ["a section without a name", { sections: [{ action: "block", devices: "192.168.0.2" }] }, ru ? "секция «№1»" : "the section \"№1\""],
     ]) {
       const said = await choose(page, Object.assign({}, cfg, { sections: cfg.sections.concat(ad) }, more));

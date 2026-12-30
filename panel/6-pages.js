@@ -857,6 +857,11 @@ function importConfig() {
     const setup = file && file.kind === SETUP_KIND;
     const cfg = setup ? file.config : file;  // a configuration alone: the file of 0.4.6–0.4.8
     if (!cfg || !whole(cfg.sections)) { toast(T("Это не конфигурация unikop: в файле нет списка секций."), "err"); return; }
+    // 0.8.1: the router's own default; and a file without a version is its first one there, where a section has an
+    // "outbound" and no action: a «Блокировать» written by hand came out as «Напрямую»
+    if (cfg.version < 2 || (!cfg.version && cfg.sections.some((s) => "outbound" in s))) { toast(T("Файл слишком старого формата (версия 1): панель его не открывает."), "err"); return; }
+    if (!cfg.version) cfg.version = JSON.parse(S.saved || "{}").version || 3;
+    for (const s of cfg.sections) if (!s.action) s.action = "connection";
     const flaw = configFlaw(cfg);
     if (flaw) { toast(T("Файл конфигурации повреждён: ") + flaw + ".", "err"); return; }
     let missing = [], off = [];
@@ -2129,7 +2134,7 @@ function connEntries() {
   for (const e of log.errors) {
     const isIp = /^[\d.]+$|:/.test(e.host || "");
     // 0.5.0: the route and the text are in the key: two errors of one moment to one address opened and closed together
-    out.push({ key: "e" + (e.first || e.ts) + e.host + e.level + "|" + (e.outbound || "") + "|" + hashText(e.text || ""), state: "error", level: e.level, text: e.text, repeat: e.repeat || 1, start: e.ts, first: e.first || e.ts, dur: null,
+    out.push({ key: "e" + (e.first || e.ts) + e.host + e.level + "|" + (e.outbound || "") + "|" + hashText(e.text || ""), state: "error", level: e.level, text: e.text, repeat: e.repeat || 1, others: !!e.others, start: e.ts, first: e.first || e.ts, dur: null,
       source: e.source, guess: !!e.guess, maybe: e.maybe || [], host: e.host, ip: isIp ? e.host : "", port: e.port, outbound: e.outbound,
       lone: !!e.lone, chain: e.chain || (e.outbound ? [e.outbound] : []), rule: e.rule || "", up: 0, down: 0, network: "" });
   }
@@ -2228,7 +2233,8 @@ function detailRow(c) {
   const r = connRoute(c), dl = [];
   const item = (k, v) => { if (v !== null && v !== undefined && v !== "") dl.push(h("dt", {}, k), h("dd", {}, v)); };
   if (c.state === "error") {
-    item(T("Когда"), c.repeat > 1 ? plural(c.repeat, "раз", "раза", "раз") + T(": с ") + fmtFull(c.first) + T(" по ") + fmtFull(c.start) : fmtFull(c.start));
+    item(T("Когда"), c.repeat > 1 ? plural(c.repeat, "раз", "раза", "раз") + T(": с ") + fmtFull(c.first) + T(" по ") + fmtFull(c.start) +
+      (c.others ? T(". Это вместе с другими адресами: не отвечал сам сервер, через который они идут.") : "") : fmtFull(c.start));
     item(T("Что случилось"), errDiagnosis(c).title);
     item(T("Сообщение sing-box"), h("code", { class: "raw" }, c.text));
     if (c.guess) item(T("Устройство"), T("определено предположительно: по соединениям к этому адресу в то же время"));
@@ -2287,7 +2293,7 @@ function connRow(c, recent) {
   if (c.state === "error") {
     const dg = errDiagnosis(c), sev = errSeverity(c, recent), sig = rowSig(c, sev);
     return [h("tr", { class: "err-row clickable sev-" + sev, onclick: toggle, "data-sig": sig }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),
-      journalCols() > 4 ? h("td", { colspan: journalCols() - 4, class: "num muted rep" }, c.repeat > 1 ? "×" + c.repeat + T(" с ") + fmtStamp(c.first) : "") : null),
+      journalCols() > 4 ? h("td", { colspan: journalCols() - 4, class: "num muted rep" }, c.repeat > 1 ? "×" + c.repeat + T(" с ") + fmtStamp(c.first) + (c.others ? T(" · разные адреса") : "") : "") : null),
       h("tr", { class: "err-diag sev-" + sev, onclick: toggle, "data-sig": "d" + sig }, h("td", {}), h("td", { colspan: journalCols() - 1 }, h("span", { class: "err-title" }, dg.title), h("span", { class: "muted" }, " — " + dg.cause)))];
   }
   return h("tr", { class: (c.state === "closed" ? "closed " : "") + "clickable", onclick: toggle, "data-sig": rowSig(c, "") }, whenCell(c, recent), whoCell(c), destCell(c), routeCell(c),

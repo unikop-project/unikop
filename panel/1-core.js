@@ -383,6 +383,9 @@ const q = (name) => T("«") + name + T("»");
 // Backend and network errors in plain words, with the original text kept for «Подробности».
 function plainError(msg) {
   const m = String(msg || "");
+  // 0.8.1: a refused «Применить» names the section, the list and its reason («сервер не ответил вовремя»): the rules
+  // below took it for a network error and hid all of it
+  if (/применение отменено|apply cancelled/.test(m)) return { text: m, raw: null };
   const rules = [
     // 0.5.11: before the network rules below: «адрес недоступен с роутера» did not say that it is Telegram
     [/нет связи с Telegram|cannot reach Telegram/i, T("Нет связи с Telegram: роутер не достучался ни напрямую, ни через серверы секций. Проверьте страницу «Серверы» или задайте свой адрес Bot API (внизу карточки).")],

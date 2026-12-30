@@ -25,6 +25,8 @@ from unikop.generator import rule_set_key
 SRS = b"SRS\x03" + zlib.compress(os.urandom(50000))
 ONE, TWO, ELSE = "https://lists.example/one.srs", "https://lists.example/two.srs", "https://other.example/three.srs"
 SILENT = urllib.error.URLError(socket.timeout("timed out"))
+WIREGUARD = {"type": "wireguard", "name": "WG", "conf": "[Interface]\nPrivateKey = %s\nAddress = 10.9.0.2/32\n[Peer]\nPublicKey = %s\nEndpoint = 203.0.113.9:51820\nAllowedIPs = 0.0.0.0/0\n"
+             % ((base64.b64encode(b"k" * 32).decode(),) * 2)}
 
 
 def lists(*urls, action="block", settings=None, url=A):
@@ -253,13 +255,21 @@ class SentOn(Web):
         super().setUp()
         test = self
 
+        class Stops(io.BytesIO):
+            def read1(self, n=-1):
+                raise test.dead
+
         class Https(urllib.request.HTTPSHandler):
             def https_open(self, req):
                 test.got.append(req.full_url)
                 test.clock[0] += 1
-                if "dead.example" in req.full_url:
+                if "dead.example" in req.full_url and not test.half:
                     raise test.dead
                 headers = email.message.Message()
+                if "dead.example" in req.full_url and test.half:  # it answers, and stops half-way
+                    r = urllib.response.addinfourl(Stops(), headers, req.full_url, 200)
+                    r.msg = ""
+                    return r
                 if req.full_url == ONE:
                     headers["Location"] = "https://dead.example/one.srs"
                 r = urllib.response.addinfourl(io.BytesIO(SRS), headers, req.full_url, 302 if req.full_url == ONE else 200)
@@ -268,7 +278,8 @@ class SentOn(Web):
         self.patch((core, "_open", self.OPEN), (core, "_ShortConnect", Https))
 
     def test_the_others_of_the_first_server_go_on(self):
-        for self.dead in (urllib.error.URLError("refused"), socket.timeout("timed out")):  # not reached; reached, and then nothing
+        for self.dead, self.half in ((urllib.error.URLError("refused"), False),  # not reached; reached, and then nothing
+                                     (socket.timeout("timed out"), False), (socket.timeout("timed out"), True)):
             self.save(config())
             self.got.clear()
             cfg = lists(ONE, TWO, action="bypass")
@@ -300,7 +311,7 @@ class BigList(Web):
 
     def test_the_timer_lets_it_finish_an_apply_does_not(self):
         self.assertTrue(self.fetch(100, core.TIMER_DOWNLOADS, False))
-        with self.assertRaisesRegex(core.Skipped, "unikop apply"):
+        with self.assertRaisesRegex(core.Skipped, "за минуту"):
             self.fetch(100, core.APPLY_DOWNLOADS, True)
         self.assertTrue(self.fetch(40, core.APPLY_DOWNLOADS, True))
         self.assertEqual(core._retry_state(), {})
@@ -389,14 +400,50 @@ class AskedAgain(Web):
     def test_the_refusal_names_the_list_and_why(self):
         with self.assertRaises(core.UnikopError) as ctx:
             self.save(lists(ONE, TWO))
-        self.assertIn("one.srs: ", str(ctx.exception))
-        self.assertIn(core.fetch_reason(SILENT), str(ctx.exception))
+        self.assertIn("one.srs: сервер не ответил вовремя", str(ctx.exception))
         self.assertTrue(all(core._rs_log()[key(u)]["error"] for u in (ONE, TWO)))
         # it comes all the time, but is too big for the minute the panel waits
         too_long = core.Skipped("не успевает скачаться")
         with mock.patch.object(core, "_download", side_effect=too_long), self.assertRaises(core.UnikopError) as ctx:
             self.save(lists(ONE))
         self.assertIn("one.srs: не успевает скачаться", str(ctx.exception))
+        for what, said in ((SILENT, "сервер не ответил вовремя"), (urllib.error.HTTPError(ONE, 404, "Not Found", {}, None), "сервер ответил 404"),
+                           (urllib.error.HTTPError(ONE, 302, "редирект отклонён", {}, None), "редирект отклонён")):
+            self.lists[ONE] = what
+            with self.assertRaises(core.UnikopError) as ctx:
+                self.save(lists(ONE))
+            self.assertTrue(str(ctx.exception).endswith(said), str(ctx.exception))
+            self.assertNotIn("urlopen", self.errors().get(ONE) or "")
+
+    def test_a_list_too_big_for_the_panels_minute(self):
+        """What the README says to do."""
+        size = len(SRS) // 89
+
+        def slow(req, *_):
+            self.got.append(req.full_url)
+            parts = [SRS[i:i + size] for i in range(0, len(SRS), size)]
+
+            def read1(n=-1):
+                self.clock[0] += 1
+                return parts.pop(0) if parts else b""
+            return contextlib.closing(mock.Mock(spec=["read", "read1", "close"], read1=read1))
+        ssh = mock.Mock(refresh=False, dry_run=False)
+        with mock.patch.object(core, "_open", slow), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            for _ in range(2):
+                with self.assertRaisesRegex(core.UnikopError, "one.srs: не успевает скачаться за минуту"):
+                    self.save(lists(ONE))
+            self.save(lists(ONE, action="bypass"))  # a new one: into a «Напрямую» section, and the timer has the time
+            self.assertFalse(os.path.exists(self.file(ONE)))
+            self.maint()
+            self.assertTrue(os.path.exists(self.file(ONE)))
+            self.save(lists(ONE))
+            self.assertEqual(self.sets(), {key(ONE)})
+            self.old(ONE, hours=2)  # one that is there: «Обновить сейчас» has no time for it either
+            core.update_lists(log=lambda *_: None)
+            self.assertIn("не успевает", self.errors()[ONE])
+            ssh.refresh = True
+            self.assertEqual(self.asked_for(cli.cmd_apply, ssh), [ONE])
+            self.assertIsNone(self.errors()[ONE])
 
     def test_that_list_goes_first(self):
         cfg = lists(ELSE, action="bypass")
@@ -581,6 +628,9 @@ class AfterUpdate(Router):
         self.state = "active"
         self.save(core.load_config())
         self.assertIs(core.status()["rebuild"], False)
+        self.save(config(sections=[{"name": "in-home", "action": "connection", "destinations": "example.com", "connections": [WIREGUARD]}]))
+        self.assertIn(["10.9.0.2/32"], [e["address"] for e in core.read_json(core.P.run_config)["endpoints"]])
+        self.assertIs(core.status()["rebuild"], False)  # a server of a section with such a name is no entry point
         for odd in ("{", "[]", '{"endpoints": [{"tag": "in-main"}, {"tag": "S/WireGuard", "address": ["10.8.0.2/32"]}, null]}'):
             with open(core.P.run_config, "w") as f:
                 f.write(odd)

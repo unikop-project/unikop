@@ -237,7 +237,9 @@ def _call_back(entries):
     """entries: {port: the endpoint of run/config.json}, for a core in the namespace. Without the conntrack program
     (sidecar.drop_stale_flows) the greeting of a core on the gateway runs into the old entry of the one in the
     namespace and leaves from another port. UniFi's client goes after it, and is still there when the core is back in
-    the namespace: no internet. Its peer is pointed at our entry again, as its .conf has it."""
+    the namespace: no internet. Its peer is pointed at our entry again, as its .conf has it. Only then (before_start):
+    after a change of the entry's port its .conf has the old one. Pointed at the new one it worked until UniFi wrote its
+    client anew, and nothing said that it needs the new .conf."""
     from .generator import inbound_tag
     keys = core.read_json(core.P.keys, {})
     ours = {k.get("server_public"): port for i, k in keys.items() for port, e in entries.items() if e["tag"] == inbound_tag(i)}
@@ -255,13 +257,14 @@ def before_start():
     """0.8.1: before the core starts (cmd_guard): run/config.json gets the port UniFi's client has now. UniFi makes its
     VPN Client anew with another one, and the core greeted the old one: 15 s without internet at every restart, until
     the next build."""
-    from .generator import NS_IP, greeting
+    from .generator import NS_CORES, NS_IP, greeting
     if not os.path.exists(core.P.run_config):
         return  # nothing applied yet
     sb = core.read_json(core.P.run_config)
     ns = sb["experimental"]["clash_api"]["external_controller"].startswith(NS_IP + ":")
-    entries = {e["listen_port"]: e for e in sb["endpoints"] if str(e["tag"]).startswith("in-")}
-    if ns:
+    # a server of a section named «in-…» has no port
+    entries = {e["listen_port"]: e for e in sb["endpoints"] if str(e["tag"]).startswith("in-") and "listen_port" in e}
+    if ns and (core.read_json(core.applied_path(), {}) or {}).get("core") not in NS_CORES:  # the core before this one
         _call_back(entries)
     ports = client_ports(entries)
     with core.run_lock():  # an apply may be putting its config there
