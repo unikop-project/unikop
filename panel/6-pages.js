@@ -245,7 +245,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
           T("Нужен, если провайдер привязывает подписку к устройствам: без него такой провайдер отвечает 404. Роутер займёт одно место в лимите устройств.")),
         h("div", { class: "row" }, field(T("Префикс имён"), bText(c, "prefix")), field(T("Суффикс имён"), bText(c, "suffix"))),
         field(T("Переименование"), bArea(c, "rename", { class: "ta-2", placeholder: T("^HK-(.*)$ => Гонконг $1\n🇩🇪 => DE") }), T("«шаблон => замена» по строке, регулярные выражения.")),
-        field(T("JSON-правка серверов"), bArea(c, "patch_text", { "data-field": "patch", class: "ta-3", placeholder: '{"tls": {"utls": {"enabled": true, "fingerprint": "chrome"}}}' }), T("Сливается с каждым сервером; null удаляет поле.")),
+        field(T("JSON-правка серверов"), bArea(c, "patch_text", { "data-field": "patch", class: "ta-3", placeholder: '{"tls": {"utls": {"enabled": true, "fingerprint": "chrome"}}}' }), T("Сливается с каждым сервером, кроме xhttp; null удаляет поле.")),
         ...realityPq(c, async () => numberedNames(await allNames())),
         bCheck(c, "allow_insecure", T("Разрешить небезопасные серверы: без проверки сертификата или без шифрования"))),
       known && known.updated ? h("div", { class: "toolbar wrap mt-12" }, h("span", { class: "muted" }, T("Загрузить серверы подписки снова, не дожидаясь расписания:")),

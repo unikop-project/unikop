@@ -51,11 +51,11 @@ A **section** is a rule with an action:
 
   The router downloads the lists itself and updates them on a schedule (Settings → "Lists and rule sets": from hourly to weekly, optionally through a section). The same card shows when each file was updated and what failed, with "Update now". A file that fails to download keeps the previous one. As in Forkop and podkop, a list already inside a chosen one (YouTube in RU Blocked or in Russia inside) can't be chosen in the same section.
 - **Rule sets**: `.srs`, `.json` or a text list, with a "use IPs" flag.
-- **Ports**.
-- **Only for devices** and **All traffic of devices**, by IP. This needs the "Keep device IPs" setting (see below).
+- **Ports** narrow the section's domains, addresses and lists; with nothing but ports, the section catches every connection to them. They do not narrow "All traffic".
+- **Only for devices** and **All traffic of devices**, by IP. The first only narrows the other conditions; the second by itself gives the section everything from these devices. This needs the "Keep device IPs" setting (see below).
 - **UniFi entry points**: limits the section to particular VPN Clients.
 
-**Subscriptions**: a list of links, base64, or Xray JSON configs (what Remnawave and similar panels send to Happ; servers with the TCP mask `header-custom` are dialled through unikop's mask relay); User-Agent (`Happ/3.6.0` by default), X-HWID with a "Generate" button (X-Device-OS, X-Ver-OS and X-Device-Model go with it, as Happ sends them), name prefix and suffix, "pattern => replacement" renaming, server filter, a JSON patch for each server, their own update interval (1 h by default).
+**Subscriptions**: a list of links, base64, or Xray JSON configs (what Remnawave and similar panels send to Happ; servers with the TCP mask `header-custom` are dialled through unikop's mask relay); User-Agent (`Happ/3.6.0` by default), X-HWID with a "Generate" button (X-Device-OS, X-Ver-OS and X-Device-Model go with it, as Happ sends them), name prefix and suffix, "pattern => replacement" renaming, server filter, a JSON patch for each server except xhttp ones, their own update interval (1 h by default).
 
 **Settings**:
 
@@ -391,6 +391,7 @@ Only IPv4 is redirected, and only queries to the gateway itself. Devices with a 
 
 - Other domains get real addresses from the "DNS servers". AAAA queries for the sections' domains get an empty answer, because the tunnel carries IPv4 only. So do HTTPS/SVCB queries: those records hold the real addresses and ECH, and Chrome and Apple devices would connect to those rather than to the FakeIP address.
 - FakeIP answers only the devices in "Only for devices": a device whose traffic bypasses unikop gets nowhere with a `198.18.x.x` address. While the list is empty, FakeIP stays off and `apply` reminds you.
+- Conditions by IP address do not see such sites: the core knows only the name. If a section "Russian subnets → Direct" stands above a "through a server" section, a site from the second one's lists goes through the server even when its real address is in the first. For a site to go by the upper section, add its name there. "Apply" warns about such an order, and "Where will a site go?" takes it into account.
 - Lists reach the DNS rule as domain-only copies (`rulesets/<list>.dns.json`). sing-box 1.14 refuses DNS rules with rule-sets that hold address-only rules. Copies of `.srs` files are made with `sing-box rule-set decompile` and updated together with the list.
 - Given addresses are kept in `cache.db` (`store_fakeip`), so devices can keep using the addresses they got after the core restarts. "missing fakeip record" in the log means a device came with a `198.18.x.x` address the core never gave out. Flush the DNS cache on the device.
 

@@ -1,5 +1,5 @@
 """0.8.1: what a link says reaches the core as it is meant, and one odd link costs one server, not the whole config;
-a WireGuard server given by a name does not keep the official core from starting."""
+a section that does not do what it looks like says so; «Куда пойдёт сайт?» knows FakeIP."""
 import base64
 import json
 import os
@@ -9,8 +9,8 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from tests import test_071_core
 from tests.test_071_links import ENC, GOOD, KEY32, UUID, vless, vmess, xhttp
-from unikop import api, core
-from unikop.generator import generate_all, subscription_nodes
+from unikop import api, core, debug
+from unikop.generator import generate_all, list_key, rule_set_key, subscription_key, subscription_nodes
 from unikop.links import LinkError, parse_link, parse_subscription
 from unikop.sidecar import sidecar_config
 
@@ -170,6 +170,89 @@ def build(*sections, core="extended", files=None, settings=None, subs=None, **kw
     return generate_all(cfg, KEYS, subs, "s", rule_set_files=files, **kw)
 
 
+class Sections(unittest.TestCase):
+    """What a section does not do is said at «Применить»; where its traffic goes stays as it was."""
+
+    def said(self, *sections, **kw):
+        return build(*sections, **kw)[1]
+
+    def own_rules(self, *sections, **kw):
+        return [r for r in build(*sections, **kw)[0]["route"]["rules"] if r.get("source_ip_cidr") or r.get("port") or r["action"] == "reject"
+                and r.get("inbound") == ["in-main", "in-tv"]]
+
+    def test_ports_do_not_narrow_all_traffic(self):
+        mail = {"name": "Почта", "action": "block", "ports": "25, 465-587"}
+        w, = self.said(dict(mail, all_traffic=True))
+        self.assertIn("'Почта'", w)
+        self.assertIn("порты 25, 465-587", w)
+        self.assertIn("снимите", w)
+        w, = self.said(dict(mail, all_traffic_devices=["192.168.1.5"]))
+        self.assertIn("«Только для устройств»", w)
+        # ports that narrow something are not news: alone, on addresses, of some devices
+        for kw in ({}, {"destinations": "mail.example"}, {"devices": ["192.168.1.5"]}, {"entries": ["tv"]},
+                   {"destinations": "mail.example", "all_traffic_devices": ["192.168.1.5"]}):
+            self.assertEqual(self.said(dict(mail, **kw)), [], kw)
+        # the rules are the ones of 0.8.0
+        rules = self.own_rules(dict(mail, all_traffic_devices=["192.168.1.5"]))
+        self.assertEqual(rules, [{"port": [25], "port_range": ["465:587"], "action": "reject"},
+                                 {"source_ip_cidr": ["192.168.1.5/32"], "action": "reject"}])
+
+    def test_a_section_that_catches_nothing(self):
+        kids = {"name": "Дети", "action": "block"}
+        w, = self.said(dict(kids, devices=["192.168.0.50"]))
+        self.assertIn("'Дети'", w)
+        self.assertIn("«Весь трафик устройств»", w)
+        w, = self.said(dict(kids, entries=["tv"]))
+        self.assertIn("«Весь трафик этих точек входа»", w)
+        self.assertEqual(self.said(kids), [])  # nothing at all: left so on purpose, the panel asks
+        self.assertEqual(self.said(dict(kids, devices=["192.168.0.50"], enabled=False)), [])
+        self.assertEqual(self.said(dict(kids, devices=["192.168.0.50"], ports="80")), [])
+        # kept for the DNS or for the lists: it works without conditions
+        for key in ("dns_detour_section", "lists_via_section"):
+            self.assertEqual(self.said(vpn(destinations="", devices=["192.168.0.50"]), settings={
+                key: "VPN", "dns_servers": ["1.1.1.1"]}), [], key)
+        # its lists are not there yet: that has its own line
+        w = self.said(dict(kids, devices=["192.168.0.50"], lists=["ads"]), files={})
+        self.assertFalse([x for x in w if "условий нет, секция" in x], w)
+
+    FAKE = {"dns_mode": "singbox", "dns_servers": ["https://1.1.1.1/dns-query"], "fakeip": True, "dns_devices": ["192.168.7.0/24"]}
+
+    def test_addresses_above_names_with_fakeip(self):
+        nets = {"name": "RU", "action": "bypass", "destinations": "203.0.113.0/24"}
+        w, = self.said(nets, vpn(), vpn("Second"), settings=self.FAKE)
+        self.assertIn("'RU'", w)
+        self.assertIn("(«VPN», «Second»)", w)
+        files = {list_key("ads"): "/x.srs", list_key("ads") + "-dns": "/x.dns.json"}  # names in a list
+        self.assertEqual(len(self.said(nets, vpn(destinations="", lists=["ads"]), settings=self.FAKE, files=files)), 1)
+        # a list of addresses alone is one too, and the section above it with names is not
+        files = {rule_set_key("https://x.example/ru.srs"): "/ru.srs"}
+        by_set = {"name": "RU", "action": "bypass", "rule_sets": [{"url": "https://x.example/ru.srs"}]}
+        self.assertEqual(len(self.said(by_set, vpn(), settings=self.FAKE, files=files)), 1)
+        for case, sections, settings in (
+                ("FakeIP off", (nets, vpn()), dict(self.FAKE, fakeip=False)),
+                ("below", (vpn(), nets), self.FAKE),
+                ("the names go direct", (nets, {"name": "D", "action": "bypass", "destinations": "site.example"}), self.FAKE),
+                ("names above", (dict(nets, destinations="203.0.113.0/24\nru"), vpn()), self.FAKE),
+                ("other devices", (dict(nets, devices=["192.168.7.5"]), vpn(devices=["192.168.7.6"])), self.FAKE),
+                ("devices without FakeIP", (dict(nets, devices=["192.168.9.5"]), vpn()), self.FAKE),
+                ("other entries", (dict(nets, entries=["main"]), vpn(entries=["tv"])), self.FAKE)):
+            self.assertEqual(self.said(*sections, settings=settings), [], case)
+
+    def test_the_patch_does_not_reach_xhttp(self):
+        sub = {"type": "subscription", "name": "P", "url": "https://p.example/s", "patch": {"connect_timeout": "3s"}}
+        links = ["trojan://pw@a.example:443?security=tls#TCP"] + [Links.XH % UUID + "#X%d" % i for i in range(3)]
+        subs = {subscription_key("", "P", True): links}
+        for name in ("extended", "sing-box"):
+            w, = self.said(vpn(connections=[sub]), subs=subs, core=name)
+            self.assertIn("«JSON-правка серверов» не действует на серверы xhttp (их 3)", w)
+        # once for the subscription, only of the servers the filter lets in, and not without a patch
+        self.assertEqual(len(self.said(vpn(connections=[sub]), vpn("Two", connections=[sub]), subs=subs)), 1)
+        some = dict(sub, filter={"mode": "only", "include": ["TCP", "X1"]})
+        self.assertIn("(их 1)", self.said(vpn(connections=[some]), subs=subs)[0])
+        for conn in (dict(sub, patch={}), dict(sub, filter={"mode": "only", "include": ["TCP"]})):
+            self.assertEqual(self.said(vpn(connections=[conn]), subs=subs), [])
+
+
 class WireGuardByName(test_071_core.Router):
     """The official core exits at start-up while the name of a WireGuard server does not resolve."""
     NAME, IP = wg("wg.example"), wg("203.0.113.5", OTHER)
@@ -240,6 +323,55 @@ class WireGuardByName(test_071_core.Router):
                 handler.body = lambda: {"conf": conf}  # noqa: B023
                 api.Handler.h_post_parse_wg(handler, None)
         self.assertEqual(sent, [True, False, False, False])
+
+
+class RouteWithFakeIP(test_071_core.Router):
+    """«Куда пойдёт сайт?»: a device that gets a fake address meets no rule by address."""
+    URL = "https://x.example/names.txt"
+
+    def setUp(self):
+        super().setUp()
+        self.patch((debug, "resolve", lambda *a, **k: ["203.0.113.2"]), (debug, "dns_query", mock.Mock(side_effect=OSError)),
+                   (debug, "_now_server", lambda tag: "NL"))
+        folder = os.path.join(core.P.root, "rulesets")
+        os.makedirs(folder)
+        for ext, rules in ((".json", [{"domain_suffix": ["listed.example"], "ip_cidr": ["198.51.100.0/24"]}]),
+                           (".dns.json", [{"domain_suffix": ["listed.example"]}])):
+            with open(os.path.join(folder, rule_set_key(self.URL) + ext), "w") as f:
+                json.dump({"version": 3, "rules": rules}, f)
+        self.settings = dict(Sections.FAKE, preserve_source_ip=True, static_hosts="203.0.113.2 nas.site.example")
+
+    def go(self, host, device=None, **settings):
+        cfg = {"version": 3, "core": "extended", "settings": dict(self.settings, **settings), "sections": [
+            {"name": "RU", "action": "bypass", "destinations": "203.0.113.0/24"},
+            vpn(rule_sets=[{"url": self.URL}], destinations="site.example\nprinter.lan")]}
+        core.write_atomic(core.applied_path(), json.dumps(cfg))
+        r = debug.route(host, device)
+        return r["verdict"]["section"], bool(r.get("fakeip")), r["ips"]
+
+    def test_the_name_decides(self):
+        for host in ("site.example", "www.listed.example"):  # an own entry, a list
+            self.assertEqual(self.go(host, "192.168.7.10"), ("VPN", True, []), host)
+
+    def test_a_real_address(self):
+        real = ("RU", False, ["203.0.113.2"])
+        self.assertEqual(self.go("other.example", "192.168.7.10"), real)  # no section has the name
+        self.assertEqual(self.go("site.example", "192.168.9.10"), real)   # not a device of FakeIP
+        self.assertEqual(self.go("nas.site.example", "192.168.7.10"), real)  # a static record
+        self.assertEqual(self.go("printer.lan", "192.168.7.10"), real)    # a local name
+        self.assertEqual(self.go("site.example", "192.168.7.10", fakeip=False), real)
+        with mock.patch.object(core, "dns_suspended", lambda: True):
+            self.assertEqual(self.go("site.example", "192.168.7.10"), real)
+
+    def test_the_dns_sees_the_device_without_its_address_kept(self):
+        self.assertEqual(self.go("site.example", "192.168.7.10", preserve_source_ip=False), ("VPN", True, []))
+        self.assertEqual(self.go("site.example", "192.168.9.10", preserve_source_ip=False)[0], "RU")
+
+    def test_no_device_named(self):
+        self.assertEqual(self.go("site.example"), ("VPN", True, []))
+        self.assertEqual(debug.route("site.example")["fakeip_device"], "192.168.7.0/24")  # said: assumed
+        self.assertIsNone(debug.route("site.example", "192.168.7.10")["fakeip_device"])
+        self.assertIsNone(debug.route("other.example")["fakeip_device"])
 
 
 if __name__ == "__main__":

@@ -299,6 +299,7 @@ def subscription_nodes(conn, links, warnings, core=None):
     pq_for = reality_pq_for(conn.get("reality_pq_filter")) if pq else None
     seen = {}  # name -> how many servers of the subscription had it so far
     pq_unused = False  # a REALITY server the chosen core cannot turn the key share on for
+    unpatched = 0  # 0.8.1: xhttp servers the JSON patch passes by: they go to the core as links, not as objects
     out = []
     skipped = {}  # reason -> [servers, the first one's own message]: one line per reason, not per server
 
@@ -326,6 +327,8 @@ def subscription_nodes(conn, links, warnings, core=None):
         on = pq and pq_for(name, "%s #%d" % (name, seen[name]) if seen[name] > 1 else name)
         if on and core in REALITY_PQ_CORES:  # before the patch: what the patch says about it wins
             payload = reality_pq_link(payload) if forkop else reality_pq_outbound(payload)
+        if forkop and conn.get("patch"):
+            unpatched += 1
         if not forkop and conn.get("patch"):
             payload = patch_outbound(payload, conn["patch"])
             try:
@@ -338,6 +341,10 @@ def subscription_nodes(conn, links, warnings, core=None):
         out.append((name, "sidecar" if forkop else "outbound", payload))
     if pq_unused:
         reality_pq_warning(warnings, conn["name"])
+    if unpatched:
+        text = tr("%s: «JSON-правка серверов» не действует на серверы xhttp (их %d) — они работают без неё") % (conn["name"], unpatched)
+        if text not in warnings:
+            warnings.append(text)
     for reason, (n, first) in skipped.items():
         warnings.append(tr("%s: пропущен сервер — %s") % (conn["name"], first) if n == 1 else
                         tr("%s: пропущено серверов: %d — %s") % (conn["name"], n, reason))
@@ -688,6 +695,12 @@ def fakeip_active(settings):
         bool(parse_devices(settings.get("dns_devices")))
 
 
+def devices_meet(one, other):
+    """Do these lists of addresses and networks have an address in common?"""
+    nets = [[ipaddress.ip_network(x) for x in part] for part in (one, other)]
+    return any(a.version == b.version and a.overlaps(b) for a in nets[0] for b in nets[1])
+
+
 def build_dns(settings, section_targets, fakeip_rules=(), warnings=None):
     """fakeip_rules: the sections' domain conditions, answered with fake addresses (FakeIP on).
     section_targets: the usable sections only (enabled, with a server). A DNS section that is not one of
@@ -1003,6 +1016,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         rules.append({"protocol": "quic", "action": "reject", "_note": {"kind": "quic"}})
 
     fakeip_rules = []
+    by_address = []  # 0.8.1: sections of addresses alone: a device that gets a fake address of a site never meets them
     from .model import schedule_on
     # 0.5.0: a section off by its schedule routes nothing now; its servers stay (DNS or the lists may go
     # through it) and so do its lists. The timer rebuilds when that changes (core.schedule_tick).
@@ -1097,6 +1111,30 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         elif missing and not strict and not rest:
             b.warnings.append(tr("%s: пропущена — кроме не скачанных списков условий нет") % where)
         whole = parse_devices(s.get("all_traffic_devices"))
+        # 0.8.1: what the section does not do, though it looks so
+        if (devices or inbound) and not (section_rules or missing or whole or s.get("all_traffic")) and \
+                s["name"] not in (settings.get("dns_detour_section"), settings.get("lists_via_section")):
+            b.warnings.append((tr("%s: условий нет, секция ничего не поймает. «Только для устройств» лишь сужает другие "
+                                  "условия. Нужен весь трафик этих устройств — перенесите их в «Весь трафик устройств».")
+                               if devices else
+                               tr("%s: условий нет, секция ничего не поймает. «Только для точек входа» лишь сужает другие "
+                                  "условия. Нужно всё — отметьте «Весь трафик этих точек входа».")) % where)
+        if (ports or ranges) and s.get("all_traffic"):
+            b.warnings.append(tr("%s: «Порты» не сужают «Весь трафик этих точек входа» — секция забирает всё, а не только "
+                                 "порты %s. Нужны только порты — снимите эту отметку.") % (where, s["ports"]))
+        elif (ports or ranges) and whole and not (dest or sets or missing):
+            b.warnings.append(tr("%s: «Порты» не сужают «Весь трафик устройств» — от этих устройств секция забирает всё, от остальных "
+                                 "порты %s. Нужны только порты этих устройств — перенесите их в «Только для устройств».")
+                              % (where, s["ports"]))
+        if fakeip and (dest or sets):
+            if not any(k in DNS_FIELDS for k in dest) and not any(k + DNS_TWIN_TAG in files for k in sets):
+                if not s.get("all_traffic") and not missing:
+                    by_address.append((s["name"], devices, inbound, []))
+            elif s["action"] == "connection" and targets.get(s["name"]) not in (None, "direct"):
+                asked = devices or parse_devices(settings.get("dns_devices"))
+                for _, their, entry, below in by_address:
+                    if (not their or devices_meet(their, asked)) and (not entry or not inbound or set(entry) & set(inbound)):
+                        below.append("«%s»" % s["name"])
         if whole:
             rule = {"source_ip_cidr": whole, "_note": {"kind": "devices", "section": s["name"]}}
             if inbound:
@@ -1107,6 +1145,11 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             if devices:
                 rule["source_ip_cidr"] = devices
             rules.append(action(s, rule))
+    for name, _, _, below in by_address:
+        if below:
+            b.warnings.append(tr("%s: в ней только IP-адреса, а сайты секций ниже (%s) при включённом FakeIP определяются по "
+                                 "имени и сюда не попадут. Чтобы сайт шёл по этой секции, впишите в неё его имя.")
+                              % (tr("секция %r") % name, ", ".join(below)))
 
     dns, resolver = build_dns(settings, {n: failover_tag(settings, t) for n, t in targets.items() if t}, fakeip_rules,
                               b.warnings)

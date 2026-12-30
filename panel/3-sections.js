@@ -807,10 +807,29 @@ function editSection(orig, preset, at, step, { onCancel, focus, err } = {}) {
       w.name = String(w.name || "").trim();
       if (w.fallback.enabled) w.fallback.groups.forEach((g) => { g.name = String(g.name || "").trim(); });
       // A section without conditions is allowed (it can still carry «DNS через секцию»): ask, with both ways as buttons.
+      const answer = (fn) => () => { fn(); topDrawer()._save(); };
+      if (!hasConditions(w) && (w.devices || []).length && !referenced(orig || w) && !st.emptyOk) {  // 0.8.1
+        throw new Question(T("«Только для устройств» лишь сужает другие условия, а их нет: секция ничего не поймает."), [
+          [T("Весь трафик этих устройств"), answer(() => { w.all_traffic_devices = w.devices; w.devices = []; }), true],
+          [T("Добавить условия"), () => { clearErrors(topDrawer()); st.setStep("cond"); focusKey("dest"); }],
+          [T("Сохранить без условий"), answer(() => { st.emptyOk = true; })]]);
+      }
       if (!hasConditions(w) && !referenced(orig || w) && !st.emptyOk) {
         throw new Question(T("У секции нет условий: она не поймает трафик. Без условий её оставляют, только если она нужна для «DNS через секцию» или «Скачивать через секцию»."), [
           [T("Добавить условия"), () => { clearErrors(topDrawer()); st.setStep("cond"); focusKey("dest"); }, true],
           [T("Сохранить без условий"), () => { st.emptyOk = true; topDrawer()._save(); }]]);
+      }
+      // 0.8.1: ports do not narrow «Весь трафик»: a block of port 25 cut off everything
+      const wholeDevs = (w.all_traffic_devices || []).length && !hasAddresses(w);
+      if (hasPorts(w) && (w.all_traffic || wholeDevs) && !st.portsOk) {
+        const only = () => {
+          w.all_traffic = false;
+          if (wholeDevs) { w.devices = [...new Set([...(w.devices || []), ...w.all_traffic_devices])]; w.all_traffic_devices = []; }
+        };
+        throw new Question(w.all_traffic ? T("«Порты» не сужают «Весь трафик этих точек входа»: секция заберёт всё, а не только порты ") + w.ports + "."
+          : T("«Порты» не сужают «Весь трафик устройств»: от этих устройств секция заберёт всё, от остальных — порты ") + w.ports + ".", [
+          [T("Только порты ") + w.ports + (w.all_traffic ? "" : T(" этих устройств")), answer(only), true],
+          w.all_traffic ? [T("Весь трафик"), answer(() => { w.ports = ""; })] : [T("Оставить как есть"), answer(() => { st.portsOk = true; })]]);
       }
       // 0.4.6: a new section that would sit below one catching all of its traffic is not moved up silently:
       // the owner chooses, both ways as buttons.
@@ -858,15 +877,18 @@ function sectionSentence(w, st) {
   const d = condLines(w.destinations).length;
   if (d) addr.push([T("в "), b(plural(d, "своей записи", "своих записях", "своих записях"))]);
   if ((w.rule_sets || []).length) addr.push([T("в "), b(plural(w.rule_sets.length, "наборе правил", "наборах правил", "наборах правил"))]);
+  // 0.8.1: each condition with what narrows it, as the generator does: ports alone are a condition, and they do
+  // not narrow «весь трафик»; «только для устройств» does not narrow the devices whose traffic is all taken
   const what = [];
-  if (addr.length) what.push([T("адрес есть "), join(addr, T(" или "))]);
-  if ((w.all_traffic_devices || []).length) what.push([T("весь трафик "), b(plural(w.all_traffic_devices.length, "устройства", "устройств", "устройств"))]);
-  if (w.all_traffic) what.push(b(T("весь трафик точек входа")));
-  const limits = [];
-  if (String(w.ports || "").trim()) limits.push(T("порты ") + w.ports);
-  if ((w.devices || []).length) limits.push(T("только с ") + plural(w.devices.length, "устройства", "устройств", "устройств"));
-  if ((w.entries || []).length) limits.push(T("только из ") + w.entries.map(entryName).join(", "));
-  const cond = what.length ? [T("Если "), join(what, T(" или ")), limits.length ? " (" + limits.join(", ") + ")" : null] : [st.fresh && st.fresh() ? bad(T("Добавьте условия: что попадает в секцию")) : bad(T("Условий нет: секция ничего не поймает"))];
+  const ports = hasPorts(w) ? T("порты ") + w.ports : null;
+  const devs = (w.devices || []).length ? T("только с ") + plural(w.devices.length, "устройства", "устройств", "устройств") : null;
+  const from = (w.entries || []).length ? T("только из ") + w.entries.map(entryName).join(", ") : null;
+  const part = (text, ...limits) => { const l = limits.filter(Boolean); what.push([text, l.length ? " (" + l.join(", ") + ")" : null]); };
+  if (addr.length) part([T("адрес есть "), join(addr, T(" или "))], ports, devs, from);
+  else if (ports) part(b(ports), devs, from);
+  if ((w.all_traffic_devices || []).length) part([T("весь трафик "), b(plural(w.all_traffic_devices.length, "устройства", "устройств", "устройств"))], from);
+  if (w.all_traffic) part(b(T("весь трафик точек входа")), devs, from);
+  const cond = what.length ? [T("Если "), join(what, T(" или "))] : [st.fresh && st.fresh() ? bad(T("Добавьте условия: что попадает в секцию")) : bad(T("Условий нет: секция ничего не поймает"))];
   let act;
   if (w.action === "bypass") act = w.tls_fragment ? [b(T("напрямую")), T(" с обходом DPI")] : b(T("напрямую"));
   else if (w.action === "block") act = b(T("блокировать"));
@@ -1216,7 +1238,7 @@ function condStep(w, st, paint) {
   if ((w.entries || []).length || w.all_traffic) set.push(T("точки входа"));
   const showEntries = S.cfg.entries.length > 1 || w.all_traffic || (w.entries || []).length;
   const inner = [
-    field(T("Порты"), bText(w, "ports", { placeholder: "443, 50000-65535", "data-field": "ports", inputmode: "numeric", oninput: (e) => { w.ports = e.target.value; st.refresh(); } }), T("Пусто — любые.")),
+    field(T("Порты"), bText(w, "ports", { placeholder: "443, 50000-65535", "data-field": "ports", inputmode: "numeric", oninput: (e) => { w.ports = e.target.value; st.refresh(); } }), T("Пусто — любые. На «Весь трафик» не действуют.")),
     srcipNote(paint, w),
     devicesField(w, "devices", T("Только для устройств"), T("Условия выше действуют только для этих устройств."), "devices"),
     devicesField(w, "all_traffic_devices", T("Весь трафик устройств"), T("Всё от этих устройств идёт по действию секции, без других условий."), "all-devices"),

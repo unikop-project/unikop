@@ -190,7 +190,10 @@ function routeVerdict(r) {
   const facts = [];
   facts.push(h("li", {}, T("Почему: "), routeReason(v), "."));
   if (r.ips && r.ips.length && r.domain) facts.push(h("li", { class: "muted" }, (r.ips_via === "singbox" ? T("Адрес по DNS sing-box: ") : T("Адрес по DNS роутера: ")) + r.ips.join(", ") + T(" · порт ") + r.port));
-  if (r.domain && !(r.ips || []).length) facts.push(h("li", { class: "muted" }, T("Роутер не нашёл адрес сайта: проверены только правила по имени.")));
+  // 0.8.1: with FakeIP the core knows the site by its name alone
+  if (r.fakeip) facts.push(h("li", { class: "muted" }, T("Устройство получает адрес FakeIP (198.18.x.x), поэтому сайт определяется по имени, а правила по IP-адресам его не видят.") +
+    (r.fakeip_device ? T(" Показано для устройства из «Только для устройств» в настройках DNS: ") + r.fakeip_device + "." : "")));
+  else if (r.domain && !(r.ips || []).length) facts.push(h("li", { class: "muted" }, T("Роутер не нашёл адрес сайта: проверены только правила по имени.")));
   if (r.device_ignored) facts.push(h("li", { class: "dbg-warn" }, T("Устройство не учтено: выключено «Сохранять IP устройств», и служба видит у всех устройств один адрес туннеля — секции по устройствам и исключения сейчас не срабатывают. "),
     h("button", { class: "btn small", type: "button", onclick: () => srcipRun(() => runRoute()) }, T("Проверить и включить"))));
   else if ((r.device_sections || []).length && !ST().preserve_source_ip) facts.push(h("li", { class: "dbg-warn" },

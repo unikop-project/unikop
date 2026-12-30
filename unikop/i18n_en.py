@@ -1028,6 +1028,17 @@ EN = {
     "%s: в encryption неверные настройки padding — возьмите у провайдера новую ссылку": "%s: the padding settings in encryption are wrong — get a new link from the provider",
     "%s: в ссылке неверный адрес сервера — возьмите у провайдера новую ссылку": "%s: the server address in the link is wrong — get a new link from the provider",
     "%s: gRPC с «/» в serviceName работает только с ядром sing-box": "%s: gRPC with \"/\" in serviceName works only with the sing-box core",
+    "%s: «JSON-правка серверов» не действует на серверы xhttp (их %d) — они работают без неё": "%s: \"Server JSON patch\" has no effect on xhttp servers (%d of them) — they run without it",
+    "%s: условий нет, секция ничего не поймает. «Только для устройств» лишь сужает другие условия. Нужен весь трафик этих устройств — перенесите их в «Весь трафик устройств».":
+        "%s: no conditions, the section will catch nothing. \"Only for devices\" only narrows other conditions. If you want all traffic of these devices, move them to \"All traffic of devices\".",
+    "%s: условий нет, секция ничего не поймает. «Только для точек входа» лишь сужает другие условия. Нужно всё — отметьте «Весь трафик этих точек входа».":
+        "%s: no conditions, the section will catch nothing. \"Only for entry points\" only narrows other conditions. If you want everything, tick \"All traffic of these entry points\".",
+    "%s: «Порты» не сужают «Весь трафик этих точек входа» — секция забирает всё, а не только порты %s. Нужны только порты — снимите эту отметку.":
+        "%s: \"Ports\" do not narrow \"All traffic of these entry points\" — the section takes everything, not only ports %s. If you want only the ports, untick it.",
+    "%s: «Порты» не сужают «Весь трафик устройств» — от этих устройств секция забирает всё, от остальных порты %s. Нужны только порты этих устройств — перенесите их в «Только для устройств».":
+        "%s: \"Ports\" do not narrow \"All traffic of devices\" — the section takes everything from these devices, and from the others ports %s. If you want only the ports of these devices, move them to \"Only for devices\".",
+    "%s: в ней только IP-адреса, а сайты секций ниже (%s) при включённом FakeIP определяются по имени и сюда не попадут. Чтобы сайт шёл по этой секции, впишите в неё его имя.":
+        "%s: it has only IP addresses, and with FakeIP on the sites of the sections below (%s) are recognised by name and will not get here. For a site to go by this section, add its name to it.",
     "AmneziaWG/xhttp и WireGuard по имени не запущены: %s": "AmneziaWG/xhttp and WireGuard by name not running: %s",
     "Серверы WireGuard, заданные именем, а не IP-адресом (%s), пока работают в основном ядре: %s. Если такое имя перестанет открываться, ядро не запустится. Нажмите «Применить» ещё раз позже или впишите в .conf IP-адрес.":
         "WireGuard servers given by a name, not an IP address (%s), run in the main core for now: %s. If such a name stops resolving, the core will not start. Press \"Apply\" again later or put an IP address in the .conf.",

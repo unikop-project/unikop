@@ -1288,8 +1288,10 @@ function routeSummary(s) {
 // red and amber stay for things that are wrong.
 const ACTION_ICON = { connection: "globe", direct: "direct", block: "block" };
 const actionChip = (s, text) => h("span", { class: "chip act" }, icon(ACTION_ICON[s.action] || "direct"), text == null ? routeSummary(s) : text);
-const hasConditions = (s) => !!(s.all_traffic || (s.lists || []).length || condLines(s.destinations).length || (s.rule_sets || []).length ||
-  String(s.ports || "").trim() || (s.devices || []).length || (s.all_traffic_devices || []).length);
+const hasPorts = (s) => !!String(s.ports || "").trim();
+const hasAddresses = (s) => !!((s.lists || []).length || condLines(s.destinations).length || (s.rule_sets || []).length);
+// 0.8.1: «Только для устройств» is not one: it narrows the others, and alone makes no rule (generator.py)
+const hasConditions = (s) => !!(s.all_traffic || hasAddresses(s) || hasPorts(s) || (s.all_traffic_devices || []).length);
 const usesDevices = (s) => (s.devices || []).length || (s.all_traffic_devices || []).length;
 function condSummary(s) {
   const parts = [];
@@ -1297,13 +1299,14 @@ function condSummary(s) {
   (s.lists || []).forEach((l) => parts.push(listTitle(l)));
   const d = condLines(s.destinations).length; if (d) parts.push(plural(d, "своя запись", "своих записи", "своих записей"));
   if ((s.rule_sets || []).length) parts.push(plural(s.rule_sets.length, "набор правил", "набора правил", "наборов правил"));
-  if (String(s.ports || "").trim()) parts.push(T("порты ") + s.ports);
+  // 0.8.1: ports narrow the addresses, not «Весь трафик»
+  if (hasPorts(s) && !s.all_traffic) parts.push(T("порты ") + s.ports);
   if ((s.devices || []).length) parts.push(T("только ") + plural(s.devices.length, "устройство", "устройства", "устройств"));
-  if ((s.all_traffic_devices || []).length) parts.push(T("весь трафик ") + plural(s.all_traffic_devices.length, "устройства", "устройств", "устройств"));
+  if ((s.all_traffic_devices || []).length) parts.push((hasPorts(s) ? T("плюс весь трафик ") : T("весь трафик ")) + plural(s.all_traffic_devices.length, "устройства", "устройств", "устройств"));
   return parts.join(" · ") || T("нет условий");
 }
 // Which sections above catch this one's lists, domains and rule sets first. Only a section above without
-// port, device or entry limits catches all of them; one with "all traffic" catches everything.
+// port, device or entry limits catches all of them; one with "all traffic" catches everything, whatever its ports.
 function coverage(s, above) {
   const items = {}, by = {};
   for (const l of s.lists || []) items["l:" + l] = 1;
@@ -1311,7 +1314,7 @@ function coverage(s, above) {
   for (const r of s.rule_sets || []) if (r.url) items["r:" + r.url] = 1;
   for (const j of above) {
     if (j.schedule && JSON.stringify(j.schedule) !== JSON.stringify(s.schedule)) continue;  // 0.7.1: outside its hours it catches nothing
-    if (j.enabled === false || String(j.ports || "").trim() || (j.devices || []).length || (j.entries || []).length) continue;
+    if (j.enabled === false || (hasPorts(j) && !j.all_traffic) || (j.devices || []).length || (j.entries || []).length) continue;
     if (j.all_traffic) { for (const k in items) by[k] = by[k] || j.name; if (!s.all_traffic_devices || !s.all_traffic_devices.length) return { by, all: j.name }; continue; }
     for (const l of j.lists || []) {
       const meta = S.lists.find((x) => x.id === l);

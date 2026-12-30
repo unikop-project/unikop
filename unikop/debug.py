@@ -471,9 +471,20 @@ def device_ips(domain, cfg):
     return resolve(domain, family=socket.AF_INET), "system"
 
 
+def fake_address(sb, domain, source, match_set):
+    """0.8.1: does the device `source` get FakeIP's address for the name? The DNS rules in their order, as the core
+    reads them for the device's query: static records and local names stand above FakeIP."""
+    query = Probe(domain, [], None, source, "dns-in", match_set)
+    for rule in (sb.get("dns") or {}).get("rules") or []:
+        if "A" in rule.get("query_type", ["A"]) and query.match(rule)[0]:
+            return rule.get("server") == "fakeip"
+    return False
+
+
 def present_rule_sets(cfg):
-    """{key: path} of the sections' lists that are downloaded now (newest of .srs / .json)."""
-    from .generator import wanted_rule_sets
+    """{key: path} of the sections' lists that are downloaded now (newest of .srs / .json), and of their copies with
+    names alone, for FakeIP (0.8.1)."""
+    from .generator import DNS_TWIN_TAG, wanted_rule_sets
     folder = os.path.join(core.P.root, "rulesets")
     out = {}
     for key, _, _, _ in wanted_rule_sets(cfg):
@@ -481,6 +492,9 @@ def present_rule_sets(cfg):
         found = [x for x in found if os.path.exists(x)]
         if found:
             out[key] = max(found, key=os.path.getmtime)
+            twin = os.path.join(folder, key + core.DNS_TWIN_EXT)
+            if os.path.exists(twin) and os.path.getsize(twin):  # empty: the list has no names
+                out[key + DNS_TWIN_TAG] = twin
     return out
 
 
@@ -517,8 +531,8 @@ def route(query, device=None, port_number=None, entry=None, cfg=None, matchers=N
     The config is generated again from what is applied (the cached subscriptions, the downloaded
     lists), with each rule's owner noted; rules that need what a lookup cannot know (the protocol of
     the stream) are passed over."""
-    from .generator import ConfigError, generate_all, inbound_tag, validate_entries
-    from .model import schedule_on
+    from .generator import ConfigError, fakeip_active, generate_all, inbound_tag, validate_entries
+    from .model import parse_devices, schedule_on
     host = validate_host(query)
     port_number = _port(port_number)
     device = _ip(device)
@@ -542,13 +556,12 @@ def route(query, device=None, port_number=None, entry=None, cfg=None, matchers=N
         sb, _, _ = generate_all(cfg, keys, subs, "x", rule_set_files=files, meta=meta)
     except ConfigError as exc:
         raise DebugError(str(exc))
-    ips_via = None
+    ips_via, domain = None, None
     try:
         ipaddress.ip_address(host)
-        domain, ips = None, [host]
+        ips = [host]
     except ValueError:
-        domain = host
-        ips, ips_via = device_ips(host, cfg)
+        domain, ips = host, []
     unchecked = []
     cache = {}
     matchers = matchers or {"source": source_rule_set_match, "binary": binary_rule_set_match}
@@ -571,6 +584,16 @@ def route(query, device=None, port_number=None, entry=None, cfg=None, matchers=N
             if cache[k]:
                 return k
         return None
+
+    # 0.8.1: a device that gets a fake address reaches the core with the site's name alone: rules by address pass it
+    # by. Its DNS query has its own address whatever «Сохранять IP устройств» says; no device named: one of FakeIP's.
+    settings, faked, assumed = cfg.get("settings") or {}, False, None
+    if domain and fakeip_active(settings) and not core.dns_suspended():
+        asks = device or parse_devices(settings.get("dns_devices"))[0]
+        faked = fake_address(sb, domain, asks.split("/")[0], match_set)
+        assumed = asks if faked and not device else None
+    if domain and not faked:
+        ips, ips_via = device_ips(host, cfg)
 
     # without «Сохранять IP устройств» every device reaches the core with the tunnel's address
     preserve = bool((cfg.get("settings") or {}).get("preserve_source_ip"))
@@ -629,7 +652,7 @@ def route(query, device=None, port_number=None, entry=None, cfg=None, matchers=N
             state = "after" if hit.get("section") or hit["kind"] != "final" else "miss"
         trail.append({"section": name, "state": state})
     return {"host": host, "shown": shown_host(host), "domain": domain, "ips": ips, "ips_via": ips_via,
-            "port": port_number,
+            "port": port_number, "fakeip": faked, "fakeip_device": assumed,
             "device": device, "device_ignored": bool(device) and not preserve, "entry": entry,
             "applied": applied is not None, "verdict": hit, "device_sections": device_sections,
             "trail": trail, "unchecked": [titles.get(k, k) for k in unchecked]}
