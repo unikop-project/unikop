@@ -88,6 +88,8 @@ unikop srcip enable     # if the result is "sing-box sees device addresses"
 
 The same from the panel: "Check and turn on" (on the device-conditions warning, on the Overview and in the section editor) removes NAT for 20 seconds, looks at the addresses of new connections and turns the setting on only if they are device addresses; otherwise it puts things back and says why (`POST /api/srcip/check`).
 
+So that a torrent does not slow down the rest of the traffic, the core gets, with its config, the addresses of the devices that have already used the tunnel (up to 128, the latest). A new device joins the list at the next "Apply". A device on the list cannot be reached through the tunnel itself, for example from a phone over Teleport; devices that were already reached that way are left out of the list. If a device has become unreachable like this: turn the setting off and apply, open the device and, without closing it, turn the setting on and apply again.
+
 ## Check before installing
 
 The check runs on the gateway, installs nothing and changes no system files:
@@ -403,7 +405,7 @@ Turn IPv6 off for the networks routed to unikop: **Settings → Networks → net
 - If an entry point's port is already taken (VPN server, Teleport), `apply` stops with an error and changes nothing. `preflight.py` shows the ports of UniFi's WireGuard interfaces.
 - If the 169.254.77.0/30 subnet is already used by some interface, the AmneziaWG namespace doesn't come up.
 - The interface patch only adds a card to Settings → VPN. The VPN Server page with Teleport is unchanged.
-- To send Teleport clients through the sections, pick the Teleport network as the source in a Policy Engine rule, if UniFi allows it. Local addresses (`private_direct`) always go direct, so Teleport clients keep access to the home network.
+- To send Teleport clients through the sections, pick the Teleport network as the source in a Policy Engine rule, if UniFi allows it. Local addresses (`private_direct`) always go direct, so Teleport clients keep access to the home network; the exception with "Keep device IPs" on is described in [Device IPs](#device-ips).
 
 ## Limitations
 

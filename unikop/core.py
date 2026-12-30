@@ -940,9 +940,11 @@ def runs_cached_lists(cfg):
     same ones as a config built from them now has. A server this version writes in another way costs one rebuild."""
     from .generator import generate
 
+    entries = ["in-" + e["id"] for e in cfg.get("entries") or []]  # 0.8.1: no servers, and how they are built changes
+
     def servers(sb):
         return _server_ids({"outbounds": [ob for ob in (sb.get("outbounds") or []) + (sb.get("endpoints") or [])
-                                          if ob.get("type") not in ("selector", "urltest", "direct", "block")]})
+                                          if ob.get("type") not in ("selector", "urltest", "direct", "block") and ob.get("tag") not in entries]})
     try:
         sb, _ = generate(cfg, read_json(P.keys, {}), {key: _cached_links(key) for key, _ in section_subscriptions(cfg)}, "x")
         return servers(sb) == servers(read_json(P.run_config))
@@ -1306,6 +1308,7 @@ def run(*args, check=True, timeout=None):
 
 
 def build(cfg, force_subs=False, with_items=False, meta=None, now=None, asked=False):
+    from . import srcip
     from .generator import generate_all
     keys = ensure_keys(cfg)
     subs, warnings, changed = refresh_subscriptions(cfg, force_subs, strict=True, asked=asked)
@@ -1319,7 +1322,7 @@ def build(cfg, force_subs=False, with_items=False, meta=None, now=None, asked=Fa
         # first start there is nothing to keep, and the warning says what does not work yet.
         sb, gen_warnings, items = generate_all(cfg, keys, subs, clash_secret(), os.path.join(P.run, "cache.db"),
                                                None, rs_files, strict_lists=service_state() == "active", meta=meta,
-                                               now=now)
+                                               now=now, listed=srcip.listed_devices() if cfg["settings"].get("preserve_source_ip") else ())
     except ConfigError as exc:
         # 0.7.1: «Проверьте загрузку списков» cannot help when the way they are downloaded is not there yet
         via = isinstance(exc, ListMissing) and cfg["settings"].get("lists_via_section")

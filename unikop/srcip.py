@@ -9,6 +9,8 @@ Replies come back through the same tunnel: sing-box answers to the device addres
 accepts 0.0.0.0/0, so conntrack sees an ordinary routed flow.
 """
 import collections
+import ipaddress
+import json
 import os
 import time
 
@@ -42,6 +44,72 @@ def entry_interfaces(ports=None):
         if host in OUR_HOSTS and port.isdigit() and int(port) in ports:
             out[fields[0]] = int(port)
     return out
+
+
+LAN = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
+TUNNEL = ipaddress.ip_network("10.77.0.0/16")
+LISTED_MAX = 128  # each costs a step of that walk to a device that is not listed: with 256 of them its uploads halve
+REACHED_MAX = 1000
+
+
+def _device(text):
+    """Whether it is an address a device may have: private IPv4, not of our tunnel."""
+    try:
+        ip = ipaddress.IPv4Address(text)
+    except ValueError:
+        return False
+    return ip not in TUNNEL and any(ip in n for n in LAN)
+
+
+def _reached(found):
+    """All the devices something in the tunnel has ever connected to, `found` among them: the history forgets
+    in 6 hours, and at night nobody opens the NAS."""
+    path = os.path.join(core.P.run, "lan-reached.json")
+    try:
+        old = [ip for ip in core.read_json(path, []) if isinstance(ip, str)]
+    except (core.UnikopError, OSError, TypeError):
+        old = []
+    new = old + sorted(set(found) - set(old))
+    if new != old:
+        try:
+            core.write_atomic(path, json.dumps(new[-REACHED_MAX:]))
+        except OSError:
+            pass
+    return set(new)
+
+
+def listed_devices():
+    """0.8.1: the devices' addresses for the entry's own list (see "address" in generator.generate_all), with
+    «Сохранять IP устройств» on: the ones seen as sources in the tunnel, the latest first when there are too many.
+
+    The price: a connection through the tunnel TO a listed address is refused, the core takes it for one to itself.
+    So never a device that something in the tunnel has connected to, nor the gateway. Read when a config is built
+    anyway: a device that comes later is as slow beside a torrent as before 0.8.1, until the next build."""
+    try:
+        rows = [line.split() for line in (run("ip", "-4", "-o", "addr", "show").stdout or "").splitlines()]
+    except core.UnikopError:
+        rows = []
+    own = {r[3].split("/")[0] for r in rows if len(r) > 3}
+    if "127.0.0.1" not in own:
+        return []  # the gateway's own addresses are not known
+    try:
+        conns = core.clash("/connections").get("connections") or [] if core.service_state() == "active" else []
+    except core.UnikopError:
+        conns = []
+    reached = [(c.get("metadata") or {}).get("destinationIP") for c in conns if c.get("download")]  # it answered
+    seen = [ip for ip, _ in observed_sources(conns).most_common()]
+    try:  # the panel's process writes it every 5 minutes
+        hist = core.read_json(os.path.join(core.P.run, "history.json"), {})
+        clients, days = hist.get("clients") or {}, hist.get("days") or {}
+        reached += [host for c in clients.values() for host in c["hosts"]]
+        seen += sorted(clients, key=lambda ip: -clients[ip]["series"][-1][0])
+        for day in sorted(days, reverse=True)[:7]:
+            seen += sorted(days[day]["devices"], key=lambda ip: -sum(days[day]["devices"][ip]))
+    except (core.UnikopError, OSError, AttributeError, KeyError, IndexError, TypeError):
+        pass  # damaged: what the core has open will do
+    skip = own | _reached(ip for ip in reached if _device(ip))
+    listed = [ip for ip in dict.fromkeys(seen) if _device(ip) and ip not in skip][:LISTED_MAX]
+    return sorted(listed, key=ipaddress.IPv4Address)  # the same devices, the same config
 
 
 def _rules():

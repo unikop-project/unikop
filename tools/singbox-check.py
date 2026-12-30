@@ -25,7 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from unikop import core  # noqa: E402
-from unikop.generator import generate, subscription_key  # noqa: E402
+from unikop.generator import generate_all, subscription_key  # noqa: E402
 from unikop.wgkeys import keypair  # noqa: E402
 
 SS = "ss://YWVzLTI1Ni1nY206cGFzc3dvcmQ@de.example.com:8388#DE"
@@ -205,8 +205,9 @@ def main(argv=None):
             folder = os.path.join(core.P.run, "lists-" + name)
             os.makedirs(folder, exist_ok=True)
             files = rule_set_files(prefix, binary, cfg, folder)
-            sb, _ = generate(cfg, keys, subs, "secret", os.path.join(core.P.run, "cache.db"),
-                             rule_set_files=files, now=NOW)
+            # 0.8.1: as on a gateway with «Сохранять IP устройств»: the devices are known
+            sb, _, _ = generate_all(cfg, keys, subs, "secret", os.path.join(core.P.run, "cache.db"),
+                                    rule_set_files=files, now=NOW, listed=["192.168.0.20", "192.168.0.21"])
             path = os.path.join(core.P.run, "check-%s-%s.json" % (name, title))
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(sb, f, ensure_ascii=False, indent=1)

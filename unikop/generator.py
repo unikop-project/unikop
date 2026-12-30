@@ -829,7 +829,7 @@ def strip_notes(rules, meta):
 
 
 def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path="cache.db", log_level=None,
-                 rule_set_files=None, strict_lists=False, meta=None, now=None):
+                 rule_set_files=None, strict_lists=False, meta=None, now=None, listed=()):
     """generate() plus the sidecar items: [(tag, "awg" | "link", endpoint | link)] in port order.
 
     rule_set_files: {key: path} of downloaded rule-sets (see wanted_rule_sets); None = all present
@@ -837,7 +837,8 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
     strict_lists: a section that must not leak (it blocks, or it goes through a server with
     on_failure "block") but whose list was never downloaded refuses the whole config, so the running
     one stays. Without it (nothing runs yet) the section is left out with a warning that says so.
-    meta: a dict to receive what is not sing-box config: "formats" {member tag: «VLESS · REALITY · TCP»}."""
+    meta: a dict to receive what is not sing-box config: "formats" {member tag: «VLESS · REALITY · TCP»}.
+    listed: 0.8.1, what only the gateway knows: srcip.listed_devices()."""
     try:
         cfg = normalize(cfg)
     except ModelError as exc:
@@ -919,6 +920,11 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         if not [x for x in settings.get("dns_servers") or [] if str(x).strip()]:
             b.warnings.append(tr("DNS через sing-box без своих DNS-серверов: запросы всё равно уходят резолверу "
                                  "роутера, а через него провайдеру. Укажите DNS-сервер (например, https://1.1.1.1/dns-query)."))
+    if listed:
+        # 0.8.1: a DNS server at home may be a listed device, and what is sent to it comes as 127.0.0.1 (see
+        # "address" of the entries): answered here, as any DNS from a device, and not refused with the rest
+        rules.append({"inbound": [inbound_tag(e["id"]) for e in entries], "ip_cidr": ["127.0.0.1/32"], "port": 53,
+                      "action": "hijack-dns", "_note": {"kind": "dns"}})
     rules += [{"ip_cidr": GATEWAY_ONLY, "action": "reject", "_note": {"kind": "gateway"}}, {"action": "sniff"},
               {"protocol": "dns", "action": "hijack-dns", "_note": {"kind": "dns"}}]
     excluded = parse_devices(settings.get("excluded_devices"))
@@ -1087,8 +1093,9 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             "type": "wireguard", "tag": inbound_tag(e["id"]), "system": False, "mtu": int(e.get("mtu", WG_MTU)),
             # 0.8.1: the core looks the source of every packet up here, and one it does not find costs a walk
             # over all the addresses it has open: with a torrent's hundreds of peers the whole entry was 3-20
-            # times slower. remote is the source after UniFi's NAT; local stays the last one: the core dials from that.
-            "address": [remote, local], "private_key": k["server_private"],
+            # times slower. remote is the source after UniFi's NAT; without it (preserve_source_ip) the devices'
+            # own addresses are, hence listed. local stays the last one: the core dials from that.
+            "address": ["%s/32" % ip for ip in listed] + [remote, local], "private_key": k["server_private"],
             "listen_port": e["port"], "peers": [{"public_key": k["client_public"], "allowed_ips": ["0.0.0.0/0"]}],
         })
 
