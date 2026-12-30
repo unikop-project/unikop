@@ -478,6 +478,10 @@ def logs_text(masks=None):
     r = logs.read(None, "info", LOG_LINES)
     rows = ["%s [%s] %s: %s" % (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(e["ts"])), e["source"], e["level"], e["text"])
             for e in r.get("entries") or []]
+    p = r.get("peers")
+    if p:  # 0.8.1: said, or a reader takes the log for whole
+        rows.insert(0, tr("(не вошли строки о попытках торрентов, на которые никто не ответил: %s, с %s)") % (
+            (tr("не меньше %d") if p["more"] else "%d") % p["lines"], time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(p["since"]))))
     if r.get("error"):
         rows.insert(0, r["error"])
     return text(known("\n".join(rows), masks)) + "\n"

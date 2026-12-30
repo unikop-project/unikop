@@ -359,14 +359,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send(200, {"cleared_at": ts, "closed_open": closed_open})
 
     def h_get_logs(self, rest):
-        """GET /api/logs?source=core&source=maint&level=warning&lines=300: the units' journald entries."""
+        """GET /api/logs?source=core&source=maint&level=warning&lines=300: the units' journald entries.
+        0.8.1: &find=203.0.113.7: with the lines of this address, whatever it is (see logs.read)."""
         from . import logs
         q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
         try:
             lines = int((q.get("lines") or ["300"])[0])
         except ValueError:
             raise UnikopError(tr("lines: нужно число"))
-        self.send(200, logs.read(q.get("source"), (q.get("level") or ["info"])[0], lines))
+        hist = getattr(self.server, "history", None)
+        needed = {"%s:%s" % (e["host"], e["port"]) for e in (hist.connlog()["errors"] if hist else ()) if e.get("lone")}
+        self.send(200, logs.read(q.get("source"), (q.get("level") or ["info"])[0], lines, (q.get("find") or [""])[0].strip(), needed))
 
     def h_post_srcip(self, rest):
         """POST /api/srcip/check {"wait": 20}: whether the devices' own addresses reach sing-box (see srcip.check)."""

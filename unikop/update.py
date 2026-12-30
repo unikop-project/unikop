@@ -298,7 +298,7 @@ def maint(now=None):
     now = now if now is not None else time.time()
     info = cached() or {}
     age = now - float(info.get("checked_at") or 0)
-    if info and age < (RETRY_AFTER if info.get("error") else CHECK_EVERY):
+    if info and 0 <= age < (RETRY_AFTER if info.get("error") else CHECK_EVERY):  # 0.8.1: not one made by a clock that ran ahead
         return None
     info = check(now)
     if info.get("newer") and not info.get("error"):

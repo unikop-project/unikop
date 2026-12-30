@@ -397,6 +397,12 @@ class History:
         try:
             self.record_traffic(core.clash("/connections").get("connections") or [])
         except core.UnikopError:
+            if core.service_state() == "active":
+                # 0.8.1: one late answer closed every open connection, to list each again when it did end. The next answer
+                # tells which are gone: a restarted core has other ids. The speeds of the last one are not of now
+                with self.lock:
+                    self.live = {}
+                return
             with self.lock:  # service down: start over without counting old bytes
                 self.conn_seen, self.live = None, {}
                 now = int(time.time())
@@ -483,6 +489,33 @@ class History:
     # the address itself did not answer. Another one after «dial» is the server's: that failure is never a peer's.
     RE_ITSELF = re.compile(r"\bconnection to (\S+) using outbound/[\w-]+\[.+?\]: (?:dial|connect) (?:tcp|udp)\d? \1: ")
     RE_WHY = re.compile(r"\busing outbound/[\w-]+\[.+?\]: (.+)")
+
+    # 0.8.1: of these the ones _lone() is true of, straight out: for «Логи», where journalctl looks for them itself (PCRE)
+    PEER_LINE = (r"\bconnection to ((?!0\.|10\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|127\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.|"
+                 r"192\.(?:0|168)\.|198\.(?:1[89]|51\.100)\.|203\.0\.113\.|2[45]\d\.)[\d.]+:(?!(?:\d{1,3}|10[01]\d|102[0-3]|%s) )\d+) "
+                 r"using outbound/direct\[.+?\]: (?:dial|connect) (?:tcp|udp)\d? \1: " % "|".join(map(str, sorted(SERVICE_PORTS))))
+    RE_PEER_LINE = re.compile(PEER_LINE)
+
+    @classmethod
+    def peer_lines(cls, lines, needed=()):
+        """0.8.1: which of the core's lines [(time, text)], oldest first, are a torrent's attempts at silent addresses: their
+        numbers, by the rule of _silent. Only those that went straight out: through a server it may be the server that
+        failed. The lines do not say whose they are; needed: the addresses that the journal, which knows, has kept."""
+        h, got, read = cls(), [], 0
+        for n, (ts, text) in enumerate(lines):
+            m = cls.RE_PEER_LINE.search(text)
+            if not m or m.group(1) in needed:
+                continue
+            if not 0 <= ts - read < 10:
+                h._forget_peers(ts)
+                read = ts
+            host, _, port = m.group(1).partition(":")
+            if not h._silent("direct", host, port, "", ts):
+                h.errors = h.errors[1 - KEEP_ERRORS:] + [{"host": host, "port": port, "source": "", "ts": ts, "lone": True, "outbound": "direct"}]
+            a = h.peers["direct"]["addr"][m.group(1)]
+            a["insists"] = a.get("insists") or cls._insists(a, ts)
+            got.append((n, a))
+        return {n for n, a in got if a["peer"] and not a["insists"]}
 
     def _itself(self, text):
         return self.RE_ITSELF.search(text) is not None

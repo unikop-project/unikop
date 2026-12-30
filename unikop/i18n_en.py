@@ -1015,6 +1015,8 @@ EN = {
     "%s (секции больше нет)": "%s (section no longer exists)",
     "Секреты из него убраны, сайтов, которые открывают устройства, в нём нет.": "Secrets are taken out; the sites your devices open are not in it.",
     "Секреты из него убраны, сайты, которые открывают устройства, остаются — просмотрите logs.txt и runtime.json перед публикацией.": "Secrets are taken out; the sites your devices open stay in — look through logs.txt and runtime.json before posting.",
+    "(не вошли строки о попытках торрентов, на которые никто не ответил: %s, с %s)": "(left out: the lines about a torrent's attempts that nobody answered: %s, since %s)",
+    "не меньше %d": "at least %d",
     "%s не заменён: не удалось сохранить его копию — %s": "%s was not replaced: its copy could not be saved — %s",
     "Не сохранено: файл настроек на роутере не читается, и запись стёрла бы его. Обновите страницу панели: она предложит, что делать. %s": "Not saved: the settings file on the router cannot be read, and saving would wipe it. Reload the panel's page: it says what to do. %s",
     "ядро уже скачивается — подождите, пока оно установится": "the core is already downloading — wait until it is installed",

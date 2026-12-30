@@ -797,15 +797,16 @@ def _error_path(key):
     return sub_path(key)[:-4] + ".err"
 
 
-def _note_sub_error(key, reason):
+def _note_sub_error(key, reason, unreached=False):
     """The last failed download of a subscription, kept on the router: the panel shows it after a
-    reload and on another device, and a list that stopped updating days ago does not look fine."""
+    reload and on another device, and a list that stopped updating days ago does not look fine.
+    unreached (0.8.1): the provider said nothing: it may have been the internet that was gone (notify.facts)."""
     if reason is None:
         if os.path.exists(_error_path(key)):
             os.unlink(_error_path(key))
         return
     # kept in Russian, shown in the language of whoever reads it (0.4.6)
-    write_atomic(_error_path(key), json.dumps({"error": i18n.to_russian(reason), "at": int(time.time())}, ensure_ascii=False))
+    write_atomic(_error_path(key), json.dumps({"error": i18n.to_russian(reason), "at": int(time.time()), "unreached": unreached}, ensure_ascii=False))
 
 
 def _meta_path(key):
@@ -985,7 +986,7 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False,
                 skipped = isinstance(exc, Skipped)
                 if not skipped:
                     _note_failure("sub:%s:%s" % (key, fp))
-                    _note_sub_error(key, fetch_reason(exc))
+                    _note_sub_error(key, fetch_reason(exc), isinstance(exc, OSError) and not isinstance(exc, urllib.error.HTTPError))
                 moved = moved and not _take_former(key, conn)
                 if moved:
                     refused.append(tr("подписка %s: новый адрес не скачался (%s); серверы прежнего адреса "
@@ -1065,7 +1066,7 @@ def subscription_info(cfg):
             info[key] = {"nodes": 0, "updated": None, "stale": False}
         err = _sub_error(key)
         if err:
-            info[key].update(error=err["error"], error_at=err.get("at"))
+            info[key].update(error=err["error"], error_at=err.get("at"), unreached=bool(err.get("unreached")))
         meta = _sub_meta(key)
         if meta:
             info[key].update(userinfo=meta["userinfo"], userinfo_at=meta.get("at"))

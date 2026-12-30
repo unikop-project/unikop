@@ -10,10 +10,12 @@ if (!S.logs) S.logs = { data: null, source: "", level: "info", q: "", paused: fa
 
 // 0.5.0: only the last request asked counts: a slow answer for «sing-box» arrived after «Панель» was
 // picked and its records stood under the other service's name until the next refresh.
-let logsSeq = 0, logsPending = 0;
+let logsSeq = 0, logsPending = 0, logsFindTimer = 0;
+// 0.8.1: the router leaves out the lines of a torrent's silent addresses, but for the one asked for: 203.0.113 or more of it
+const logsFind = () => (/^\d+\.\d+\.[\d.:]*$/.exec(S.logs.q.trim()) || [""])[0];
 async function loadLogs() {
-  const L = S.logs, seq = ++logsSeq;
-  const qs = "level=" + L.level + "&lines=500" + (L.source ? "&source=" + L.source : "");
+  const L = S.logs, seq = ++logsSeq, find = L.find = logsFind();
+  const qs = "level=" + L.level + "&lines=500" + (L.source ? "&source=" + L.source : "") + (find ? "&find=" + find : "");
   let data;
   logsPending++;
   try { data = await api("logs?" + qs); } catch (e) { data = { error: e.message, entries: [] }; }
@@ -32,7 +34,7 @@ function logsPoll() {
     const was = logsKey(S.logs.data);
     loadLogs().then(() => {
       if (S.page !== "logs") return;
-      if (logsKey(S.logs.data) === was) { const n = $("logs-count"); if (n) n.textContent = logCount(); return; }
+      if (logsKey(S.logs.data) === was) { const n = $("logs-count"); if (n) n.textContent = logCount(); paintLogPeers(); return; }
       paintLogs();
     }).finally(() => { inFlight = false; });
   }, 5000);
@@ -77,6 +79,18 @@ function logItems(rows, kept) {
     return li;
   });
 }
+// 0.8.1: a torrent's attempts that nobody answers, up to 50 lines a second: they were the whole list, whatever had failed
+function logPeers() {
+  const p = S.logs.data && !S.logs.data.error && S.logs.data.peers;
+  if (!p) return "";
+  const many = p.more && LANG !== "en" ? plural(p.lines, "строки", "строк", "строк") : plural(p.lines, "строка", "строки", "строк");
+  return T("Попытки торрентов, на которые никто не ответил, здесь не показаны: ") + (p.more ? T("не меньше ") : "") + many + T(", с ") + logTime(p.since)
+    + T(". Их видно при поиске по адресу и на уровне «Всё и отладка».");
+}
+function paintLogPeers() {
+  const el = $("logs-peers");
+  if (el) { el.textContent = logPeers(); el.hidden = !el.textContent; }
+}
 function logLines() {
   const L = S.logs, d = L.data;
   if (!d) return [h("div", { class: "loading" }, T("Загрузка…"))];
@@ -117,6 +131,7 @@ function paintLogs() {
   if (S.logs.stale) body.setAttribute("aria-busy", "true"); else body.removeAttribute("aria-busy");
   const n = $("logs-count");
   if (n) n.textContent = logCount();
+  paintLogPeers();
   const mark = seenAt.find(([li]) => li.isConnected);
   if (!mark) { if (inBox && !reading) body.scrollTop = 0; return; }
   const moved = mark[0].getBoundingClientRect().top - mark[1];
@@ -134,7 +149,7 @@ function logCount() {
 function downloadLogs() {
   const d = S.logs.data;
   if (!d || !d.entries) return;
-  const text = d.entries.map((e) => new Date(e.ts * 1000).toISOString() + " " + e.source + " " + e.level + " " + e.text).join("\n") + "\n";
+  const text = (logPeers() ? logPeers() + "\n" : "") + d.entries.map((e) => new Date(e.ts * 1000).toISOString() + " " + e.source + " " + e.level + " " + e.text).join("\n") + "\n";
   const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: "unikop-" + (S.version || "") + "-logs.txt" });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -163,7 +178,10 @@ VIEWS.logs = () => {
   const levelSel = select(L.level, LOG_LEVELS.map(([v, t]) => ({ v, t: T(t) })), { id: "log-level", "data-focus-key": "log-level", onchange: (e) => { L.level = e.target.value; reload(); focusKey("log-level"); } });
   const level = h("span", { class: "log-level" }, h("label", { for: "log-level", class: "muted" }, T("Уровень:")), levelSel);
   const search = h("input", { type: "search", value: L.q, placeholder: T("Поиск по тексту"), "aria-label": T("Поиск по тексту"), "data-focus-key": "log-q",
-    oninput: (e) => { L.q = e.target.value; paintLogs(); } });
+    oninput: (e) => {
+      L.q = e.target.value; paintLogs(); clearTimeout(logsFindTimer);
+      if (logsFind() !== (L.find || "") && L.data && (L.find || L.data.peers)) logsFindTimer = setTimeout(() => loadLogs().then(() => S.page === "logs" && paintLogs()), 400);
+    } });
   const tools = h("div", { class: "toolbar wrap log-acts" },
     h("button", { class: "btn", type: "button", "data-focus-key": "log-pause", onclick: () => { L.paused = !L.paused; if (!L.paused) loadLogs().then(paintLogs); render(); } }, L.paused ? T("Продолжить") : T("Пауза")),
     // the list refreshes itself every few seconds; by hand only while paused
@@ -189,6 +207,7 @@ VIEWS.logs = () => {
   return [
     card(T("Логи служб"), h("span", { id: "logs-count" }, logCount()), null, h("div", { class: "card-body" },
       h("div", { class: "log-tools" }, src, srcSel, level, search), tools, ask, quiet,
+      h("p", { id: "logs-peers", class: "hint muted", hidden: !logPeers() }, logPeers()),
       h("div", { id: "logs-body", class: "logs-body" + (L.stale ? " stale" : ""), "aria-busy": L.stale ? "true" : null, "aria-live": "off", tabindex: "0", role: "region", "aria-label": T("Записи логов") }, logLines()))),
     h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ". ",
       T("Для отчёта об ошибке — диагностический архив в карточке"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings/system"); focusSoon("diag"); } }, T("Сообщить об ошибке")), ".")];

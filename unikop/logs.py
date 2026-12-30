@@ -12,6 +12,7 @@ import re
 import time
 
 from . import core
+from .history import PEER_WINDOW, History
 from .i18n import tr, translate_line
 
 # panel id -> systemd unit
@@ -113,21 +114,41 @@ def parse_entry(raw):
     return {"ts": round(ts, 3), "source": source, "level": level, "text": text[:2000]}
 
 
-def read(sources=None, level="info", lines=300):
-    """The last `lines` entries at `level` or worse from the given sources, oldest first."""
+def _scan(args, since):
+    """(journalctl's answer, lines in it, the entries after since, oldest first)"""
+    p = core.run(*args, check=False, timeout=15)
+    got, entries = p.stdout.splitlines(), []
+    for line in got:
+        try:
+            e = parse_entry(json.loads(line))
+        except ValueError:
+            continue
+        if e and not (since and e["ts"] <= since):
+            entries.append(e)
+    if entries and entries[0]["ts"] > entries[-1]["ts"]:
+        entries.reverse()
+    return p, len(got), entries
+
+
+def read(sources=None, level="info", lines=300, find="", needed=()):
+    """The last `lines` entries at `level` or worse from the given sources, oldest first.
+
+    0.8.1: "peers" {"lines", "since", "more"}: how many lines of a torrent's silent addresses were left out, and since
+    when; "more": those were counted only in the last part of that time. At 50 a second they were all there was to read:
+    a server that failed two minutes ago was in no list. Never left out: at the level «Всё и отладка», with the address
+    `find`, of the addresses `needed` (those the journal of «Трафик» has kept)."""
     sources = [s for s in (sources or SOURCES) if s in SOURCES] or list(SOURCES)
     if level not in LEVELS:
         raise core.UnikopError(tr("уровень: один из %s") % ", ".join(LEVELS))
     lines = max(1, min(MAX_LINES, int(lines)))
     since = cleared_at()
-    out = {"entries": [], "cleared_at": since, "sources": sources, "level": level}
+    out = {"entries": [], "cleared_at": since, "sources": sources, "level": level, "peers": None}
     args = ["journalctl", "--no-pager", "-o", "json", "-n", str(SCAN_LINES)]
     for s in sources:
         args += ["-u", SOURCES[s]]
-    if since:
-        args += ["--since", "@%d" % int(since)]
     try:
-        p = core.run(*args, check=False, timeout=15)
+        # 0.8.1: --reverse: of the lines since a moment journalctl of Debian 11 gives the first ones, not the last
+        p, got, entries = _scan(args + (["--reverse", "--since", "@%d" % int(since)] if since else []), since)
     except Exception as exc:  # no journalctl here, or it hung
         out["error"] = tr("journalctl недоступен: %s") % exc
         return out
@@ -135,15 +156,28 @@ def read(sources=None, level="info", lines=300):
         out["error"] = tr("journalctl завершился с ошибкой %s") % p.returncode
         return out
     worst = LEVELS.index(level)
-    entries = []
-    for line in p.stdout.splitlines():
+
+    def shown(some):
+        return [e for e in some if LEVELS.index(e["level"]) <= worst]
+    said = [e for e in entries if e["source"] == "core"] if level != "debug" else []
+    peers = {id(said[n]) for n in History.peer_lines([(e["ts"], e["text"]) for e in said], needed) if not (find and find in said[n]["text"])}
+    left, back = [e["ts"] for e in said if id(e) in peers], None
+    first, last = (entries[0]["ts"], entries[-1]["ts"]) if entries else (0, 0)
+    entries = shown(e for e in entries if id(e) not in peers)
+    start = max(since or 0, last - PEER_WINDOW)
+    if got >= SCAN_LINES and len(left) > got // 2 and len(entries) < lines and start < first:
+        # They filled the scan: once more past them, to where the journal of «Трафик» looks back
+        want = "|".join(re.escape(x) for x in [*needed, find] if x)
         try:
-            e = parse_entry(json.loads(line))
-        except ValueError:
-            continue
-        if e is None or LEVELS.index(e["level"]) > worst or (since and e["ts"] <= since):
-            continue
-        entries.append(e)
+            p, got, older = _scan(args + ["--reverse", "--since", "@%d" % start, "--until", "@%d" % (first + 1), "--case-sensitive=yes",
+                                          "--grep", "^(?!.*%s)%s" % (History.PEER_LINE, want and "|" + want)], start)
+            if p.returncode == 0 or not p.stderr.strip():  # 1 without a word: nothing found
+                back = older[0]["ts"] if older and got >= SCAN_LINES else start
+                entries = shown(e for e in older if e["ts"] < first) + entries
+        except Exception:  # slow. As with a journalctl that has no --grep: what the first scan holds
+            pass
+    if left:
+        out["peers"] = {"lines": len(left), "since": back or left[0], "more": back is not None}
     out["entries"] = entries[-lines:]
     # unikop's own lines are written in the language of the moment they were written: shown in the panel's.
     for e in out["entries"]:

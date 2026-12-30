@@ -594,9 +594,14 @@ def facts(now=None):
         subs = core.subscription_info(saved_config())
     except (UnikopError, OSError, ValueError):
         subs = {}
+    unsent = _read_state().get("unsent_at") or 0
     for key, i in subs.items():
         name = key.split("/", 1)[-1]
-        if i.get("error"):
+        if i.get("unreached") and (i.get("error_at") or 0) <= unsent <= now:
+            # 0.8.1: Telegram could not be reached after it either: the internet was gone, and the first words after an
+            # outage blamed a provider that was fine. Its next try tells: 5 minutes to an hour later
+            out["sub:" + key] = ("starting", None)
+        elif i.get("error"):
             out["sub:" + key] = ("failed", tr("подписка «%s» не скачалась: %s") % (name, str(i["error"])[:200]))
         ui = i.get("userinfo") or {}
         total, used, expire = ui.get("total") or 0, ui.get("used") or 0, ui.get("expire") or 0
@@ -659,6 +664,10 @@ def tick(now=None, send_fn=None):
             log = []  # the counter starts again when the unit is reset
         st["restart_log"] = (log + [[int(now), n]])[-40:]
     looked = st.get("looked_at") or now
+    if str(st.get("summary_week") or "") > _week_key(now):
+        # 0.8.1: noted by a clock that ran ahead: no summary came until that week. On a Monday before SUMMARY_HOUR it is
+        # the week before: this one's is still to come
+        st["summary_week"] = _week_key(now - SUMMARY_HOUR * 3600)
     ended = _note_outages(st, now)
     _note_quota(st, now)
     _write_state(st)
@@ -724,6 +733,8 @@ def tick(now=None, send_fn=None):
         if kind in ("server", "dns") and key not in cur and \
                 (not active or (tag in watched or tag in {targets.get(x) for x in resting} if kind == "server" else
                                 bool(core.run_dns_port()))):
+            new_seen[key] = value
+        elif kind == "sub" and key in cur and cur[key][0] == "starting":  # 0.8.1: told already: not again after its next try
             new_seen[key] = value
         # 0.8.0: said once: a section off by its schedule comes back tomorrow with the same news
         elif kind in SECTION and (cur[key][0] == "starting" if key in cur else not sure or tag in resting or
@@ -821,6 +832,8 @@ def tick(now=None, send_fn=None):
               ends={k: v for k, v in new_seen.items() if v in OVER or v in OVER.values()})
     if not paused:  # or the pause goes on, and what the panel says of it
         st["error"] = error
+    if paused or error:
+        st["unsent_at"] = int(now)
     if error:
         st["fails"] = n = min(int(st.get("fails") or 0) + 1, 6)
         st["retry_at"] = int(now) + 60 * 2 ** (n - 1)  # 1, 2, 4 … 32 minutes
