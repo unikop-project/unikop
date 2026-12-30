@@ -77,10 +77,16 @@ def set_root(root):
 def write_atomic(path, text, mode=0o600):
     """Text or bytes. On any failure (a full /data) the temporary file goes, the old file stays."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    # 0.8.1: ext4 has the contents on the disk before a rename over an existing file, but not before one that
+    # makes a new file: after a power cut in the next half a minute it was there and empty.
+    new = not os.path.exists(path)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-")
     try:
         with (os.fdopen(fd, "wb") if isinstance(text, bytes) else os.fdopen(fd, "w", encoding="utf-8")) as f:
             f.write(text)
+            if new:
+                f.flush()
+                os.fsync(f.fileno())
         os.chmod(tmp, mode)
         os.replace(tmp, path)
     except BaseException:
@@ -194,7 +200,7 @@ def ensure_keys(cfg, log=None):
 
 
 def clash_secret():
-    if not os.path.exists(P.secret):
+    if not os.path.exists(P.secret) or not os.path.getsize(P.secret):  # 0.8.1: empty after a power cut
         write_atomic(P.secret, secrets.token_urlsafe(24))
     with open(P.secret) as f:
         return f.read().strip()
@@ -203,6 +209,12 @@ def clash_secret():
 def init(log=print):
     for d in (P.root, P.subs, P.run):
         os.makedirs(d, mode=0o700, exist_ok=True)
+    if not os.path.exists(applied_path()) and not os.path.exists(P.config + ".prev"):
+        # 0.8.1: a power cut right after the first install left them empty, and the installer refused to run
+        # again. Only while nothing has been set up yet: later there is something to save them from.
+        for path in (P.config, P.keys):
+            if os.path.exists(path) and not os.path.getsize(path):
+                os.unlink(path)
     if not os.path.exists(P.config):
         # The config says which core it is built for: the one bin/core points at (install.sh set it).
         cfg = dict(DEFAULT_CONFIG, core=current_core() or DEFAULT_CORE)
@@ -1715,9 +1727,8 @@ SNAPSHOTS_KEEP = 10
 def save_snapshot(cfg, now=None, draft=False):
     """draft: edits that were saved and never ran (0.7.0): kept to be opened, not to be gone back to."""
     now = int(now if now is not None else time.time())
-    sid = str(now)
-    while os.path.exists(os.path.join(P.snapshots, sid + ".json")):
-        sid = str(int(sid) + 1)
+    # 0.8.1: always the newest: with the clock behind the others the one just taken was the first to be deleted
+    sid = str(max([now] + [int(x) + 1 for x in list_snapshot_ids()[:1]]))
     write_atomic(os.path.join(P.snapshots, sid + ".json"), json.dumps(dict({"at": now, "config": cfg}, **({"draft": True} if draft else {})), ensure_ascii=False))
     for old in list_snapshot_ids()[SNAPSHOTS_KEEP:]:
         try:
@@ -3171,6 +3182,8 @@ def install_core(name, fetch=None, log=print, keep_if_refused=False):
     try:
         with open(tmp, "wb") as f:  # up to ~120 MB: never leave a half-written one on a full /data
             f.write(binary)
+            f.flush()
+            os.fsync(f.fileno())  # 0.8.1: nor an empty one after a power cut (see write_atomic)
         os.chmod(tmp, 0o755)
         p = run(tmp, "version", check=False)
         if p.returncode != 0:
@@ -3206,11 +3219,19 @@ def prune_cores(log=print):
     return gone
 
 
+def core_runs(name):
+    """0.8.1: whether the core's file is there and starts: one emptied by a power cut passed for an installed one."""
+    try:
+        return os.access(core_path(name), os.X_OK) and run(core_path(name), "version", check=False, timeout=20).returncode == 0
+    except (UnikopError, OSError):
+        return False
+
+
 def installed_version(name):
     """The version the core's binary reports, or None (missing, does not run)."""
     try:
         p = run(core_path(name), "version", check=False, timeout=20)
-    except UnikopError:
+    except (UnikopError, OSError):  # 0.8.1: an empty file: «Exec format error»
         return None
     first = (p.stdout or "").splitlines()[:1]
     parts = first[0].split() if first and p.returncode == 0 else []
@@ -3257,7 +3278,7 @@ def use_core(name, log=print, force=False):
         raise UnikopError(tr("ядро: %s") % ", ".join(CORES))
     if name == "forkop" and not force:
         raise UnikopError(tr(FORKOP_MAIN_BLOCKED))
-    if not os.access(core_path(name), os.X_OK):
+    if not core_runs(name):
         install_core(name, log=log)
     from . import system
     with locked():  # 0.7.1: the way back puts config.json back too: not over what somebody else saved meanwhile

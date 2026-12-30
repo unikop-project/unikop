@@ -296,7 +296,8 @@ def cmd_boot(args):
         except UnikopError as exc:
             warn_all([str(exc)])
         try:
-            warn_all(core.apply(log=print)["warnings"])
+            # 0.8.1: what ran before, as the timer does: config.json may hold edits nobody has applied
+            warn_all(core.apply(log=print, cfg=core.applied_config())["warnings"])
         except Exception as exc:  # whatever went wrong, the previous config must come up
             print(tr("предупреждение: пересборка не удалась (%s) — запускаю прежний конфиг") % exc)
             start_previous()

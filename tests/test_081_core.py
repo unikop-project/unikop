@@ -376,6 +376,103 @@ class BadAddress(Web):
         self.assertEqual((self.runs(), core.lists_status()["items"][0]["url"]), (["new.example"], bad))
 
 
+class PowerCut(Router):
+    def test_the_pauses_file_is_empty(self):
+        self.save(config())
+        open(core._retry_path(), "w").close()
+        self.web[A] = link("new.example")
+        self.age()
+        self.assertNotIn("ERR", self.maint())
+        self.assertEqual(self.runs(), ["new.example"])
+        for text in ("", "[]", '{"x": 1}'):
+            with open(core._retry_path(), "w") as f:
+                f.write(text)
+            self.assertEqual(core._retry_wait("x"), 0)
+
+    def test_a_new_file_is_on_the_disk_before_its_name(self):
+        did = []
+        real = os.replace
+        path = os.path.join(core.P.root, "new.json")
+        with mock.patch.object(os, "fsync", lambda fd: did.append("sync")), \
+                mock.patch.object(os, "replace", lambda a, b: did.append("name") or real(a, b)):
+            core.write_atomic(path, "one")
+            core.write_atomic(path, "two")  # the file system sees to it by itself, and the timer writes a lot
+        self.assertEqual(did, ["sync", "name", "name"])
+
+    def test_an_empty_core_is_installed_again(self):
+        core.write_atomic(core.core_path("sing-box"), "", 0o755)
+        real, installed = subprocess.run, []
+        self.patch((core, "run", lambda *a, **k: mock.Mock(returncode=real(list(a)[:2], capture_output=True).returncode, stdout="")
+                    if a[0].startswith(core.P.bin) else mock.Mock(returncode=0, stdout="")),
+                   (core, "install_core", lambda name, **k: installed.append(name)))
+        self.save(config())
+        self.assertIsNone(core.installed_version("sing-box"))
+        core.use_core("sing-box", log=lambda *_: None)
+        self.assertEqual(installed, ["sing-box"])
+
+    def test_a_first_install_begins_again(self):
+        core.set_root(os.path.join(self.tmp.name, "first"))
+        os.makedirs(core.P.root)
+        for path in (core.P.config, core.P.keys, core.P.secret):
+            open(path, "w").close()
+        core.init(log=lambda *_: None)
+        self.assertEqual([e["id"] for e in core.load_config()["entries"]], ["main"])
+        self.assertTrue(core.read_json(core.P.keys)["main"] and core.clash_secret())
+        # later on an empty config.json is not taken for a new install: there is a copy of the one before
+        with open(core.P.config + ".prev", "w") as f:
+            f.write("{}")
+        open(core.P.config, "w").close()
+        with self.assertRaises(core.UnikopError):
+            core.init(log=lambda *_: None)
+
+
+class Fsync(alone(test_071_platform.CoreUpdate)):
+    def test_the_core_is_on_the_disk_before_its_name(self):
+        did = []
+        with mock.patch.object(os, "fsync", lambda fd: did.append(os.readlink("/proc/self/fd/%d" % fd))):
+            self.ensure()
+        self.assertEqual(did, [core.core_path("extended") + ".new"])
+
+
+class WrongClock(Router):
+    def setUp(self):
+        super().setUp()
+        self.now = time.time()
+        self.patch((core.time, "time", lambda: self.now))
+        self.save(config())
+
+    def test_the_snapshot_just_taken_stays(self):
+        for i in range(12):
+            self.now += 60
+            self.save(config(settings={"log_level": ("info", "warn")[i % 2]}))
+        self.now -= 86400
+        sid = self.save(config(settings={"log_level": "error"}))["snapshot"]
+        self.assertEqual(core.list_snapshot_ids()[0], sid)
+        self.assertEqual(core.snapshot(sid)["settings"]["log_level"], "warn")
+        self.assertEqual(core.snapshots()[0]["at"], int(self.now))
+        self.assertEqual(len(core.list_snapshot_ids()), core.SNAPSHOTS_KEEP)
+
+    def test_a_failure_noted_ahead_of_time(self):
+        self.now += 30 * 86400
+        core._retry_note("x", True)
+        self.assertGreater(core._retry_wait("x"), 0)
+        self.now -= 30 * 86400
+        self.assertEqual(core._retry_wait("x"), 0)
+
+    def test_files_from_the_future(self):
+        self.age(-48)
+        self.asked.clear()
+        core.refresh_subscriptions(core.applied_config())
+        self.assertEqual(self.asked, [A])
+        cfg = core.validate(lists(ONE))[0]
+        got = []
+        fetch = lambda url: got.append(url) or SRS  # noqa: E731
+        path = core.refresh_rule_sets(cfg, fetch=fetch)[0][key(ONE)]
+        os.utime(path, (self.now + 86400,) * 2)
+        core.refresh_rule_sets(cfg, fetch=fetch)
+        self.assertEqual(got, [ONE, ONE])
+
+
 class DeadDns(Checked):
     def test_the_timers_own_way_out_is_no_recovery(self):
         after = {"gateway": True, "core": True, "dns": False}
@@ -416,6 +513,34 @@ class English(Checked):
             self.assertTrue(catalog.title(lid).startswith(item["title"]))
             i18n.set_language("en")
             self.assertNotRegex(catalog.title(lid), "[а-яё]")
+
+
+class Boot(Router):
+    def test_edits_nobody_applied_stay_edits(self):
+        self.patch((system, "install_units", lambda: None))
+        self.save(config())
+        self.web["https://b.example/s"] = link("edited.example")
+        core.save_config(config("https://b.example/s"))
+        self.assertTrue(core.config_pending())
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli.cmd_boot(None)
+        self.assertEqual((self.runs(), core.config_pending()), (["old.example"], True))
+
+
+class Install(alone(test_071_platform.Install)):
+    def test_the_disk_before_the_names(self):
+        """`sync` notes what is there at its moment."""
+        for sh in self.each():
+            with open(os.path.join(self.dir, "fakebin", "sync"), "w") as f:
+                f.write('#!/bin/sh\necho "sync: $(cd "%s" && ls -d app* config.json 2>/dev/null | tr "\\n" " ")" >> "%s/calls"\n'
+                        % (self.root, self.root))
+            os.chmod(f.name, 0o755)
+            self.assertEqual(self.install("1.0.0", sh), 0, self.out)
+            self.assertEqual(self.install("2.0.0", sh), 0, self.out)
+            self.assertEqual([c.rstrip() for c in self.calls if c.startswith("sync")],
+                             ["sync: app app.new config.json", "sync: app app.prev config.json"])
+            self.assertLess(self.calls.index("app init"), len(self.calls) - 1 - self.calls[::-1].index(
+                next(c for c in self.calls[::-1] if c.startswith("sync"))))
 
 
 class Archive(unittest.TestCase):

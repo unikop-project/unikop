@@ -228,6 +228,9 @@ if diff -r -x __pycache__ "$APP" "$APP.new" >/dev/null 2>&1; then
     # 0.7.1: the same code once more: app.prev keeps the version that was here before it
     rm -rf "$APP.new"
 else
+    # 0.8.1: the new files on the disk before the folder takes its place: a power cut within half a minute left
+    # every one of them empty, and nothing could start.
+    sync
     # The version from before stays as app.prev: the panel's «Вернуть предыдущую версию» goes back to it.
     rm -rf "$APP.prev"
     [ -d "$APP" ] && mv "$APP" "$APP.prev"
@@ -237,6 +240,7 @@ fi
 # --- units, config, keys ----------------------------------------------------
 "$APP/bin/unikop" install-units
 "$APP/bin/unikop" init
+sync  # 0.8.1: and the units, the config and the keys, when they are new
 [ "$LANG_GIVEN" = 1 ] && "$APP/bin/unikop" language "$UNIKOP_LANG"
 # An update: the running panel API still has the old code loaded; give it the new one.
 systemctl try-restart unikop-api.service >/dev/null 2>&1 || true
