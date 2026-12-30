@@ -51,7 +51,7 @@ function tunnelOf(id) {
   if (!e) return { state: "unsaved" };
   if (!st.tunnels_known) return { state: "unknown", e };
   if (!e.iface) return { state: "none", e };
-  const fresh = e.handshake && Date.now() / 1000 - e.handshake < HANDSHAKE_FRESH;
+  const fresh = e.handshake && nowSec() - e.handshake < HANDSHAKE_FRESH;
   return { state: fresh ? "up" : "idle", e, iface: e.iface, handshake: e.handshake };
 }
 const anyTunnel = () => ((S.status && S.status.entries) || []).some((e) => e.iface);
@@ -94,7 +94,7 @@ const startServiceButton = (cls) => h("button", { class: "btn " + (cls || "small
   icon("play"), S.svcBusy === "start" ? T("Запускаю…") : T("Запустить"));
 function serviceControlCard() {
   const st = S.status || {}, si = serviceInfo(), up = st.service === "active", busy = S.svcBusy;
-  const since = up && st.since ? h("div", { class: "muted" }, T("работает ") + fmtDur(Math.max(0, Date.now() / 1000 - st.since)) + T(" · с ") + fmtTime(st.since)) : null;
+  const since = up && st.since ? h("div", { class: "muted" }, T("работает ") + fmtDur(Math.max(0, nowSec() - st.since)) + T(" · с ") + fmtTime(st.since)) : null;
   const lines = [h("div", { class: "svc-state" }, h("span", { class: "dot " + si.dot, "aria-hidden": "true" }), h("span", {}, si.label)), since];
   if (!up && si.detail && !st.stopped_by_user) lines.push(h("div", {}, si.detail, si.cmd ? [" ", cmd(si.cmd)] : null));
   if (!up && si.logs) lines.push(logsButtons());

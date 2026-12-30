@@ -437,7 +437,7 @@ function editSharedServer(orig, paint, type, onAdd, onRename) {
 const subReason = (msg) => String(msg).replace(/^[^:]*?(не скачалась|не обновлена|not updated|did not download)[^:]*:\s*/, "");
 // 0.4.7: the plan as the provider tells it (subscription-userinfo): what is left and until when.
 // warn: under a tenth of the traffic left, or three days to the end; over: it has ended.
-function quotaOf(ui, now = Date.now() / 1000) {
+function quotaOf(ui, now = nowSec()) {
   if (!ui || (!ui.total && !ui.expire)) return null;
   const parts = [];
   let warn = false, over = false;
@@ -1273,7 +1273,7 @@ function serverDrawer(secName, tag) {
     const rt = S.runtime && !S.runtime.error ? S.runtime : null;
     const runs = tagSection(tag) || secName;  // 0.7.1: the draft may have renamed the section
     const groups = rt ? rt.groups.filter((g) => g.section === runs) : [];
-    const now = Date.now() / 1000;
+    const now = nowSec();
     const all = connEntries();
     const errs = all.filter((c) => c.state === "error" && c.outbound === tag && !itself(c) && c.start >= now - RECENT);
     const sec = sectionByRunning(runs) || S.cfg.sections.find((s) => s.name === secName);
@@ -1476,7 +1476,7 @@ function errSeverity(c, recent) {
 }
 // The last 15 minutes are «now» on this page: the summary, the badges and the counters count them.
 const RECENT = 15 * 60;
-const recentErrors = () => { const since = Date.now() / 1000 - RECENT; return connEntries().filter((c) => c.state === "error" && (c.start || 0) >= since); };
+const recentErrors = () => { const since = nowSec() - RECENT; return connEntries().filter((c) => c.state === "error" && (c.start || 0) >= since); };
 const touches = (c, ip) => c.source === ip || (!c.source && (c.maybe || []).includes(ip));
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); toast(T("Скопировано"), "ok"); }
@@ -1527,7 +1527,7 @@ const pad2 = (v) => String(v).padStart(2, "0");
 const isoDay = (d) => d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
 const clock = (d) => fmtDate(d, "hms", { ...HM, second: "2-digit", hour12: false });
 const fmtStamp = (ts) => {
-  const d = new Date(ts * 1000), today = new Date().toDateString() === d.toDateString();
+  const d = new Date(ts * 1000), today = new Date(nowSec() * 1000).toDateString() === d.toDateString();
   if (today) return clock(d);
   return LANG === "en" ? isoDay(d).slice(5) + " " + clock(d) : fmtDate(d, "dm hms", { ...DM, ...HM, second: "2-digit" });
 };
@@ -1632,7 +1632,7 @@ const STEP = 300;
 // asked for them three times (the shared scale, the peak, the line).
 const lineMemo = new WeakMap();
 function timeline(series, noCats) {
-  const now = (S.clients && S.clients.live_at) || Date.now() / 1000;
+  const now = (S.clients && S.clients.live_at) || nowSec();
   const end = Math.floor(now / 60) * 60, n = 72, t0 = end - n * STEP;
   const one = noCats && series.length === 1 && series[0] && typeof series[0] === "object" ? series[0] : null;
   const hit = one && lineMemo.get(one);
@@ -2104,7 +2104,7 @@ const STATES = { all: "Все", error: "Ошибки", open: "Открытые",
 const WINDOWS = { 15: "15 мин", 60: "1 ч", all: "Всё" };
 const GROUPS = { none: "Нет", host: "По адресу", device: "По устройству" };
 function connEntries() {
-  const now = Date.now() / 1000, rt = S.runtime && !S.runtime.error ? S.runtime : null, log = (S.connlog && !S.connlog.error && S.connlog) || { closed: [], errors: [] };
+  const now = nowSec(), rt = S.runtime && !S.runtime.error ? S.runtime : null, log = (S.connlog && !S.connlog.error && S.connlog) || { closed: [], errors: [] };
   // The router notices a closed connection at its next reading: never later than now.
   const seen = Math.min(now, (S.clients && S.clients.live_at) || now);
   const out = [];
@@ -2158,7 +2158,7 @@ function onlyLabel(only) {
   return T("Проблема: ") + (key === "dns" ? T("DNS не отвечает") : key === "direct" ? T("не открывается напрямую") : key === "lone" ? T("адрес не отвечает") : key.startsWith("srv:") ? T("сервер ") + tagLabel(key.slice(4)) : key.slice(5) || T("адрес не определён"));
 }
 function connFiltered(all, anyTime) {
-  const qs = S.filter.trim().toLowerCase(), since = anyTime || S.connWindow === "all" ? 0 : Date.now() / 1000 - (+S.connWindow) * 60;
+  const qs = S.filter.trim().toLowerCase(), since = anyTime || S.connWindow === "all" ? 0 : nowSec() - (+S.connWindow) * 60;
   return all.filter((c) => connMatches(c, qs) && (!S.connDev || touches(c, S.connDev)) && (!S.connSrv || viaServer(c, S.connSrv)) && onlyTerms().every((t) => matchesOnly(c, t)) &&
     (!since || c.state === "open" || (c.start || 0) >= since || (c.end || 0) >= since));
 }
@@ -2264,7 +2264,7 @@ const bytesCell = (down, up) => h("td", { class: "num muted bytes" }, h("span", 
 let savedSeen = null, savedGen = 0;
 const cfgGen = () => { if (S.saved !== savedSeen) { savedSeen = S.saved; savedGen++; } return savedGen; };
 const rowSig = (c, sev) => [JSON.stringify(c), connOpen.has(c.key), journalMode(), sev, c.source ? deviceName(c.source) : "", c.maybe && c.maybe.length ? deviceName(c.maybe[0]) : "",
-  LANG, new Date().toDateString(), savedGen].join("\u0001");
+  LANG, new Date(nowSec() * 1000).toDateString(), savedGen].join("\u0001");
 function connRow(c, recent) {
   const toggle = (e) => { if (!e.target.closest("button,a,code,select,summary")) toggleRow(c.key); };
   if (c.state === "error") {
@@ -2355,7 +2355,7 @@ function monitorRows() {
   // Until the journal answers, closed and errors are unknown, not zero.
   const countOf = (v) => (!ready && (v === "closed" || v === "error" || v === "all") ? "…" : counts[v]);
   // 0.5.0: of the rows the filters leave: it counted the whole journal beside a filtered «Ошибки»
-  const since15 = Date.now() / 1000 - RECENT, n15 = ready ? connFiltered(connEntries(), true).filter((c) => c.state === "error" && (c.start || 0) >= since15).length : 0;
+  const since15 = nowSec() - RECENT, n15 = ready ? connFiltered(connEntries(), true).filter((c) => c.state === "error" && (c.start || 0) >= since15).length : 0;
   const stateSeg = seg(STATES, S.connState, "cstate", T("Показать"), (v) => { S.connState = v; }, (v) => [h("span", { class: "count" + (v === "error" && counts.error ? " bad" : ""), title: S.connWindow === "all" ? T("За всё, что хранит журнал") : T("За ") + T(WINDOWS[S.connWindow]) }, countOf(v)),
     // the tab and the menu count 15 minutes: here the same number stands beside the window's own
     v === "error" && ready && S.connWindow !== "15" && n15 !== counts.error ? h("span", { class: "count-sub" }, T("за 15 мин: ") + n15) : null], "states");
@@ -2434,7 +2434,7 @@ function problems() {
     p.last = Math.max(p.last, c.start || 0); p.first = Math.min(p.first, c.first || c.start || 0);
     by.set(key, p);
   }
-  const list = [...by.values()], now = Date.now() / 1000;
+  const list = [...by.values()], now = nowSec();
   // As the window slides, a problem loses old rows: its colour and place would jump every few minutes.
   // A serious one stays serious for SEV_HOLD after its last serious error («затихает»), and problems
   // keep the order they first appeared in, serious ones first.

@@ -222,6 +222,16 @@ const retryLink = (key) => S.offline && S.offline.status === 401
     release(b);
     if (!S.offline) focusKey(S.page === "overview" ? "svc" : "");  // the button is gone with its card
   } }, T("Повторить"));
+// 0.8.1: the router's time and this device's are two clocks: a computer an hour ahead read working tunnels as
+// lost and hid new errors. What the router stamped is compared with its own time, taken from its answers;
+// what this browser stamps itself (S.linkAt, S.lastApply, the countdowns) stays on Date.now().
+let clockOff = 0;
+const nowSec = () => Date.now() / 1000 + clockOff;
+function clockFrom(date, asked) {
+  const now = Date.now(), off = (Date.parse(date) - now) / 1000;
+  // an answer long on its way (a phone asleep meanwhile) says nothing; a few seconds are the way here
+  if (now - asked < 5000 && Math.abs(off - clockOff) > 2) clockOff = Math.abs(off) < 5 ? 0 : off;
+}
 async function api(path, opts = {}) {
   const init = { method: opts.method || "GET", headers: { "X-Unikop-Lang": LANG }, credentials: "same-origin" };
   if (opts.body !== undefined) {
@@ -251,7 +261,9 @@ async function api(path, opts = {}) {
       init.headers["X-UNIKOP-Request"] = "1";
       if (S.csrf) init.headers["X-Csrf-Token"] = S.csrf;  // compared by UniFi's auth.conf and by us
     }
+    const asked = Date.now();
     res = await fetch("api/" + path, init);
+    if (res.ok) clockFrom(res.headers.get("Date"), asked);
     text = await res.text();
   } catch (_) { if (init.method === "GET") linkMissed(0, opts.beat); throw apiError(0); } finally { clearTimeout(timer); clearTimeout(pingTimer); }
   const token = res.headers.get("X-Csrf-Token");
@@ -1387,7 +1399,7 @@ const fmtClock = (ts) => fmtDate(new Date(ts * 1000), "hm", HM);
 const fmtNum = (v, d) => intl(Intl.NumberFormat, "n" + d, { minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
 const fmtDec = (v) => fmtNum(v, 1);
 const fmtBytes = (b) => { b = +b || 0; const u = [T("Б"), T("КБ"), T("МБ"), T("ГБ"), T("ТБ")]; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return (i ? fmtDec(b) : Math.round(b)) + "\u00a0" + u[i]; };
-const fmtAgo = (ts) => { if (!ts) return T("никогда"); const s = Math.max(0, Date.now() / 1000 - ts); if (s < 90) return T("только что"); if (s < 5400) return Math.round(s / 60) + T(" мин назад"); if (s < 129600) return Math.round(s / 3600) + T(" ч назад"); return Math.round(s / 86400) + T(" д назад"); };
+const fmtAgo = (ts) => { if (!ts) return T("никогда"); const s = Math.max(0, nowSec() - ts); if (s < 90) return T("только что"); if (s < 5400) return Math.round(s / 60) + T(" мин назад"); if (s < 129600) return Math.round(s / 3600) + T(" ч назад"); return Math.round(s / 86400) + T(" д назад"); };
 const entryName = (inb) => { const id = String(inb || "").replace(/^.*\bin-/, ""); const e = S.cfg.entries.find((x) => x.id === id); return e ? (e.name || e.id) : inb; };
 // sing-box tags back into the panel's words: "fo:ut:Секция" → the section, "Секция/NL" → NL.
 // Tags come from the running service: they are read against the config that runs, not the draft, so a

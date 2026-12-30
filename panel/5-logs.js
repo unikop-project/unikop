@@ -39,7 +39,7 @@ function logsPoll() {
 }
 // Day and time; the date only when it is not today.
 function logTime(ts) {
-  const d = new Date(ts * 1000), today = new Date().toDateString() === d.toDateString();
+  const d = new Date(ts * 1000), today = new Date(nowSec() * 1000).toDateString() === d.toDateString();
   const t = clock(d);
   return today ? t : fmtDate(d, "dm", DM) + " " + t;
 }
