@@ -368,8 +368,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except ValueError:
             raise UnikopError(tr("lines: нужно число"))
         hist = getattr(self.server, "history", None)
-        needed = {"%s:%s" % (e["host"], e["port"]) for e in (hist.connlog()["errors"] if hist else ()) if e.get("lone")}
-        self.send(200, logs.read(q.get("source"), (q.get("level") or ["info"])[0], lines, (q.get("find") or [""])[0].strip(), needed))
+        self.send(200, logs.read(q.get("source"), (q.get("level") or ["info"])[0], lines, (q.get("find") or [""])[0].strip(), hist.like_peers() if hist else ()))
 
     def h_post_srcip(self, rest):
         """POST /api/srcip/check {"wait": 20}: whether the devices' own addresses reach sing-box (see srcip.check)."""
@@ -384,7 +383,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.command == "HEAD":  # collecting runs commands on the router: only for a real download
             return self.fail(405, tr("архив собирается только по GET"))
         q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-        name, data = diag.build(include_logs=(q.get("logs") or ["1"])[0] != "0")
+        kw, hist = {"include_logs": (q.get("logs") or ["1"])[0] != "0"}, getattr(self.server, "history", None)
+        if kw["include_logs"] and hist:
+            kw["needed"] = hist.like_peers()
+        name, data = diag.build(**kw)
         self.send(200, data, "application/gzip", {"Content-Disposition": 'attachment; filename="%s"' % name})
 
     def h_get_debug(self, rest):

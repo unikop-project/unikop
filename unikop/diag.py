@@ -473,9 +473,9 @@ def network(masks=None):
     return text(known("\n\n".join(out), masks)) + "\n"
 
 
-def logs_text(masks=None):
+def logs_text(masks=None, needed=()):
     from . import logs
-    r = logs.read(None, "info", LOG_LINES)
+    r = logs.read(None, "info", LOG_LINES, "", needed)
     rows = ["%s [%s] %s: %s" % (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(e["ts"])), e["source"], e["level"], e["text"])
             for e in r.get("entries") or []]
     p = r.get("peers")
@@ -508,8 +508,8 @@ issue: в журнале и в открытых соединениях оста�
 """ % LOG_LINES
 
 
-def build(include_logs=True):
-    """(file name, gzip bytes). Every part is best effort: a broken piece says so in its file."""
+def build(include_logs=True, needed=()):
+    """(file name, gzip bytes). Every part is best effort: a broken piece says so in its file. needed: see logs.read."""
     files = {"README.txt": README}
     masks = {}
 
@@ -548,7 +548,7 @@ def build(include_logs=True):
     part("runtime.json", runtime)
     part("network.txt", lambda: network(masks))
     if include_logs:
-        part("logs.txt", lambda: text(known(logs_text(masks), masks)))
+        part("logs.txt", lambda: text(known(logs_text(masks, needed), masks)))
     stamp = time.strftime("%Y%m%d-%H%M")
     name = "unikop-diag-%s-%s.tar.gz" % (__version__, stamp)
     buf = io.BytesIO()
