@@ -188,7 +188,7 @@ T.embed = async (browser) => {
 T.focus = async (browser) => {
   const ui = { enabled: false, active: false, installed: false };
   const page = await open(browser, "#sections", { setup: async (p) => {
-    await on(p, "**/api/ui", (r) => { if (r.request().method() === "POST") ui.enabled = ui.active = r.request().postDataJSON().enable; return ui.fail && r.request().method() === "GET" ? json(r, { error: "нет ответа" }, 500) : json(r, ui); });
+    await on(p, "**/api/ui", async (r) => { await ui.wait; if (r.request().method() === "POST") ui.enabled = ui.active = r.request().postDataJSON().enable; return ui.fail && r.request().method() === "GET" ? json(r, { error: "нет ответа" }, 500) : json(r, ui); });
   } });
   const press = async (loc) => { await loc.focus(); await page.keyboard.press("Enter"); await settle(page); };
   const lands = async (what, ...ok) => { const at = await focus(page); check(ok.includes(at), what + ": the focus is on " + at); };
@@ -243,6 +243,18 @@ T.focus = async (browser) => {
   check(/Убрать/.test(await key("ui-embed").textContent()), "«Встроить»: the button did not change"); await lands("«Встроить в интерфейс UniFi»", "ui-embed");
   ui.fail = true;
   await press(key("ui-embed")); await key("ui-retry").waitFor(); await settle(page); await lands("the state of the embedding did not come", "ui-retry");
+  // a slow router, and the owner goes on to another field of the page: neither answer takes it from under what is typed
+  await page.locator("details", { has: page.locator('[data-focus-key="upd-proxy"]') }).last().evaluate((d) => { d.open = true; });
+  for (const [button, then] of [["ui-retry", "ui-embed"], ["ui-embed", "ui-retry"]]) {
+    let answer; ui.wait = new Promise((r) => { answer = r; }); ui.fail = then === "ui-retry";
+    await press(key(button));
+    await key("upd-proxy").click(); await key("upd-proxy").fill(""); await page.keyboard.type("123");
+    const y = await page.evaluate(() => scrollY);
+    answer(); await key(then).waitFor(); await settle(page); await page.keyboard.type("456");
+    await lands("typing while «" + button + "» waits", "upd-proxy");
+    const got = await key("upd-proxy").inputValue(), at = await page.evaluate(() => scrollY);
+    check(got === "123456" && Math.abs(at - y) < 60, "typing while «" + button + "» waits: «" + got + "», the page went from " + y + " to " + at);
+  }
   await done(page);
 };
 

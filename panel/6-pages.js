@@ -1017,6 +1017,13 @@ function loadUi(fresh) {
   return uiAsking = api("ui").then((st) => { if (seq === uiSeq) S.uiEmbed = { st }; }, (e) => { if (seq === uiSeq) S.uiEmbed = { error: e.message }; })
     .finally(() => { if (seq !== uiSeq) return; uiAsking = null; if (S.page === "settings" && S.setTab === "system") render(); });
 }
+// 0.8.1: the answer may draw the button pressed away: the focus goes to the one in its place, but not out of the field
+// where the owner types meanwhile
+async function uiAgain(key) {
+  const a = document.activeElement, on = a && a.dataset.focusKey === key;
+  await loadUi(true);
+  if (on && document.activeElement === document.body) focusKey(S.uiEmbed && S.uiEmbed.error ? "ui-retry" : "ui-embed");
+}
 function uiCard() {
   const box = h("div", { class: "card-body" });
   const u = S.uiEmbed;
@@ -1024,10 +1031,8 @@ function uiCard() {
   else if (u.error) {
     // 0.5.6: asked once per visit now, so a failure has its own way to ask again
     fill(box, h("div", { class: "muted mb-12" }, plainError(u.error).text),
-      h("button", { class: "btn small", type: "button", "data-focus-key": "ui-retry", onclick: async (e) => {
-        if (!hold(e.currentTarget)) return;  // the error stays until the answer: the focus stays on the button
-        await loadUi(true);
-        focusKey(S.uiEmbed && S.uiEmbed.error ? "ui-retry" : "ui-embed");
+      h("button", { class: "btn small", type: "button", "data-focus-key": "ui-retry", onclick: (e) => {
+        if (hold(e.currentTarget)) uiAgain("ui-retry");  // the error stays until the answer: the focus stays on the button
       } }, T("Повторить")));
   }
   else {
@@ -1042,8 +1047,7 @@ function uiCard() {
           catch (er) { toast(plainError(er.message).text, "err"); }
           // asked again: what the router did, not what was asked of it. 0.8.1: the button stays, busy, until the answer:
           // drawn away for «Проверяю…», it took the focus with it
-          await loadUi(true);
-          if (S.uiEmbed && S.uiEmbed.error) focusKey("ui-retry");
+          uiAgain("ui-embed");
         } }, on ? T("Убрать из интерфейса UniFi") : T("Встроить в интерфейс UniFi")),
         on ? h("a", { class: "btn", href: "refresh", target: "_top" }, T("Сбросить кеш и открыть")) : null));
   }

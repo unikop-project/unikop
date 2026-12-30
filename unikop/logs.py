@@ -163,15 +163,20 @@ def read(sources=None, level="info", lines=300, find="", needed=()):
     peers = {id(said[n]) for n in History.peer_lines([(e["ts"], e["text"]) for e in said], needed) if not (find and find in said[n]["text"])}
     left, back = [e["ts"] for e in said if id(e) in peers], None
     first, last = (entries[0]["ts"], entries[-1]["ts"]) if entries else (0, 0)
+    below = sum(e["source"] in ("core", "awg") and LEVELS.index(e["level"]) > worst for e in entries)
     entries = shown(e for e in entries if id(e) not in peers)
     start = max(since or 0, last - PEER_WINDOW)
-    if got >= SCAN_LINES and len(left) > got // 2 and len(entries) < lines and start < first:
-        # They filled the scan: once more past them, to where the journal of «Трафик» looks back
-        want = "|".join(re.escape(x) for x in [*needed, find] if x)
+    if got >= SCAN_LINES and left and len(left) + below > got // 2 and len(entries) < lines and start < first:
+        # 0.8.1: they filled the scan, with what the core says of them below that level: once more past them, to where the
+        # journal of «Трафик» looks back. No alternatives beside the «^»: tried at every letter of a line, 280 addresses
+        # took journalctl more than its 15 seconds
+        pattern = r"^(?![+-]\d{4} [\d-]+ [\d:.]+ (?:\x1b\[[\d;]*m)*(?:%s)\b)(?!%s.*%s%s)" % (
+            "|".join(k for k, v in SB_LEVEL.items() if LEVELS.index(v) > worst), "(?!.*%s)" % re.escape(find) if find else "",
+            "(?!connection to (?:%s) )" % "|".join(map(re.escape, needed)) if needed else "", History.PEER_LINE)
         try:
-            p, got, older = _scan(args + ["--reverse", "--since", "@%d" % start, "--until", "@%d" % (first + 1), "--case-sensitive=yes",
-                                          "--grep", "^(?!.*%s)%s" % (History.PEER_LINE, want and "|" + want)], start)
-            if p.returncode == 0 or not p.stderr.strip():  # 1 without a word: nothing found
+            p, got, older = _scan(args + ["--reverse", "--since", "@%d" % start, "--until", "@%d" % (first + 1), "--case-sensitive=yes", "--grep", pattern], start)
+            # 0.8.1: 1 without a word (core.run has both outputs in one): nothing found. A damaged file is named and passed by
+            if p.returncode == 0 or not re.sub(r".*\bfile\b.*", "", p.stdout).strip():
                 back = older[0]["ts"] if older and got >= SCAN_LINES else start
                 entries = shown(e for e in older if e["ts"] < first) + entries
         except Exception:  # slow. As with a journalctl that has no --grep: what the first scan holds

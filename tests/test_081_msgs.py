@@ -1,11 +1,13 @@
 """0.8.1: «Логи» beside a torrent; a provider blamed for the outage of the internet; one late answer of the core; what a
 clock that ran ahead left behind."""
 import http.client
+import io
 import json
 import os
 import random
 import re
 import sys
+import tarfile
 import time
 import unittest
 import urllib.error
@@ -33,16 +35,17 @@ def silent(addr, out="direct[direct]", said="dial tcp", why="i/o timeout", diall
 
 class Journal:
     """journalctl of Debian 11 (247; its -n, --since, --reverse and --grep were tried on 245 and 249): of the lines --since
-    a moment -n gives the first ones, unless --reverse; nothing found is 1 without a word."""
+    a moment -n gives the first ones, unless --reverse; nothing found is 1 without a word. What it says to stderr is in
+    stdout: core.run has both in one."""
 
-    def __init__(self, rows, grep=True):
-        self.rows, self.grep, self.asked = sorted(rows, key=lambda r: r[0]), grep, []
+    def __init__(self, rows, grep=True, says=""):
+        self.rows, self.grep, self.says, self.asked = sorted(rows, key=lambda r: r[0]), grep, says, []
 
     def run(self, *args, check=True, timeout=None):
         self.asked.append(args)
         opt, rows = {a: args[i + 1] for i, a in enumerate(args[:-1]) if a in ("-n", "--since", "--until", "--grep")}, self.rows
         if "--grep" in opt and not self.grep:
-            return mock.Mock(returncode=1, stdout="", stderr="journalctl: unrecognized option '--grep'")
+            return mock.Mock(returncode=1, stdout="journalctl: unrecognized option '--grep'\n", stderr=None)
         units = {args[i + 1] for i, a in enumerate(args) if a == "-u"}
         at = {k: float(opt[k][1:]) for k in ("--since", "--until") if k in opt}
         rows = [r for r in rows if r[1] in units and at.get("--since", 0) <= r[0] <= at.get("--until", 1e12)]
@@ -53,12 +56,12 @@ class Journal:
         rows = rows[::-1][:n] if "--reverse" in args else rows[:n] if "--since" in opt else rows[-n:]
         out = [json.dumps({"__REALTIME_TIMESTAMP": str(int(t * 1e6)), "PRIORITY": "6", "_SYSTEMD_UNIT": unit,
                            "MESSAGE": list(text.encode()) if "\x1b" in text else text}, ensure_ascii=False) for t, unit, text in rows]
-        return mock.Mock(returncode=0 if out else 1, stdout="\n".join(out) + "\n", stderr="")
+        return mock.Mock(returncode=0 if out else 1, stdout=self.says + "".join(x + "\n" for x in out), stderr=None)
 
 
-def line(t, text, n=[0]):
+def line(t, text, n=[0], level="\x1b[31mERROR"):
     n[0] += 1
-    return t, CORE, "+0300 2026-12-04 10:00:00 \x1b[31mERROR\x1b[0m [\x1b[38;5;32m%d\x1b[0m 5.0s] %s" % (n[0], text)
+    return t, CORE, "+0300 2026-12-04 10:00:00 %s\x1b[0m [\x1b[38;5;32m%d\x1b[0m 5.0s] %s" % (level, n[0], text)
 
 
 def torrent(seconds, rate=50, end=NOW):
@@ -99,6 +102,41 @@ class Logs(Root):
         self.assertEqual(self.texts(), [FAILED])
         self.assertEqual(self.got["peers"], {"lines": len(peers), "since": NOW - 60, "more": False})
         self.assertEqual(len(self.j.asked), 1)
+
+    def test_nothing_but_the_torrent(self):
+        """The first scan holds 100 seconds of it, but all of the quarter of an hour was looked at."""
+        for says in ("", "Journal file /var/log/journal/1/system@2.journal is truncated, ignoring file.\n"):  # a power cut
+            self.journal(torrent(200), says=says)
+            self.assertEqual(self.texts(["core"], "error"), [])
+            self.assertEqual((self.got["peers"]["more"], self.got["peers"]["since"]), (True, NOW - .02 - 900), says)
+
+    def test_a_core_that_writes_more_than_errors(self):
+        """At its level «info» three more lines of each attempt filled the scan: «Записей нет» beside a server that failed."""
+        peers = torrent(200, 25)
+        said = [line(r[0] - .01, "outbound/direct[direct]: outbound connection to " + word, level=level) for r in peers for word, level in (
+            ("a", "\x1b[36mINFO"), ("b", "\x1b[36mINFO"), ("c", "\x1b[37mDEBUG"))]
+        warned = line(NOW - 170, "slow", level="\x1b[33mWARN")
+        self.journal([line(NOW - 180 + i, FAILED) for i in range(3)], [warned], peers, said)
+        for level, want in (("error", [FAILED] * 3), ("warning", [FAILED] * 3 + ["slow"])):
+            self.assertEqual(self.texts(level=level), want)
+            self.assertEqual((self.got["peers"]["lines"], self.got["peers"]["more"], self.got["peers"]["since"]), (1250, True, NOW - .04 - 900))
+        self.assertEqual(self.texts(level="error", find="203.0.113.7"), [FAILED] * 3)
+        self.assertEqual((len(self.texts(lines=500)), len(self.j.asked)), (500, 7))  # what is asked for is there: one scan
+
+    def test_the_cost_does_not_grow_with_the_addresses(self):
+        """As alternatives of the pattern 280 of them were tried at every letter of every line: more than journalctl's 15 s."""
+        rnd, took = random.Random(7), []
+        rows = torrent(110)
+        for n in (0, 300):
+            self.journal(rows)
+            self.texts(needed={"%d.%d.%d.%d:%d" % (rnd.randint(1, 99), rnd.randint(0, 255), rnd.randint(0, 255), rnd.randint(1, 254), rnd.randint(10000, 65000)) for _ in range(n)})
+            best = []
+            for _ in range(3):
+                t = time.process_time()
+                self.assertFalse(any(self.j.pattern.search(r[2]) for r in rows[:500]))
+                best.append(time.process_time() - t)
+            took.append(min(best))
+        self.assertLess(took[1], took[0] * 8, took)
 
     def test_a_real_failure_is_never_left_out(self):
         real = [FAILED, silent("149.154.167.51:443"), silent("91.108.56.100:5222"), silent("5.20.30.40:8443"), silent("192.168.0.42:32400"), silent("77.88.8.8:853"),
@@ -180,6 +218,24 @@ class Logs(Root):
             api.Handler.h_get_logs(handler, [])
             code, got = handler.send.call_args[0]
             self.assertEqual((code, len(got["entries"])), (200, n), path)
+
+    def test_a_named_site_on_an_unusual_port(self):
+        """The core's line has the address alone; «Трафик» knows the name by the connection."""
+        h = History()
+        h.open = {"1": {"host": "nas.example.com", "ip": "5.45.60.70", "port": "5001", "start": NOW - 500, "source": "192.168.0.42"}}
+        h.record_log({"type": "error", "payload": "[1 5.0s] " + silent("5.45.60.70:5001")}, now=NOW - 400)
+        self.assertNotIn("lone", h.connlog()["errors"][0])
+        self.patch(core, "status", lambda: {})
+        for ago in (400, 40):  # past the first scan, and in it
+            self.journal([line(NOW - ago, silent("5.45.60.70:5001"))], torrent(300))
+            handler = mock.Mock(path="/api/logs?level=error&lines=500", server=mock.Mock(history=h))
+            api.Handler.h_get_logs(handler, [])
+            self.assertEqual([e["text"].split("] ", 1)[-1] for e in handler.send.call_args[0][1]["entries"]], [silent("5.45.60.70:5001")], ago)
+            handler.path = "/api/diag"
+            api.Handler.h_get_diag(handler, [])
+            with tarfile.open(fileobj=io.BytesIO(handler.send.call_args[0][1])) as tar:
+                body = next(tar.extractfile(m).read().decode() for m in tar.getmembers() if m.name.endswith("logs.txt"))
+            self.assertEqual(body.count(":5001 using outbound/direct"), 1, body[:500])
 
     def test_the_pattern_is_the_rule(self):
         """journalctl and _lone say the same of every address and port."""

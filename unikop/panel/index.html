@@ -9133,16 +9133,19 @@ function loadUi(fresh) {
   return uiAsking = api("ui").then((st) => { if (seq === uiSeq) S.uiEmbed = { st }; }, (e) => { if (seq === uiSeq) S.uiEmbed = { error: e.message }; })
     .finally(() => { if (seq !== uiSeq) return; uiAsking = null; if (S.page === "settings" && S.setTab === "system") render(); });
 }
+async function uiAgain(key) {
+  const a = document.activeElement, on = a && a.dataset.focusKey === key;
+  await loadUi(true);
+  if (on && document.activeElement === document.body) focusKey(S.uiEmbed && S.uiEmbed.error ? "ui-retry" : "ui-embed");
+}
 function uiCard() {
   const box = h("div", { class: "card-body" });
   const u = S.uiEmbed;
   if (!u) { loadUi(); fill(box, h("div", { class: "muted" }, T("Проверяю…"))); }
   else if (u.error) {
     fill(box, h("div", { class: "muted mb-12" }, plainError(u.error).text),
-      h("button", { class: "btn small", type: "button", "data-focus-key": "ui-retry", onclick: async (e) => {
-        if (!hold(e.currentTarget)) return;  // the error stays until the answer: the focus stays on the button
-        await loadUi(true);
-        focusKey(S.uiEmbed && S.uiEmbed.error ? "ui-retry" : "ui-embed");
+      h("button", { class: "btn small", type: "button", "data-focus-key": "ui-retry", onclick: (e) => {
+        if (hold(e.currentTarget)) uiAgain("ui-retry");  // the error stays until the answer: the focus stays on the button
       } }, T("Повторить")));
   }
   else {
@@ -9155,8 +9158,7 @@ function uiCard() {
           if (!hold(e.currentTarget)) return;
           try { await api("ui", { method: "POST", body: { enable: !on } }); toast(on ? T("Встраивание убрано") : T("Встроено. Откройте ссылку «Сбросить кеш», чтобы увидеть карточку."), "ok"); }
           catch (er) { toast(plainError(er.message).text, "err"); }
-          await loadUi(true);
-          if (S.uiEmbed && S.uiEmbed.error) focusKey("ui-retry");
+          uiAgain("ui-embed");
         } }, on ? T("Убрать из интерфейса UniFi") : T("Встроить в интерфейс UniFi")),
         on ? h("a", { class: "btn", href: "refresh", target: "_top" }, T("Сбросить кеш и открыть")) : null));
   }
