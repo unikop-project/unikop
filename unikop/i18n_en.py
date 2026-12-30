@@ -1042,10 +1042,5 @@ EN = {
         "%s: \"Ports\" do not narrow \"All traffic of devices\" — the section takes everything from these devices, and from the others ports %s. If you want only the ports of these devices, move them to \"Only for devices\".",
     "%s: в ней только IP-адреса, а сайты секций ниже (%s) при включённом FakeIP определяются по имени и сюда не попадут. Чтобы сайт шёл по этой секции, впишите в неё его имя.":
         "%s: it has only IP addresses, and with FakeIP on the sites of the sections below (%s) are recognised by name and will not get here. For a site to go by this section, add its name to it.",
-    "AmneziaWG/xhttp и WireGuard по имени не запущены: %s": "AmneziaWG/xhttp and WireGuard by name not running: %s",
-    "Серверы WireGuard, заданные именем, а не IP-адресом (%s), пока работают в основном ядре: %s. Если такое имя перестанет открываться, ядро не запустится. Нажмите «Применить» ещё раз позже или впишите в .conf IP-адрес.":
-        "WireGuard servers given by a name, not an IP address (%s), run in the main core for now: %s. If such a name stops resolving, the core will not start. Press \"Apply\" again later or put an IP address in the .conf.",
-    "Скачано второе ядро, sing-box-forkop: в нём теперь работают серверы WireGuard, заданные именем, а не IP-адресом (%s) — официальное ядро не запускается, пока такое имя не открывается.":
-        "The second core, sing-box-forkop, is downloaded: WireGuard servers given by a name, not an IP address (%s), now run in it — the official core does not start while such a name does not resolve.",
     "секция «%s»: её подписка не загружена — вместо выбранных серверов работают другие": "section \"%s\": its subscription is not loaded — other servers work instead of the chosen ones",
 }

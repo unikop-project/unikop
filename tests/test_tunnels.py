@@ -34,8 +34,6 @@ AllowedIPs = 0.0.0.0/0, ::/0
 PersistentKeepalive = 25
 """ % (PRIV, PEER)
 
-WG_IP = WG.replace("vpn.example.com", "203.0.113.7")  # 0.8.1: one with a name runs in the sidecar of the official core
-
 AWG = """# exported by AmneziaVPN
 [Interface]
 PrivateKey = %s
@@ -124,7 +122,7 @@ class GeneratorTunnels(unittest.TestCase):
     def cfg(self, core_name="sing-box"):
         return {"version": 2, "core": core_name, "entries": [{"id": "main", "port": 51821}], "sections": [
             {"name": "x", "destinations": "a.com", "connections": [
-                {"type": "wireguard", "name": "home", "conf": WG_IP},
+                {"type": "wireguard", "name": "home", "conf": WG},
                 {"type": "wireguard", "name": "awg", "conf": AWG},
                 {"type": "link", "name": "nl", "link": "trojan://pw@nl.example:443"}],
              "urltest": {"enabled": True}}]}
@@ -193,7 +191,7 @@ class GeneratorTunnels(unittest.TestCase):
     def test_plain_wireguard_on_upstream(self):
         cfg = self.cfg()
         cfg["sections"] = [{"name": "x", "all_traffic": True,
-                            "connections": [{"type": "wireguard", "name": "home", "conf": WG_IP}]}]
+                            "connections": [{"type": "wireguard", "name": "home", "conf": WG}]}]
         sb, _ = generate(cfg, keys_for(cfg))
         self.assertEqual(sb["endpoints"][1]["tag"], "x/home")
         self.assertEqual(sb["route"]["rules"][-1], {"inbound": ["in-main"], "action": "route", "outbound": "fo:x/home"})

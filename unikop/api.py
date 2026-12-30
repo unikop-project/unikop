@@ -20,10 +20,9 @@ import urllib.parse
 
 from . import __version__, applycheck, core
 from .core import UnikopError
-from .generator import second_core_for
 from .history import History
 from .links import LinkError, parse_link
-from .wgconf import WgConfError, parse_conf
+from .wgconf import WgConfError, needs_forkop_core, parse_conf
 from .i18n import LANGUAGES, set_language, tr
 
 MAX_BODY = 512 * 1024
@@ -539,7 +538,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except WgConfError as exc:
             raise UnikopError(str(exc))
         # needs_forkop: runs as a separate process (the selected core cannot run it itself)
-        self.send(200, {"type": kind, "summary": summary, "needs_forkop": second_core_for(ep, core.current_core()) and not core.native_core(),
+        self.send(200, {"type": kind, "summary": summary, "needs_forkop": needs_forkop_core(ep) and not core.native_core(),
                         "peers": len(ep["peers"])})
 
     def h_post_validate(self, rest):

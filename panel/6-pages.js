@@ -1041,7 +1041,7 @@ function coreCard() {
     extended: [T("Рекомендуется для UniFi: один процесс, сам умеет AmneziaWG и xhttp. Проверено на UDM SE."),
       T("sing-box 1.14 в отдельном сетевом пространстве; VPN Client UniFi подключается к нему через NAT.")],
     "sing-box": [T("Официальная сборка sing-box 1.13 — если с рекомендуемым ядром что-то не так."),
-      T("Работает прямо на шлюзе. Для AmneziaWG, xhttp и WireGuard с именем вместо IP-адреса сама скачивает и запускает второй процесс, sing-box-forkop.")],
+      T("Работает прямо на шлюзе. Для AmneziaWG и xhttp сама скачивает и запускает второй процесс, sing-box-forkop.")],
   };
   const sizes = CORE_MB;
   const info = (n) => S.core.available.find((c) => c.name === n) || { name: n, title: n };

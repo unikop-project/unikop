@@ -353,30 +353,8 @@ def subscription_nodes(conn, links, warnings, core=None):
 
 # ---------------------------------------------------------------- members of a section
 
-def second_core_for(ep, core):
-    """Does this WireGuard server run in sing-box-forkop next to the chosen core? 0.8.1: also a plain one that is
-    given by a name, with the official core: that one resolves the name at start-up and exits when it cannot (the
-    provider closed, the gateway booted before the internet), and every section with it."""
-    return needs_forkop_core(ep) or (core == "sing-box" and not all(_is_ip(p["address"]) for p in ep["peers"]))
-
-
-def wireguard_by_name(cfg):
-    """0.8.1: the names of the plain WireGuard servers second_core_for() sends there, of the sections that are on."""
-    from .model import section_connections
-    out = []
-    for s in cfg.get("sections") or []:
-        for c in section_connections(cfg, s) if s.get("enabled", True) and s["action"] == "connection" else ():
-            try:
-                ep = parse_conf(str(c.get("conf", "")))[1] if c["type"] == "wireguard" else None
-            except WgConfError:
-                continue  # said by build_members
-            if ep and not needs_forkop_core(ep) and second_core_for(ep, cfg.get("core") or "sing-box") and c["name"] not in out:
-                out.append(c["name"])
-    return out
-
-
 class Built:
-    def __init__(self, native=False, core="sing-box", second_core=True):
+    def __init__(self, native=False, core="sing-box"):
         self.outbounds, self.endpoints, self.items, self.warnings = [], [], [], []
         self.tags = {"direct"}
         self.unloaded = set()  # 0.7.1: sections with a subscription that has no servers now
@@ -384,7 +362,6 @@ class Built:
         # The main core runs AWG and xhttp itself (sing-box-forkop, sing-box-extended): no sidecar.
         self.native = native or core in ("forkop", "extended")
         self.core = core
-        self.second_core = second_core
         self.wg_keys = {}     # private key -> (tag, endpoint without tag, where)
         self.formats = {}     # member tag -> «VLESS · REALITY · TCP», for the panel (run/formats.json)
 
@@ -518,7 +495,7 @@ def build_members(s, b, subscription_links):
                 if all(t != existing for t, _ in members):  # not twice in one group
                     members.append((existing, name))
                 continue
-            if needs_forkop_core(ep) or (b.second_core and second_core_for(ep, b.core)):
+            if needs_forkop_core(ep):
                 b.to_sidecar(tag, "awg", ep)
             else:
                 ep["tag"] = tag
@@ -884,7 +861,7 @@ def strip_notes(rules, meta):
 
 
 def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path="cache.db", log_level=None,
-                 rule_set_files=None, strict_lists=False, meta=None, now=None, second_core=True, without=(), listed=(), client_ports=None):
+                 rule_set_files=None, strict_lists=False, meta=None, now=None, without=(), listed=(), client_ports=None):
     """generate() plus the sidecar items: [(tag, "awg" | "link", endpoint | link)] in port order.
 
     rule_set_files: {key: path} of downloaded rule-sets (see wanted_rule_sets); None = all present
@@ -894,9 +871,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
     one stays. Without it (nothing runs yet) the section is left out with a warning that says so.
     without: 0.8.1: {key} of the lists the running config has no copy of either: no reason to refuse.
     meta: a dict to receive what is not sing-box config: "formats" {member tag: «VLESS · REALITY · TCP»}.
-    listed, client_ports: 0.8.1, what only the gateway knows: srcip.listed_devices() and srcip.client_ports().
-    second_core: False when sing-box-forkop is not there and could not be downloaded: a WireGuard server the
-    chosen core can run stays in it (core._second_core)."""
+    listed, client_ports: 0.8.1, what only the gateway knows: srcip.listed_devices() and srcip.client_ports()."""
     try:
         cfg = normalize(cfg)
     except ModelError as exc:
@@ -906,7 +881,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
     entry_ids = [e["id"] for e in entries]
     subscription_links = subscription_links or {}
     core = cfg.get("core") or "sing-box"
-    b = Built(core=core, second_core=second_core)
+    b = Built(core=core)
     host = NS_IP if core in NS_CORES else "127.0.0.1"  # where the gateway reaches the core's own services
 
     sections = [s for s in cfg["sections"] if s.get("enabled", True)]

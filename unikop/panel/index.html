@@ -2077,7 +2077,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Отвечает, ": "Responds, ",
 "Отвечать на команды и кнопки": "Answer commands and buttons",
 "Отдано": "Sent",
-"Отдельный процесс для AmneziaWG, xhttp и WireGuard по имени (с ядром sing-box 1.13)": "A separate process for AmneziaWG, xhttp and WireGuard by name (with the sing-box 1.13 core)",
+"Отдельный процесс для AmneziaWG и xhttp (с ядром sing-box 1.13)": "A separate process for AmneziaWG and xhttp (with the sing-box 1.13 core)",
 "Отключить": "Turn off",
 "Отключить QUIC (HTTP/3) — сайты перейдут на TCP, это часто ускоряет YouTube через прокси": "Disable QUIC (HTTP/3): sites fall back to TCP, which often speeds up YouTube over a proxy",
 "Отключить уведомления?": "Turn alerts off?",
@@ -2310,7 +2310,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Работает": "Running",
 "Работает первый сервер; другой выбирается вручную, пока служба работает.": "The first server works; another one is picked by hand while the service runs.",
 "Работает прежняя версия. Что написал установщик:": "The previous version is running. What the installer said:",
-"Работает прямо на шлюзе. Для AmneziaWG, xhttp и WireGuard с именем вместо IP-адреса сама скачивает и запускает второй процесс, sing-box-forkop.": "Runs right on the gateway. For AmneziaWG, xhttp and WireGuard with a name instead of an IP address it downloads and runs a second process, sing-box-forkop.",
+"Работает прямо на шлюзе. Для AmneziaWG и xhttp сама скачивает и запускает второй процесс, sing-box-forkop.": "Runs right on the gateway. For AmneziaWG and xhttp it downloads and runs a second process, sing-box-forkop.",
 "Работает только по расписанию": "Works only on a schedule",
 "Работает, но ядро не установлено": "Running, but the core is not installed",
 "Работает: ": "Running: ",
@@ -2744,7 +2744,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Ядро переключено": "Core switched",
 "Ядро продолжит работать, панель перезапустится на несколько секунд, страница обновится сама. Если установка не удастся, вернётся текущая версия.": "The core keeps running; the panel restarts for a few seconds and the page reloads by itself. If the install fails, the current version comes back.",
 "Ядро установлено": "Core installed",
-"Ядро — программа sing-box, которая ведёт трафик. Официальная сборка 1.13 проверена на UniFi; для AmneziaWG, xhttp и WireGuard с именем вместо IP-адреса рядом с ней сам запускается sing-box-forkop. sing-box-extended 1.14 умеет всё это сам, одним процессом, и работает в отдельном сетевом пространстве шлюза.": "The core is the sing-box program that carries the traffic. The official 1.13 build is tested on UniFi; for AmneziaWG, xhttp and WireGuard with a name instead of an IP address a sing-box-forkop process starts next to it by itself. sing-box-extended 1.14 does all of that itself, in one process, and runs in a network namespace of its own on the gateway.",
+"Ядро — программа sing-box, которая ведёт трафик. Официальная сборка 1.13 проверена на UniFi; для AmneziaWG и xhttp рядом с ней сам запускается sing-box-forkop. sing-box-extended 1.14 умеет всё это сам, одним процессом, и работает в отдельном сетевом пространстве шлюза.": "The core is the sing-box program that carries the traffic. The official 1.13 build is tested on UniFi; for AmneziaWG and xhttp a sing-box-forkop process starts next to it by itself. sing-box-extended 1.14 does all of that itself, in one process, and runs in a network namespace of its own on the gateway.",
 "Язык": "Language",
 "Язык интерфейса": "Interface language",
 "адрес": "address",
@@ -3404,7 +3404,7 @@ const HELP_TEXT = {
   how: "Каждое соединение проверяется по секциям сверху вниз; первая подходящая решает, куда его отправить. Что не подошло ни в одну — идёт напрямую. Поэтому частные случаи (YouTube) ставят выше общих (RU Blocked).",
   srcip: "Без «Сохранять IP устройств» UniFi подменяет адреса устройств адресом туннеля, и условия по устройствам не срабатывают. Кнопка «Проверить и включить» сначала проверяет роутер: включается, только если адреса устройств доходят.",
   embed: "Добавляет карточку «Unikop» в Settings → VPN интерфейса UniFi. Файлы UniFi не меняются: nginx отдаёт изменённые копии. После обновления UniFi встраивание повторяется само.",
-  cores: "Ядро — программа sing-box, которая ведёт трафик. Официальная сборка 1.13 проверена на UniFi; для AmneziaWG, xhttp и WireGuard с именем вместо IP-адреса рядом с ней сам запускается sing-box-forkop. sing-box-extended 1.14 умеет всё это сам, одним процессом, и работает в отдельном сетевом пространстве шлюза.",
+  cores: "Ядро — программа sing-box, которая ведёт трафик. Официальная сборка 1.13 проверена на UniFi; для AmneziaWG и xhttp рядом с ней сам запускается sing-box-forkop. sing-box-extended 1.14 умеет всё это сам, одним процессом, и работает в отдельном сетевом пространстве шлюза.",
   groups: "Вручную — работает выбранный сервер. Самый быстрый (URLTest) — раз в несколько минут меряет задержку и берёт лучший. По приоритету (Fallback) — группы по порядку: следующая, только если предыдущая не отвечает.",
 };
 let helpOpen = null;
@@ -7393,7 +7393,7 @@ function debugCmd(host, tool) {
   if (host) setTimeout(() => { runCmd(); }, 0);
 }
 
-const LOG_SOURCES = [["", "Все"], ["core", "sing-box", "Маршрутизация трафика"], ["awg", "AmneziaWG", "Отдельный процесс для AmneziaWG, xhttp и WireGuard по имени (с ядром sing-box 1.13)"],
+const LOG_SOURCES = [["", "Все"], ["core", "sing-box", "Маршрутизация трафика"], ["awg", "AmneziaWG", "Отдельный процесс для AmneziaWG и xhttp (с ядром sing-box 1.13)"],
   ["maint", "Обслуживание", "Проверки раз в 30 секунд"], ["api", "Панель", "Эта страница и её API"]];
 const LOG_LEVELS = [["error", "Ошибки"], ["warning", "Предупреждения и ошибки"], ["info", "Всё"], ["debug", "Всё и отладка"]];
 const LOG_LEVEL_WORD = { error: "Ошибка", warning: "Предупреждение" };
@@ -8945,7 +8945,7 @@ function coreCard() {
     extended: [T("Рекомендуется для UniFi: один процесс, сам умеет AmneziaWG и xhttp. Проверено на UDM SE."),
       T("sing-box 1.14 в отдельном сетевом пространстве; VPN Client UniFi подключается к нему через NAT.")],
     "sing-box": [T("Официальная сборка sing-box 1.13 — если с рекомендуемым ядром что-то не так."),
-      T("Работает прямо на шлюзе. Для AmneziaWG, xhttp и WireGuard с именем вместо IP-адреса сама скачивает и запускает второй процесс, sing-box-forkop.")],
+      T("Работает прямо на шлюзе. Для AmneziaWG и xhttp сама скачивает и запускает второй процесс, sing-box-forkop.")],
   };
   const sizes = CORE_MB;
   const info = (n) => S.core.available.find((c) => c.name === n) || { name: n, title: n };
