@@ -178,6 +178,7 @@ async function beat() {
   if (!st || S.status !== was || linkExcused()) return;  // something newer came meanwhile
   S.status = st;
   await acTurn(was.apply_check || null, st.apply_check);
+  await takeSaved(st);
   // 0.7.1: «Временно напрямую» ran out (or was set from the chat): the note about it goes or comes with it
   if ((st.direct_until || null) !== (was.direct_until || null)) renderSoon();
   if (st.service !== was.service) { await Promise.all([loadRuntime(), loadConnlog()]); renderSoon(); }
@@ -185,6 +186,30 @@ async function beat() {
   else if (st.service === "active" && !["overview", "monitor"].includes(S.page)) await loadConnlog();
   refreshTop(); refreshNav();
   if (renderOwed) renderSoon();
+}
+// 0.8.1: config.json saved in another tab, on a phone or over SSH was not seen until the page was opened again, and the
+// first edit here was refused. Without a draft or a card open the page takes it over by itself: the reader stays on the
+// same section (its place in the list may be another one now), and nothing moves under the eyes.
+let revSeen = null;  // what still differed after a load: not asked again on every beat
+async function takeSaved(st) {
+  // …and once more when what was only saved by then runs
+  const news = () => (st.revision !== S.revision || (!st.config_changed && S.applied !== S.saved) ? [st.revision, S.revision, st.config_changed].join() : null);
+  const calm = () => !dirty() && calmPage() && !typing();
+  if (!st.revision || !news() || news() === revSeen || !calm()) return;
+  let drawn;
+  try { await loadRuntime(); if (!calm()) return; drawn = S.cfg.sections.slice(); await loadKeeping(); } catch (_) { return; }  // the next beat asks again
+  revSeen = news();
+  if (heldFor) return;  // a card opened meanwhile
+  if (S.notice && S.notice.pending && !pendingOnRouter()) S.notice = null;
+  const act = document.activeElement, rows = [...document.querySelectorAll("#content tr[data-i]")];
+  const row = act && act.closest("#content tr[data-i]") || rows.find((r) => r.getBoundingClientRect().top >= 0);
+  const sec = row && drawn[+row.dataset.i], nth = row ? [...row.querySelectorAll(FOCUSABLE)].indexOf(act) : -1, top = row && row.getBoundingClientRect().top;
+  render();
+  const now = sec && document.querySelector('#content tr[data-i="' + S.cfg.sections.indexOf(sec) + '"]');
+  if (!now) return;
+  const el = now.querySelectorAll(FOCUSABLE)[nth];
+  if (el) el.focus({ preventScroll: true });
+  if (window.scrollY > 0) window.scrollBy(0, now.getBoundingClientRect().top - top);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) beatIn(1000); });  // a phone waking up needs a moment for its network
 function linkMissed(status, beaten) {
@@ -303,7 +328,7 @@ function toast(msg, kind = "", action = null) {
     kind === "err" ? h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: () => el.remove() }, icon("close")) : null);
   // Two at most: a third pushes the oldest out instead of stacking over the page.
   const box = $("toasts");
-  if (action && action.draft) el._cfg = S.cfg;
+  if (action && action.draft) { el._cfg = S.cfg; el._whole = action.whole; }  // 0.8.1: whole — a draft with its base (draftBack): good over any configuration
   while (box.children.length >= 2) box.firstElementChild.remove();
   box.append(el);
   // 0.4.6: an error stays until it is closed (it was gone in 9 s, while the reader looked elsewhere);
@@ -446,7 +471,8 @@ async function load() {
   const lang = st.config.settings && st.config.settings.language;
   // The list notes come in the language the request asked for: ask again in the saved one.
   if (lang && lang !== LANG && await useLang(lang)) st = await api("state");
-  const had = { cfg: S.cfg, base: S.saved };  // as it is now, edits made while the router was answering included
+  const had = { cfg: S.cfg, base: S.saved, rev: S.revision };  // as it is now, edits made while the router was answering included
+  heldFor = null;  // 0.8.1: older than this answer
   S.saved = JSON.stringify(st.config);
   S.revision = st.revision || null;  // sent back with a save: the router refuses it if config.json changed since
   S.applied = st.applied ? JSON.stringify(st.applied) : null;
@@ -549,7 +575,7 @@ function storedDraft() {
     const own = sessionStorage.getItem(DRAFT_KEY), text = own || localStorage.getItem(DRAFT_KEY);
     const d = JSON.parse(text || "null");
     if (d && d.base === hashText(S.saved || "")) {
-      d.text = text; d.own = !!own;
+      d.text = text; d.own = !!own; d.saved = S.saved;
       d.cfg = unredactDraft(d.cfg);
       if (JSON.stringify(d.cfg) !== S.saved) return d;
     }
@@ -559,11 +585,10 @@ function storedDraft() {
 }
 function restoreDraft(d) {
   const n = changes().length, was = S.cfg, base = S.saved;
-  S.cfg = d.cfg;
-  S.cfg.sections.forEach((s, i) => tagUid(s, String(d.uids[i] || "").startsWith("saved:") ? d.uids[i] : undefined));
-  S.notice = null; render();
+  d.cfg.sections.forEach((s, i) => tagUid(s, String(d.uids[i] || "").startsWith("saved:") ? d.uids[i] : undefined));
+  S.notice = null; rebase(d.cfg, d.saved); render();  // 0.8.1: the router's may have moved on while the offer stood there
   // 0.7.1: edits made while the offer stood there give way to it: said, with the way back
-  if (n) toast(T("Сброшено: ") + plural(n, "правка", "правки", "правок") + ".", "", { label: T("Вернуть"), draft: true, run: () => draftBack(was, base) });
+  if (n) toast(T("Сброшено: ") + plural(n, "правка", "правки", "правок") + ".", "", { label: T("Вернуть"), draft: true, whole: true, run: () => draftBack(was, base) });
 }
 
 async function loadConnlog() {
@@ -702,10 +727,13 @@ async function saveAndApply(force, back) {
   try {
     // One step on the router: it checks that config.json is still the one this draft was made from,
     // saves the draft and applies it; a failed apply leaves config.json as it was.
+    sending = true;
     res = await api("apply", { method: "POST", body: { config: send, base: S.revision } });
+    sending = false;
   } catch (e) {
+    sending = false;
     await applyFailed(e, draft, base, baseRev, sent);
-    S.busy = false; render(); focusKey("notice");
+    S.busy = false; dropHeld(); render(); focusKey("notice");
     return;
   }
   // Applied. Reading the new state is a separate thing: its failure is not a failed apply.
@@ -751,7 +779,7 @@ function keepSince(had, sent) {
   retagSent(S.cfg, sent);
   S.cfg.sections.forEach((s) => { const j = /^saved:/.test(s._uid) ? +s._uid.slice(6) : -1; if (now[j]) adopt(s, was[j], now[j]); });
   adopt(S.cfg, wasRest, nowRest);
-  heldFor = edited ? null : { cfg: S.cfg, base: JSON.stringify(S.cfg) };
+  heldFor = edited ? null : { saved: S.saved, rev: S.revision, clean: JSON.stringify(S.cfg) };
 }
 // The defaults the router filled in while saving go into what nobody has touched since, in place;
 // otherwise they would read as the owner's edits.
@@ -763,6 +791,144 @@ function adopt(mine, was, now) {
     if (obj(a) && obj(b) && obj(c) && (Array.isArray(a) ? same(a, b) && Array.isArray(c) && a.length === c.length : !Array.isArray(b) && !Array.isArray(c))) adopt(a, b, c);
     else if (same(a, b)) { if (c === undefined) delete mine[k]; else mine[k] = c; }
   }
+}
+// 0.8.1: the same but for the colours, the default and the empty values the router writes in itself
+const lean = (v) => (Array.isArray(v) ? v.map(lean) : !v || typeof v !== "object" ? v : Object.fromEntries(Object.keys(v).sort()
+  .filter((k) => k !== "color" && !(k === "tolerance" && v[k] === 50)).map((k) => [k, lean(v[k])]).filter(([, x]) => (x && typeof x === "object" ? Object.keys(x).length : x || x === 0))));
+const alike = (a, b) => JSON.stringify(lean(a)) === JSON.stringify(lean(b));
+const canon = (v) => JSON.stringify(v, (_, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
+// 0.8.1: a draft and a newer configuration of the router (another tab, a phone, SSH, a rollback) put together. The draft
+// lay over the new one whole: the others' changes stood in «Черновик» as this user's, and «Применить» took them back.
+// Three ways: mine — the draft, was — the configuration it was made on, now — the router's. What is untouched here comes
+// from now, what is untouched there stays mine; lists and lines of text take the changes of both. Changed on both
+// sides: mine stays, «Черновик» shows it against now, and its name is in `clash`. Pure, for the tests: gives back
+// cfg, at (where in mine a thing was, −1: it came from now), uids, renamed (as renamedServers) and clash.
+function mergeDraft(mine, was, now, renamed = new Map()) {
+  const all = [mine, was, now].map(clone), things = new Map(), clash = new Set(), need = new Set();
+  const eq = (a, b) => canon(a) === canon(b), refKeys = ["dns_detour_section", "lists_via_section"];
+  // One mark instead of its name for what is the same thing in the three, also when it was renamed: a section here is
+  // known by its number, a server by the note of its rename, one renamed there by all the rest being the same.
+  const mark = (kind, key, from, refs) => {
+    const [xs, ys, zs] = all.map((c) => c[kind] || []), bare = (o) => Object.assign({}, o, { [key]: 0 });
+    const list = ys.map((y) => [undefined, y, zs.find((z) => z[key] === y[key])]);
+    xs.forEach((x, i) => { const t = list[from(mine[kind][i], ys)]; if (t && !t[0]) t[0] = x; else list.push([x]); });
+    zs.forEach((z) => {
+      if (list.some((t) => t[2] === z)) return;
+      // added on both sides, word for word: one thing
+      const t = list.find((t) => !t[2] && (t[1] ? alike(bare(t[1]), bare(z)) : alike(t[0], z)));
+      if (t) t[2] = z; else list.push([undefined, undefined, z]);
+    });
+    const marks = [new Map(), new Map(), new Map()];
+    list.forEach((sides, i) => {
+      const m = "\u0001" + kind + i;
+      things.set(m, { kind, sides, names: sides.map((o) => o && o[key]), at: xs.indexOf(sides[0]), saved: zs.indexOf(sides[2]) });
+      sides.forEach((o, k) => { if (o) { marks[k].set(o[key], m); o[key] = m; } });
+    });
+    all.forEach((c, k) => refs(c, marks[k]));
+  };
+  const serverRefs = (c, to) => {
+    const nodes = new Map([...to].filter(([, m]) => !(c.servers || []).some((x) => x.name === m && x.type === "subscription")));
+    (c.sections || []).forEach((s) => renameServerRefs(s, to, nodes));
+  };
+  const entryRefs = (c, to) => (c.sections || []).forEach((s) => { if (s.entries) s.entries = s.entries.map((x) => to.get(x) || x); });
+  const sectionRefs = (c, to) => refKeys.forEach((k) => { if (c.settings && to.has(c.settings[k])) c.settings[k] = to.get(c.settings[k]); });
+  mark("servers", "name", (x, ys) => { const old = renamed.get(x.name) || ([...renamed.values()].includes(x.name) ? null : x.name); return ys.findIndex((y) => y.name === old); }, serverRefs);
+  mark("entries", "id", (x, ys) => ys.findIndex((y) => y.id === x.id), entryRefs);
+  mark("sections", "name", (x) => (/^saved:/.test(x._uid) ? +x._uid.slice(6) : -1), sectionRefs);
+
+  const pick = (k, x, y, z, what) => {
+    if (eq(x, y) || eq(x, z)) return z;
+    if (eq(y, z)) return x;
+    if (k === "destinations" || k === "static_hosts") return list(...[x, y, z].map((t) => (t ? String(t).split("\n") : []))).join("\n");
+    if (Array.isArray(x) && Array.isArray(z) && k !== "dns_servers" && k !== "bootstrap_dns") {  // those two are one choice
+      const l = list(x, y || [], z);
+      if (l.length || !x.length || !z.length) return l;  // each took away the other's last one: with no devices the section would catch everybody's traffic
+    }
+    if (k !== "color") clash.add(what);
+    return x;
+  };
+  const fields = (x, y, z, what) => {
+    const out = {};
+    for (const k of new Set([...Object.keys(z), ...Object.keys(x)])) { const v = pick(k, x[k], y[k], z[k], what(k)); if (v !== undefined) out[k] = v; }
+    return out;
+  };
+  // In the router's order with mine woven in after their neighbours, or the other way round when they were moved here.
+  // A device with its name («192.168.0.20 # ТВ») is known by its address.
+  const list = (x, y, z, both = (a, b, c) => (eq(a, b) ? c : a)) => {
+    const keyed = (l) => { const n = new Map(); return new Map(l.map((v) => { const k = v && typeof v === "object" ? v.id || v.name || v.url || canon(v) : String(v).replace(/(\S)\s+#.*$/, "$1"), i = n.get(k) || 0; n.set(k, i + 1); return [i ? k + "\u0001" + i : k, v]; })); };
+    const [mx, my, mz] = [x, y, z].map(keyed), common = (a, b) => [...a.keys()].filter((k) => b.has(k)).join("\n");
+    const gone = (k) => { const t = things.get(k); return eq(mx.get(k), my.get(k)) && !(t && t.names[0] !== t.names[1]); };  // deleted there, as it was here
+    const stays = (k) => (need.has(k) && things.has(k)) || (mx.has(k) ? mz.has(k) || !my.has(k) || !gone(k) : !my.has(k));
+    const [first, other] = (common(mx, my) === common(my, mx) ? [mz, mx] : [mx, mz]).map((m) => [...m.keys()].filter(stays));
+    other.forEach((k, i) => { if (!first.includes(k)) first.splice(i ? first.indexOf(other[i - 1]) + 1 : 0, 0, k); });
+    return first.map((k) => (!mx.has(k) ? mz.get(k) : !mz.has(k) ? mx.get(k) : both(mx.get(k), my.has(k) ? my.get(k) : mx.get(k), mz.get(k))));
+  };
+  // What the result points at stays, whoever deleted it: a section or a server gone from under it stops «Применить».
+  const thing = (x, y, z) => { if (x.type === z.type || eq(x, y) || eq(y, z)) return fields(x, y, z, () => x.id || x.name); clash.add(x.name); return x; };
+  const put = (kind, value) => all.forEach((c) => { if (all[0][kind] || all[2][kind]) c[kind] = value; });
+  const merge = (kind) => {
+    const l = list(...all.map((c) => c[kind] || []), thing);
+    if (kind === "entries" && !l.length) l.push(...(all[0].entries || []));  // each deleted the other's last one: there must be one
+    put(kind, l); return l;
+  };
+  const settings = fields(...all.map((c) => c.settings || {}), (k) => T(SETTING_LABELS[k] || k));
+  refKeys.forEach((k) => need.add(settings[k]));
+  const sections = merge("sections");
+  sections.forEach((s) => { (s.connections || []).forEach((c) => need.add(c.name)); (s.entries || []).forEach((x) => need.add(x)); });
+  const servers = merge("servers"), entries = merge("entries");
+  put("settings", settings);
+  const cfg = fields(...all, (k) => k);
+
+  // The names again: the router's, or the one given here; one the router has for something else gets a number.
+  const back = new Map(), kept = { servers: servers.map((c) => c.name), entries: entries.map((e) => e.id), sections: sections.map((s) => s.name) };
+  things.forEach(({ kind, sides: [x, y, z], names }, m) => {
+    back.set(m, names.find(Boolean));
+    if (kept[kind].includes(m) ? x && y && (!z || new Set(names).size === 3) : y && z && (!eq(y, z) || names[1] !== names[2])) clash.add(m);
+  });
+  for (const [kind, marks] of Object.entries(kept)) {
+    const own = (m) => { const { sides: [x, y, z], names } = things.get(m); return !!x && (!z || (!!y && names[0] !== names[1])); }, used = new Set();
+    marks.filter((m) => !own(m)).forEach((m) => { const n = things.get(m).names[2]; back.set(m, n); used.add(n); });
+    marks.filter(own).forEach((m) => {
+      const n = things.get(m).names[0];
+      let free = n;
+      for (let i = 2; used.has(free); i++) free = kind === "entries" ? n.slice(0, 13) + "-" + i : n + " " + i;
+      back.set(m, free); used.add(free);
+    });
+  }
+  const ports = new Set(entries.filter((e) => { const z = things.get(e.id).sides[2]; return z && z.port === e.port; }).map((e) => e.port));
+  entries.forEach((e) => { const z = things.get(e.id).sides[2]; if (z && z.port === e.port) return; while (ports.has(e.port)) e.port++; ports.add(e.port); });
+  const say = [...clash].map((m) => { const t = things.get(m); return t && t.kind === "entries" ? (t.sides[0] || t.sides[2]).name || back.get(m) : back.get(m) || m; });
+  serverRefs(cfg, back); entryRefs(cfg, back); sectionRefs(cfg, back);
+  servers.forEach((c) => { c.name = back.get(c.name); }); entries.forEach((e) => { e.id = back.get(e.id); }); sections.forEach((s) => { s.name = back.get(s.name); });
+  const of = (kind) => kept[kind].map((m) => things.get(m));
+  return { cfg, at: { sections: of("sections").map((t) => t.at), servers: of("servers").map((t) => t.at), entries: of("entries").map((t) => t.at) },
+    uids: of("sections").map((t) => (t.saved < 0 ? undefined : "saved:" + t.saved)), clash: say,
+    renamed: new Map(kept.servers.filter((m) => things.get(m).saved >= 0 && back.get(m) !== things.get(m).names[2]).map((m) => [back.get(m), things.get(m).names[2]])) };
+}
+// The draft goes over to what the router has now (S.saved) from the configuration it was made on; its objects stay the
+// same ones, the page and its fields hold them. say: where to tell what was changed on both sides.
+let lostSent = null;  // {cfg, base, json, uids}: what an «Применить» without an answer sent; the router has it — the draft is made on that
+function rebase(draft, base, say = (t) => toast(t, "warn")) {
+  S.cfg = draft;
+  if (base !== S.saved) {
+    let renamed = renamedServers.get(draft);
+    if (lostSent && lostSent.cfg === draft && lostSent.base === base && alike(JSON.parse(lostSent.json), JSON.parse(S.saved))) {
+      retagSent(draft, lostSent); base = lostSent.json; renamed = undefined;
+    }
+    const m = mergeDraft(draft, JSON.parse(base), JSON.parse(S.saved), renamed);
+    const into = (o, v) => { if (!o) return v; Object.keys(o).forEach((k) => delete o[k]); return Object.assign(o, v); };
+    const picked = draft.sections.filter((s) => S.secSel && S.secSel.has(s._uid));
+    for (const k of Object.keys(m.at)) if (draft[k] && m.cfg[k]) { const old = draft[k].splice(0); draft[k].push(...m.cfg[k].map((v, i) => into(old[m.at[k][i]], v))); m.cfg[k] = draft[k]; }
+    if (m.cfg.settings) m.cfg.settings = into(draft.settings, m.cfg.settings);
+    into(draft, m.cfg).sections.forEach((s, i) => tagUid(s, m.uids[i]));
+    renamedServers.set(draft, m.renamed);
+    if (S.secSel) { S.secSel.clear(); picked.forEach((s) => { if (draft.sections.includes(s)) S.secSel.add(s._uid); }); }
+    if (S.notice && S.notice.preflight) S.notice = null;  // its buttons open the sections as they were
+    [...$("toasts").children].forEach((t) => { if (t._cfg && !t._whole) t.remove(); });  // a deleted section's «Вернуть» holds its old number
+    if (m.clash.length) say(T("Изменено и на роутере, и в черновике: ") + m.clash.join(", ") + T(". В черновике остался ваш вариант."));
+  }
+  if (dirty() && !topDrawer() && !changes().length) { S.cfg = JSON.parse(S.saved); tagSections(); }  // down to the colours: nothing is left to apply
+  [...$("toasts").children].forEach((t) => { if (t._whole) t._cfg = S.cfg; });
 }
 // The way back stays at hand for a while after an apply: the overview offers it for 15 minutes, also
 // after a reload (kept in this tab).
@@ -794,21 +960,26 @@ function undoButton(snapshot, at, key = "undo-apply") {
 async function applyFailed(e, draft, base, baseRev, sent) {
   S.cfg = draft;
   if (e.status === 409) {  // changed elsewhere: load what is there now, keep this draft on top of it
-    try { await load(); S.cfg = draft; retag(base); } catch (_) { S.cfg = draft; }
-    S.notice = { kind: "warn", title: T("Не применено: конфигурацию изменили в другом месте"),
-      lines: [T("После того как вы начали правки, конфигурацию на роутере сохранили из другой вкладки или по SSH. Ваши правки остались в черновике — откройте «Черновик», проверьте список изменений относительно новой конфигурации и примените снова.")] };
+    let lines = [T("После того как вы начали правки, конфигурацию на роутере сохранили из другой вкладки или по SSH. Ваши правки остались в черновике — откройте «Черновик», проверьте список изменений относительно новой конфигурации и примените снова.")];
+    try {
+      await load(); keepOn({ cfg: draft, base, rev: baseRev }, topDrawer(), (t) => lines.push(t));
+      if (!dirty()) lines = [T("На роутере уже сохранено то же самое: правок в черновике не осталось.")];
+    } catch (_) { Object.assign(S, { cfg: draft, saved: base, revision: baseRev }); }
+    S.notice = { kind: "warn", title: T("Не применено: конфигурацию изменили в другом месте"), lines };
     return;
   }
   if (e.status === 0 || e.status >= 500) {  // the answer was lost: ask the router what runs now
     try {
       const had = await load();
-      if (S.revision !== baseRev && !S.status.config_changed) {  // config.json moved on and is what runs
+      if (S.revision !== baseRev && !S.status.config_changed && alike(JSON.parse(sent.json), JSON.parse(S.saved))) {  // config.json moved on and is what runs (0.8.1: this draft, not another tab's)
         keepSince(had, sent);
         S.notice = { kind: "warn", title: T("Связь прервалась, но конфигурация применена"), lines: [T("Роутер работает с новой конфигурацией. Проверьте «Трафик», что всё идёт как ожидалось.")] };
         return;
       }
-      S.cfg = draft; retag(base);
-    } catch (_) { S.cfg = draft; }
+      // 0.8.1: the draft stays on what it was made on: saved but not running yet, it may still be put back
+      Object.assign(S, { saved: base, revision: baseRev });
+    } catch (_) { /* what is here is the one from before */ }
+    S.cfg = draft; lostSent = Object.assign({ cfg: draft, base }, sent);
     S.notice = { kind: "err", title: T("Результат неизвестен: нет ответа от роутера"), lines: [T("Правки остались в черновике. Обновите состояние, прежде чем применять снова.")], reload: true, warnings: [e.message] };
     return;
   }
@@ -822,7 +993,7 @@ async function applyFailed(e, draft, base, baseRev, sent) {
   try {
     await load();
     if (pendingOnRouter()) { await runningBack(draft, base); kept = true; }  // an older router left the failed one saved
-    else { S.cfg = draft; retag(base); kept = JSON.stringify(draft) !== S.saved; }
+    else { keepOn({ cfg: draft, base, rev: baseRev }, topDrawer()); kept = dirty(); }
   } catch (_) { S.cfg = draft; }
   const checked = e.stage === "apply";  // the core was tried (and the previous config runs again)
   S.notice = { kind: "err", title: checked ? T("Не применено: работает прежняя конфигурация") : T("Не сохранено: конфигурация не прошла проверку"),
@@ -834,8 +1005,6 @@ async function applyFailed(e, draft, base, baseRev, sent) {
 async function reloadState() {
   try {
     await loadKeeping();  // 0.7.1: the draft stays, as the banner with this button says
-    // the router has it after all, down to what it wrote in itself (colours): nothing is left to apply
-    if (dirty() && !changes().length && !topDrawer()) { S.cfg = JSON.parse(S.saved); tagSections(); }
     await loadRuntime(); S.notice = null;
   } catch (e) { toast(plainError(e.message).text, "err"); }
   render();
@@ -996,19 +1165,18 @@ function openConfig(cfg, opened, apply) {
   if (apply) {  // it ran before: no preflight between the owner and the way back
     // 0.7.1: the edits not applied yet went without a word; they were made on top of what is undone here
     saveAndApply(true, true).then((ok) => { if (lost) toast(ok ? T("Черновик сброшен. Если вернуть его, в нём будет и то, что вы сейчас отменили.") : T("Черновик сброшен."), "",
-      { label: T("Вернуть правки"), draft: true, run: () => { S.cfg = was; retag(base); render(); } }); });
+      { label: T("Вернуть правки"), draft: true, run: () => { if (!ok) return draftBack(was, base); S.cfg = was; retag(base); render(); } }); });
     return;
   }
   showChanges(true);
   toast(opened, "",
-    { label: T("Отменить"), draft: true, run: () => draftBack(was, base) });
+    { label: T("Отменить"), draft: true, whole: true, run: () => draftBack(was, base) });
 }
 
 // 0.8.1: the draft that was, back from its toast. Its sections are numbered by the saved configuration of then
 // (base): one changed meanwhile in another tab, the numbers pointed past the new one and every page broke.
 function draftBack(was, base) {
-  S.cfg = was;
-  if (S.saved !== base) retag(base);
+  rebase(was, base);
   render();
 }
 // Throws the draft away (asked first in the change list), with a way back while the toast is up.
@@ -1017,7 +1185,7 @@ function discard() {
   S.cfg = JSON.parse(base); tagSections(); showChanges(false);
   if (S.notice && S.notice.preflight) S.notice = null;
   render();
-  toast(T("Сброшено: ") + plural(n, "правка", "правки", "правок") + ".", "", { label: T("Вернуть"), draft: true, run: () => draftBack(was, base) });
+  toast(T("Сброшено: ") + plural(n, "правка", "правки", "правок") + ".", "", { label: T("Вернуть"), draft: true, whole: true, run: () => draftBack(was, base) });
   focusKey("apply");
 }
 
@@ -1483,9 +1651,7 @@ async function installCore(btn) {
     const r = await postCore(c.name);
     (r.warnings || []).forEach((w) => toast(w, "warn"));
     // The router applies what is saved; a draft stays a draft.
-    const draft = dirty() ? S.cfg : null, base = S.saved;
-    await load();
-    if (draft) { S.cfg = draft; retag(base); }
+    await loadKeeping();
     await loadRuntime();
     if (S.notice && S.notice.core) S.notice = null;
     toast(T("Ядро установлено"), "ok");
@@ -1867,21 +2033,23 @@ async function setStatus(st, was = S.status) {
   await acTurn((was && was.apply_check) || null, st.apply_check);
 }
 // The router's configuration read again under a draft (or a card open on it), which stays on top of it.
-// A card alone, nothing edited, holds the old one only while it is open: kept longer, the configuration the
-// router has just put away would turn into a draft nobody made.
-let heldFor = null;  // {cfg, base}
-async function loadKeeping() {
-  const { cfg, base } = await load(), edited = JSON.stringify(cfg) !== base;
-  if (!edited && !topDrawer()) return;
-  S.cfg = cfg; retag(base);
-  heldFor = edited ? null : { cfg, base };
+// 0.8.1: only what was edited here goes on top. The old draft whole over the new revision made another device's change
+// an edit of this one, and one «Применить» took it back without a word.
+async function loadKeeping() { const had = await load(); keepOn(had, topDrawer() || sending); }
+// While a card is open (it works on the objects it was opened on) or an «Применить» is under way, all three stay the
+// old ones, the draft, its configuration and the revision: an «Применить» meanwhile is refused, not wrong.
+let sending = false, heldFor = null;  // {saved, rev}: the router's newer one, waiting for that; clean: the draft untouched since, if known
+function keepOn({ cfg, base, rev }, wait, say) {
+  if (wait && base !== S.saved) { heldFor = { saved: S.saved, rev: S.revision }; Object.assign(S, { cfg, saved: base, revision: rev }); }
+  else rebase(cfg, base, say);
 }
 function dropHeld() {
-  if (!heldFor || topDrawer()) return;
-  const mine = S.cfg === heldFor.cfg && JSON.stringify(S.cfg) === heldFor.base;
+  if (!heldFor || topDrawer() || sending) return;
+  const { saved, rev, clean } = heldFor, cfg = S.cfg, base = S.saved;
   heldFor = null;
-  if (!mine) return;
-  S.cfg = JSON.parse(S.saved); tagSections(); render();
+  Object.assign(S, { saved, revision: rev });
+  if (JSON.stringify(cfg) === clean) { S.cfg = JSON.parse(saved); tagSections(); } else rebase(cfg, base);
+  render();
 }
 async function acAction(what) {
   S.acBusy = what; render();

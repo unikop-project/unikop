@@ -2904,7 +2904,8 @@ def status():
     state = service_state()
     out = {"service": state, "entries": [], "subscriptions": subscription_info(cfg),
            "applied_at": int(os.path.getmtime(P.run_config)) if os.path.exists(P.run_config) else None,
-           "config_changed": False}
+           # 0.8.1: as in /api/state: an open panel sees that another tab, a phone or SSH saved something
+           "config_changed": False, "revision": config_revision()}
     try:
         out["entries"] = [{"id": e["id"], "name": e.get("name", e["id"]), "port": e["port"]}
                           for e in validate_entries(cfg)]
