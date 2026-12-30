@@ -8,7 +8,7 @@ itself. The cores are the gateway's (linux-arm64): downloaded with their SHA-256
 on the gateway, and run through qemu-aarch64-static on another machine (CI). Each scenario turns on
 one feature (TLS fragmentation of «Напрямую», «Блокировать», DNS through sing-box, FakeIP, URLTest,
 Fallback, excluded devices, a schedule, ...): a field sing-box does not know fails here, not on a
-gateway. sing-box-forkop is not among them: it is built for OpenWrt (musl), not runnable here.
+gateway. 0.8.1: with the official core also the second process, sing-box-forkop: a static binary, qemu runs it.
 """
 import argparse
 import json
@@ -24,7 +24,7 @@ import urllib.parse
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from unikop import core  # noqa: E402
+from unikop import core, sidecar  # noqa: E402
 from unikop.generator import generate_all, subscription_key  # noqa: E402
 from unikop.wgkeys import keypair  # noqa: E402
 
@@ -106,6 +106,21 @@ def scenarios():
         s.update(connections=[{"type": "server", "name": "Дом"}], urltest={"enabled": False}, fallback={"enabled": False})
         c["sections"].insert(0, dict(s, name="Вторая", destinations="work.example", all_traffic=False, lists=[]))
     variant("shared-wireguard", shared_wireguard)
+
+    # 0.8.1: the DNS of the second process: a DNS server by its address, by its name, at home, and «DNS через секцию»
+    def amneziawg(**settings):
+        def fn(c):
+            c["sections"].insert(0, dict(_section(c, "connection"), name="AWG", destinations="awg.example", all_traffic=False, lists=[],
+                                         urltest={"enabled": False}, fallback={"enabled": False}, connections=[
+                {"type": "wireguard", "name": "AWG", "conf": "[Interface]\nPrivateKey = %s\nAddress = 10.8.0.2/32\nJc = 4\nJmin = 40\n"
+                 "Jmax = 70\nS1 = 15\nS2 = 25\nH1 = 11\nH2 = 22\nH3 = 33\nH4 = 44\n[Peer]\nPublicKey = %s\nEndpoint = 203.0.113.9:51820\n"
+                 "AllowedIPs = 0.0.0.0/0\n" % keypair()}]))
+            c["settings"].update(dict(dict(dns_mode="singbox", fakeip=True, dns_devices=["192.168.0.0/24"]), **settings))
+        return fn
+    variant("amneziawg", amneziawg())
+    variant("amneziawg-dns-name", amneziawg(dns_servers=["https://dns.example/dns-query"]))
+    variant("amneziawg-dns-home", amneziawg(dns_servers=["192.168.0.42"]))
+    variant("amneziawg-dns-section", amneziawg(dns_detour_section="AWG"))
 
     def narrow(c):  # «Только для устройств», ports, a rule set by URL
         s = _section(c, "connection")
@@ -209,8 +224,9 @@ def main(argv=None):
     failed = 0
     for name in names:
         binary = core.core_path(name)
-        if not os.path.exists(binary):
-            core.install_core(name)
+        for needed in ("sing-box", "forkop") if name == "sing-box" else (name,):
+            if not os.path.exists(core.core_path(needed)):
+                core.install_core(needed)
         ver = subprocess.run(prefix + [binary, "version"], stdout=subprocess.PIPE, universal_newlines=True).stdout.split("\n")[0]
         print("== %s: %s" % (name, ver))
         keys = {}
@@ -225,17 +241,21 @@ def main(argv=None):
             os.makedirs(folder, exist_ok=True)
             files = rule_set_files(prefix, binary, cfg, folder)
             # 0.8.1: as on a gateway: UniFi's client is known, and so are the devices («Сохранять IP устройств»)
-            sb, _, _ = generate_all(cfg, keys, subs, "secret", os.path.join(core.P.run, "cache.db"),
-                                    rule_set_files=files, now=NOW, listed=["192.168.0.20", "192.168.0.21"],
-                                    client_ports={e["port"]: 40404 for e in cfg["entries"]})
-            path = os.path.join(core.P.run, "check-%s-%s.json" % (name, title))
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(sb, f, ensure_ascii=False, indent=1)
-            p = subprocess.run(prefix + [binary, "check", "-c", path, "-D", core.P.run], stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT, universal_newlines=True, timeout=120)
-            ok = p.returncode == 0
-            failed += not ok
-            print("  %s %s%s" % ("ok  " if ok else "FAIL", title, "" if ok else "\n    " + p.stdout.strip().replace("\n", "\n    ")))
+            sb, _, items = generate_all(cfg, keys, subs, "secret", os.path.join(core.P.run, "cache.db"),
+                                        rule_set_files=files, now=NOW, listed=["192.168.0.20", "192.168.0.21"],
+                                        client_ports={e["port"]: 40404 for e in cfg["entries"]})
+            checks = [(title, binary, sb)]
+            if items:
+                checks.append((title + "-second", core.core_path("forkop"), sidecar.sidecar_config(items, "warn", cfg["settings"])))
+            for what, by, built in checks:
+                path = os.path.join(core.P.run, "check-%s-%s.json" % (name, what))
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(built, f, ensure_ascii=False, indent=1)
+                p = subprocess.run(prefix + [by, "check", "-c", path, "-D", core.P.run], stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, universal_newlines=True, timeout=120)
+                ok = p.returncode == 0
+                failed += not ok
+                print("  %s %s%s" % ("ok  " if ok else "FAIL", what, "" if ok else "\n    " + p.stdout.strip().replace("\n", "\n    ")))
     if not a.root:
         shutil.rmtree(root, ignore_errors=True)
     return 1 if failed else 0

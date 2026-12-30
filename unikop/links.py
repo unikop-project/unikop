@@ -406,7 +406,10 @@ def _apply_security(out, q, host, insecure, scheme):
         _reality_sid(sid, scheme)
         tls = _tls(q, host, False)
         tls["reality"] = {"enabled": True, "public_key": pbk, "short_id": sid}
-        tls.setdefault("utls", {"enabled": True, "fingerprint": "chrome"})
+        # 0.8.1: the hellos of android and 360 have no key share, and REALITY needs one: neither the cores nor Xray itself
+        # open a server with them, and sing-box-forkop refuses its whole config. The server does not mind another one
+        if (tls.get("utls") or {}).get("fingerprint") in (None, "android", "360"):
+            tls["utls"] = {"enabled": True, "fingerprint": "chrome"}
         out["tls"] = tls
     elif security not in ("none", ""):
         raise LinkError(tr("%s: security=%s не поддерживается") % (scheme, security))
@@ -905,15 +908,17 @@ _CANON = {"type", "net", "security", "insecure", "allowinsecure", "allow_insecur
           "publickey", "public_key", "sid", "shortid", "short_id", "flow", "encryption"}
 
 
-def _xhttp_alpn(alpn, reality=False):
+def _xhttp_alpn(alpn, core, reality=False):
     """0.8.1: Xray (splithttp/dialer.go) speaks HTTP/1.1 or HTTP/3 to an xhttp server only when that is the one name in
-    alpn, and HTTP/2 otherwise, over REALITY always. sing-box-extended goes by the first name, so h2 is put there."""
-    if len(alpn) == 1 and not reality:
-        return alpn
+    alpn, and HTTP/2 otherwise, over REALITY always. sing-box-extended goes by the first name, so h2 is put there. Not
+    before http/1.1, which it spoke up to now: behind a front without HTTP/2 (nginx: listen 443 ssl) nothing else works. It
+    goes alone then: of the two a front chooses h2."""
+    if not reality and (len(alpn) == 1 or core == "extended" and alpn[0] == "http/1.1"):
+        return alpn[:1]
     return ["h2"] + [a for a in alpn if a not in ("h2", "h3")]
 
 
-def _canonical_link(link, security, tls, enc="", extra=""):
+def _canonical_link(link, security, tls, enc="", extra="", core=None):
     """extra: what stands there now, when it is not the link's own any more (_old_session_names, _download_for_core)."""
     from urllib.parse import quote
     parts = urlsplit(link)
@@ -933,7 +938,7 @@ def _canonical_link(link, security, tls, enc="", extra=""):
     if tls:
         fields.append(("sni", tls.get("server_name", "")))
         reality = tls.get("reality") or {}
-        alpn = _xhttp_alpn(tls["alpn"], bool(reality)) if tls.get("alpn") else []
+        alpn = _xhttp_alpn(tls["alpn"], core, bool(reality)) if tls.get("alpn") else []
         if alpn:
             fields.append(("alpn", ",".join(alpn)))
         if tls.get("insecure"):
@@ -1044,7 +1049,7 @@ def _download_for_core(extra, host):
         names = tls["alpn"].split(",") if isinstance(tls["alpn"], str) else tls["alpn"]  # Xray takes both
         names = [a.strip() for a in names if a.strip()]
         if names:
-            tls["alpn"] = _xhttp_alpn(names)
+            tls["alpn"] = _xhttp_alpn(names, "extended")
         if names == ["h3"]:
             tls.pop("fingerprint", None)
     server = down.get("server", down.get("address"))
@@ -1225,7 +1230,7 @@ def check_forkop_link(link, allow_insecure=False, core=None):
     security = _apply_security(out, q, host, insecure, scheme)
     if security == "none" and not enc:
         _check_plain(allow_insecure, scheme, "security=none")
-    return _canonical_link(link, security, out.get("tls"), enc, extra)
+    return _canonical_link(link, security, out.get("tls"), enc, extra, core)
 
 
 @_guarded
