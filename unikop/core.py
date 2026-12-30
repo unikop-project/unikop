@@ -95,6 +95,20 @@ def write_atomic(path, text, mode=0o600):
         raise
 
 
+def write_state(path, text):
+    """0.8.1: write_atomic() for what the timer counts by. With a full /data every tick began from the old counters: a
+    dead server never sent its section direct, and nobody was told. Then the new text goes over the old one, which takes
+    no space. One that does not fit the blocks of the file is not begun: half of it would be worse than the old one."""
+    try:
+        write_atomic(path, text)
+    except OSError as exc:
+        data = text.encode("utf-8")
+        if exc.errno not in (errno.ENOSPC, errno.EDQUOT) or not os.path.exists(path) or len(data) > os.stat(path).st_blocks * 512:
+            raise
+        with open(path, "r+b") as f:
+            f.write(data.ljust(os.path.getsize(path)))  # in one write, so that nobody reads it with the tail of the old one
+
+
 def read_json(path, default=None):
     try:
         with open(path, encoding="utf-8") as f:
@@ -2129,7 +2143,8 @@ def dns_probe(port, name=None, timeout=3.0):
 def dns_health_tick(probe=None):
     """DNS through sing-box goes to one server (DoH by default) the provider can throttle or block, and
     the core itself stays up through that. After DNS_FAILS_TO_DROP unanswered probes the devices go back
-    to UniFi's resolver, and return after DNS_OKS_TO_RETURN answered ones. Returns a note on a change."""
+    to UniFi's resolver, and return after DNS_OKS_TO_RETURN answered ones. Returns a note on a change.
+    Runs after health_tick(), which finds out whether there is internet at all."""
     port = run_dns_port()
     if not port or service_state() != "active":
         return None
@@ -2138,6 +2153,11 @@ def dns_health_tick(probe=None):
     except (UnikopError, ValueError):
         st = {}
     ok = (probe or dns_probe)(port)
+    if not ok and not (st.get("down") or st.get("failing")):
+        # 0.8.1: as in health_tick: without internet no DNS server has failed. The chat was told of one after every outage.
+        from .applycheck import online
+        if not (online() if _internet is None else _internet):
+            return None
     st["oks"], st["fails"] = (st.get("oks", 0) + 1, 0) if ok else (0, st.get("fails", 0) + 1)
     note = None
     if dns_fallback() == "none":
@@ -2158,7 +2178,7 @@ def dns_health_tick(probe=None):
         st.pop("since", None)
         note = tr("DNS через sing-box снова отвечает — устройства вернулись на него")
     os.makedirs(P.run, mode=0o700, exist_ok=True)
-    write_atomic(_dns_health_path(), json.dumps(st))
+    write_state(_dns_health_path(), json.dumps(st))
     dns_redirect()
     return note
 
@@ -2551,12 +2571,15 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
                     problems.append(str(step_exc))
             why = "; ".join(problems)  # 0.8.1: each a message of its own, or it cannot be shown in the other language
             if failed:
-                raise UnikopError(tr("%s. Неудачный конфиг сохранён в %s. Прежний восстановлен, но и он не запустился: %s")
-                                  % (exc, failed, why) if why else
-                                  tr("%s. Прежний конфиг восстановлен, неудачный сохранён в %s") % (exc, failed))
-            raise UnikopError(tr("%s. Неудачный конфиг не сохранён (нет места на диске?). Прежний восстановлен, но и он не "
-                                 "запустился: %s") % (exc, why) if why else
-                              tr("%s. Прежний конфиг восстановлен (неудачный не сохранён: нет места на диске?)") % exc)
+                said = UnikopError(tr("%s. Неудачный конфиг сохранён в %s. Прежний восстановлен, но и он не запустился: %s")
+                                   % (exc, failed, why) if why else
+                                   tr("%s. Прежний конфиг восстановлен, неудачный сохранён в %s") % (exc, failed))
+            else:
+                said = UnikopError(tr("%s. Неудачный конфиг не сохранён (нет места на диске?). Прежний восстановлен, но и он не "
+                                      "запустился: %s") % (exc, why) if why else
+                                   tr("%s. Прежний конфиг восстановлен (неудачный не сохранён: нет места на диске?)") % exc)
+            said.reason = str(exc)  # use_core has a way back of its own to tell about
+            raise said
         os.replace(applied_path() + ".new", applied_path())
         note_subs_applied(meta["subs"])
         from . import bypass
@@ -2838,7 +2861,14 @@ def runtime():
               if p.get("type") not in ("URLTest", "Selector", "Direct", "Reject", "Block", "DNS") and p.get("history")}
     # When each was last probed (epoch seconds), so the card can say how fresh its verdict is.
     probed = probe_times(proxies)
-    for tag, at in _silent_members(proxies, probed).items():  # 0.7.1: «нет ответа», not «не проверен»
+    silent = _silent_members(proxies, probed)
+    # 0.8.1: the same of what only the timer asks (health_tick): the server of a section with one or with «Вручную», those of
+    # «По приоритету», and an auto-select where nobody answers. With the time of that very check
+    for tag, at in (_health_state().get("silent") or {}).items():
+        p = proxies.get(tag) or {}
+        if not p.get("history") and p.get("type") not in (None, "URLTest", "Selector", "Direct"):
+            silent[tag] = max(at, silent.get(tag, 0))
+    for tag, at in silent.items():  # 0.7.1: «нет ответа», not «не проверен»
         delays[tag], probed[tag] = 0, at
     return {"groups": sorted(groups, key=lambda g: g["tag"]), "failover": failover, "delays": delays,
             "probed": probed, "formats": {t: f for t, f in formats.items() if isinstance(f, str)},
@@ -3246,7 +3276,10 @@ def install_core(name, fetch=None, log=print, keep_if_refused=False):
     binary = extract_binary(blob, spec["format"])
     os.makedirs(P.bin, exist_ok=True)
     tmp = core_path(name) + ".new"
+    # 0.8.1: the panel and a command over SSH may both get here: each took the other's file away, and neither installed
+    lock = open(os.path.join(P.bin, ".install.lock"), "a")
     try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
         with open(tmp, "wb") as f:  # up to ~120 MB: never leave a half-written one on a full /data
             f.write(binary)
             f.flush()
@@ -3265,6 +3298,7 @@ def install_core(name, fetch=None, log=print, keep_if_refused=False):
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
+        lock.close()  # after the file has gone
     return p.stdout.splitlines()[0] if p.stdout else name
 
 
@@ -3368,13 +3402,17 @@ def use_core(name, log=print, force=False):
             if switched:
                 back = ([lambda: select_core_link(previous)] if previous else []) + [system.install_core_unit] + back + [
                     lambda: apply(log=log)]
+            returned = switched and bool(previous)
             for step in back:
                 try:
                     step()
                 except (UnikopError, OSError):
-                    pass
+                    returned = False
             if isinstance(exc, OSError):
                 raise UnikopError(os_reason(exc) + tr(". Ничего не применено: работает прежняя конфигурация."))
+            if returned and getattr(exc, "reason", None):
+                # 0.8.1: apply() has tried the old config with the new core and says that it does not start
+                raise UnikopError(tr("%s. Прежнее ядро и конфигурация возвращены") % exc.reason)
             raise
         finally:
             if before and os.path.exists(before):
@@ -3424,6 +3462,20 @@ def health_path():
     return os.path.join(P.run, "health.json")
 
 
+def _health_state():
+    """health.json. 0.8.1: a damaged one (0.8.0 left it empty after a power cut) is as good as none: the checks stopped
+    for good, and every «Применить» ended with an error over a config that was already running."""
+    try:
+        state = read_json(health_path(), {})
+    except UnikopError:
+        return {}
+    return {k: v for k, v in state.items() if isinstance(v, dict)} if isinstance(state, dict) else {}
+
+
+# 0.8.1: whether this run's health_tick() found internet; None: it had no servers to tell by, or has not looked
+_internet = None
+
+
 def health_url():
     """The latency test URL of the running config: URLTest uses it, so must the checks — servers that
     cannot reach gstatic would otherwise look dead forever and their sections stay direct."""
@@ -3469,7 +3521,16 @@ def health_tick(now=None, probe=None, log=print, url=None):
     is declared down, so a single dead member that urltest has not yet replaced does not count.
 
     When the internet itself is gone (direct fails too, and so does every server) nothing is counted
-    or switched: no server failed, and sending everything direct would only delay the way back."""
+    or switched: no server failed, and sending everything direct would only delay the way back.
+    0.8.1: and the router itself has none past the core. The core reaches nothing at all, "direct" included, when the DNS
+    server of the settings is dead or blocked: that looked the same, and no section ever went direct.
+
+    any server | direct | the router | what the failed servers are, and a failed DNS probe (dns_health_tick)
+    answers    | -      | -          | counted
+    no         | yes    | -          | counted
+    no         | no     | online     | counted: a dead DNS server. When the test URL does not open for the router either,
+                                       the servers are asked by another address first: it may be the only thing dead
+    no         | no     | offline    | not counted, nothing is switched or said"""
     # One URL for every check of this tick: the servers, the URLTest group retest and direct. A direct
     # check against gstatic while the servers are checked against the admin's URL would read
     # "gstatic blocked here" as "the internet is down" and never fail a dead server over. 0.7.1: but for
@@ -3491,11 +3552,13 @@ def health_tick(now=None, probe=None, log=print, url=None):
     else:
         again, direct_ok = probe, lambda: probe("direct")
     now = int(now if now is not None else time.time())
+    global _internet
+    _internet = None
     try:
         proxies = clash("/proxies").get("proxies", {})
     except UnikopError:
         return []  # core down: nothing to steer
-    state = read_json(health_path(), {}) if os.path.exists(health_path()) else {}
+    state = _health_state()
     events = []
     members = [m for tag, p in proxies.items() if tag.startswith("fb:") for m in (p.get("all") or [])
                if m != "direct"]
@@ -3538,15 +3601,30 @@ def health_tick(now=None, probe=None, log=print, url=None):
             alive = alive or answered
         return alive
 
+    def behind(target):
+        """0.8.1: for runtime(): the servers a check of it asks: all of an auto-select, or the one it goes through."""
+        p = proxies.get(target) or {}
+        return (p.get("all") or []) if p.get("type") == "URLTest" else [p.get("now") or target]
+
     for t in [t for t, v in state.items() if t not in http and isinstance(v, dict) and v.get("by_group")]:
         del state[t]
     seen = _parallel(target_alive, members)  # servers and auto-selects, never an fb: itself
     # 0.5.0: with «Блокировать» the sections route to their servers with no fo: selector; nothing is
     # switched for them, but they are watched the same way, so the alerts and «Обзор» know they are down
     watched = [t for t in watched_targets() if t in proxies]
-    targets = _parallel(target_alive, [tag[3:] for tag in proxies if tag.startswith("fo:")] + watched)
-    if (seen or targets) and not any(seen.values()) and not any(targets.values()) and not direct_ok():
-        return []
+    judged = [tag[3:] for tag in proxies if tag.startswith("fo:")] + watched
+    targets = _parallel(target_alive, judged)
+    if seen or targets:
+        from .applycheck import KNOWN_URL, online
+        way = any(seen.values()) or any(targets.values()) or direct_ok() or online()
+        _internet = bool(way)
+        if not way:
+            return []
+        if way == "known":
+            # Blocked here, or gone for everybody, or mistyped: every section would go direct with its servers alive
+            url, own_urls = KNOWN_URL, {}
+            seen = _parallel(target_alive, members)
+            targets = _parallel(target_alive, judged)
     # Fallback groups first: keep each on its first working member, in the order the user set.
     for tag, p in proxies.items():
         if not tag.startswith("fb:"):
@@ -3632,8 +3710,9 @@ def health_tick(now=None, probe=None, log=print, url=None):
     for tag in list(state):
         if tag not in proxies and not (tag.startswith(WATCH_PREFIX) and tag[len(WATCH_PREFIX):] in watched):
             del state[tag]
+    state["silent"] = {m: now for t, ok in list(seen.items()) + list(targets.items()) if not ok for m in behind(t)}
     os.makedirs(P.run, exist_ok=True)
-    write_atomic(health_path(), json.dumps(state), 0o600)
+    write_state(health_path(), json.dumps(state))
     for e in events:
         log(e)
     return events
@@ -3647,7 +3726,7 @@ def reset_failover():
         proxies = clash("/proxies").get("proxies", {})
     except UnikopError:
         return
-    state = read_json(health_path(), {}) if os.path.exists(health_path()) else {}
+    state = _health_state()
     for tag, p in proxies.items():
         if tag.startswith("fo:"):
             if p.get("now") == "direct":
@@ -3657,7 +3736,7 @@ def reset_failover():
             state[tag].pop("direct_since", None)  # 0.8.0: off its step «Напрямую», or the owner put it first
     # 0.5.0: a new config: its servers are checked afresh. 0.8.0: those it does not have are forgotten too: of a
     # section closed by its schedule «не отвечает» was said
-    for tag in [t for t in state if t.startswith(("fo:", WATCH_PREFIX))]:
+    for tag in [t for t in state if t.startswith(("fo:", WATCH_PREFIX)) or t == "silent"]:
         state.pop(tag, None)
     try:
         write_atomic(health_path(), json.dumps(state), 0o600)
@@ -3755,8 +3834,4 @@ def dns_health():
 
 
 def failover_state():
-    try:
-        state = read_json(health_path(), {})
-    except UnikopError:
-        return {}
-    return {k[3:]: v for k, v in state.items() if v.get("mode") == "direct"}
+    return {k[3:]: v for k, v in _health_state().items() if v.get("mode") == "direct"}

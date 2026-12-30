@@ -573,7 +573,7 @@ class WrongClock(Router):
 class DeadDns(Checked):
     def test_the_timers_own_way_out_is_no_recovery(self):
         after = {"gateway": True, "core": True, "dns": False}
-        self.patch((core, "run_dns_port", lambda: 5399), (core, "dns_suspended", lambda: self.suspended))
+        self.patch((core, "run_dns_port", lambda: 5399), (core, "dns_suspended", lambda: self.suspended), (applycheck, "_dns_ok", lambda: False))
         for self.suspended, dns, state in ((False, False, None), (True, None, None), (False, True, "ok")):
             st = applycheck._write(dict(self.st, state="failed", failed=["dns"], deadline=time.time() + 60))
             got = applycheck.tick(st, probe_fn=lambda: dict(after, dns=dns))

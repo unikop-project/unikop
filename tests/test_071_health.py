@@ -376,6 +376,7 @@ class DnsStays(Root):
     def setUp(self):
         super().setUp()
         self.applied({"dns_fallback": "none"})
+        self.patch(core, "_internet", True)  # without it nothing is counted
         self.patch(core, "run_dns_port", lambda: 5399)
         self.patch(core, "service_state", lambda: "active")
         self.patch(core, "dns_redirect", lambda **kw: None)

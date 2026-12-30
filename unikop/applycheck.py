@@ -19,6 +19,8 @@ The state is one file, run/applycheck.json:
 """
 import json
 import os
+import socket
+import ssl
 import threading
 import time
 import urllib.request
@@ -36,6 +38,9 @@ LATE = 5 * 60       # 0.7.1: the timer looks for a crash loop this long after an
 SHOWN_FOR = 15 * 60  # the panel shows a result this long after the apply
 CHECKS = ("core", "dns")
 CRASHED = ("activating", "failed")  # the core's unit states between and after crashes
+# 0.8.1: by address, the router's resolver may be what is wrong; of three owners, a provider blocks one or two
+WELL_KNOWN = (("1.1.1.1", "one.one.one.one"), ("8.8.8.8", "dns.google"), ("77.88.8.8", "common.dot.dns.yandex.net"))
+KNOWN_URL = "https://1.1.1.1/"  # for core.health_tick: the servers asked by another address than the test URL
 
 
 def state_path():
@@ -67,6 +72,25 @@ def _gateway_ok(url, timeout=4):
             return resp.status < 500
     except Exception:  # any failure is «no way out» here
         return False
+
+
+def _known_answers(address, name, timeout=4):
+    """By its certificate: a provider's stub («пополните счёт») that takes any connection is no internet."""
+    try:
+        with socket.create_connection((address, 443), timeout) as s, \
+                ssl.create_default_context().wrap_socket(s, server_hostname=name):
+            return True
+    except (OSError, ValueError):
+        return False
+
+
+def online():
+    """0.8.1: whether the router itself has internet, not through the core: "test": the test URL opens, "known": only the
+    others do, "": nothing. Not by the test URL alone: where a provider blocks that one, no server and no DNS would ever
+    count as failed."""
+    asks = [lambda: _gateway_ok(core.health_url())] + [lambda known=known: _known_answers(*known) for known in WELL_KNOWN]
+    got = list(core._parallel(lambda ask: ask(), asks).values())
+    return "test" if got[0] else "known" if any(got) else ""
 
 
 def _core_ok(url):
@@ -280,8 +304,9 @@ def tick(st, now=None, probe_fn=probe):
         after = probe_fn()
         if "dns" in (st.get("failed") or []) and core.run_dns_port() and core.dns_suspended():
             # 0.8.1: the timer has taken the devices off this very DNS by now: that is no recovery, and the
-            # config with the dead DNS server stayed
-            after = dict(after, dns=False)
+            # config with the dead DNS server stayed. Nor is it a failure: the timer waits for two good answers,
+            # and a config whose DNS answered again was taken back meanwhile
+            after = dict(after, dns=_dns_ok())
         failed = verdict(st.get("before") or {}, after)
         if failed != []:
             return None  # still broken, or cannot tell (one slow answer from the WAN): the wait goes on

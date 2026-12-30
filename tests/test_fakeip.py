@@ -230,14 +230,15 @@ class DnsHealth(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         core.set_root(self.tmp.name)
         os.makedirs(core.P.run)
-        self.saved = (core.run_dns_port, core.service_state, core.dns_redirect)
+        self.saved = (core.run_dns_port, core.service_state, core.dns_redirect, core._internet)
         self.redirects = []
+        core._internet = True  # without it nothing is counted
         core.run_dns_port = lambda: 5399
         core.service_state = lambda: "active"
         core.dns_redirect = lambda **kw: self.redirects.append(core.dns_suspended())
 
     def tearDown(self):
-        core.run_dns_port, core.service_state, core.dns_redirect = self.saved
+        core.run_dns_port, core.service_state, core.dns_redirect, core._internet = self.saved
         self.tmp.cleanup()
 
     def test_devices_go_back_to_unifi_and_return(self):

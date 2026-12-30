@@ -264,8 +264,20 @@ def before_start():
     ns = sb["experimental"]["clash_api"]["external_controller"].startswith(NS_IP + ":")
     # a server of a section named «in-…» has no port
     entries = {e["listen_port"]: e for e in sb["endpoints"] if str(e["tag"]).startswith("in-") and "listen_port" in e}
-    if ns and (core.read_json(core.applied_path(), {}) or {}).get("core") not in NS_CORES:  # the core before this one
+    # 0.8.1: whether the core before this one was on the gateway. applied.json does not know of one that passed its check
+    # and died at the start: UniFi's client had gone after its greeting, and stayed without internet for good. By the core
+    # that starts, not by its config: the way back of a failed switch first tries the old config with the wrong core
+    mark = os.path.join(core.P.run, "gateway-core")
+    if not core.ns_core():
+        try:
+            if not os.path.exists(mark):
+                core.write_atomic(mark, "")
+        except OSError:
+            pass  # a full disk: as without the mark
+    elif ns and (os.path.exists(mark) or (core.read_json(core.applied_path(), {}) or {}).get("core") not in NS_CORES):
         _call_back(entries)
+        if os.path.exists(mark):
+            os.unlink(mark)
     ports = client_ports(entries)
     with core.run_lock():  # an apply may be putting its config there
         sb, changed = core.read_json(core.P.run_config), False

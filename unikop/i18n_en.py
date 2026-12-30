@@ -136,6 +136,7 @@ EN = {
     "UDP-порт %s уже занят другой программой (например, WireGuard-сервером или Teleport UniFi). Выберите другой порт точки входа.": "UDP port %s is already in use by another program (for example, a WireGuard server or UniFi Teleport). Choose a different entry point port.",
     "AmneziaWG/xhttp не запущены: %s": "AmneziaWG/xhttp not running: %s",
     "sing-box запущен, но порт(ы) %s не открыты — UniFi VPN Client не подключится.%s": "sing-box is running, but port(s) %s are not open — UniFi VPN Client will not connect.%s",
+    "%s. Прежнее ядро и конфигурация возвращены": "%s. The previous core and configuration are back",
     "%s. Прежний конфиг восстановлен, неудачный сохранён в %s": "%s. The previous config was restored, the failed one was saved to %s",
     "IP устройств не сохраняются (условия «Только для устройств» не сработают): %s": "device IPs are not preserved (\"Only for devices\" conditions will not work): %s",
     "бинарник ядра слишком большой": "core binary is too large",

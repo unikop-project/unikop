@@ -266,7 +266,7 @@ def _read_state():
 
 def _write_state(st):
     os.makedirs(core.P.run, mode=0o700, exist_ok=True)
-    core.write_atomic(state_path(), json.dumps(st, ensure_ascii=False))
+    core.write_state(state_path(), json.dumps(st, ensure_ascii=False))
 
 
 # ---------------------------------------------------------------- Telegram

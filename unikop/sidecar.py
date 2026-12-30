@@ -464,6 +464,7 @@ ExecStart={ip} netns exec {ns} {core} run -c {config} -D {run}
 Restart=on-failure
 RestartSec=3
 LimitNOFILE=65535
+OOMScoreAdjust=200
 # `ip netns exec` needs CAP_SYS_ADMIN (setns and a /sys mount), so only what does not get in its way.
 NoNewPrivileges=yes
 ProtectHome=yes

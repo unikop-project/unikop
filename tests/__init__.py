@@ -1,6 +1,6 @@
 """Unit tests. tools/preflight.py runs them on a live gateway, so nothing here may touch its firewall,
-services or running core: commands that change the system are refused, the Clash API points nowhere
-and every UDP port reads as free, unless a test puts its own fakes in place. restore() undoes this
+services or running core: commands that change the system are refused, the Clash API points nowhere,
+every UDP port reads as free and the router has no internet, unless a test puts its own fakes in place. restore() undoes this
 for preflight's own checks after the tests.
 
 Run: python3 -m unittest discover -s tests -t .
@@ -10,7 +10,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from unikop import core, sidecar, system  # noqa: E402
+from unikop import applycheck, core, sidecar, system  # noqa: E402
 
 SYSTEM_TOOLS = {"iptables", "ip6tables", "iptables-save", "ip6tables-save", "iptables-restore", "ip", "systemctl",
                 "nginx", "wg", "sysctl", "modprobe", "conntrack", "ss", "systemd-run"}
@@ -41,7 +41,8 @@ def _free_ports(real):
 
 _SAVED = {(core, "run"): core.run, (system, "run"): system.run, (core, "udp_listening"): core.udp_listening,
           (core, "CLASH"): core.CLASH, (sidecar, "set_route_localnet"): sidecar.set_route_localnet,
-          (sidecar, "private_mounts"): sidecar.private_mounts, (core, "dns_redirect"): core.dns_redirect}
+          (sidecar, "private_mounts"): sidecar.private_mounts, (core, "dns_redirect"): core.dns_redirect,
+          (applycheck, "_gateway_ok"): applycheck._gateway_ok, (applycheck, "_known_answers"): applycheck._known_answers}
 if not getattr(core.run, "sandboxed", False):
     core.run = _sandboxed(core.run)
     system.run = core.run
@@ -49,6 +50,7 @@ if not getattr(core.run, "sandboxed", False):
     core.CLASH = "http://127.0.0.1:9"  # discard port: nothing answers
     sidecar.set_route_localnet = lambda on: None  # a sysctl of the live veth
     sidecar.private_mounts = lambda: False  # a CI container's own mount namespace is not the panel API's
+    applycheck._gateway_ok = applycheck._known_answers = lambda *a, **k: False  # nor does a test ask the real internet
     # DNS through sing-box is the default: apply would wait for a core that never listens here
     core.dns_redirect = (lambda real: lambda wait=0, assume_up=False, off=False: real(0, assume_up, off))(core.dns_redirect)
 

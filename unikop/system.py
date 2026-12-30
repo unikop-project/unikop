@@ -36,6 +36,8 @@ ExecStopPost=+{app} dns-redirect --off
 Restart=on-failure
 RestartSec=3
 LimitNOFILE=65535
+# 0.8.1: out of memory: this one goes, and is back in seconds, before a bigger service of UniFi's
+OOMScoreAdjust=200
 # The core speaks userspace WireGuard and plain sockets: no root filesystem, no kernel knobs.
 NoNewPrivileges=yes
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE
@@ -119,6 +121,8 @@ ExecStopPost=+{app} dns-redirect --off
 Restart=on-failure
 RestartSec=3
 LimitNOFILE=65535
+# 0.8.1: out of memory: this one goes, and is back in seconds, before a bigger service of UniFi's
+OOMScoreAdjust=200
 NoNewPrivileges=yes
 ProtectHome=yes
 ProtectKernelModules=yes
