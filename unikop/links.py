@@ -39,9 +39,14 @@ UTLS = {"chrome", "firefox", "edge", "safari", "360", "qq", "ios", "android", "r
 SS_AEAD = {"aes-128-gcm", "aes-192-gcm", "aes-256-gcm", "chacha20-ietf-poly1305", "xchacha20-ietf-poly1305"}
 SS_WEAK = {"none", "plain", "rc4-md5", "aes-128-ctr", "aes-192-ctr", "aes-256-ctr", "aes-128-cfb", "aes-192-cfb",
            "aes-256-cfb", "chacha20-ietf", "xchacha20"}
+# 0.8.1: Xray's other names of the same ciphers (cipherFromString); the core knows the ones above only
+SS_SAME = {"plain": "none", "chacha20-poly1305": "chacha20-ietf-poly1305", "xchacha20-poly1305": "xchacha20-ietf-poly1305",
+           "aead_aes_128_gcm": "aes-128-gcm", "aead_aes_256_gcm": "aes-256-gcm",
+           "aead_chacha20_poly1305": "chacha20-ietf-poly1305", "aead_xchacha20_poly1305": "xchacha20-ietf-poly1305"}
 VMESS_SECURITY = {"auto", "none", "zero", "aes-128-gcm", "chacha20-poly1305"}
 REALITY_KEY = re.compile(r"^[A-Za-z0-9_-]{43}$")
 BAD_ESCAPE = re.compile(r"%(?![0-9A-Fa-f]{2})")  # 0.7.1: Go's URL parser refuses it, and the core with it the config
+BAD_HOST = re.compile(r"[\x00-\x20\x7f%\\^`{|}]")  # 0.8.1: the same, in the server's address (a space, an IPv6 zone)
 # 0.5.4: the outbound of a server with Xray's TCP mask header-custom dials through the mask relay:
 # its "detour" is this prefix and the mask's spec, which generator.mask_detour turns into the relay's
 # SOCKS outbound. Left as it is (a caller that does not know it), the core refuses the config: never a
@@ -179,9 +184,10 @@ def _vless_encryption(enc, scheme):
     if len(parts) < 4 or parts[0] != "mlkem768x25519plus" or parts[1] not in ("native", "xorpub", "random") \
             or parts[2] not in ("0rtt", "1rtt"):
         raise bad
-    keys, padding = 0, True
+    keys, padding, lens = 0, True, []
     for seg in parts[3:]:
         if padding and len(seg) < 20 and re.fullmatch(r"[0-9]+-[0-9]+-[0-9]+", seg):
+            lens.append([int(x) for x in seg.split("-")])
             continue
         padding = False
         if not re.fullmatch(r"[A-Za-z0-9_-]+", seg):
@@ -195,6 +201,9 @@ def _vless_encryption(enc, scheme):
         keys += 1
     if not keys:
         raise bad
+    # 0.8.1: chance-from-to of a length, then of a gap, and so on; the limits are the core's ParsePadding
+    if lens and (lens[0][0] < 100 or min(lens[0][1:]) < 35 or sum(max(x[1:]) for x in lens[::2]) > 65553):
+        raise LinkError(tr("%s: в encryption неверные настройки padding — возьмите у провайдера новую ссылку") % scheme)
     return enc
 
 
@@ -333,11 +342,24 @@ def _set_transport(out, transport):
     _check_path(transport.get("path"), out["type"])
     out["transport"] = transport
     tls = out.get("tls") or {}
+    sni = tls.get("server_name")
+    if transport["type"] == "ws" and "headers" not in transport and sni and sni != out["server"] and not tls.get("reality"):
+        # 0.8.1: as Xray does. The core would send the address with its port, and a CDN that picks the site by
+        # Host finds none there
+        transport["headers"] = {"Host": sni}
     if transport["type"] in ("ws", "httpupgrade") and tls.get("alpn"):
         tls["alpn"] = [a for a in tls["alpn"] if a not in ("h2", "h3")] or ["http/1.1"]
     elif transport["type"] in ("grpc", "http") and tls.get("alpn") and "h2" not in tls["alpn"]:
         # gRPC and the http transport are HTTP/2: sing-box adds h2 only when alpn is empty
         tls["alpn"] = ["h2"] + [a for a in tls["alpn"] if a != "http/1.1"]
+
+
+def _check_grpc(name, out, core):
+    """0.8.1: these cores take a serviceName with a slash for the whole path (v2raygrpclite/path.go), and the
+    server waits for /a%2Fb/Tun: no spelling of the name gets there. The official sing-box escapes it."""
+    t = out.get("transport") or {}
+    if core in ("extended", "forkop") and t.get("type") == "grpc" and "/" in t.get("service_name", ""):
+        raise DeadServer(tr("%s: gRPC с «/» в serviceName работает только с ядром sing-box") % out["type"], (name, out))
 
 
 def _reality_key(pbk, scheme):
@@ -357,6 +379,12 @@ def _reality_key(pbk, scheme):
                            "латиница, цифры, «-» и «_»). Скопируйте ссылку у провайдера ещё раз") % scheme)
 
 
+def _reality_sid(sid, scheme):
+    # sing-box decodes these at start-up and would refuse the whole config over one node
+    if len(sid) > 16 or len(sid) % 2 or not re.fullmatch(r"[0-9a-fA-F]*", sid):
+        raise LinkError(tr("%s: REALITY short id (sid) — до 16 шестнадцатеричных символов, чётное число") % scheme)
+
+
 # sing-box speaks Vision only; Xray's -udp443 variant differs in letting QUIC to port 443 through.
 VLESS_FLOWS = {"xtls-rprx-vision": "xtls-rprx-vision", "xtls-rprx-vision-udp443": "xtls-rprx-vision"}
 
@@ -374,9 +402,7 @@ def _apply_security(out, q, host, insecure, scheme):
             # the server address (often an IP) never matches the REALITY server's serverNames
             raise LinkError(scheme + tr(": REALITY без имени сайта (sni)"))
         sid = _first(q, "sid", "shortId", "short_id")
-        # sing-box decodes these at start-up and would refuse the whole config over one node
-        if len(sid) > 16 or len(sid) % 2 or not re.fullmatch(r"[0-9a-fA-F]*", sid):
-            raise LinkError(tr("%s: REALITY short id (sid) — до 16 шестнадцатеричных символов, чётное число") % scheme)
+        _reality_sid(sid, scheme)
         tls = _tls(q, host, False)
         tls["reality"] = {"enabled": True, "public_key": pbk, "short_id": sid}
         tls.setdefault("utls", {"enabled": True, "fingerprint": "chrome"})
@@ -428,10 +454,12 @@ def parse_vless(link, allow_insecure=False, core=None):
         out["flow"] = VLESS_FLOWS[flow.lower()]
     _set_transport(out, transport)
     _set_mask(out, mask)
-    return _name(parts, host), out
+    name = _name(parts, host)
+    _check_grpc(name, out, core)
+    return name, out
 
 
-def parse_trojan(link, allow_insecure=False):
+def parse_trojan(link, allow_insecure=False, core=None):
     parts = urlsplit(link)
     q = _query(parts)
     host, port = _host_port(parts, "trojan")
@@ -452,10 +480,12 @@ def parse_trojan(link, allow_insecure=False):
     transport = _transport(q, "trojan")
     _set_transport(out, transport)
     _set_mask(out, mask)
-    return _name(parts, host), out
+    name = _name(parts, host)
+    _check_grpc(name, out, core)
+    return name, out
 
 
-def parse_vmess(link, allow_insecure=False):
+def parse_vmess(link, allow_insecure=False, core=None):
     data = _b64decode(link[len("vmess://"):])
     try:
         v = json.loads(data)
@@ -512,6 +542,7 @@ def parse_vmess(link, allow_insecure=False):
     name = str(v.get("ps", "")).strip() or host
     if dead:
         raise DeadServer(dead, (name, out))
+    _check_grpc(name, out, core)
     return name, out
 
 
@@ -625,6 +656,7 @@ def parse_ss(link, allow_insecure=False):
     method, sep, password = userinfo.partition(":")
     if not sep or not method or not password:
         raise LinkError(tr("ss: не удалось разобрать метод и пароль"))
+    method = SS_SAME.get(method.lower(), method)
     if method.lower().startswith("2022-"):
         password = _ss2022_key(method.lower(), password)
     elif method.lower() in SS_WEAK:
@@ -822,7 +854,7 @@ def parse_link(link, allow_insecure=False, core=None):
         raise LinkError(tr("протокол %r не поддерживается: подходят vless, vmess, trojan, ss, hysteria2 и tuic") % scheme)
     if scheme not in ("vless", "trojan", "vmess"):
         _refuse_mask(link, scheme)
-    return parser(link, allow_insecure, core) if scheme == "vless" else parser(link, allow_insecure)
+    return parser(link, allow_insecure, core) if scheme in ("vless", "trojan", "vmess") else parser(link, allow_insecure)
 
 
 def _refuse_mask(link, scheme):
@@ -866,11 +898,20 @@ _CANON = {"type", "net", "security", "insecure", "allowinsecure", "allow_insecur
           "publickey", "public_key", "sid", "shortid", "short_id", "flow", "encryption"}
 
 
-def _canonical_link(link, security, tls, enc=""):
+def _canonical_link(link, security, tls, enc="", extra=""):
+    """extra: what stands there now, when it is not the link's own any more (_old_session_names)."""
     from urllib.parse import quote
-    base, hsep, frag = link.partition("#")
-    head, _, query = base.partition("?")
-    keep = [item for item in query.split("&") if item and unquote(item.partition("=")[0]).lower() not in _CANON]
+    parts = urlsplit(link)
+    host, port = _host_port(parts, "vless")
+    # 0.8.1: the head is written anew as well: the core refuses VLESS:// and Go's URL parser a space in the id, a
+    # bare % in the name or a tab in the query (urlsplit drops those), and one such server was the whole config lost
+    head = "vless://%s@%s:%d" % (quote(unquote(parts.username), safe=""), "[%s]" % host if ":" in host else host, port)
+    hsep, frag = link.partition("#")[1:]
+    frag = BAD_ESCAPE.sub("%25", frag)
+    drop = _CANON | ({"extra"} if extra else set())
+    keep = [item for item in parts.query.split("&") if item and unquote(item.partition("=")[0]).lower() not in drop]
+    if extra:
+        keep.append("extra=" + quote(extra, safe=""))
     fields = [("type", "xhttp"), ("security", security)]
     if enc:
         fields.append(("encryption", enc))
@@ -937,6 +978,57 @@ def _xhttp_range(value):
     return int(m.group(1)), int(m.group(2) or m.group(1))
 
 
+def _extra_fields(extra):
+    """The object of extra=, None when it is none: JSON as it is, or base64 of it (the core tries base64 first)."""
+    text = extra
+    b64 = extra.replace(" ", "-").replace("/", "_").replace("+", "-").replace("=", "")
+    if re.fullmatch(r"[A-Za-z0-9_-]+", b64) and len(b64) % 4 != 1:
+        try:
+            text = base64.urlsafe_b64decode(b64 + "=" * (-len(b64) % 4)).decode("utf-8")
+        except ValueError:
+            text = extra
+    try:
+        fields = json.loads(text)
+    except ValueError:
+        return None
+    return fields if isinstance(fields, dict) else None
+
+
+def _old_session_names(extra):
+    """0.8.1: Xray renamed two xhttp fields in 26.6; the core knows only the old names, passes over the new ones and
+    looks for the server's session where it is not. extra= with the old names, "" when there is nothing to rename."""
+    fields = _extra_fields(extra) or {}
+    legs, renamed = [fields], False
+    for k in ("download_settings", "downloadSettings", "download"):
+        if isinstance(fields.get(k), dict):
+            legs += [fields[k]] + [fields[k][x] for x in ("xhttp_settings", "xhttpSettings", "splithttp_settings",
+                                                          "splithttpSettings") if isinstance(fields[k].get(x), dict)]
+    for leg in legs:
+        for new, old, name in (("sessionIDPlacement", "sessionPlacement", "session_placement"),
+                               ("sessionIDKey", "sessionKey", "session_key")):
+            if new in leg and old not in leg and name not in leg:
+                leg[old], renamed = leg.pop(new), True
+    return json.dumps(fields, separators=(",", ":")) if renamed else ""
+
+
+# 0.8.1: option/v2ray_transport.go (V2RayXHTTPPredefinedSessionIDTable): how many characters each has
+SESSION_TABLES = {"ALPHABET": 26, "Alphabet": 52, "BASE36": 36, "Base62": 62, "HEX": 16, "alphabet": 26, "base36": 36,
+                  "hex": 16, "number": 10}
+
+
+def _session_table_bad(fields):
+    """0.8.1: the core wants at least 2^31 different ids, and refuses the config otherwise."""
+    def last(*names):
+        return next((fields[k] for k in names if k in fields), None)
+    table = last("session_id_table", "sessionIDTable", "session_table", "sessionTable")
+    if not isinstance(table, str) or not table:
+        return False
+    low, high = _xhttp_range(last("session_id_length", "sessionIDLength", "session_length", "sessionLength"))
+    size = SESSION_TABLES.get(table) or len(table)
+    room = high - low + 1 if size == 1 else 2 ** 31 if high > 30 else sum(size ** n for n in range(max(low, 1), high + 1))
+    return low <= 0 or room < 2 ** 31 or not table.isascii()
+
+
 def _check_xhttp_fields(fields, mode, scheme):
     """0.7.1: one leg's settings, of extra or of its download. A field of a wrong type the core passes over."""
     def get(obj, name, alias):
@@ -958,6 +1050,8 @@ def _check_xhttp_fields(fields, mode, scheme):
         span = _xhttp_range(get(fields, name, alias))
         if needed and span[1] and min(span) <= 0:
             wrong = "%s=%s" % (alias, "%d-%d" % span)
+    if _session_table_bad(fields):
+        wrong = "sessionIDTable, sessionIDLength"
     if wrong:
         raise LinkError(tr("%s: такие настройки xhttp ядро не примет: %s") % (scheme, wrong))
 
@@ -968,18 +1062,8 @@ def _check_xhttp_params(q, scheme):
     option/v2ray_transport.go (Validate)."""
     mode, extra, fields = q.get("mode", ""), q.get("extra", ""), {}
     if extra:
-        text = extra  # JSON as it is, or base64 of it: the parser tries base64 first
-        b64 = extra.replace(" ", "-").replace("/", "_").replace("+", "-").replace("=", "")
-        if re.fullmatch(r"[A-Za-z0-9_-]+", b64) and len(b64) % 4 != 1:
-            try:
-                text = base64.urlsafe_b64decode(b64 + "=" * (-len(b64) % 4)).decode("utf-8")
-            except ValueError:
-                text = extra
-        try:
-            fields = json.loads(text)
-        except ValueError:
-            fields = None
-        if not isinstance(fields, dict):
+        fields = _extra_fields(extra)
+        if fields is None:
             raise LinkError(tr("%s: параметр extra у xhttp — не JSON-объект") % scheme)
         headers = fields.get("headers")
         if isinstance(headers, dict) and any(str(k).lower() == "host" for k in headers):
@@ -1016,8 +1100,15 @@ def _check_xhttp_params(q, scheme):
     if security not in (None, "", "none", "tls", "reality"):
         raise bad
     if security == "reality" or (not security and get("tls_settings", "tlsSettings") is None and reality is not None):
-        if not isinstance(reality, dict) or not (reality.get("public_key") or reality.get("publicKey") or reality.get("password")):
+        if not isinstance(reality, dict):
             raise bad
+        # 0.8.1: the key and the id are read as the server's own are, and refused the same way
+        pbk = reality.get("public_key", reality.get("publicKey")) or reality.get("password")
+        sid = reality.get("short_id", reality.get("shortId", ""))
+        if not pbk or not isinstance(pbk, str) or not isinstance(sid, str):
+            raise bad
+        _reality_key(pbk, scheme)
+        _reality_sid(sid, scheme)
         if not reality.get("fingerprint"):  # «uTLS is required by reality client»
             raise bad
     for part in (get("tls_settings", "tlsSettings"), reality):
@@ -1050,6 +1141,8 @@ def check_forkop_link(link, allow_insecure=False, core=None):
     parts = urlsplit(link)
     q = _query(parts)
     host, _ = _host_port(parts, scheme)
+    if BAD_HOST.search(host) or (":" in host and not _is_ip(host)):  # 0.8.1
+        raise LinkError(tr("%s: в ссылке неверный адрес сервера — возьмите у провайдера новую ссылку") % scheme)
     if not parts.username:
         raise LinkError(tr("%s: не указан UUID или пароль") % scheme)
     insecure = _check_insecure(q, allow_insecure, scheme)
@@ -1063,13 +1156,14 @@ def check_forkop_link(link, allow_insecure=False, core=None):
         raise LinkError(tr("%s: маскировка finalmask с xhttp не поддерживается") % scheme)
     if _first(q, "flow"):
         raise LinkError(tr("%s: flow не работает с xhttp") % scheme)
+    extra = _old_session_names(q.get("extra", ""))
     if core == "extended":
-        _check_xhttp_params(q, scheme)
+        _check_xhttp_params(dict(q, extra=extra) if extra else q, scheme)
     out = {}
     security = _apply_security(out, q, host, insecure, scheme)
     if security == "none" and not enc:
         _check_plain(allow_insecure, scheme, "security=none")
-    return _canonical_link(link, security, out.get("tls"), enc)
+    return _canonical_link(link, security, out.get("tls"), enc, extra)
 
 
 @_guarded
@@ -1196,7 +1290,7 @@ def _xray_outbound_link(ob, name):
                  "host": q.get("host", ""), "path": q.get("path") or q.get("serviceName", ""),
                  "tls": "" if sec == "none" else sec, "sni": q.get("sni", ""),
                  "alpn": q.get("alpn", ""), "fp": q.get("fp", "")}
-            for key in REFUSED_PARAMS + ("fm",):  # 0.5.4: for the parser to keep or refuse, not dropped here
+            for key in REFUSED_PARAMS + ("fm", "allowInsecure"):  # 0.5.4: for the parser to keep or refuse, not dropped here
                 if q.get(key):
                     v[key] = q[key]
             return "vmess://" + base64.b64encode(json.dumps(v, ensure_ascii=False).encode()).decode()

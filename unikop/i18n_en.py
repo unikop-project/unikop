@@ -1025,5 +1025,8 @@ EN = {
     "секция «%s» идёт мимо VPN: её подписка не загружена": "section \"%s\" goes past the VPN: its subscription is not loaded",
     "секция «%s» заблокирована: её подписка не загружена": "section \"%s\" is blocked: its subscription is not loaded",
     "секция «%s» снова работает, как настроена": "section \"%s\" works as set up again",
+    "%s: в encryption неверные настройки padding — возьмите у провайдера новую ссылку": "%s: the padding settings in encryption are wrong — get a new link from the provider",
+    "%s: в ссылке неверный адрес сервера — возьмите у провайдера новую ссылку": "%s: the server address in the link is wrong — get a new link from the provider",
+    "%s: gRPC с «/» в serviceName работает только с ядром sing-box": "%s: gRPC with \"/\" in serviceName works only with the sing-box core",
     "секция «%s»: её подписка не загружена — вместо выбранных серверов работают другие": "section \"%s\": its subscription is not loaded — other servers work instead of the chosen ones",
 }

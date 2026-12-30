@@ -241,7 +241,7 @@ unikop wg-conf main -o /tmp/main.conf     # .conf для UniFi
 
 - VMess и Trojan поверх xhttp. Парсер ссылок ядра читает xhttp только у VLESS, а такую ссылку набирает как обычный VMess/Trojan поверх TLS, и сервер её не принимает (проверено на стенде);
 - транспорты mKCP и QUIC;
-- gRPC с собственным путём в формате Xray (`serviceName=/a/b`);
+- gRPC с собственным путём в формате Xray (`serviceName=/a/b`). Имя с «/» в середине (`a/b`) работает только с официальным ядром sing-box;
 - TCP с маскировкой `headerType=http` поверх TLS;
 - ссылки других протоколов (SOCKS, HTTP, AnyTLS, NaiveProxy и т. п.). Их можно добавить сырым outbound sing-box.
 

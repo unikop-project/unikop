@@ -241,7 +241,7 @@ Not supported; such servers are skipped with a warning:
 
 - VMess and Trojan over xhttp. The core's link parser reads xhttp for VLESS only and dials such a link as plain VMess/Trojan over TLS, which the server rejects (checked on the test bench);
 - the mKCP and QUIC transports;
-- gRPC with a custom path in Xray's format (`serviceName=/a/b`);
+- gRPC with a custom path in Xray's format (`serviceName=/a/b`). A name with "/" in the middle (`a/b`) works only with the official sing-box core;
 - TCP with `headerType=http` disguise over TLS;
 - links of other protocols (SOCKS, HTTP, AnyTLS, NaiveProxy and so on). These can be added as a raw sing-box outbound.
 
