@@ -265,7 +265,7 @@ def _read_state():
 
 
 def _write_state(st, need=0):
-    """0.8.1: with room to grow. On a full /data the file is written over itself, within its size: what tick() saved before
+    """0.8.5: with room to grow. On a full /data the file is written over itself, within its size: what tick() saved before
     the messages fitted and what it saved after them did not, so they went out again every 30 seconds. With `need` bytes
     or not at all, before the messages; with as many as there are after them."""
     os.makedirs(core.P.run, mode=0o700, exist_ok=True)
@@ -607,7 +607,7 @@ def facts(now=None):
     for key, i in subs.items():
         name = key.split("/", 1)[-1]
         if i.get("unreached") and (i.get("error_at") or 0) <= unsent <= now:
-            # 0.8.1: Telegram could not be reached after it either: the internet was gone, and the first words after an
+            # 0.8.5: Telegram could not be reached after it either: the internet was gone, and the first words after an
             # outage blamed a provider that was fine. Its next try tells: 5 minutes to an hour later
             out["sub:" + key] = ("starting", None)
         elif i.get("error"):
@@ -615,7 +615,7 @@ def facts(now=None):
         ui = i.get("userinfo") or {}
         total, used, expire = ui.get("total") or 0, ui.get("used") or 0, ui.get("expire") or 0
         if total and total - used < total / 10:
-            left = max(0, total - used)  # 0.8.1: «0.0 ГБ» was said of the last 50 МБ; not «0 МБ» of the very last
+            left = max(0, total - used)  # 0.8.5: «0.0 ГБ» was said of the last 50 МБ; not «0 МБ» of the very last
             out["quota:" + key] = ("low" if left else "out", tr("подписка «%s»: осталось %s трафика") % (name, _gb(max(left, 1024 ** 2))) if left else
                                    tr("подписка «%s»: трафик закончился") % name)
         if expire and expire - now < 3 * 86400:
@@ -663,7 +663,7 @@ def tick(now=None, send_fn=None):
     seen = st.get("seen") or {}
     # the service's «down since» lives in the state too
     if core.service_state() != "active" and not os.path.exists(core.stopped_path()):
-        st["service_down_since"] = min(st.get("service_down_since") or now, now)  # 0.8.1: the clock may be set back
+        st["service_down_since"] = min(st.get("service_down_since") or now, now)  # 0.8.5: the clock may be set back
     else:
         st.pop("service_down_since", None)
     n = core.service_restarts()
@@ -676,7 +676,7 @@ def tick(now=None, send_fn=None):
     if str(st.get("summary_week") or "") <= _week_key(now):
         st.pop("summary_ahead", None)
     else:
-        # 0.8.1: noted by a clock that ran ahead: no summary came until that week. Or this one is behind, as after a start
+        # 0.8.5: noted by a clock that ran ahead: no summary came until that week. Or this one is behind, as after a start
         # before NTP: that passes within the hour. On a Monday before SUMMARY_HOUR it is the week before: this one's is
         # still to come
         since = st["summary_ahead"] = min(st.get("summary_ahead") or now, now)
@@ -686,7 +686,7 @@ def tick(now=None, send_fn=None):
     ended = _note_outages(st, now)
     _note_quota(st, now)
     _write_state(st, 1024)
-    # 0.4.8: Telegram did not answer a moment ago: not 20 s of waiting on every run. 0.8.1: but what begins and ends
+    # 0.4.8: Telegram did not answer a moment ago: not 20 s of waiting on every run. 0.8.5: but what begins and ends
     # meanwhile (up to 32 minutes) is noted, as what could not be sent. A pause longer than that is none: the clock was
     # set back, and nothing would be said until the old time comes again.
     paused = now < (st.get("retry_at") or 0) <= now + 32 * 60
@@ -749,19 +749,19 @@ def tick(now=None, send_fn=None):
                 (not active or (tag in watched or tag in {targets.get(x) for x in resting} if kind == "server" else
                                 bool(core.run_dns_port()))):
             new_seen[key] = value
-        elif kind == "sub" and key in cur and cur[key][0] == "starting":  # 0.8.1: told already: not again after its next try
+        elif kind == "sub" and key in cur and cur[key][0] == "starting":  # 0.8.5: told already: not again after its next try
             new_seen[key] = value
         # 0.8.0: said once: a section off by its schedule comes back tomorrow with the same news
         elif kind in SECTION and (cur[key][0] == "starting" if key in cur else not sure or tag in resting or
                                   (tag in on and (through(tag) == "" or
                                                   (kind == "partly" and ("bypass:" + tag in cur or through(tag) == "down"))))):
             new_seen[key] = value
-        # 0.8.1: no servers in the section since a moment ago (bypass.facts waits before it says so): what was said of
+        # 0.8.5: no servers in the section since a moment ago (bypass.facts waits before it says so): what was said of
         # its server is not over, and gets its end when that answers again
         elif kind == "server" and key not in cur and value == "down" and \
                 cur.get("bypass:" + str(_section_of(tag, list(on.values()))), ("",))[0] == "starting":
             new_seen[key] = value
-    # 0.8.1: trouble that began and ended while Telegram could not be reached (a provider blocks it, and the way to it
+    # 0.8.5: trouble that began and ended while Telegram could not be reached (a provider blocks it, and the way to it
     # was the very server that failed) was never said. {key: [since, its words, until or 0, 1 if with breaks]}: said once
     # it is over.
     missed = {k: list(m) for k, m in (st.get("missed") or {}).items()
@@ -838,7 +838,7 @@ def tick(now=None, send_fn=None):
             if key.split(":", 1)[0] in BACK:
                 missed.setdefault(key, [int(now), text, 0])
             if KIND[key.split(":", 1)[0]] == "server":
-                # 0.8.1: nor does it replace what was said of the section: its «снова …» would never come
+                # 0.8.5: nor does it replace what was said of the section: its «снова …» would never come
                 new_seen.update({k: v for k, v in seen.items() if k not in new_seen and KIND.get(k.split(":", 1)[0]) == "server"
                                  and _key_section(k) == _key_section(key)})
     told = {k for k, _, _ in msgs} - {k for k, _, _ in unsent}

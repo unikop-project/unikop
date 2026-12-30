@@ -323,7 +323,7 @@ T.phone = async (b, browser) => {
 // «Всё идёт напрямую» goes when its time is over
 T.direct = async (b) => {
   let until = Math.floor(Date.now() / 1000) + 600;
-  // 0.8.1: the status says the revision too; another one than the state's (r0 here) is a configuration saved elsewhere
+  // 0.8.5: the status says the revision too; another one than the state's (r0 here) is a configuration saved elsewhere
   const { page } = await open(b, "#debug", (p) => on(p, "**/api/status", async (r) => { const j = await (await r.fetch()).json(); Object.assign(j, { direct_until: until, revision: "r0" }); return json(r, j); }));
   await page.evaluate(() => beat()); await sleep(200);
   check(await page.locator(".direct-on").count() === 1, "direct: set from elsewhere, not shown");

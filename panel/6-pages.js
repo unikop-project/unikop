@@ -525,7 +525,7 @@ VIEWS.servers = () => {
             // The reason stays in the row until the next try: a toast alone is gone before it is read.
             S.subErr[key] = r.warnings.join("; ");
             toast(noteParts(r.warnings[0]).lead, "err", { label: T("Открыть сервер"), key: "server:" + c.name,
-              // 0.8.1: the server as it is now: after «Применить» this row's one is of the draft that was, an edit of it was lost
+              // 0.8.5: the server as it is now: after «Применить» this row's one is of the draft that was, an edit of it was lost
               run: () => { const now = sharedServer(c.name); if (now) editSharedServer(now, render); } });
           } else {
             delete S.subErr[key];
@@ -665,7 +665,7 @@ function editEntry(e) {
       if (S.cfg.entries.some((x) => x !== e && x.id === v)) throw new FieldError("id", T("Такой ID уже есть"));
       const p = +w.port; if (!(Number.isInteger(p) && p >= 1024 && p <= 65535)) throw new FieldError("port", T("Порт: 1024–65535"));
       if (S.cfg.entries.some((x) => x !== e && x.port === p)) throw new FieldError("port", T("Порт уже занят другой точкой входа"));
-      // 0.8.1: the rest of the entry stays: an "mtu" set by hand was lost with a new name
+      // 0.8.5: the rest of the entry stays: an "mtu" set by hand was lost with a new name
       const next = { ...e, id: v, name: String(w.name || "").trim() || v, port: p };
       if (isNew) S.cfg.entries.push(next); else S.cfg.entries[S.cfg.entries.indexOf(e)] = next;
     },
@@ -679,7 +679,7 @@ VIEWS.settings = () => {
   const st = ST();
   const rerender = () => render();
   // Sections «через сервер» that are on. Any other stays listed only while it is the current choice, marked: the core then
-  // refuses (or sends direct, per «При сбое»). 0.8.1: also one whose action was changed: the field said «Напрямую» and took no press
+  // refuses (or sends direct, per «При сбое»). 0.8.5: also one whose action was changed: the field said «Напрямую» and took no press
   const sectionOpts = (empty, key) => [{ v: "", t: empty }, ...S.cfg.sections
     .filter((s) => (s.action === "connection" && s.enabled !== false) || s.name === st[key])
     .map((s) => ({ v: s.name, t: s.name + (s.action !== "connection" ? T(" — не через сервер") : s.enabled === false ? T(" — выключена") : "") }))];
@@ -732,7 +732,7 @@ VIEWS.settings = () => {
           st.fakeip && !(st.dns_devices || []).some((x) => String(x).split("#")[0].trim()) ? [" ", h("span", { class: "fail-text" }, T("Не включён: укажите устройства выше."))] : null)] : null,
       // 0.4.7 (F16): the card showed every DNS field at once (the routing tab ran 2700 px). What the chosen
       // mode needs stays in sight; the rest waits under «Дополнительно», open by itself when something there is set.
-      // 0.8.1: an edit in it keeps it open: its only value cleared folded it away under the pointer and the focus.
+      // 0.8.5: an edit in it keeps it open: its only value cleared folded it away under the pointer and the focus.
       st.dns_mode === "singbox" ? field(T("DNS-серверы"), onBlur(bList(st, "dns_servers", { class: "ta-3", placeholder: "https://1.1.1.1/dns-query\ntls://dns.google\n8.8.8.8" })), T("Используется первый сервер из списка.")) : null,
       h("details", { class: "more", oninput: () => { S.dnsMore = true; }, open: S.dnsMore || (st.bootstrap_dns || []).some((x) => String(x).trim()) || (st.dns_strategy && st.dns_strategy !== "prefer_ipv4") || String(st.static_hosts || "").trim()
           || st.dns_detour_section || (st.dns_mode === "singbox" ? st.dns_fallback === "none" : (st.dns_servers || []).some((x) => (x = String(x).trim()) && x !== "https://1.1.1.1/dns-query")) ? true : null },
@@ -839,7 +839,7 @@ async function importExtras(file) {
     render();
   } catch (e) { toast(plainError(e.message).text, "err"); }
 }
-// 0.8.1: the first part of a file that no page can draw (a null, a word for a list), in the reader's words: it
+// 0.8.5: the first part of a file that no page can draw (a null, a word for a list), in the reader's words: it
 // opened as a draft and every page went blank. What the values mean is the router's to check.
 const whole = (list) => Array.isArray(list) && list.every((x) => x && typeof x === "object");
 function configFlaw(cfg) {
@@ -858,7 +858,7 @@ function importConfig() {
     const setup = file && file.kind === SETUP_KIND;
     const cfg = setup ? file.config : file;  // a configuration alone: the file of 0.4.6–0.4.8
     if (!cfg || !whole(cfg.sections)) { toast(T("Это не конфигурация unikop: в файле нет списка секций."), "err"); return; }
-    // 0.8.1: the router's own default; and a file without a version is its first one there, where a section has an
+    // 0.8.5: the router's own default; and a file without a version is its first one there, where a section has an
     // "outbound" and no action: a «Блокировать» written by hand came out as «Напрямую»
     if (cfg.version < 2 || (!cfg.version && cfg.sections.some((s) => "outbound" in s))) { toast(T("Файл слишком старого формата (версия 1): панель его не открывает."), "err"); return; }
     if (!cfg.version) cfg.version = JSON.parse(S.saved || "{}").version || 3;
@@ -878,7 +878,7 @@ function importConfig() {
         const mine = (cur.sections || []).find((x) => x.name === s.name && (x.connections || []).length);
         if (mine) s.connections = clone(mine.connections); else missing.push(s.name);
       });
-    } else if (!cfg.entries) {  // 0.8.1: a file of sections alone, written by hand: the same dead pages
+    } else if (!cfg.entries) {  // 0.8.5: a file of sections alone, written by hand: the same dead pages
       cfg.entries = JSON.parse(S.saved || "{}").entries || [];
       off = keepEntries(cfg.sections, cfg.entries);
     }
@@ -1017,7 +1017,7 @@ function loadUi(fresh) {
   return uiAsking = api("ui").then((st) => { if (seq === uiSeq) S.uiEmbed = { st }; }, (e) => { if (seq === uiSeq) S.uiEmbed = { error: e.message }; })
     .finally(() => { if (seq !== uiSeq) return; uiAsking = null; if (S.page === "settings" && S.setTab === "system") render(); });
 }
-// 0.8.1: the answer may draw the button pressed away: the focus goes to the one in its place, but not out of the field
+// 0.8.5: the answer may draw the button pressed away: the focus goes to the one in its place, but not out of the field
 // where the owner types meanwhile
 async function uiAgain(key) {
   const a = document.activeElement, on = a && a.dataset.focusKey === key;
@@ -1045,7 +1045,7 @@ function uiCard() {
           if (!hold(e.currentTarget)) return;
           try { await api("ui", { method: "POST", body: { enable: !on } }); toast(on ? T("Встраивание убрано") : T("Встроено. Откройте ссылку «Сбросить кеш», чтобы увидеть карточку."), "ok"); }
           catch (er) { toast(plainError(er.message).text, "err"); }
-          // asked again: what the router did, not what was asked of it. 0.8.1: the button stays, busy, until the answer:
+          // asked again: what the router did, not what was asked of it. 0.8.5: the button stays, busy, until the answer:
           // drawn away for «Проверяю…», it took the focus with it
           uiAgain("ui-embed");
         } }, on ? T("Убрать из интерфейса UniFi") : T("Встроить в интерфейс UniFi")),
@@ -1375,8 +1375,9 @@ function serverDrawer(secName, tag) {
       h("dl", { class: "conn-dl" }, dl),
       errs.length ? h("div", { class: "toolbar" }, h("button", { class: "btn small", type: "button", onclick: () => {
         closeDrawer(true); Object.assign(S, { monView: "conns", connState: "error", connGroup: "none", connSrv: tag, connDev: "", connOnly: "", filter: "" }); connAnnounce = true; render(); focusKey("conn-filter"); } }, T("Показать ошибки"))) : null,
-      groups.map((g) => h("div", { class: "srv-group" },
-        h("div", { class: "sub-h" }, h("span", {}, T("Режим секции: ") + T(MODES[g.type]).toLowerCase()), h("button", { class: "btn small", type: "button", "data-focus-key": "srv-group:" + g.tag, onclick: async (ev) => {
+      // 0.8.5: of the groups' own auto-selects, the one this server is in
+      groups.filter((g) => !groupName(g.tag) || g.members.some((m) => m.tag === tag)).map((g) => h("div", { class: "srv-group" },
+        h("div", { class: "sub-h" }, h("span", {}, (groupName(g.tag) ? T("Группа ") + q(groupName(g.tag)) + ": " : T("Режим секции: ")) + T(MODES[g.type]).toLowerCase()), h("button", { class: "btn small", type: "button", "data-focus-key": "srv-group:" + g.tag, onclick: async (ev) => {
           const b = ev.currentTarget; if (!hold(b, T("Проверяю…"))) return;
           try { noteTested(g, await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} })); await loadRuntime(); paint(); toast(T("Задержка проверена"), "ok"); }
           catch (er) { toast(plainError(er.message).text, "err"); release(b); } } }, T("Проверить все"))),
@@ -1432,7 +1433,7 @@ function realityCause(tag) {
   return T("Неверный ключ или SNI — либо сервер новый (Xray 26.9 и новее): тогда включите у него или у его подписки «REALITY для новых серверов» в «Дополнительно».");
 }
 
-// 0.8.1: failures of the address itself, not of the way to it. One without a site's name on a port no service has
+// 0.8.5: failures of the address itself, not of the way to it. One without a site's name on a port no service has
 // (the router says so: lone) is a computer that is switched off. A refusal through a WireGuard server came from the
 // address, so the server works.
 const WG_REFUSED = /outbound\/wireguard\[.+?\]: .*refused/;
@@ -1443,7 +1444,7 @@ function errDiagnosis(e) {
   const via = srv ? T(" через сервер «") + srv + T("»") : "";
   const reality = srv && / REALITY /.test(" " + (((S.runtime && S.runtime.formats) || {})[e.outbound] || "").replace(/·/g, " ") + " ");
   // Straight to the address, no server: what fails is the provider's path to it, most often a block.
-  // 0.8.1: not of a lone one: a torrent's peers were «blocked», with a button to send them all through a server.
+  // 0.8.5: not of a lone one: a torrent's peers were «blocked», with a button to send them all through a server.
   const off = T("Это адрес без имени сайта и на необычном порту: скорее всего, компьютер там выключен или закрыт снаружи. У торрентов и игр так бывает постоянно.");
   const blocked = e.lone ? off : T("Прямое соединение не прошло — скорее всего, провайдер блокирует этот адрес. Если он нужен, добавьте его в секцию «через сервер».");
   // A name that opened before failing now points at DNS rather than at the site.
@@ -1495,7 +1496,7 @@ function seenHosts() {
 // How bad it is, by what it did: repeats, or several sites or devices hit through the same server.
 // «high» is red, «low» (a single miss) amber.
 function errSeverity(c, recent) {
-  // 0.8.1: a lone address says nothing of the way to the others. Windows alone asks it three times in a row.
+  // 0.8.5: a lone address says nothing of the way to the others. Windows alone asks it three times in a row.
   if (c.lone) return recent.reduce((a, x) => a + (x.lone && x.host === c.host ? x.repeat || 1 : 0), 0) >= 10 ? "high" : "low";
   if ((c.repeat || 1) >= 3) return "high";
   const same = recent.filter((x) => !x.lone && (c.outbound ? x.outbound === c.outbound : x.host === c.host));
@@ -2210,7 +2211,7 @@ function devButton(ip, focusable) {
 // A host name with break chances after its dots and dashes: «www.\u200bexample.\u200bcom».
 // 0.4.8: one span with the whole name: screenshot mode masks the name, not its pieces between the <wbr>
 const breakable = (name, cls = "brk") => h("span", { class: cls, "data-shot": String(name) }, String(name).split(/(?<=[.\-:_])/).flatMap((part, i) => (i ? [h("wbr"), part] : [part])));
-// 0.8.1: a name with nowhere to break (Xiaomi_Mi_Robot_Vacuum_Mop) pushed the columns beside it off a phone. Only
+// 0.8.5: a name with nowhere to break (Xiaomi_Mi_Robot_Vacuum_Mop) pushed the columns beside it off a phone. Only
 // such a name may break anywhere: allowed in every cell, that cut «Основной» in two as well.
 const longName = (name) => (/[^\s-]{16,}/.test(name) ? breakable(name, "long-name") : name);
 function destCell(c) {
@@ -2227,7 +2228,7 @@ function statusOf(c, recent) {
   if (c.state === "open") return h("div", { class: "st st-open" }, T("открыто"));
   if (c.state === "closed") return h("div", { class: "st st-closed" }, T("закрыто"));
   const sev = errSeverity(c, recent);
-  const once = sev !== "high" && !(c.repeat > 1);  // 0.8.1: «разово» stood beside «×9»
+  const once = sev !== "high" && !(c.repeat > 1);  // 0.8.5: «разово» stood beside «×9»
   return h("div", { class: "st st-error sev-" + sev, title: once ? T("Разовый сбой") : T("Повторяется или задевает несколько сайтов и устройств") },
     // The colour is said in words too: red repeats or spreads, amber happened once.
     kindLabel(errDiagnosis(c).kind), h("span", { class: "st-sev" }, once ? T("разово") : T("повторяется")));
@@ -2449,7 +2450,7 @@ function journalCoverage() {
 // problem (it was titled «Сервер «Напрямую»: DNS не ответил»).
 function problemKey(c) {
   const dns = errDiagnosis(c).kind === "dns";
-  if (c.lone) return "lone";  // 0.8.1: apart from the sites that do not open, and never a server's fault
+  if (c.lone) return "lone";  // 0.8.5: apart from the sites that do not open, and never a server's fault
   if (itself(c)) return "host:" + (c.host || "");
   if (c.outbound === "direct") return dns ? "dns" : "direct";
   return c.outbound ? "srv:" + c.outbound : dns ? "dns" : "host:" + (c.host || "");
@@ -2506,7 +2507,7 @@ function problemTitle(p) {
   const title = errDiagnosis(p.latest).title;
   return p.host ? title + ": " + p.host : title;
 }
-// 0.8.1: a torrent asks for hundreds of addresses a minute, and most of them are switched off. The router counts
+// 0.8.5: a torrent asks for hundreds of addresses a minute, and most of them are switched off. The router counts
 // those attempts apart from the errors: one calm line under the failures, in no count and no badge.
 function peersLines() {
   return ((S.connlog && !S.connlog.error && S.connlog.peers) || []).map((p) => {

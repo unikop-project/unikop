@@ -100,7 +100,7 @@ const byFocusKey = (key) => {
 };
 // 0.5.0: the control is gone (a discarded draft takes «Применить» with it) and the focus fell to the
 // page: it goes to the page's heading, not to the start of the document
-// 0.8.1: under an open card, to the card's heading («Вернуть» in a toast, a server taken out of a section)
+// 0.8.5: under an open card, to the card's heading («Вернуть» in a toast, a server taken out of a section)
 const focusTitle = () => { const a = document.activeElement, card = topDrawer(); if (!a || a === document.body) (card ? card.querySelector("header h3") : $("title")).focus({ preventScroll: true }); };
 // 0.5.7: the focus the panel moves back by itself (after a check, a drawer closed, a list redrawn) does not
 // scroll the page under a finger or a mouse when it goes back to the control just pressed, or to the
@@ -188,7 +188,7 @@ async function beat() {
   refreshTop(); refreshNav();
   if (renderOwed) renderSoon();
 }
-// 0.8.1: config.json saved in another tab, on a phone or over SSH was not seen until the page was opened again, and the
+// 0.8.5: config.json saved in another tab, on a phone or over SSH was not seen until the page was opened again, and the
 // first edit here was refused. Without a draft or a card open the page takes it over by itself: the reader stays on the
 // same section (its place in the list may be another one now), and nothing moves under the eyes.
 let revSeen = null;  // what still differed after a load: not asked again on every beat
@@ -197,7 +197,7 @@ async function takeSaved(st) {
   // …and once more when what was only saved by then runs
   const news = () => (st.revision !== S.revision || (!st.config_changed && S.applied !== S.saved) ? [st.revision, S.revision, st.config_changed].join() : null);
   const inHand = () => !calmPage() || typing() || !!DD.pop, calm = () => !dirty() && !inHand();
-  // 0.8.1: an edit over SSH looked as if it worked. Said when it does not run a beat later either: an «Применить»
+  // 0.8.5: an edit over SSH looked as if it worked. Said when it does not run a beat later either: an «Применить»
   // elsewhere saves first and runs after, and this banner's button would undo it
   if (unrun && calm()) {
     const same = unrun === st.revision && st.config_changed && pendingOnRouter();
@@ -206,7 +206,7 @@ async function takeSaved(st) {
   }
   if (!st.revision || !news() || news() === revSeen || !calm()) return;
   let drawn;
-  // 0.8.1: the reader may have started typing, or opened something, while the router was answering: the field drawn again lost it
+  // 0.8.5: the reader may have started typing, or opened something, while the router was answering: the field drawn again lost it
   try { await loadRuntime(); if (!calm()) return; drawn = S.cfg.sections.slice(); await loadKeeping(inHand); } catch (_) { return; }  // the next beat asks again
   if (heldFor) return;  // …and once they are done
   revSeen = news();
@@ -259,7 +259,7 @@ const retryLink = (key) => S.offline && S.offline.status === 401
     release(b);
     if (!S.offline) focusKey(S.page === "overview" ? "svc" : "");  // the button is gone with its card
   } }, T("Повторить"));
-// 0.8.1: the router's time and this device's are two clocks: a computer an hour ahead read working tunnels as
+// 0.8.5: the router's time and this device's are two clocks: a computer an hour ahead read working tunnels as
 // lost and hid new errors. What the router stamped is compared with its own time, taken from its answers;
 // what this browser stamps itself (S.linkAt, S.lastApply, the countdowns) stays on Date.now().
 let clockOff = 0;
@@ -340,7 +340,7 @@ function toast(msg, kind = "", action = null) {
     kind === "err" ? h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: () => { el.remove(); focusTitle(); } }, icon("close")) : null);
   // Two at most: a third pushes the oldest out instead of stacking over the page.
   const box = $("toasts");
-  if (action && action.draft) { el._cfg = S.cfg; el._whole = action.whole; }  // 0.8.1: whole — a draft with its base (draftBack): good over any configuration
+  if (action && action.draft) { el._cfg = S.cfg; el._whole = action.whole; }  // 0.8.5: whole — a draft with its base (draftBack): good over any configuration
   while (box.children.length >= 2) box.firstElementChild.remove();
   box.append(el);
   // 0.4.6: an error stays until it is closed (it was gone in 9 s, while the reader looked elsewhere);
@@ -388,7 +388,7 @@ const HELP_TEXT = {
   srcip: "Без «Сохранять IP устройств» UniFi подменяет адреса устройств адресом туннеля, и условия по устройствам не срабатывают. Кнопка «Проверить и включить» сначала проверяет роутер: включается, только если адреса устройств доходят.",
   embed: "Добавляет карточку «Unikop» в Settings → VPN интерфейса UniFi. Файлы UniFi не меняются: nginx отдаёт изменённые копии. После обновления UniFi встраивание повторяется само.",
   cores: "Ядро — программа sing-box, которая ведёт трафик. Официальная сборка 1.13 проверена на UniFi; для AmneziaWG и xhttp рядом с ней сам запускается sing-box-forkop. sing-box-extended 1.14 умеет всё это сам, одним процессом, и работает в отдельном сетевом пространстве шлюза.",
-  groups: "Вручную — работает выбранный сервер. Самый быстрый (URLTest) — раз в несколько минут меряет задержку и берёт лучший. По приоритету (Fallback) — группы по порядку: следующая, только если предыдущая не отвечает.",
+  groups: "Вручную — работает выбранный сервер. Самый быстрый (URLTest) — раз в несколько минут меряет задержку и берёт лучший. По приоритету (Fallback) — первый сервер, который отвечает, сверху вниз; порядок задаёте вы.",
 };
 let helpOpen = null;
 function helpLink(key, topic) {
@@ -420,7 +420,7 @@ const q = (name) => T("«") + name + T("»");
 // Backend and network errors in plain words, with the original text kept for «Подробности».
 function plainError(msg) {
   const m = String(msg || "");
-  // 0.8.1: a refused «Применить» names the section, the list and its reason («сервер не ответил вовремя»): the rules
+  // 0.8.5: a refused «Применить» names the section, the list and its reason («сервер не ответил вовремя»): the rules
   // below took it for a network error and hid all of it
   if (/применение отменено|apply cancelled/.test(m)) return { text: m, raw: null };
   const rules = [
@@ -484,7 +484,7 @@ async function load() {
   // The list notes come in the language the request asked for: ask again in the saved one.
   if (lang && lang !== LANG && await useLang(lang)) st = await api("state");
   const had = { cfg: S.cfg, base: S.saved, rev: S.revision };  // as it is now, edits made while the router was answering included
-  heldFor = null;  // 0.8.1: older than this answer
+  heldFor = null;  // 0.8.5: older than this answer
   S.saved = JSON.stringify(st.config);
   S.revision = st.revision || null;  // sent back with a save: the router refuses it if config.json changed since
   S.applied = st.applied ? JSON.stringify(st.applied) : null;
@@ -598,7 +598,7 @@ function storedDraft() {
 function restoreDraft(d) {
   const n = changes().length, was = S.cfg, base = S.saved;
   d.cfg.sections.forEach((s, i) => tagUid(s, String(d.uids[i] || "").startsWith("saved:") ? d.uids[i] : undefined));
-  S.notice = null; rebase(d.cfg, d.saved); render();  // 0.8.1: the router's may have moved on while the offer stood there
+  S.notice = null; rebase(d.cfg, d.saved); render();  // 0.8.5: the router's may have moved on while the offer stood there
   // 0.7.1: edits made while the offer stood there give way to it: said, with the way back
   if (n) toast(T("Сброшено: ") + plural(n, "правка", "правки", "правок") + ".", "", { label: T("Вернуть"), draft: true, whole: true, run: () => draftBack(was, base) });
 }
@@ -763,7 +763,7 @@ async function saveAndApply(force, back) {
     const ran = (back ? T("Прежняя конфигурация возвращена в ") + fmtClock(Date.now() / 1000) : at) + T(" — служба работает") + (warnings.length ? ", " + plural(warnings.length, "замечание", "замечания", "замечаний") : "");
     S.notice = { kind: live ? "ok" : "err", title: live ? ran : T("Сохранено в ") + fmtClock(Date.now() / 1000),
       lines: applySummary(res), warnings, snapshot: live ? res.snapshot : null, snapshotAt: Date.now() / 1000 };
-    rememberApply(live && res.revision === S.revision ? res.snapshot : null);  // 0.8.1: another one's «Применить» may have come in between
+    rememberApply(live && res.revision === S.revision ? res.snapshot : null);  // 0.8.5: another one's «Применить» may have come in between
     if (live) probeServers(S.notice);
   } catch (e) {
     if (!had) { ensureColors(S.cfg); S.saved = JSON.stringify(send); retagSent(S.cfg, sent); S.revision = res.revision || S.revision; }  // what the router now holds
@@ -804,12 +804,12 @@ function adopt(mine, was, now) {
     else if (same(a, b)) { if (c === undefined) delete mine[k]; else mine[k] = c; }
   }
 }
-// 0.8.1: the same but for the colours, the default and the empty values the router writes in itself
+// 0.8.5: the same but for the colours, the default and the empty values the router writes in itself
 const lean = (v) => (Array.isArray(v) ? v.map(lean) : !v || typeof v !== "object" ? v : Object.fromEntries(Object.keys(v).sort()
   .filter((k) => k !== "color" && !(k === "tolerance" && v[k] === 50)).map((k) => [k, lean(v[k])]).filter(([, x]) => (x && typeof x === "object" ? Object.keys(x).length : x || x === 0))));
 const alike = (a, b) => JSON.stringify(lean(a)) === JSON.stringify(lean(b));
 const canon = (v) => JSON.stringify(v, (_, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
-// 0.8.1: a draft and a newer configuration of the router (another tab, a phone, SSH, a rollback) put together. The draft
+// 0.8.5: a draft and a newer configuration of the router (another tab, a phone, SSH, a rollback) put together. The draft
 // lay over the new one whole: the others' changes stood in «Черновик» as this user's, and «Применить» took them back.
 // Three ways: mine — the draft, was — the configuration it was made on, now — the router's. What is untouched here comes
 // from now, what is untouched there stays mine; lists and lines of text take the changes of both. Changed on both
@@ -831,7 +831,7 @@ function mergeDraft(mine, was, now, renamed = new Map()) {
     const size = (o) => parts.get(o).size, share = (a, b) => [...parts.get(a)].filter((v) => parts.get(b).has(v)).length * 2 / (size(a) + size(b) || 1);
     const near = (a, b) => { const n = share(a, b); return n > 0.5 ? n + (named(a, b) ? 0.25 : 0) + (same(a, b) ? 0.2 : 0) : 0; };
     const pair = (k, ok) => list.forEach((t) => { const z = t[k] && !t[2] && [...left].find((z) => ok(t[k], z)); if (z) { t[2] = z; left.delete(z); } });
-    // 0.8.1: untouched; renamed (the old name may be another one's by now); edited, maybe renamed too; the name alone
+    // 0.8.5: untouched; renamed (the old name may be another one's by now); edited, maybe renamed too; the name alone
     pair(1, (y, z) => named(y, z) && same(y, z)); const open = [...left];
     // it kept its name and some of its addresses, and is not more like another one: that with more of them is a copy, or was split off
     pair(1, (y, z) => named(y, z) && (share(y, z) || (kind === "sections" && !size(y) && !size(z))) && !ys.some((o) => o !== y && (near(o, z) > near(y, z) || (same(o, z) && !same(y, z)))));
@@ -861,7 +861,7 @@ function mergeDraft(mine, was, now, renamed = new Map()) {
   mark("servers", "name", (x, ys) => { const old = renamed.get(x.name) || ([...renamed.values()].includes(x.name) ? null : x.name); return ys.findIndex((y) => y.name === old); }, serverRefs);
   mark("entries", "id", (x, ys) => ys.findIndex((y) => y.id === x.id), entryRefs);
   mark("sections", "name", (x) => (/^saved:/.test(x._uid) ? +x._uid.slice(6) : -1), sectionRefs);
-  // 0.8.1: the lists of entry points that are empty because those were deleted, and the section switched off with it (keepEntries)
+  // 0.8.5: the lists of entry points that are empty because those were deleted, and the section switched off with it (keepEntries)
   const orphans = new Set();
   things.forEach(({ kind, sides: [x, y, z] }) => [[x, all[0]], [z, all[2]]].forEach(([s, c]) => {
     if (kind === "sections" && s && s.entries && y && (y.entries || []).length && s.enabled === false && y.entries.every((id) => !(c.entries || []).some((e) => e.id === id))) orphans.add(s.entries);
@@ -874,7 +874,7 @@ function mergeDraft(mine, was, now, renamed = new Map()) {
     if (text || (Array.isArray(x) && Array.isArray(z) && k !== "dns_servers" && k !== "bootstrap_dns")) {  // those two are one choice
       const [a, b, c] = [x, y, z].map((v) => (text ? (v ? String(v).split("\n") : []) : v || [])), l = list(a, b, c, k === "connections" && what);
       const some = (v) => condLines(v.join("\n")).length > 0;
-      // 0.8.1: no devices means everybody: «для всех» here and one more device there came out as «only that one»
+      // 0.8.5: no devices means everybody: «для всех» here and one more device there came out as «only that one»
       const apart = ["devices", "entries", "dns_devices"].includes(k) && some(a) !== some(c) && !orphans.has(some(a) ? z : x);
       // each took away the other's last one: with no devices the section would catch everybody's traffic
       const none = some(a) && some(c) && !some(l) && k !== "static_hosts";
@@ -890,7 +890,7 @@ function mergeDraft(mine, was, now, renamed = new Map()) {
   };
   // In the router's order with mine woven in after their neighbours, or the other way round when they were moved here.
   // A device with its name («192.168.0.20 # ТВ») is known by its address.
-  // 0.8.1: order: whose name goes into clash when both sides moved things
+  // 0.8.5: order: whose name goes into clash when both sides moved things
   const list = (x, y, z, order, both = (a, b, c) => (eq(a, b) ? c : a)) => {
     const keyed = (l) => { const n = new Map(); return new Map(l.map((v) => { const k = v && typeof v === "object" ? v.id || v.name || v.url || canon(v) : String(v).replace(/(\S)\s+#.*$/, "$1"), i = n.get(k) || 0; n.set(k, i + 1); return [i ? k + "\u0001" + i : k, v]; })); };
     const [mx, my, mz] = [x, y, z].map(keyed), common = (a, b) => [...a.keys()].filter((k) => b.has(k)).join("\n");
@@ -907,7 +907,7 @@ function mergeDraft(mine, was, now, renamed = new Map()) {
     if (x.type !== z.type && !eq(x, y) && !eq(y, z)) { clash.add(x.name); return x; }
     const r = fields(x, y, z, () => x.id || x.name);
     if (kind !== "sections") return r;
-    // 0.8.1: two edits, each narrow by itself, may add up to a section that takes everybody's traffic: the last address removed
+    // 0.8.5: two edits, each narrow by itself, may add up to a section that takes everybody's traffic: the last address removed
     // here, the last list there, and «порты 443» is left alone; blocked here for one device, for everybody there. It is then as it is here
     const wide = (s) => s.enabled !== false && (s.all_traffic || (hasPorts(s) && !hasAddresses(s))), has = (s, k) => (s[k] || []).length > 0;
     const sites = wide(r) && ![x, z].some((s) => wide(s) && (s.action === r.action || r.action === "bypass") && (!s.schedule || r.schedule) && ["devices", "entries"].every((k) => has(r, k) || !has(s, k)));
@@ -924,7 +924,7 @@ function mergeDraft(mine, was, now, renamed = new Map()) {
     const l = list(...all.map((c) => c[kind] || []), kind === "sections" && T("Порядок секций"), thing(kind));
     if (kind === "entries") {
       if (!l.length) l.push(...(all[0].entries || []));  // each deleted the other's last one: there must be one
-      // 0.8.1: a tunnel has its address by the place in this list, and UniFi has the .conf of those on the router: they
+      // 0.8.5: a tunnel has its address by the place in this list, and UniFi has the .conf of those on the router: they
       // stay where they are, one added here goes after them
       const place = new Map((all[2].entries || []).map((e, i) => [e.id, i])), at = (e) => (place.has(e.id) ? place.get(e.id) : place.size);
       l.sort((a, b) => at(a) - at(b));
@@ -944,7 +944,7 @@ function mergeDraft(mine, was, now, renamed = new Map()) {
   things.forEach(({ kind, sides: [x, y, z], names, unsure }, m) => {
     back.set(m, names[0] || names[2] || names[1]);
     if (kept[kind].includes(m) ? x && y && (!z || new Set(names).size === 3) : y && z && (!eq(y, z) || names[1] !== names[2])) clash.add(m);
-    if (unsure && x && !(eq(x, y) && names[0] === names[1])) clash.add(m);  // 0.8.1: edited here, and it may be another one there
+    if (unsure && x && !(eq(x, y) && names[0] === names[1])) clash.add(m);  // 0.8.5: edited here, and it may be another one there
   });
   for (const [kind, marks] of Object.entries(kept)) {
     const own = (m) => { const { sides: [x, y, z], names } = things.get(m); return !!x && (!z || (!!y && names[0] !== names[1])); }, used = new Set();
@@ -960,7 +960,7 @@ function mergeDraft(mine, was, now, renamed = new Map()) {
   entries.filter((e) => !theirs(e)).forEach((e) => {
     const was = e.port;
     while (ports.has(e.port)) e.port++;
-    if (e.port !== was && things.get(e.id).sides[1]) bumped.push([was, ports.get(was), e]);  // 0.8.1: UniFi's VPN Client knows it by the port; a new one is not there yet
+    if (e.port !== was && things.get(e.id).sides[1]) bumped.push([was, ports.get(was), e]);  // 0.8.5: UniFi's VPN Client knows it by the port; a new one is not there yet
     ports.set(e.port, e);
   });
   const say = [...clash].map((m) => { const t = things.get(m); return t && t.kind === "entries" ? (t.sides[0] || t.sides[2]).name || back.get(m) : back.get(m) || m; });
@@ -1000,7 +1000,7 @@ function rebase(draft, base, say = (t) => toast(t, "warn")) {
 }
 // The way back stays at hand for a while after an apply: the overview offers it for 15 minutes, also
 // after a reload (kept in this tab).
-// 0.8.1: and only while the router has what that apply wrote: a phone's «Применить» after it was undone too, without a
+// 0.8.5: and only while the router has what that apply wrote: a phone's «Применить» after it was undone too, without a
 // word. The language and the core are switched at once and stay as they are now (openConfig).
 const UNDO_KEY = "unikop.lastApply", UNDO_MIN = 15;
 const wrote = () => { const { core, settings, ...c } = JSON.parse(S.saved); return hashText(canon([c, Object.assign({}, settings, { language: 0 })])); };
@@ -1037,7 +1037,7 @@ async function applyFailed(e, draft, base, baseRev, sent) {
     try {
       await load(); keepOn({ cfg: draft, base, rev: baseRev }, topDrawer(), (t) => said.push(t)); left = dirty();
     } catch (_) { Object.assign(S, { cfg: draft, saved: base, revision: baseRev }); }
-    S.notice = { kind: "warn", title: T("Не применено: конфигурацию изменили в другом месте"),  // 0.8.1: after load(): the other tab may have switched the language
+    S.notice = { kind: "warn", title: T("Не применено: конфигурацию изменили в другом месте"),  // 0.8.5: after load(): the other tab may have switched the language
       lines: left ? [T("После того как вы начали правки, конфигурацию на роутере сохранили из другой вкладки или по SSH. Ваши правки остались в черновике — откройте «Черновик», проверьте список изменений относительно новой конфигурации и примените снова."), ...said]
         : [T("На роутере уже сохранено то же самое: правок в черновике не осталось.")] };
     return;
@@ -1045,19 +1045,19 @@ async function applyFailed(e, draft, base, baseRev, sent) {
   if (e.status === 0 || e.status >= 500) {  // the answer was lost: ask the router what runs now
     try {
       const had = await load();
-      if (S.revision !== baseRev && !S.status.config_changed && alike(JSON.parse(sent.json), JSON.parse(S.saved))) {  // config.json moved on and is what runs (0.8.1: this draft, not another tab's)
+      if (S.revision !== baseRev && !S.status.config_changed && alike(JSON.parse(sent.json), JSON.parse(S.saved))) {  // config.json moved on and is what runs (0.8.5: this draft, not another tab's)
         keepSince(had, sent);
         S.notice = { kind: "warn", title: T("Связь прервалась, но конфигурация применена"), lines: [T("Роутер работает с новой конфигурацией. Проверьте «Трафик», что всё идёт как ожидалось.")] };
         return;
       }
-      // 0.8.1: the draft stays on what it was made on: saved but not running yet, it may still be put back
+      // 0.8.5: the draft stays on what it was made on: saved but not running yet, it may still be put back
       Object.assign(S, { saved: base, revision: baseRev });
     } catch (_) { /* what is here is the one from before */ }
     S.cfg = draft; lostSent = Object.assign({ cfg: draft, base }, sent);
     S.notice = { kind: "err", title: T("Результат неизвестен: нет ответа от роутера"), lines: [T("Правки остались в черновике. Обновите состояние, прежде чем применять снова.")], reload: true, warnings: [e.message] };
     return;
   }
-  if (e.status === 401) {  // 0.8.1: nothing was checked, the panel was signed out: it said «не прошла проверку»
+  if (e.status === 401) {  // 0.8.5: nothing was checked, the panel was signed out: it said «не прошла проверку»
     S.notice = { kind: "err", title: T("Не сохранено: нужно снова войти в UniFi"), lines: [e.message, T("Правки остались в черновике.")] };
     return;
   }
@@ -1139,10 +1139,16 @@ async function probeServers(n) {
   try { await loadRuntime(); } catch (_) { /* the delays are already in hand */ }
   if (S.notice === n) render();
 }
-// The group that picks `tag` inside a section: the innermost one that lists it.
+// The group that picks `tag` inside a section. 0.8.5: the one that is on it: a group of «По приоритету» lists the servers
+// of its auto-selects too, and stands before them.
 function groupOf(section, tag) {
   const groups = ((S.runtime && S.runtime.groups) || []).filter((g) => g.section === section);
-  return groups.find((g) => g.members.some((m) => m.tag === tag)) || null;
+  return groups.find((g) => g.now === tag) || groups.find((g) => g.members.some((m) => m.tag === tag)) || null;
+}
+// 0.8.5: a group's servers for a count: «самый быстрый» of a step is none, its servers stand after it.
+function serversOf(g) {
+  const has = new Set(g.members.map((m) => m.tag));
+  return g.members.filter((m) => { const sub = /^ut:/.test(m.tag) && S.runtime.groups.find((x) => x.tag === m.tag); return !sub || !sub.members.every((x) => has.has(x.tag)); });
 }
 // A silent current server is said with what happens next and a way to act now: a choosing group
 // re-tests and moves to an answering one; a manual choice is switched to the fastest answering one.
@@ -1162,9 +1168,12 @@ function probeAlert(r) {
   const now = leafNow(r.section), fastest = (tags) => tags.map((t) => ({ t, d: r.delays[t] || 0 })).filter((x) => x.d).sort((a, b) => a.d - b.d)[0];
   if (!now || !r.tags.includes(now) || r.delays[now]) return null;
   const g = groupOf(r.section, now);
-  // 0.7.1: «По приоритету» goes to the first that answers in the owner's order, not to the fastest one
-  const best = g && (g.type === "fallback" ? firstUp(g, fastest) : fastest(r.tags));
-  return best ? { g, now, best } : null;
+  if (!g) return null;
+  // 0.7.1: «По приоритету» goes to the first that answers in the owner's order, not to the fastest one. 0.8.5: an
+  // auto-select chooses among its own servers; with none of them answering, a group of «По приоритету» gives way
+  const by = S.runtime.groups.find((x) => x.section === r.section && x.type === "fallback");
+  const own = g.type === "fallback" ? null : fastest(g.members.map((m) => m.tag)), best = own || (by ? firstUp(by, fastest) : null);
+  return best ? { g, now, best, moves: !own } : null;
 }
 function firstUp(g, fastest) {
   for (const m of g.members) {
@@ -1186,7 +1195,7 @@ function probeLead(n) {
         ? label(a.now) + T(" выбран вручную и не отвечает. Отвечает ") + label(a.best.t) + " (" + a.best.d + T(" мс") + ")."
         : T("сейчас выбран ") + label(a.now) + T(", но он не отвечает. Секция сама перейдёт на ") + label(a.best.t) + T(" при следующей проверке.")),
       // 0.7.1: by priority the router moves by itself; the button only measured again
-      a.g.type === "fallback" ? null : h("button", { class: "btn small primary", type: "button", ...waitAttr(r.switching), onclick: () => switchNow(n, r, a.g, a.best.t) },
+      a.moves ? null : h("button", { class: "btn small primary", type: "button", ...waitAttr(r.switching), onclick: () => switchNow(n, r, a.g, a.best.t) },
         r.switching ? T("Переключаю…") : T("Переключить на ") + label(a.best.t)),
       h("button", { class: "btn small", type: "button", ...waitAttr(r.switching), onclick: () => probeServers(n) }, T("Проверить снова")));
   });
@@ -1217,7 +1226,7 @@ function probeView(n) {
 async function openSnapshot(id, at, apply) {
   let cfg;
   try { cfg = (await api("snapshots/" + encodeURIComponent(id))).config; } catch (e) { toast(plainError(e.message).text, "err"); return; }
-  openConfig(cfg, T("Конфигурация, работавшая до ") + fmtTime(at) + T(", открыта как черновик: проверьте изменения и нажмите «Применить»."), apply && undoable());  // 0.8.1: another one's «Применить» came meanwhile: look first
+  openConfig(cfg, T("Конфигурация, работавшая до ") + fmtTime(at) + T(", открыта как черновик: проверьте изменения и нажмите «Применить»."), apply && undoable());  // 0.8.5: another one's «Применить» came meanwhile: look first
 }
 // A whole configuration as the draft: a snapshot from the router or a file saved earlier (0.4.6).
 function openConfig(cfg, opened, apply) {
@@ -1247,7 +1256,7 @@ function openConfig(cfg, opened, apply) {
     { label: T("Отменить"), draft: true, whole: true, run: () => draftBack(was, base) });
 }
 
-// 0.8.1: the draft that was, back from its toast. Its sections are numbered by the saved configuration of then
+// 0.8.5: the draft that was, back from its toast. Its sections are numbered by the saved configuration of then
 // (base): one changed meanwhile in another tab, the numbers pointed past the new one and every page broke.
 function draftBack(was, base) {
   rebase(was, base);
@@ -1325,7 +1334,7 @@ const offText = (off) => (off.length ? " " + T("Выключено, иначе �
 // Maps old → new, applied at once; a subscription's own name is in no filter.
 function renameServerRefs(s, names, inFilters = names) {
   (s.connections || []).forEach((c) => { if (c.type === "server" && names.has(c.name)) c.name = names.get(c.name); });
-  [(s.urltest || {}).filter, ...((s.fallback || {}).groups || [])].forEach((f) => ["include", "exclude"].forEach((k) => {
+  [(s.urltest || {}).filter, ...((s.fallback || {}).groups || [])].forEach((f) => ["include", "exclude", "order"].forEach((k) => {
     if (f && Array.isArray(f[k])) f[k] = f[k].map((x) => (inFilters.has(x) ? inFilters.get(x) : x));
   }));
 }
@@ -1556,7 +1565,7 @@ const ACTION_ICON = { connection: "globe", direct: "direct", block: "block" };
 const actionChip = (s, text) => h("span", { class: "chip act" }, icon(ACTION_ICON[s.action] || "direct"), longName(text == null ? routeSummary(s) : text));
 const hasPorts = (s) => !!String(s.ports || "").trim();
 const hasAddresses = (s) => !!((s.lists || []).length || condLines(s.destinations).length || (s.rule_sets || []).length);
-// 0.8.1: «Только для устройств» is not one: it narrows the others, and alone makes no rule (generator.py)
+// 0.8.5: «Только для устройств» is not one: it narrows the others, and alone makes no rule (generator.py)
 const hasConditions = (s) => !!(s.all_traffic || hasAddresses(s) || hasPorts(s) || (s.all_traffic_devices || []).length);
 const usesDevices = (s) => (s.devices || []).length || (s.all_traffic_devices || []).length;
 function condSummary(s) {
@@ -1565,7 +1574,7 @@ function condSummary(s) {
   (s.lists || []).forEach((l) => parts.push(listTitle(l)));
   const d = condLines(s.destinations).length; if (d) parts.push(plural(d, "своя запись", "своих записи", "своих записей"));
   if ((s.rule_sets || []).length) parts.push(plural(s.rule_sets.length, "набор правил", "набора правил", "наборов правил"));
-  // 0.8.1: ports narrow the addresses, not «Весь трафик»
+  // 0.8.5: ports narrow the addresses, not «Весь трафик»
   if (hasPorts(s) && !s.all_traffic) parts.push(T("порты ") + s.ports);
   if ((s.devices || []).length) parts.push(T("только ") + plural(s.devices.length, "устройство", "устройства", "устройств"));
   if ((s.all_traffic_devices || []).length) parts.push((hasPorts(s) ? T("плюс весь трафик ") : T("весь трафик ")) + plural(s.all_traffic_devices.length, "устройства", "устройств", "устройств"));
@@ -1674,18 +1683,20 @@ function tagSection(tag) {
   const t = String(tag || "").replace(/^fo:/, "").replace(/^(ut|fb|s):/, "");
   return runningSectionNames().find((n) => t === n || t.startsWith(n + "/")) || null;
 }
+// 0.8.5: «Самый быстрый» of one group of «По приоритету»: "ut:<section>/<group>"
+const groupName = (tag) => (/^ut:[^/]*\/([^]+)$/.exec(String(tag || "")) || [])[1] || "";
 function tagLabel(tag) {
   if (tag === "direct") return T("Напрямую");
   if (tag === "block") return T("Блокировать");
   const sec = tagSection(tag), t = String(tag || "").replace(/^fo:/, "");
   if (sec && t.startsWith(sec + "/")) return t.slice(sec.length + 1);
-  if (/^ut:/.test(t)) return T(MODES.urltest);
+  if (/^ut:/.test(t)) return T(MODES.urltest) + (groupName(t) ? " (" + groupName(t) + ")" : "");
   if (/^fb:/.test(t)) return T(MODES.fallback);
   // A server of a section that is gone (renamed or deleted since): its own name, said as such.
   if (!sec && /^[^/]+\/./.test(t)) return t.slice(t.indexOf("/") + 1) + T(" (секции больше нет)");
   return sec || t;
 }
-// 0.8.1: a WireGuard server two sections share bears the other one's name: cut by this one's length it read «а/Дом»
+// 0.8.5: a WireGuard server two sections share bears the other one's name: cut by this one's length it read «а/Дом»
 const memberLabel = (g, t) => (t.startsWith(g.section + "/") ? t.slice(g.section.length + 1) : tagLabel(t));
 
 // What the core service is doing and what to do about it: one wording for the header and the overview.
@@ -1999,7 +2010,7 @@ function renderTop() {
 function noticeBanner() {
   const n = S.notice;
   if (!n || (S.offline && n.kind === "ok")) return null;  // not «служба работает» over a router that does not answer
-  // 0.8.1: an answer that takes the notice away takes its button too: the focus goes to the page's heading. blur():
+  // 0.8.5: an answer that takes the notice away takes its button too: the focus goes to the page's heading. blur():
   // render() would give it to whatever control stands in that place now
   const leave = (run) => (e) => { e.currentTarget.blur(); S.notice = null; run(); focusTitle(); };
   const close = h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: leave(render) }, icon("close"));
@@ -2111,7 +2122,7 @@ async function setStatus(st, was = S.status) {
   await acTurn((was && was.apply_check) || null, st.apply_check);
 }
 // The router's configuration read again under a draft (or a card open on it), which stays on top of it.
-// 0.8.1: only what was edited here goes on top. The old draft whole over the new revision made another device's change
+// 0.8.5: only what was edited here goes on top. The old draft whole over the new revision made another device's change
 // an edit of this one, and one «Применить» took it back without a word.
 async function loadKeeping(also) { const had = await load(); keepOn(had, topDrawer() || sending || (also && also())); }
 // While a card is open (it works on the objects it was opened on) or an «Применить» is under way, all three stay the
@@ -2197,7 +2208,7 @@ function render() {
   const samePage = render.page === S.page, wasH = bannerH();
   fill($("content"), cfgErrorBanner(), noticeBanner(), applyCheckBanner(), ...[].concat(VIEWS[S.page]()), pageFoot());
   render.page = S.page; renderOwed = false;
-  if (S.undoAsk && !$("content").querySelector(".undo-ask")) S.undoAsk = null;  // 0.8.1: the question went with its button: the page is calm again
+  if (S.undoAsk && !$("content").querySelector(".undo-ask")) S.undoAsk = null;  // 0.8.5: the question went with its button: the page is calm again
   const dh = bannerH() - wasH;
   if (samePage && dh && window.scrollY > 0) window.scrollBy(0, dh);
   keepDraft();
@@ -2320,7 +2331,7 @@ function go(page, replace, also) {
   if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); ready.push(loadLogs().then(() => S.page === "logs" && render())); }
   // 0.4.6: with the journal too, for the errors beside each server
   if (page === "servers" && S.status && S.status.service === "active") ready.push(Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "servers" && !topDrawer() && render()));
-  // 0.8.1: without wg an entry point is known to work by its traffic alone (tunnelCell)
+  // 0.8.5: without wg an entry point is known to work by its traffic alone (tunnelCell)
   if (page === "entries" && S.status && S.status.service === "active" && !S.status.tunnels_known) ready.push(loadRuntime().then(() => S.page === "entries" && calmPage() && render()));
   if (page === "setup") {
     // 0.5.6: the step the guide opens on is the first one not done — known only with the runtime

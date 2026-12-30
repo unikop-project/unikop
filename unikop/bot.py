@@ -189,7 +189,7 @@ def devices_card(hist, period, now, theme):
 def _server(tag, section):
     """A server as people call it: without its section in front."""
     tag = str(tag or "")
-    # 0.8.1: nor another's: a WireGuard server of two sections has the first one's name
+    # 0.8.5: nor another's: a WireGuard server of two sections has the first one's name
     return tag[len(section) + 1:] if tag.startswith(section + "/") else "" if tag == section else tag.split("/", 1)[-1]
 
 
@@ -215,7 +215,7 @@ def _servers(hist, now, since, only=None):
         down = health.get(tag) == "down"
         name = notify._target_name(tag)
         marks = [e["ts"] for e in hist.get("events") or [] if isinstance(e, dict) and e.get("ts", 0) >= since
-                 and notify._target_name(e.get("group")) == name]
+                 and (notify._target_name(e.get("group")) == name or str(e.get("group")).startswith("ut:%s/" % name))]
         rows.append({"name": section if section in order else name, "server": charts.known(_server(now_tag, section)),
                      "value": tr("не отвечает") if down else tr("%d мс") % delay if delay else "—",
                      "state": "red" if down else "green" if delay else None, "tag": tag,

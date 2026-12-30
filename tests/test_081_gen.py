@@ -1,4 +1,4 @@
-"""0.8.1: what a link says reaches the core as it is meant, and one odd link costs one server, not the whole config;
+"""0.8.5: what a link says reaches the core as it is meant, and one odd link costs one server, not the whole config;
 a section that does not do what it looks like says so; «Куда пойдёт сайт?» knows FakeIP."""
 import base64
 import json

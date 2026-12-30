@@ -64,7 +64,7 @@ def _match(part, exact, templates):
         vals = list(m.groups())
         if m.end(len(vals)) == len(part) and vals[-1][:1].islower() and part[:m.start(len(vals))].endswith((": ", "— ")):
             vals[-1] = _match(vals[-1], exact, templates) or vals[-1]
-        # 0.8.1: and the reason it begins with: «сервис не запустился. Прежний конфиг восстановлен…»
+        # 0.8.5: and the reason it begins with: «сервис не запустился. Прежний конфиг восстановлен…»
         if m.start(1) == 0 and vals[0][:1].islower() and part[m.end(1):].startswith(". "):
             vals[0] = _match(vals[0], exact, templates) or vals[0]
         vals = iter(vals)

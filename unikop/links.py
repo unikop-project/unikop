@@ -39,14 +39,14 @@ UTLS = {"chrome", "firefox", "edge", "safari", "360", "qq", "ios", "android", "r
 SS_AEAD = {"aes-128-gcm", "aes-192-gcm", "aes-256-gcm", "chacha20-ietf-poly1305", "xchacha20-ietf-poly1305"}
 SS_WEAK = {"none", "plain", "rc4-md5", "aes-128-ctr", "aes-192-ctr", "aes-256-ctr", "aes-128-cfb", "aes-192-cfb",
            "aes-256-cfb", "chacha20-ietf", "xchacha20"}
-# 0.8.1: Xray's other names of the same ciphers (cipherFromString); the core knows the ones above only
+# 0.8.5: Xray's other names of the same ciphers (cipherFromString); the core knows the ones above only
 SS_SAME = {"plain": "none", "chacha20-poly1305": "chacha20-ietf-poly1305", "xchacha20-poly1305": "xchacha20-ietf-poly1305",
            "aead_aes_128_gcm": "aes-128-gcm", "aead_aes_256_gcm": "aes-256-gcm",
            "aead_chacha20_poly1305": "chacha20-ietf-poly1305", "aead_xchacha20_poly1305": "xchacha20-ietf-poly1305"}
 VMESS_SECURITY = {"auto", "none", "zero", "aes-128-gcm", "chacha20-poly1305"}
 REALITY_KEY = re.compile(r"^[A-Za-z0-9_-]{43}$")
 BAD_ESCAPE = re.compile(r"%(?![0-9A-Fa-f]{2})")  # 0.7.1: Go's URL parser refuses it, and the core with it the config
-BAD_HOST = re.compile(r"[\x00-\x20\x7f%\\^`{|}]")  # 0.8.1: the same, in the server's address (a space, an IPv6 zone)
+BAD_HOST = re.compile(r"[\x00-\x20\x7f%\\^`{|}]")  # 0.8.5: the same, in the server's address (a space, an IPv6 zone)
 # 0.5.4: the outbound of a server with Xray's TCP mask header-custom dials through the mask relay:
 # its "detour" is this prefix and the mask's spec, which generator.mask_detour turns into the relay's
 # SOCKS outbound. Left as it is (a caller that does not know it), the core refuses the config: never a
@@ -201,7 +201,7 @@ def _vless_encryption(enc, scheme):
         keys += 1
     if not keys:
         raise bad
-    # 0.8.1: chance-from-to of a length, then of a gap, and so on; the limits are the core's ParsePadding
+    # 0.8.5: chance-from-to of a length, then of a gap, and so on; the limits are the core's ParsePadding
     if lens and (lens[0][0] < 100 or min(lens[0][1:]) < 35 or sum(max(x[1:]) for x in lens[::2]) > 65553):
         raise LinkError(tr("%s: в encryption неверные настройки padding — возьмите у провайдера новую ссылку") % scheme)
     return enc
@@ -265,7 +265,7 @@ def _set_mask(out, spec):
 
 
 def _drop_ed(path):
-    """0.8.1: Xray's ?ed= in a path, of ws and httpupgrade alike, is a word to the client about early data: Xray takes
+    """0.8.5: Xray's ?ed= in a path, of ws and httpupgrade alike, is a word to the client about early data: Xray takes
     it out before it asks the server, which knows no such path. (the path without it, its value)."""
     base, sep, pq = path.partition("?")
     items = [x.partition("=") for x in pq.split("&") if x]
@@ -345,7 +345,7 @@ def _set_transport(out, transport):
     tls = out.get("tls") or {}
     sni = tls.get("server_name")
     if transport["type"] == "ws" and "headers" not in transport and sni and sni != out["server"] and not tls.get("reality"):
-        # 0.8.1: as Xray does. The core would send the address with its port, and a CDN that picks the site by
+        # 0.8.5: as Xray does. The core would send the address with its port, and a CDN that picks the site by
         # Host finds none there
         transport["headers"] = {"Host": sni}
     if transport["type"] in ("ws", "httpupgrade") and tls.get("alpn"):
@@ -356,7 +356,7 @@ def _set_transport(out, transport):
 
 
 def _check_grpc(name, out, core):
-    """0.8.1: these cores take a serviceName with a slash for the whole path (v2raygrpclite/path.go), and the
+    """0.8.5: these cores take a serviceName with a slash for the whole path (v2raygrpclite/path.go), and the
     server waits for /a%2Fb/Tun: no spelling of the name gets there. The official sing-box escapes it."""
     t = out.get("transport") or {}
     if core in ("extended", "forkop") and t.get("type") == "grpc" and "/" in t.get("service_name", ""):
@@ -406,7 +406,7 @@ def _apply_security(out, q, host, insecure, scheme):
         _reality_sid(sid, scheme)
         tls = _tls(q, host, False)
         tls["reality"] = {"enabled": True, "public_key": pbk, "short_id": sid}
-        # 0.8.1: the hellos of android and 360 have no key share, and REALITY needs one: neither the cores nor Xray itself
+        # 0.8.5: the hellos of android and 360 have no key share, and REALITY needs one: neither the cores nor Xray itself
         # open a server with them, and sing-box-forkop refuses its whole config. The server does not mind another one
         if (tls.get("utls") or {}).get("fingerprint") in (None, "android", "360"):
             tls["utls"] = {"enabled": True, "fingerprint": "chrome"}
@@ -541,7 +541,7 @@ def parse_vmess(link, allow_insecure=False, core=None):
     if _apply_security(out, q, host, insecure, "vmess") == "none" and scy in ("none", "zero"):
         _check_plain(allow_insecure, "vmess", tr("scy=%s без TLS") % scy)
     if out.get("tls") and scy in ("auto", "none", "zero"):
-        # 0.8.1: over TLS the core makes "auto" into "zero", and Xray since 26.7.11 knows neither that nor "none" and
+        # 0.8.5: over TLS the core makes "auto" into "zero", and Xray since 26.7.11 knows neither that nor "none" and
         # hangs up. Its own client reads all three as a cipher, which servers of any version take
         out["security"] = "aes-128-gcm"
     transport = _transport(q, "vmess")
@@ -764,7 +764,7 @@ def parse_hysteria2(link, allow_insecure=False):
         seconds = int(m.group(1)) * {"m": 60, "h": 3600}.get(m.group(2), 1) if m else 0
         # 0.7.1: past what a Go duration holds the core refuses the config; without it, its own interval
         if m and seconds < 2 ** 63 // 10 ** 9:
-            # 0.8.1: sing-box-extended, as Hysteria's own client, dials nowhere with less than 5 seconds (0 is its default)
+            # 0.8.5: sing-box-extended, as Hysteria's own client, dials nowhere with less than 5 seconds (0 is its default)
             out["hop_interval"] = "5s" if 0 < seconds < 5 else m.group(1) + (m.group(2) or "s")
     obfs = _first(q, "obfs").lower()
     if obfs and obfs != "none":
@@ -909,7 +909,7 @@ _CANON = {"type", "net", "security", "insecure", "allowinsecure", "allow_insecur
 
 
 def _xhttp_alpn(alpn, core, reality=False):
-    """0.8.1: Xray (splithttp/dialer.go) speaks HTTP/1.1 or HTTP/3 to an xhttp server only when that is the one name in
+    """0.8.5: Xray (splithttp/dialer.go) speaks HTTP/1.1 or HTTP/3 to an xhttp server only when that is the one name in
     alpn, and HTTP/2 otherwise, over REALITY always. sing-box-extended goes by the first name, so h2 is put there. Not
     before http/1.1, which it spoke up to now: behind a front without HTTP/2 (nginx: listen 443 ssl) nothing else works. It
     goes alone then: of the two a front chooses h2."""
@@ -923,7 +923,7 @@ def _canonical_link(link, security, tls, enc="", extra="", core=None):
     from urllib.parse import quote
     parts = urlsplit(link)
     host, port = _host_port(parts, "vless")
-    # 0.8.1: the head is written anew as well: the core refuses VLESS:// and Go's URL parser a space in the id, a
+    # 0.8.5: the head is written anew as well: the core refuses VLESS:// and Go's URL parser a space in the id, a
     # bare % in the name or a tab in the query (urlsplit drops those), and one such server was the whole config lost
     head = "vless://%s@%s:%d" % (quote(unquote(parts.username), safe=""), "[%s]" % host if ":" in host else host, port)
     hsep, frag = link.partition("#")[1:]
@@ -943,7 +943,7 @@ def _canonical_link(link, security, tls, enc="", extra="", core=None):
             fields.append(("alpn", ",".join(alpn)))
         if tls.get("insecure"):
             fields.append(("insecure", "1"))
-        if alpn != ["h3"]:  # 0.8.1: uTLS does not apply over QUIC, and sing-box-extended does not dial with it
+        if alpn != ["h3"]:  # 0.8.5: uTLS does not apply over QUIC, and sing-box-extended does not dial with it
             fields.append(("fp", (tls.get("utls") or {}).get("fingerprint") or "chrome"))
         if reality:
             fields += [("pbk", reality["public_key"]), ("sid", reality.get("short_id", ""))]
@@ -968,7 +968,7 @@ def reality_pq_link(link):
     a link that already says so, either way, keeps its own word (a link for an outbound of ours never had
     it read: there only the switch speaks). A fingerprint without the share becomes chrome. For a checked
     link (check_forkop_link): VLESS, security= and fp= canonical.
-    0.8.1: the separate download leg of extra= is a REALITY connection of its own, whatever the main one is."""
+    0.8.5: the separate download leg of extra= is a REALITY connection of its own, whatever the main one is."""
     from urllib.parse import quote
     q = _query(urlsplit(link))
     fields = _extra_fields(q.get("extra", "")) or {}
@@ -1034,7 +1034,7 @@ def _download_leg(fields):
 
 
 def _download_for_core(extra, host):
-    """0.8.1: the separate download leg for sing-box-extended, where it needs what Xray does without: its alpn and
+    """0.8.5: the separate download leg for sing-box-extended, where it needs what Xray does without: its alpn and
     fingerprint as in _canonical_link, and a resolver. The core gives the server's outbound one only when the server
     itself is a name; host is an address, a download from cdn.example.com ended in «domain not resolved». Through
     "direct" the name resolves like any other (see also generator.dns_section_servers_resolver).
@@ -1059,7 +1059,7 @@ def _download_for_core(extra, host):
 
 
 def _old_session_names(extra):
-    """0.8.1: Xray renamed two xhttp fields in 26.6; the core knows only the old names, passes over the new ones and
+    """0.8.5: Xray renamed two xhttp fields in 26.6; the core knows only the old names, passes over the new ones and
     looks for the server's session where it is not. extra= with the old names, "" when there is nothing to rename."""
     fields = _extra_fields(extra) or {}
     legs, renamed = [fields], False
@@ -1075,13 +1075,13 @@ def _old_session_names(extra):
     return json.dumps(fields, separators=(",", ":")) if renamed else ""
 
 
-# 0.8.1: option/v2ray_transport.go (V2RayXHTTPPredefinedSessionIDTable): how many characters each has
+# 0.8.5: option/v2ray_transport.go (V2RayXHTTPPredefinedSessionIDTable): how many characters each has
 SESSION_TABLES = {"ALPHABET": 26, "Alphabet": 52, "BASE36": 36, "Base62": 62, "HEX": 16, "alphabet": 26, "base36": 36,
                   "hex": 16, "number": 10}
 
 
 def _session_table_bad(fields):
-    """0.8.1: the core wants at least 2^31 different ids, and refuses the config otherwise."""
+    """0.8.5: the core wants at least 2^31 different ids, and refuses the config otherwise."""
     def last(*names):
         return next((fields[k] for k in names if k in fields), None)
     table = last("session_id_table", "sessionIDTable", "session_table", "sessionTable")
@@ -1166,7 +1166,7 @@ def _check_xhttp_params(q, scheme):
     if security == "reality" or (not security and get("tls_settings", "tlsSettings") is None and reality is not None):
         if not isinstance(reality, dict):
             raise bad
-        # 0.8.1: the key and the id are read as the server's own are, and refused the same way
+        # 0.8.5: the key and the id are read as the server's own are, and refused the same way
         pbk = reality.get("public_key", reality.get("publicKey")) or reality.get("password")
         sid = reality.get("short_id", reality.get("shortId", ""))
         if not pbk or not isinstance(pbk, str) or not isinstance(sid, str):
@@ -1205,7 +1205,7 @@ def check_forkop_link(link, allow_insecure=False, core=None):
     parts = urlsplit(link)
     q = _query(parts)
     host, _ = _host_port(parts, scheme)
-    if BAD_HOST.search(host) or (":" in host and not _is_ip(host)):  # 0.8.1
+    if BAD_HOST.search(host) or (":" in host and not _is_ip(host)):  # 0.8.5
         raise LinkError(tr("%s: в ссылке неверный адрес сервера — возьмите у провайдера новую ссылку") % scheme)
     if not parts.username:
         raise LinkError(tr("%s: не указан UUID или пароль") % scheme)
@@ -1216,7 +1216,7 @@ def check_forkop_link(link, allow_insecure=False, core=None):
     # 0.5.4: the core's own parser would drop it. 0.5.6: only a mask that changes the stream — a TCP one,
     # or a UDP/QUIC one with HTTP/3 (QUIC); an empty one is no reason to skip the server
     fm = _first(q, *MASK_PARAMS)
-    # 0.8.1: HTTP/3 as Xray picks it, see _xhttp_alpn
+    # 0.8.5: HTTP/3 as Xray picks it, see _xhttp_alpn
     if _finalmask(fm, scheme) or (_first(q, "alpn").strip().lower() == "h3" and _first(q, "security").lower() != "reality"
                                   and _udp_masks(fm)):
         raise LinkError(tr("%s: маскировка finalmask с xhttp не поддерживается") % scheme)

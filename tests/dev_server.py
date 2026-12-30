@@ -138,7 +138,7 @@ def demo_clients(hist, now):
 
 
 def demo_torrent(hist, now):
-    """0.8.1: a torrent on the MacBook, four minutes of it, through the same door as the core's own lines: the router
+    """0.8.5: a torrent on the MacBook, four minutes of it, through the same door as the core's own lines: the router
     counts its attempts together, and the demo's errors stay in the journal."""
     import random
     rnd = random.Random(81)

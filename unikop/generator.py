@@ -9,8 +9,9 @@ Topology (same trick proxy-unifi uses, proven on UniFi OS):
 A section is a rule with an action, and owns its connections, as in Forkop. Members are tagged
 "<section>/<name>"; a section with several of them goes through a selector "s:<section>", a URLTest
 "ut:<section>" or a Fallback "fb:<section>" (a selector the health check keeps on the first
-working member). What only sing-box-forkop can run (AmneziaWG, xhttp) is reached over SOCKS in
-the sidecar namespace. With on_failure "direct" every section target is wrapped in "fo:<target>".
+working member; there a group with «самый быстрый» is the URLTest "ut:<section>/<group>", then its servers).
+What only sing-box-forkop can run (AmneziaWG, xhttp) is reached over SOCKS in the sidecar namespace.
+With on_failure "direct" every section target is wrapped in "fo:<target>".
 """
 import copy
 import hashlib
@@ -29,7 +30,7 @@ from .i18n import tr
 MAX_ENTRIES = 4
 ENTRY_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,15}$")
 WG_MTU = 1340
-# 0.8.1: of an entry whose keys are made from now on (core.ensure_keys): a torrent's datagram, some 1400 bytes,
+# 0.8.5: of an entry whose keys are made from now on (core.ensure_keys): a torrent's datagram, some 1400 bytes,
 # goes as one packet and not as two. No larger behind the namespace's veth (NS_CORES): 1440 and WireGuard's own
 # 60 bytes are its 1500, and a packet that does not fit is lost without a word.
 NEW_MTU = NS_MTU = 1440
@@ -91,7 +92,7 @@ def entry_addresses(index):
 
 def entry_mtu(e, keys, core):
     """The MTU of an entry's tunnel, for the core and for the .conf alike. A larger one on our end alone can hang
-    uploads, so an entry imported into UniFi before 0.8.1 keeps its 1340: what a new one gets is kept with its keys."""
+    uploads, so an entry imported into UniFi before 0.8.5 keeps its 1340: what a new one gets is kept with its keys."""
     mtu = e.get("mtu") or keys.get("mtu") or WG_MTU
     return min(mtu, NS_MTU) if core in NS_CORES else mtu
 
@@ -299,7 +300,7 @@ def subscription_nodes(conn, links, warnings, core=None):
     pq_for = reality_pq_for(conn.get("reality_pq_filter")) if pq else None
     seen = {}  # name -> how many servers of the subscription had it so far
     pq_unused = False  # a REALITY server the chosen core cannot turn the key share on for
-    unpatched = 0  # 0.8.1: xhttp servers the JSON patch passes by: they go to the core as links, not as objects
+    unpatched = 0  # 0.8.5: xhttp servers the JSON patch passes by: they go to the core as links, not as objects
     out = []
     skipped = {}  # reason -> [servers, the first one's own message]: one line per reason, not per server
 
@@ -509,6 +510,16 @@ def build_members(s, b, subscription_links):
     return members
 
 
+def group_order(g, members):
+    """0.8.5: the tags of a «По приоритету» group's servers in the order they are tried: «order» first, as the owner has
+    put them, the others after them as in the section. Names picked one by one are an order themselves."""
+    listed = g.get("mode", "only") == "only" and not g.get("include_regex")
+    at = {}
+    for n in g.get("include" if listed else "order") or []:
+        at.setdefault(n, len(at))
+    return [t for t, n in sorted(members, key=lambda m: at.get(m[1], len(at)))]
+
+
 def build_section_target(s, members, settings, b):
     """The outbound a connection section routes to, or None when it has no members."""
     if not members:
@@ -516,46 +527,46 @@ def build_section_target(s, members, settings, b):
     tags = [t for t, _ in members]
     waits = s["name"] in b.unloaded  # a subscription of it has no servers yet: not the owner's choice to mend
     test_url = settings.get("latency_test_url") or "https://www.gstatic.com/generate_204"
-    ut_cfg = s.get("urltest") or {}
-    ut_tag = None
-    if ut_cfg.get("enabled"):
-        keep = name_filter(ut_cfg.get("filter"))
+    ut_cfg, fb_cfg = s.get("urltest") or {}, s.get("fallback") or {}
+    groups = fb_cfg.get("groups") or [{"mode": "rest"}]
+    ut_tag, chosen = None, []
+
+    def fastest(tag, among):
+        interval, idle = ut_cfg.get("interval") or "3m", ut_cfg.get("idle_timeout") or "30m"
+        if duration_seconds(idle) < duration_seconds(interval):
+            idle = interval  # 0.7.1: or the core exits at start («interval must be less or equal than idle_timeout»)
+        ob = {"type": "urltest", "tag": tag, "outbounds": among, "url": ut_cfg.get("url") or test_url,
+              "interval": interval, "tolerance": int(ut_cfg.get("tolerance", 50)), "idle_timeout": idle}
+        if ut_cfg.get("interrupt"):
+            ob["interrupt_exist_connections"] = True
+        b.outbounds.append(ob)
+        b.tags.add(tag)
+        return tag
+
+    # 0.8.0: said of an auto-select that is used: «По приоритету» has none without a group that asks for it
+    if any(g.get("urltest") and g.get("mode") != "direct" for g in groups) if fb_cfg.get("enabled") else ut_cfg.get("enabled"):
+        f = ut_cfg.get("filter") or {}
+        keep = name_filter(f)
         chosen = [t for t, n in members if keep(n)]
-        fb = s.get("fallback") or {}
-        used = not fb.get("enabled") or any(g.get("urltest") and g.get("mode") != "direct" for g in fb.get("groups") or [])
         if not chosen:
-            f = ut_cfg.get("filter") or {}
             # 0.7.1: said aloud: the provider renamed the servers, and the ones left out on purpose carry traffic.
             # Not while a subscription has no servers (its own line says so), nor of a list nobody filled in.
-            # 0.8.0: nor of an auto-select that «По приоритету» does not use
-            if used and (f.get("mode") != "only" or f.get("include") or f.get("include_regex")):
+            if f.get("mode") != "only" or f.get("include") or f.get("include_regex"):
                 if not waits:
                     b.warnings.append(tr("%s: под «Какие серверы участвуют» не подошёл ни один сервер — участвуют все. "
                                          "Возможно, провайдер их переименовал: выберите серверы заново.") % (tr("секция %r") % s["name"]))
                 b.bypass.append((s["name"], "missing" if waits else "all", ""))
             chosen = tags
-        ut_tag = "ut:" + s["name"]
-        interval, idle = ut_cfg.get("interval") or "3m", ut_cfg.get("idle_timeout") or "30m"
-        if duration_seconds(idle) < duration_seconds(interval):
-            idle = interval  # 0.7.1: or the core exits at start («interval must be less or equal than idle_timeout»)
-        ob = {"type": "urltest", "tag": ut_tag, "outbounds": chosen, "url": ut_cfg.get("url") or test_url,
-              "interval": interval, "tolerance": int(ut_cfg.get("tolerance", 50)), "idle_timeout": idle}
-        if ut_cfg.get("interrupt"):
-            ob["interrupt_exist_connections"] = True
-        b.outbounds.append(ob)
-        b.tags.add(ut_tag)
-    fb_cfg = s.get("fallback") or {}
+        if not fb_cfg.get("enabled"):
+            ut_tag = fastest("ut:" + s["name"], chosen)
     if fb_cfg.get("enabled"):
         order, assigned, lost = [], set(), []
-        groups = fb_cfg.get("groups") or [{"mode": "rest"}]
-        for g in groups:
+        for i, g in enumerate(groups):
             mode = g.get("mode", "only")
             if mode == "direct":
                 if "direct" not in order:
                     order.append("direct")
                 continue
-            if g.get("urltest") and ut_tag and ut_tag not in order:
-                order.append(ut_tag)
             keep = name_filter(dict(g, mode="only" if mode == "only" else "except"))
             # 0.7.1: by name, not by what the group got: a group above may have taken its servers
             if mode == "only" and (g.get("include") or g.get("include_regex")) and not any(keep(n) for _, n in members):
@@ -563,16 +574,21 @@ def build_section_target(s, members, settings, b):
                     b.warnings.append(tr("%s: под группу «%s» не подошёл ни один сервер — возможно, провайдер их переименовал. "
                                          "Выберите серверы группы заново.") % (tr("секция %r") % s["name"], g.get("name") or "?"))
                 lost.append(str(g.get("name") or "?"))
-            for t, n in members:
-                if t in assigned:
-                    continue
-                if mode == "rest" and not (g.get("exclude") or g.get("exclude_regex")):
-                    ok = True
-                else:
-                    ok = keep(n)
-                if ok:
-                    order.append(t)
-                    assigned.add(t)
+            own = group_order(g, [(t, n) for t, n in members if t not in assigned and keep(n)])
+            assigned.update(own)
+            # 0.8.5: the fastest of this group. It was the fastest of all the section's servers: a group «Европа» on top
+            # went through any other server that was quicker. Those «Какие серверы участвуют» leaves out stay after it
+            among = [t for t in own if t in chosen] if g.get("urltest") else []
+            if len(among) > 1 or among and ut_cfg.get("url"):  # one is asked by the section's own address then, not the common one
+                tag = base = "ut:%s/%s" % (s["name"], str(g.get("name") or "").strip() or i + 1)
+                n = 2
+                while tag in b.tags:
+                    tag, n = "%s #%d" % (base, n), n + 1
+                order.append(fastest(tag, among))
+                # and its servers one by one: when several fall silent at once, the core may keep the auto-select on a dead
+                # one for minutes. The timer goes on to the first of them that answers, and not past the group
+                own = among + [t for t in own if t not in among]
+            order += own
         if not order:
             order = tags
             if any(g.get(k) for g in groups for k in ("include", "include_regex", "exclude", "exclude_regex")):
@@ -593,7 +609,7 @@ def build_section_target(s, members, settings, b):
         return fb_tag
     if ut_tag:
         return ut_tag
-    # 0.8.1: a WireGuard server that another section has too bears that section's name: this one goes through a group
+    # 0.8.5: a WireGuard server that another section has too bears that section's name: this one goes through a group
     # of its own, or its traffic, its bypass and its alerts would all be said of the other one
     if len(tags) == 1 and tags[0] == "%s/%s" % (s["name"], members[0][1]):
         return tags[0]
@@ -682,7 +698,7 @@ def devices_meet(one, other):
 
 def build_dns(settings, section_targets, fakeip_rules=(), warnings=None, sidecar_asks=False):
     """fakeip_rules: the sections' domain conditions, answered with fake addresses (FakeIP on).
-    sidecar_asks: 0.8.1, there are AmneziaWG servers in the second process, which asks here (sidecar.sidecar_config).
+    sidecar_asks: 0.8.5, there are AmneziaWG servers in the second process, which asks here (sidecar.sidecar_config).
     section_targets: the usable sections only (enabled, with a server). A DNS section that is not one of
     them never turns into a silent direct path: with on_failure "block" the queries fail instead."""
     warnings = warnings if warnings is not None else []
@@ -783,7 +799,7 @@ def _server_hosts(x):
     return [x.get("server")] + [p.get("address") for p in x.get("peers") or []]
 
 
-# 0.8.1: the way of an xhttp download leg in a checked link (links._download_for_core)
+# 0.8.5: the way of an xhttp download leg in a checked link (links._download_for_core)
 DOWNLOAD_DIRECT, DOWNLOAD_TAG = "%22detour%22%3A%22direct%22", "direct-download"
 
 
@@ -813,7 +829,7 @@ def dns_section_servers_resolver(config, resolver):
         chained = detour and tag not in endpoints and not str(detour).startswith(MASK_TAG) and \
             by_tag.get(detour, {}).get("type") != "direct"
         if x.get("type") == "parser" and DOWNLOAD_DIRECT in x.get("link", ""):
-            # 0.8.1: the name of its download leg resolves as "direct" does, by dns-main: the same loop. A way out of
+            # 0.8.5: the name of its download leg resolves as "direct" does, by dns-main: the same loop. A way out of
             # its own, before the server (the core looks for it while it builds that one); the traffic that goes
             # direct keeps the DNS of the settings.
             x["link"] = x["link"].replace(DOWNLOAD_DIRECT, DOWNLOAD_DIRECT.replace("direct", DOWNLOAD_TAG))
@@ -876,7 +892,7 @@ def strip_notes(rules, meta):
 
 
 def greeting(port, ns):
-    """0.8.1: in an entry's peer: where UniFi's client is, so that the core comes to it first. ns: the core is in the namespace."""
+    """0.8.5: in an entry's peer: where UniFi's client is, so that the core comes to it first. ns: the core is in the namespace."""
     return {"address": NS_GATEWAY if ns else "127.0.0.1", "port": port, "persistent_keepalive_interval": WG_KEEPALIVE}
 
 
@@ -889,9 +905,9 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
     strict_lists: a section that must not leak (it blocks, or it goes through a server with
     on_failure "block") but whose list was never downloaded refuses the whole config, so the running
     one stays. Without it (nothing runs yet) the section is left out with a warning that says so.
-    without: 0.8.1: {key} of the lists the running config has no copy of either: no reason to refuse.
+    without: 0.8.5: {key} of the lists the running config has no copy of either: no reason to refuse.
     meta: a dict to receive what is not sing-box config: "formats" {member tag: «VLESS · REALITY · TCP»}.
-    listed, client_ports: 0.8.1, what only the gateway knows: srcip.listed_devices() and srcip.client_ports()."""
+    listed, client_ports: 0.8.5, what only the gateway knows: srcip.listed_devices() and srcip.client_ports()."""
     try:
         cfg = normalize(cfg)
     except ModelError as exc:
@@ -974,7 +990,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             b.warnings.append(tr("DNS через sing-box без своих DNS-серверов: запросы всё равно уходят резолверу "
                                  "роутера, а через него провайдеру. Укажите DNS-сервер (например, https://1.1.1.1/dns-query)."))
     if listed:
-        # 0.8.1: a DNS server at home may be a listed device, and what is sent to it comes as 127.0.0.1 (see
+        # 0.8.5: a DNS server at home may be a listed device, and what is sent to it comes as 127.0.0.1 (see
         # "address" of the entries): answered here, as any DNS from a device, and not refused with the rest
         rules.append({"inbound": [inbound_tag(e["id"]) for e in entries], "ip_cidr": ["127.0.0.1/32"], "port": 53,
                       "action": "hijack-dns", "_note": {"kind": "dns"}})
@@ -1013,7 +1029,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         rules.append({"protocol": "quic", "action": "reject", "_note": {"kind": "quic"}})
 
     fakeip_rules = []
-    by_address = []  # 0.8.1: sections of addresses alone: a device that gets a fake address of a site never meets them
+    by_address = []  # 0.8.5: sections of addresses alone: a device that gets a fake address of a site never meets them
     from .model import schedule_on
     # 0.5.0: a section off by its schedule routes nothing now; its servers stay (DNS or the lists may go
     # through it) and so do its lists. The timer rebuilds when that changes (core.schedule_tick).
@@ -1065,7 +1081,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         elif missing:
             b.warnings.append(tr("%s: %s ещё не скачан(ы), секция работает без них") % (where, ", ".join(missing_labels)))
         if missing and s["action"] == "connection":
-            # 0.8.1: noted in Russian whatever the language is now: it is said later, perhaps in another one (bypass.current)
+            # 0.8.5: noted in Russian whatever the language is now: it is said later, perhaps in another one (bypass.current)
             b.bypass.append((s["name"], "lists", ", ".join("набор правил" if x == tr("набор правил") else x for x in missing_labels)))
         ports, ranges = parse_ports(s.get("ports", ""))
         devices = parse_devices(s.get("devices"))
@@ -1109,7 +1125,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         elif missing and not strict and not rest:
             b.warnings.append(tr("%s: пропущена — кроме не скачанных списков условий нет") % where)
         whole = parse_devices(s.get("all_traffic_devices"))
-        # 0.8.1: what the section does not do, though it looks so
+        # 0.8.5: what the section does not do, though it looks so
         if (devices or inbound) and not (section_rules or missing or whole or s.get("all_traffic")) and \
                 s["name"] not in (settings.get("dns_detour_section"), settings.get("lists_via_section")):
             b.warnings.append((tr("%s: условий нет, секция ничего не поймает. «Только для устройств» лишь сужает другие "
@@ -1182,13 +1198,13 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             b.warnings.append(tr("точка входа «%s»: MTU %d для этого ядра велик, взят %d") % (e.get("name") or e["id"], e["mtu"], mtu))
         peer = {"public_key": k["client_public"], "allowed_ips": ["0.0.0.0/0"]}
         if (client_ports or {}).get(e["port"]):
-            # 0.8.1: a restarted core does not know where UniFi's client is, and the client goes on with the old
+            # 0.8.5: a restarted core does not know where UniFi's client is, and the client goes on with the old
             # session until 15 s of silence: that long the devices had no internet. With its port the core
             # greets it first. A port that is wrong by then changes nothing: the client comes by itself, as before.
             peer.update(greeting(client_ports[e["port"]], core in NS_CORES))
         endpoints.append({
             "type": "wireguard", "tag": inbound_tag(e["id"]), "system": False, "mtu": mtu,
-            # 0.8.1: the core looks the source of every packet up here, and one it does not find costs a walk
+            # 0.8.5: the core looks the source of every packet up here, and one it does not find costs a walk
             # over all the addresses it has open: with a torrent's hundreds of peers the whole entry was 3-20
             # times slower. remote is the source after UniFi's NAT; without it (preserve_source_ip) the devices'
             # own addresses are, hence listed. local stays the last one: the core dials from that.

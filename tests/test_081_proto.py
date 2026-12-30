@@ -1,4 +1,4 @@
-"""0.8.1: servers that every other client opens. VMess over TLS, httpupgrade with ?ed=, xhttp over HTTP/3, through
+"""0.8.5: servers that every other client opens. VMess over TLS, httpupgrade with ?ed=, xhttp over HTTP/3, through
 REALITY and with a download of its own, port hopping, and who is asked for the sites behind AmneziaWG on the official
 core. Each case was seen to fail, and then to work, against a real Xray server."""
 import json

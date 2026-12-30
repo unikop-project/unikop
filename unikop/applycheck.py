@@ -38,7 +38,7 @@ LATE = 5 * 60       # 0.7.1: the timer looks for a crash loop this long after an
 SHOWN_FOR = 15 * 60  # the panel shows a result this long after the apply
 CHECKS = ("core", "dns")
 CRASHED = ("activating", "failed")  # the core's unit states between and after crashes
-# 0.8.1: by address, the router's resolver may be what is wrong; of three owners, a provider blocks one or two
+# 0.8.5: by address, the router's resolver may be what is wrong; of three owners, a provider blocks one or two
 WELL_KNOWN = (("1.1.1.1", "one.one.one.one"), ("8.8.8.8", "dns.google"), ("77.88.8.8", "common.dot.dns.yandex.net"))
 # for core.health_tick: the servers asked by addresses without a name. Three, a hoster may block one
 KNOWN_URLS = ("https://1.1.1.1/", "https://8.8.8.8/", "https://9.9.9.9/")
@@ -86,7 +86,7 @@ def _known_answers(address, name, timeout=4):
 
 
 def online():
-    """0.8.1: whether the router itself has internet, not through the core: "test": the test URL opens, "known": only the
+    """0.8.5: whether the router itself has internet, not through the core: "test": the test URL opens, "known": only the
     others do, "": nothing. Not by the test URL alone: where a provider blocks that one, no server and no DNS would ever
     count as failed."""
     url = core.health_url()
@@ -291,7 +291,7 @@ def rollback(st, reason="auto"):
                 edits = core.save_snapshot(saved, draft=True)
             res = core.save_and_apply(core.with_immediate(core.snapshot(str(cur["snapshot"])), saved), log=lambda *_: None)
         except (UnikopError, OSError) as exc:
-            # 0.8.1: kept in Russian, shown in the language of whoever looks (shown); 300 letters cut the reason off
+            # 0.8.5: kept in Russian, shown in the language of whoever looks (shown); 300 letters cut the reason off
             return _write(dict(cur, state="rollback_failed", error=i18n.to_russian(str(exc))[:600]))
         return _write(dict(cur, state="rolled_back", by=reason, bad=edits or res.get("snapshot"), broke=res.get("snapshot"),
                            back_at=int(time.time())))
@@ -307,7 +307,7 @@ def tick(st, now=None, probe_fn=probe):
     if now < st.get("deadline", 0):
         after = probe_fn()
         if "dns" in (st.get("failed") or []) and core.run_dns_port() and core.dns_suspended():
-            # 0.8.1: the timer has taken the devices off this very DNS by now: that is no recovery, and the
+            # 0.8.5: the timer has taken the devices off this very DNS by now: that is no recovery, and the
             # config with the dead DNS server stayed. Nor is it a failure: the timer waits for two good answers,
             # and a config whose DNS answered again was taken back meanwhile
             after = dict(after, dns=_dns_ok())

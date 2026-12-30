@@ -94,7 +94,7 @@ jobs:
           - part: 2
             suites: v059 v0510 v0511 v060 v070 a11y layout logic v081_hist v081_ui
           - part: 3
-            suites: v071_api v071_core v071_health v071_links v071_panela v071_panelb v071_telegram v080 v081_panel v081_draft
+            suites: v071_api v071_core v071_health v071_links v071_panela v071_panelb v071_telegram v080 v081_panel v081_draft v085_order
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

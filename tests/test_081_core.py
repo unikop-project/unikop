@@ -1,4 +1,4 @@
-"""0.8.1: downloads that break off or never begin, a power cut, a clock that is wrong, the way back after «Применить»."""
+"""0.8.5: downloads that break off or never begin, a power cut, a clock that is wrong, the way back after «Применить»."""
 import base64
 import contextlib
 import email.message

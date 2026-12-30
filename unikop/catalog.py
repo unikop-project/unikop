@@ -141,7 +141,7 @@ def title(lid):
     item = LISTS.get(lid)
     if not item:
         return lid
-    name = tr(item["title"])  # 0.8.1: five of them are in Russian, and stood so in the messages of an English panel
+    name = tr(item["title"])  # 0.8.5: five of them are in Russian, and stood so in the messages of an English panel
     return name if item["source"] == "forkop" else "%s · %s" % (name, SOURCES[item["source"]]["title"])
 
 

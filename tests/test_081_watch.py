@@ -1,4 +1,4 @@
-"""0.8.1: what the timer finds out about servers, DNS and the internet: an outage, a dead DNS server, a damaged file, a full disk;
+"""0.8.5: what the timer finds out about servers, DNS and the internet: an outage, a dead DNS server, a damaged file, a full disk;
 what the panel says of a silent server; a switch of cores that failed; two installs at once; memory."""
 import errno
 import hashlib

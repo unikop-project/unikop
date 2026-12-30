@@ -115,7 +115,7 @@ const issueCount = () => [directNote(), ...serviceWarnings()].filter((el) => el 
   + (S.connlog && !S.connlog.error ? problems().length : 0)
   // 0.8.0: the banners above the card too: «Работает» in green stood under «сервер не отвечает»
   + Object.keys((S.status || {}).failover || {}).length + Object.keys((S.status || {}).blocked_down || {}).length
-  // 0.8.1: and the ones about DNS: it was green over «у устройств не открываются сайты»
+  // 0.8.5: and the ones about DNS: it was green over «у устройств не открываются сайты»
   + ((S.status || {}).dns_suspended ? 1 : 0) + ((S.status || {}).dns_failing ? 1 : 0);
 
 // One place for the service: its state, why it is so and the next step, or what it is carrying now.
@@ -130,7 +130,7 @@ function serviceCard() {
     // Right after an apply the way back is one click away, not three levels deep in Settings.
     const back = recentApply();
     lines.push(h("div", { class: "muted" }, T("применено ") + fmtAgo(st.applied_at)));
-    // 0.8.1: with nothing changed there was no «Применить» to press after an update, and the core went on as it was
+    // 0.8.5: with nothing changed there was no «Применить» to press after an update, and the core went on as it was
     if (st.rebuild && !dirty() && !st.config_changed) lines.push(h("div", { class: "svc-warn svc-note" },
       T("unikop обновлён, а ядро ещё работает с прежними настройками. Нажмите «Применить», чтобы исправления заработали: открытые соединения прервутся на пару секунд."), " ", applyNowButton(T("Применить"))));
     lines.push(directNote());  // 0.4.7: «Всё напрямую» from «Отладка» is never forgotten
@@ -292,7 +292,7 @@ async function selectMember(g, tag) {
 // A group's check just now: sing-box answers with the servers that answered, the others get «нет ответа».
 function noteTested(g, r) {
   const now = Date.now();
-  g.members.forEach((m) => { if (!m.tag.includes(":") || m.tag.includes("/")) S.tested[m.tag] = { delay: (r || {})[m.tag] || null, at: now }; });
+  g.members.forEach((m) => { if (!/^(ut|fb|s|fo):/.test(m.tag)) S.tested[m.tag] = { delay: (r || {})[m.tag] || null, at: now }; });
 }
 async function testMember(g, tag, btn) {
   if (btn && !hold(btn)) return;
@@ -309,8 +309,8 @@ async function testGroup(g, btn) {
   try {
     const r = await api("groups/" + encodeURIComponent(g.tag) + "/test", { method: "POST", body: {} }) || {};
     noteTested(g, r);
-    const ok = g.members.filter((m) => r[m.tag]).length;
-    announce(T("Задержка проверена: отвечают ") + ok + T(" из ") + g.members.length);
+    const all = serversOf(g), ok = all.filter((m) => r[m.tag]).length;
+    announce(T("Задержка проверена: отвечают ") + ok + T(" из ") + all.length);
   } catch (er) { toast(plainError(er.message).text, "err"); }
   await loadRuntime(); render(); focusKey("grp-test:" + g.tag);
 }
@@ -351,15 +351,15 @@ function groupsRuntimeCard() {
     const gridId = "srv-grid-" + i;
     return h("div", { class: "grp" + (open ? " open" : "") },
       h("div", { class: "grp-row" },
-        h("span", { class: "grp-name" }, longName(g.section), " ", h("span", { class: "chip" }, T(MODES[g.type]))),
+        h("span", { class: "grp-name" }, longName(g.section), " ", h("span", { class: "chip" }, groupName(g.tag) ? tagLabel(g.tag) : T(MODES[g.type]))),
         h("span", { class: "grp-pick" }, h("span", { class: "grp-lbl muted", "aria-hidden": "true" }, T("Сейчас:")), pick),
         h("span", { class: "num grp-delay" }, now.tag ? delayBadge(nd.d, nd.failed) : "—"),
         h("span", { class: "hide-sm" }, sparkMisses(sparkline(S.history && S.history.series ? S.history.series[g.tag] : null))),
         h("span", { class: "toolbar grp-act" },
           h("button", { class: "btn small", type: "button", "aria-expanded": String(open), "aria-controls": open ? gridId : null, "data-focus-key": "grp-open:" + g.tag,
             onclick: () => { S.openGroups[g.tag] = !open; render(); focusKey("grp-open:" + g.tag); } },
-            (open ? T("Скрыть") : T("Серверы")) + " · " + g.members.length),
-          h("button", { class: "btn small", type: "button", "data-focus-key": "grp-test:" + g.tag, "aria-label": T("Проверить задержку") + ": " + g.section, onclick: (ev) => testGroup(g, ev.currentTarget) }, T("Проверить")))),
+            (open ? T("Скрыть") : T("Серверы")) + " · " + serversOf(g).length),
+          h("button", { class: "btn small", type: "button", "data-focus-key": "grp-test:" + g.tag, "aria-label": T("Проверить задержку") + ": " + g.section + (groupName(g.tag) ? " · " + groupName(g.tag) : ""), onclick: (ev) => testGroup(g, ev.currentTarget) }, T("Проверить")))),
       open ? h("div", { class: "grp-grid", id: gridId }, serversGrid(g)) : null);
   });
   return card(T("Выбор серверов"), T("Какой сервер работает сейчас и с какой задержкой; в режиме «Вручную» — выбор нажатием."), null,
@@ -379,7 +379,7 @@ function eventsCard() {
     if (g && g.now && g.now !== e.to) now.push({ group: e.group, to: g.now });
   }
   const row = (e, cur) => h("tr", { class: cur ? "ev-now" : null },
-    h("td", { class: "muted" }, cur ? T("сейчас") : fmtTime(e.ts)), h("td", {}, longName(tagSection(e.group) || tagLabel(e.group))),
+    h("td", { class: "muted" }, cur ? T("сейчас") : fmtTime(e.ts)), h("td", {}, longName(tagSection(e.group) || tagLabel(e.group)), groupName(e.group) ? h("div", { class: "muted small" }, longName(groupName(e.group))) : null),
     // 0.4.8: on a phone the reason (why it switched) stays, as a second line under the switch
     h("td", { class: "ev-switch" }, cur ? null : [longName(tagLabel(e.from)), h("span", { class: "muted" }, " → ")], longName(tagLabel(e.to)),
       !cur && e.reason ? h("div", { class: "muted show-sm" }, e.reason) : null),
@@ -606,7 +606,7 @@ function scheduleField(w, paint, changed) {
   const spans = () => (TIME_OK(sch.from) && TIME_OK(sch.to) && sch.to < sch.from ? T("Окно заходит за полночь: до ") + sch.to + T(" следующего дня. ")
     : sch.from === sch.to ? T("Начало и конец совпадают — весь день. ") : "");
   const said = h("span", {}, spans());
-  // 0.8.1: a browser says «change» after every digit and arrow. The fields were drawn again each time, the caret
+  // 0.8.5: a browser says «change» after every digit and arrow. The fields were drawn again each time, the caret
   // went back to the hours, and 22:30 typed became 00:00: the fields stay, only the words about them change.
   const time = (k, label) => h("label", { class: "sched-at" }, label, " ", h("input", { type: "time", value: sch[k], step: 60, "data-field": "sched-" + k, "data-focus-key": "sched-" + k,
     onchange: (e) => { sch[k] = e.target.value.slice(0, 5); said.textContent = spans(); changed(); } }));
@@ -728,7 +728,7 @@ function editSection(orig, preset, at, step, { onCancel, focus, err } = {}) {
   // Typing changes the words about the section only: a full repaint would take the caret away.
   st.refresh = () => {
     const el = bodyEl.querySelector(".sentence"); if (el) el.replaceWith(sectionSentence(w, st));
-    // 0.8.1: the fold and the steps' own lines too: they said «для всех» of a section just limited to one device
+    // 0.8.5: the fold and the steps' own lines too: they said «для всех» of a section just limited to one device
     const fold = bodyEl.querySelector(".limits"); if (fold) fold.textContent = limitsText(w) || T("не заданы — для всех");
     recheck();
     STEPS.filter(([k]) => k !== "place" || st.others.length).forEach(([k], n) => {
@@ -738,6 +738,13 @@ function editSection(orig, preset, at, step, { onCancel, focus, err } = {}) {
       head.querySelector(".step-n").textContent = st.errs[k] ? "!" : n + 1;
       head.querySelector(".step-t > span").textContent = st.errs[k] || stepSummary(w, st, k);
     });
+  };
+  const badChecks = () => {
+    const ut = w.urltest;
+    return [["interval", "ut-interval", !durationOk(ut.interval) && T("Укажите целое число больше нуля")],
+      ["idle_timeout", "ut-idle", !durationOk(ut.idle_timeout) && T("Укажите целое число больше нуля")],
+      ["tolerance", "ut-tol", ut.tolerance !== undefined && !(ut.tolerance >= 0 && ut.tolerance <= 10000) && T("От 0 до 10000 мс")],
+      ["url", "ut-url", !(orig && orig.urltest && orig.urltest.url === ut.url) && testUrlBad(ut.url)]].filter((x) => x[2]);
   };
   // Everything that stops «Готово», at once: each step says its own, the first one opens on its field.
   const problems = () => {
@@ -755,13 +762,7 @@ function editSection(orig, preset, at, step, { onCancel, focus, err } = {}) {
     if (w.action === "connection") {
       // As in Forkop: a section «Через сервер» needs a server.
       if (!(w.connections || []).length) add("route", "add-conn", T("Добавьте сервер: ссылку, подписку, WireGuard или JSON sing-box"));
-      const ut = w.urltest;
-      if (ut.enabled) {
-        if (!durationOk(ut.interval)) add("route", "ut-interval", T("Укажите целое число больше нуля"));
-        if (!durationOk(ut.idle_timeout)) add("route", "ut-idle", T("Укажите целое число больше нуля"));
-        if (ut.tolerance !== undefined && !(ut.tolerance >= 0 && ut.tolerance <= 10000)) add("route", "ut-tol", T("От 0 до 10000 мс"));
-        if (testUrlBad(ut.url) && !(orig && orig.urltest && orig.urltest.url === ut.url)) add("route", "ut-url", testUrlBad(ut.url));
-      }
+      if (checksShown(w)) badChecks().forEach(([, key, msg]) => add("route", key, msg));
       const fb = w.fallback;
       if (fb.enabled) {
         if (!fb.groups.length) add("route", "fb-add", T("Добавьте группу или выберите другой способ"));
@@ -814,10 +815,12 @@ function editSection(orig, preset, at, step, { onCancel, focus, err } = {}) {
         if (dest.urls) toast(T("Из ссылок взяты только адреса сайтов: секция смотрит на домен, не на страницу."));
       }
       w.name = String(w.name || "").trim();
+      // 0.8.5: a mistake in a field that is not on the form any more: the router would refuse it all the same
+      if (!checksShown(w)) for (const [k] of badChecks()) { const was = ((orig || {}).urltest || {})[k]; if (was === undefined) delete w.urltest[k]; else w.urltest[k] = was; }
       if (w.fallback.enabled) w.fallback.groups.forEach((g) => { g.name = String(g.name || "").trim(); });
       // A section without conditions is allowed (it can still carry «DNS через секцию»): ask, with both ways as buttons.
       const answer = (fn) => () => { fn(); topDrawer()._save(); };
-      if (!hasConditions(w) && (w.devices || []).length && !referenced(orig || w) && !st.emptyOk) {  // 0.8.1
+      if (!hasConditions(w) && (w.devices || []).length && !referenced(orig || w) && !st.emptyOk) {  // 0.8.5
         throw new Question(T("«Только для устройств» лишь сужает другие условия, а их нет: секция ничего не поймает."), [
           [T("Весь трафик этих устройств"), answer(() => { w.all_traffic_devices = w.devices; w.devices = []; }), true],
           [T("Добавить условия"), () => { clearErrors(topDrawer()); st.setStep("cond"); focusKey("dest"); }],
@@ -828,7 +831,7 @@ function editSection(orig, preset, at, step, { onCancel, focus, err } = {}) {
           [T("Добавить условия"), () => { clearErrors(topDrawer()); st.setStep("cond"); focusKey("dest"); }, true],
           [T("Сохранить без условий"), () => { st.emptyOk = true; topDrawer()._save(); }]]);
       }
-      // 0.8.1: ports do not narrow «Весь трафик»: a block of port 25 cut off everything
+      // 0.8.5: ports do not narrow «Весь трафик»: a block of port 25 cut off everything
       const wholeDevs = (w.all_traffic_devices || []).length && !hasAddresses(w);
       if (hasPorts(w) && (w.all_traffic || wholeDevs) && !st.portsOk) {
         const some = (w.devices || []).length > 0;  // «Только для устройств»: the ports are taken of those alone
@@ -878,6 +881,8 @@ function hostPort(text) {
   const m = /^(.*?)(:\d+)?$/.exec(String(text));
   return h("div", { class: "muted mono conn-addr hp", title: text }, h("span", { class: "hp-host" }, m[1]), m[2] ? h("span", { class: "hp-port" }, m[2]) : null);
 }
+// «Как проверять самый быстрый» is on the form: for the section itself or for a group of «По приоритету»
+const checksShown = (w) => (w.fallback.enabled ? w.fallback.groups.some((g) => g.urltest && g.mode !== "direct") : !!w.urltest.enabled);
 const serverMode = (w) => (w.fallback && w.fallback.enabled ? "fallback" : w.urltest && w.urltest.enabled ? "urltest" : "selector");
 const firstN = (names, n) => (names.length <= n ? names.join(", ") : names.slice(0, n).join(", ") + T(" и ещё ") + (names.length - n));
 // The rule in words, with what is missing in red.
@@ -890,7 +895,7 @@ function sectionSentence(w, st) {
   const d = condLines(w.destinations).length;
   if (d) addr.push([T("в "), b(plural(d, "своей записи", "своих записях", "своих записях"))]);
   if ((w.rule_sets || []).length) addr.push([T("в "), b(plural(w.rule_sets.length, "наборе правил", "наборах правил", "наборах правил"))]);
-  // 0.8.1: each condition with what narrows it, as the generator does: ports alone are a condition, and they do
+  // 0.8.5: each condition with what narrows it, as the generator does: ports alone are a condition, and they do
   // not narrow «весь трафик»; «только для устройств» does not narrow the devices whose traffic is all taken
   const what = [];
   const ports = hasPorts(w) ? T("порты ") + w.ports : null;
@@ -910,6 +915,11 @@ function sectionSentence(w, st) {
     const conns = (w.connections || []).map(resolveConn);
     const names = conns.map((c) => (c.type === "subscription" ? c.name + T(" (подписка)") : c.name));
     const mode = serverMode(w), many = conns.length > 1 || (conns[0] && conns[0].type === "subscription");
+    const list = mode === "fallback" && st.names && st.names.list;
+    if (list && list.length) {  // 0.8.5: in the order they are tried, not in that of the connections
+      const own = groupServers(w.fallback.groups, list);
+      names.splice(0, names.length, ...w.fallback.groups.flatMap((g, i) => (g.mode === "direct" ? [T("напрямую")] : g.urltest && own[i].length > 1 ? [q(g.name) + T(" (самый быстрый)")] : own[i])));
+    }
     act = !names.length ? [b(T("через сервер")), " — ", bad(T("сервер не выбран"))]
       : !many ? [b(T("через сервер")), " " + names[0]]
       : [b(mode === "urltest" ? T("через самый быстрый из:") : mode === "fallback" ? T("через первый отвечающий из:") : T("через выбранный вручную из:")), " " + firstN(names, 3)];
@@ -957,15 +967,61 @@ function sectionBody(w, st, paint) {
 }
 
 // Names the section's connections give their servers: what URLTest filters and Fallback groups match.
+// 0.8.5: numbered as the router does it (generator.build_members): the second «DE» of a provider is «DE #2», and
+// could not be picked. more: how many a long subscription has beyond those the router names.
 async function sectionServerNames(w, st) {
-  const names = [];
-  for (const ref of w.connections || []) {
+  const names = [], refs = [...(w.connections || [])];  // as they stand now: an arrow may move them while the list is on its way
+  names.from = new Map();
+  const lists = await Promise.all(refs.map((ref) => {
     const c = resolveConn(ref);
-    if (c.type !== "subscription") { names.push(c.name); continue; }
-    const r = await api("subscriptions/preview", { method: "POST", body: { connection: subPayload(Object.assign({}, c, { shared: undefined })), cached_key: c.shared || st.savedName ? subKey(w, c, st.savedName) : null } });
-    names.push(...r.names);
+    return c.type === "missing" ? [] : c.type === "subscription" ? subNames(w, st, c) : [c.name];
+  }));
+  lists.forEach((own, i) => own.forEach((name, k) => {
+    let x = name;
+    for (let n = 2; names.from.has(x); n++) x = name + " #" + n;
+    names.from.set(x, { ref: refs[i], k, name }); names.push(x);
+  }));
+  return names;
+}
+// A subscription not downloaded yet is asked of its provider: once in an open editor, not at every arrow pressed in it.
+function subNames(w, st, c) {
+  const body = { connection: subPayload(Object.assign({}, c, { shared: undefined })), cached_key: c.shared || st.savedName ? subKey(w, c, st.savedName) : null };
+  const key = JSON.stringify(body), lists = st.subLists = st.subLists || new Map();
+  if (!lists.has(key)) {
+    lists.set(key, api("subscriptions/preview", { method: "POST", body }).then((r) => r.names));
+    lists.get(key).catch(() => lists.delete(key));  // to be asked again
   }
-  return [...new Set(names)];
+  return lists.get(key);
+}
+// The number of a server changes with those before it: «DE #2» of a subscription is «DE» once the section's own «DE» is
+// renamed or taken out. The groups and filters go on naming the same server. True when there was such.
+function renumberRefs(w, was, now) {
+  const at = new Map(), moved = new Map();
+  now.from.forEach((x, n) => { if (!at.has(x.ref)) at.set(x.ref, []); at.get(x.ref)[x.k] = { name: x.name, n }; });
+  was.from.forEach((x, n) => { const y = (at.get(x.ref) || [])[x.k]; if (y && y.name === x.name && y.n !== n) moved.set(n, y.n); });
+  if (moved.size) renameServerRefs(w, new Map(), moved);
+  return moved.size > 0;
+}
+// 0.8.5: a group of names picked one by one: they are its order themselves (generator.group_order)
+const listedGroup = (g) => (g.mode || "only") === "only" && !g.include_regex;
+const inGroup = (g, name) => nameFilterOk(Object.assign({}, g, { mode: (g.mode || "only") === "only" ? "only" : "except" }), name);
+// The servers each group of «По приоритету» gets, in the order the router tries them (generator.build_section_target).
+function groupServers(groups, names) {
+  const left = new Set(names);
+  return groups.map((g) => {
+    if (g.mode === "direct") return [];
+    const own = names.filter((n) => left.has(n) && inGroup(g, n)), at = new Map();
+    own.forEach((n) => left.delete(n));
+    ((listedGroup(g) ? g.include : g.order) || []).forEach((n) => { if (!at.has(n)) at.set(n, at.size); });
+    const place = (n) => (at.has(n) ? at.get(n) : at.size);
+    return own.sort((a, b) => place(a) - place(b));
+  });
+}
+// Puts a group's servers in this order; the one of the section itself is not written down.
+function setGroupOrder(g, order, names) {
+  if (listedGroup(g)) g.include = [...order, ...(g.include || []).filter((n) => !order.includes(n))];
+  else if (names.filter((n) => order.includes(n)).every((n, i) => n === order[i])) delete g.order;
+  else g.order = order;
 }
 function subPayload(c) {
   const o = clone(c);
@@ -977,8 +1033,8 @@ function subPayload(c) {
   return o;
 }
 // A list of server names, typed or picked from the servers the section really has.
-function namesField(o, k, label, source, key) {
-  const ta = bList(o, k, { class: "ta-2", placeholder: T("напр. NL") + "\nDE", "data-field": key });
+function namesField(o, k, label, source, key, changed = () => {}) {
+  const ta = bList(o, k, { class: "ta-2", placeholder: T("напр. NL") + "\nDE", "data-field": key, oninput: (e) => { o[k] = textLines(e.target.value); changed(); } });
   const pick = async (ev) => {
     const btn = ev.currentTarget;
     if (!hold(btn, T("Загружаю…"))) return;
@@ -989,23 +1045,107 @@ function namesField(o, k, label, source, key) {
     if (!names.length) return toast(T("Серверов пока нет: добавьте их в секцию."), "warn");
     picker(label, T("Имена после переименования и фильтров подписки — так их видят URLTest и Fallback."),
       names.map((n) => ({ value: n, label: n })), new Set(o[k] || []), (picked) => {
-        o[k] = [...(o[k] || []).filter((n) => !names.includes(n)), ...picked];
-        ta.value = o[k].join("\n");
+        // 0.8.5: those chosen before keep their places: in a group of «По приоритету» they are its order
+        const was = o[k] || [];
+        o[k] = [...was.filter((n) => !names.includes(n) || picked.includes(n)), ...picked.filter((n) => !was.includes(n))];
+        ta.value = o[k].join("\n"); changed();
       });
   };
   return field(label, h("div", {}, ta, h("button", { class: "btn small mt-6", type: "button", onclick: pick }, T("Выбрать из серверов"))));
 }
-function filterBox(o, k, title, source) {
+const rxField = (o, k, placeholder, changed) => bText(o, k, { placeholder, oninput: (e) => { o[k] = e.target.value; changed(); } });
+function filterBox(o, k, title, source, changed = () => {}) {
   // 0.5.0: drawing the box wrote «Все» into the model, so a section only looked at became «изменена».
   const f = o[k] || { mode: "all" };
   const box = h("div", {});
   const paint = () => fill(box,
-    field(title, bSelect(f, "mode", [{ v: "all", t: T("Все") }, { v: "except", t: T("Все, кроме") }, { v: "only", t: T("Только") }], () => { o[k] = f; paint(); })),
+    field(title, bSelect(f, "mode", [{ v: "all", t: T("Все") }, { v: "except", t: T("Все, кроме") }, { v: "only", t: T("Только") }], () => { o[k] = f; paint(); changed(); })),
     f.mode === "all" ? null : h("div", { class: "row" },
-      namesField(f, f.mode === "only" ? "include" : "exclude", T("Имена серверов"), source),
-      field(T("или регулярное выражение"), bText(f, f.mode === "only" ? "include_regex" : "exclude_regex", { placeholder: "(?i)russia|🇷🇺" }))));
+      namesField(f, f.mode === "only" ? "include" : "exclude", T("Имена серверов"), source, undefined, changed),
+      field(T("или регулярное выражение"), rxField(f, f.mode === "only" ? "include_regex" : "exclude_regex", "(?i)russia|🇷🇺", changed))));
   paint();
   return box;
+}
+
+// 0.8.5: every server of «По приоритету» in one line of steps, those of a subscription too, each with its arrows. They
+// could only be moved as whole groups: a subscription's servers stood in the provider's order, whatever was typed.
+// Returns a box for each group and refresh(), for what is typed beside them.
+const ORDER_SHOWN = 8;
+function serverOrder(w, st, paint) {
+  const groups = w.fallback.groups, boxes = groups.map(() => h("div", { class: "srv-order-box" }));
+  st.orderOpen = st.orderOpen || new WeakSet();
+  const load = async () => {
+    const key = JSON.stringify((w.connections || []).map(resolveConn)), had = st.names || {};
+    if (had.key === key) return;
+    const mine = st.names = { key, was: had.list || had.was };
+    try { mine.list = await sectionServerNames(w, st); } catch (e) { mine.error = plainError(e.message).text; }
+    if (st.names !== mine) return;
+    // to whatever is on the screen by now: the step may have been drawn anew meanwhile
+    if (mine.list && mine.was && renumberRefs(w, mine.was, mine.list)) {
+      const at = document.activeElement && document.activeElement.dataset.focusKey;
+      paint();
+      if (at) focusKey(at);
+    } else { st.drawOrder(); st.refresh(); }
+  };
+  // to the first arrow of group i, or of any: the button that was pressed is gone
+  const toArrows = (i) => {
+    const el = document.querySelector('.drawer .srv-order [data-focus-key^="ord:' + (i === undefined ? "" : i + ":") + '"]:not(:disabled)');
+    focusKey(el ? el.dataset.focusKey : "mode:fallback");
+  };
+  const retry = async (ev) => {
+    if (!hold(ev.currentTarget, T("Загружаю…"))) return;
+    st.names = null;
+    await load();
+    const { error } = st.names || {}, lost = document.activeElement === document.body;
+    announce(error ? T("Список серверов не загрузился: ") + error : T("Список серверов загружен"));
+    if (lost) error ? focusKey("ord-retry") : toArrows();
+  };
+  const draw = () => {
+    const { list, error } = st.names || {};
+    if (error) return boxes.forEach((b, i) => fill(b, i ? null : note(T("Список серверов не загрузился: ") + error,
+      h("button", { class: "btn small", type: "button", "data-focus-key": "ord-retry", onclick: retry }, T("Повторить")))));
+    if (!list) return boxes.forEach((b) => fill(b, h("p", { class: "hint" }, T("Загружаю список серверов…"))));
+    const f = w.urltest.filter || {}, takesPart = list.some((n) => nameFilterOk(f, n)) ? (n) => nameFilterOk(f, n) : () => true;
+    const subs = w.connections.some((c) => resolveConn(c).type === "subscription");
+    let step = 1;
+    groupServers(groups, list).forEach((own, i) => {
+      const g = groups[i], from = step, among = g.urltest ? own.filter(takesPart) : [], fastest = among.length > 1;
+      const rest = fastest ? own.filter((n) => !among.includes(n)) : own;
+      step += rest.length + (fastest ? 1 : 0);
+      if (g.mode === "direct") { step++; return fill(boxes[i], null); }
+      if (!own.length) {
+        const blank = listedGroup(g) && !(g.include || []).length;  // nobody chosen yet
+        return fill(boxes[i], blank || !list.length ? null : h("p", { class: "hint warn" }, list.some((n) => inGroup(g, n))
+          ? T("Серверов не осталось: их уже забрали группы выше.") : T("Ни один сервер не подошёл: проверьте имена.")));
+      }
+      const put = (n, to) => {
+        const next = rest.filter((x) => x !== n);
+        next.splice(to, 0, n);
+        if (to >= ORDER_SHOWN) st.orderOpen.add(g);
+        let k = 0;  // those the group chooses among stay where they stood: moved there and back, nothing is written down
+        setGroupOrder(g, own.map((x) => (rest.includes(x) ? next[k++] : x)), list);
+        paint();
+        focusKey("ord:" + i + ":" + (to === 0 ? "down" : to === next.length - 1 ? "up" : st.orderDir) + ":" + n);
+      };
+      const arrow = (n, dir, glyph, label, to, off) => h("button", { type: "button", title: label, "aria-label": label + ": " + n, disabled: off,
+        "data-focus-key": "ord:" + i + ":" + dir + ":" + n, onclick: () => { st.orderDir = dir; put(n, to); } }, icon(glyph));
+      const open = st.orderOpen.has(g) || rest.length <= ORDER_SHOWN + 2, shown = open ? rest : rest.slice(0, ORDER_SHOWN);
+      fill(boxes[i],
+        fastest ? h("p", { class: "hint" }, h("b", {}, from + ". "), T("Самый быстрый из ") + among.length + ": " + firstN(among, 6) + "." + (rest.length ? " " + T("Остальные — после него:") : "")) : null,
+        rest.length ? h("ol", { class: "srv-order", "aria-label": T("Порядок серверов") + (g.name ? ": " + g.name : "") }, shown.map((n, k) => h("li", {},
+          h("span", { class: "n", "aria-hidden": "true" }, from + (fastest ? 1 : 0) + k), h("span", { class: "nm" }, longName(n)),
+          rest.length > 1 ? h("span", { class: "order" }, arrow(n, "top", "top", T("Сделать первым"), 0, k === 0),
+            arrow(n, "up", "up", T("Выше"), k - 1, k === 0), arrow(n, "down", "down", T("Ниже"), k + 1, k === rest.length - 1)) : null))) : null,
+        rest.length > ORDER_SHOWN + 2 ? h("button", { class: "btn small", type: "button", "aria-expanded": String(open), "data-focus-key": "ord-all:" + i, onclick: () => {
+          if (open) st.orderOpen.delete(g); else st.orderOpen.add(g);
+          draw(); focusKey("ord-all:" + i); } }, open ? T("Свернуть") : T("Показать все") + " · " + rest.length) : null,
+        !listedGroup(g) && (g.order || []).length && rest.length > 1 ? h("p", { class: "hint" }, fastest || !subs ? null : T("Новые серверы подписки встанут после этих.") + " ",
+          h("button", { class: "btn link-btn", type: "button", "data-focus-key": "ord-reset:" + i, onclick: () => { delete g.order; paint(); toArrows(i); } }, T("Вернуть порядок секции"))) : null);
+    });
+  };
+  st.drawOrder = draw;
+  load(); draw();
+  return { boxes, refresh: draw };
 }
 
 function placeStep(w, st, paint) {
@@ -1081,7 +1221,8 @@ function routeStep(w, st, paint) {
 
   const ut = w.urltest, fb = w.fallback, mode = serverMode(w);
   // Choosing makes sense from two servers on; a mode set earlier stays visible to be undone.
-  if (w.connections.length < 2 && mode === "selector") return out;
+  // 0.8.5: a subscription alone is many servers: there was no way to choose among them
+  if (w.connections.length < 2 && mode === "selector" && !w.connections.some((c) => resolveConn(c).type === "subscription")) return out;
   const setMode = (m) => {
     st.modePicked = true;
     if (m === "urltest") { ut.enabled = true; fb.enabled = false; }
@@ -1094,11 +1235,11 @@ function routeStep(w, st, paint) {
   const hints = {
     selector: T("Работает первый сервер; другой выбирается вручную, пока служба работает."),
     urltest: T("Сам выбирает самый быстрый из работающих серверов секции."),
-    fallback: T("Группы по порядку: пока работает первая, трафик идёт через неё, иначе через следующую. Проверка каждые 30 секунд."),
+    fallback: T("Сверху вниз: работает первый сервер, который отвечает. Когда снова ответит тот, что выше, секция вернётся на него. Проверка каждые 30 секунд."),
   };
   out.push(field(h("span", {}, T("Как выбирать сервер"), " ", helpLink("groups", T("Как выбирать сервер"))), modes, hints[mode]));
   const names = () => sectionServerNames(w, st);
-  const utFold = (title) => {
+  const utFold = (title, changed) => {
     const custom = ut.interval || ut.tolerance !== undefined || ut.idle_timeout || ut.url || ut.interrupt || (ut.filter && ut.filter.mode !== "all");
     const det = h("details", { class: "fold", open: st.foldUt || (st.foldUt === null && custom) ? true : null, ontoggle: (e) => { st.foldUt = e.target.open; } },
       h("summary", {}, title, h("span", {}, custom ? T("изменены") : T("по умолчанию: раз в 3 мин, переход от 50 мс"))),
@@ -1114,7 +1255,7 @@ function routeStep(w, st, paint) {
             ["interval", "tolerance", "idle_timeout", "url", "interrupt"].forEach((k) => delete ut[k]); ut.filter = { mode: "all" }; paint(); focusKey("ut-reset");
           } }, T("Вернуть всё по умолчанию"))] : null),
         field(T("Адрес проверки"), testUrlField(ut, "url", { field: "ut-url", inherit: T("Как в настройках") + " — " + String(ST().latency_test_url || TEST_URLS[0][0]).replace(/^https:\/\//, "") })),
-        filterBox(ut, "filter", T("Какие серверы участвуют"), names),
+        filterBox(ut, "filter", T("Какие серверы участвуют"), names, changed),
         bCheck(ut, "interrupt", T("Обрывать текущие соединения при смене сервера"))));
     return det;
   };
@@ -1127,6 +1268,7 @@ function routeStep(w, st, paint) {
   } else if (mode === "urltest") {
     out.push(utFold(T("Настройки проверки")));
   } else {
+    const order = serverOrder(w, st, paint);
     out.push(h("div", { class: "list" }, fb.groups.map((g, i) => {
       const listKey = g.mode === "only" ? "include" : "exclude";
       const rx = g.mode === "only" ? "include_regex" : "exclude_regex";
@@ -1135,14 +1277,15 @@ function routeStep(w, st, paint) {
           h("div", { class: "row" }, field(T("Группа"), bText(g, "name", { placeholder: T("напр. Основные"), "data-field": "fb-name-" + i })),
             field(T("Серверы"), bSelect(g, "mode", [{ v: "only", t: T("Только выбранные") }, { v: "except", t: T("Все, кроме") }, { v: "rest", t: T("Остальные") }, { v: "direct", t: T("Напрямую") }], paint))),
           g.mode === "direct" ? null : h("div", { class: "row" },
-            namesField(g, listKey, T("Имена серверов"), names, "fb-" + i),
-            field(T("или регулярное выражение"), bText(g, rx, { placeholder: "(?i)germany|🇩🇪" }))),
+            namesField(g, listKey, listKey === "include" ? T("Имена серверов") : T("Кроме этих серверов"), names, "fb-" + i, order.refresh),
+            field(T("или регулярное выражение"), rxField(g, rx, "(?i)germany|🇩🇪", order.refresh))),
+          order.boxes[i],
           g.mode === "direct" ? null : bCheck(g, "urltest", T("Внутри группы — самый быстрый"), () => { if (g.urltest) ut.enabled = true; paint(); })),
         h("button", { class: "btn small danger icon-only", type: "button", "aria-label": T("Удалить группу") + (g.name ? ": " + g.name : ""), onclick: () => { fb.groups.splice(i, 1); paint(); } }, icon("close")));
     })));
     out.push(h("div", { class: "toolbar wrap my-tools" }, h("button", { class: "btn small", type: "button", "data-field": "fb-add", onclick: () => { fb.groups.push({ name: "", mode: "only" }); paint(); } }, T("+ Группа")),
       bCheck(fb, "interrupt", T("Обрывать текущие соединения при переключении"))));
-    if (ut.enabled && fb.groups.some((g) => g.urltest)) out.push(utFold(T("Проверка самого быстрого")));
+    if (checksShown(w)) out.push(utFold(T("Проверка самого быстрого"), order.refresh));
   }
   return out;
 }

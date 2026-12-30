@@ -15,7 +15,7 @@ past the VPN. The delay of a section's only server (no group, so no series) is k
 
 Connection log: a connection that was open at one read and gone at the next is kept, with its
 start, end, addresses and bytes (the last 1000). Errors come from the core's log stream (warnings
-and errors, the last 300), with the device and the destination read out of the message. 0.8.1: the peers of a
+and errors, the last 300), with the device and the destination read out of the message. 0.8.5: the peers of a
 torrent, most of which never answer, are counted together (History.peers) and kept out of both lists. When it is the
 server that failed, the errors hold KEEP_UNSERVED of them, and the last one counts the rest ("repeat").
 """
@@ -45,8 +45,8 @@ KEEP_HOURS = 48
 KEEP_EVENTS = 200
 KEEP_CLOSED = 1000
 KEEP_ERRORS = 300
-KEEP_UNSERVED = 60  # 0.8.1: of them of bare addresses behind a server that failed: a torrent asks it for thousands
-# 0.8.1: a torrent asks for up to a thousand addresses a minute, and most of them are switched off: 300 errors were
+KEEP_UNSERVED = 60  # 0.8.5: of them of bare addresses behind a server that failed: a torrent asks it for thousands
+# 0.8.5: a torrent asks for up to a thousand addresses a minute, and most of them are switched off: 300 errors were
 # its last 18 seconds, and everything else had left the journal. Many silent addresses in many networks are peers: a
 # blocked service has its addresses in two or three.
 PEER_WINDOW = 900  # «за 15 минут» of the panel (RECENT in 6-pages.js)
@@ -64,7 +64,7 @@ SAVE_EVERY = 5
 # Switch reasons are stored as the Russian message id and translated when shown: the language can change.
 REASON_DOWN, REASON_FASTER, REASON_MANUAL = "предыдущий не отвечает", "быстрее", "выбран вручную"
 REASON_BACK = "снова отвечает сервер выше по порядку"
-REASON_GONE, REASON_START = "прежнего сервера больше нет в списке", "служба перезапущена, серверы проверяются заново"  # 0.8.1
+REASON_GONE, REASON_START = "прежнего сервера больше нет в списке", "служба перезапущена, серверы проверяются заново"  # 0.8.5
 REASONS = (REASON_DOWN, REASON_FASTER, REASON_MANUAL, REASON_BACK, REASON_GONE, REASON_START)
 
 
@@ -76,7 +76,7 @@ class History:
         self.series = {}   # group -> [[ts, now, delay_ms_or_null], ...]
         self.events = []   # [{"ts", "group", "from", "to", "reason"}]
         self.last_now = {}
-        self.unchecked = set()  # 0.8.1: groups on a server the core has not checked yet since its start
+        self.unchecked = set()  # 0.8.5: groups on a server the core has not checked yet since its start
         self.ticks = 0
         # ip -> {"series": [[minute, up, down, {target: bytes}]], "hosts": {host: [bytes, last_ts]}}
         self.clients = {}
@@ -89,9 +89,9 @@ class History:
         self.open = {}     # connection id -> its last panel item, to log it once it is gone
         self.closed = []   # panel items plus "end", oldest first
         self.errors = []   # {"ts", "level", "text", "source", "host", "port", "outbound"}, oldest first
-        self.peers = {}    # 0.8.1: outbound -> the silent addresses behind it and the attempts counted together, see _silent
-        self.unserved = {}  # 0.8.1: (outbound, "address:port") -> when the server failed for it: not the address's silence
-        self.by_addr = None  # 0.8.1: host or IP -> its connections, open and just closed; made when an error asks
+        self.peers = {}    # 0.8.5: outbound -> the silent addresses behind it and the attempts counted together, see _silent
+        self.unserved = {}  # 0.8.5: (outbound, "address:port") -> when the server failed for it: not the address's silence
+        self.by_addr = None  # 0.8.5: host or IP -> its connections, open and just closed; made when an error asks
         self.cleared_at = None  # when the journal was last cleared from the panel
         self.idle_minutes = IDLE_DEFAULT
         self.bare, self.bare_rules, self.chosen = [], {}, set()  # 0.8.0: see note_bare
@@ -161,11 +161,20 @@ class History:
                 pts.append([ts, current, delay])
                 del pts[:-KEEP_POINTS]
                 before = self.last_now.get(tag)
-                # 0.8.1: nor a group of one (a shared WireGuard server): it has nothing to switch to
+                # 0.8.5: nor a group of one (a shared WireGuard server): it has nothing to switch to
                 alone = tag.startswith("s:") and len(p.get("all") or []) < 2
-                if before is not None and before != current and not alone:
+                # 0.8.5: the auto-select of a group bears the group's name: renamed, it is no switch
+                renamed = tag.startswith("fb:") and before not in proxies and str(before).startswith("ut:") and str(current).startswith("ut:")
+                # nor is a move of one the section does not go through; and back from a server of it, while it was choosing
+                # anew, is not «снова отвечает сервер выше»: that one may be dead
+                idle = p.get("type") == "URLTest" and any(x.get("now") != tag for t, x in proxies.items()
+                                                          if t.startswith("fb:") and tag in (x.get("all") or []))
+                chosen = proxies.get(current) or {} if tag.startswith("fb:") else {}
+                back = chosen.get("type") == "URLTest" and before in (chosen.get("all") or [])
+                same = back and chosen.get("now") == before
+                if before is not None and before != current and not (alone or renamed or idle or same):
                     prev_delay = self._delay(proxies, before)
-                    # 0.8.1: started again, an auto-select stands on the first server of its list until its first check
+                    # 0.8.5: started again, an auto-select stands on the first server of its list until its first check
                     # of all of them ends (a minute, when many are silent). «Не отвечает» was said of the one before.
                     fresh = p.get("type") == "URLTest" and not delay
                     started = fresh or (tag in self.unchecked and not prev_delay)
@@ -178,8 +187,10 @@ class History:
                         order = p.get("all") or []
                         up = current in order and before in order and order.index(current) < order.index(before)
                         reason = REASON_BACK if up and (prev_delay or before == "direct") else REASON_DOWN
+                        if back:
+                            reason = REASON_FASTER
                     if before not in proxies and before != "direct":
-                        reason = REASON_GONE  # 0.8.1: renamed or removed by the provider: nothing is known of its answers
+                        reason = REASON_GONE  # 0.8.5: renamed or removed by the provider: nothing is known of its answers
                     self.events.append({"ts": ts, "group": tag, "from": before, "to": current, "reason": reason})
                     del self.events[:-KEEP_EVENTS]
                 self.last_now[tag] = current
@@ -278,7 +289,7 @@ class History:
                 if past:
                     b[4][past] = b[4].get(past, 0) + du + dd
                 host = meta.get("host") or meta.get("destinationIP") or ""
-                # 0.8.1: not a device of the home network that never answered: a scan of a VLAN made each address of it one
+                # 0.8.5: not a device of the home network that never answered: a scan of a VLAN made each address of it one
                 # that is opened through the tunnel (srcip.listed_devices), and slow beside a torrent for good
                 if host and (down or not srcip._device(host)):
                     b[3][host] = b[3].get(host, 0) + du + dd
@@ -398,7 +409,7 @@ class History:
             self.record_traffic(core.clash("/connections").get("connections") or [])
         except core.UnikopError:
             if core.service_state() == "active":
-                # 0.8.1: one late answer closed every open connection, to list each again when it did end. The next answer
+                # 0.8.5: one late answer closed every open connection, to list each again when it did end. The next answer
                 # tells which are gone: a restarted core has other ids. The speeds of the last one are not of now
                 with self.lock:
                     self.live = {}
@@ -418,7 +429,7 @@ class History:
                     "peers": [x for x in map(self._peers_item, self.peers) if x]}
 
     def like_peers(self):
-        """0.8.1: the addresses of its errors, a named site's too, that by the core's line alone may pass for a torrent's.
+        """0.8.5: the addresses of its errors, a named site's too, that by the core's line alone may pass for a torrent's.
         Not those with "why": the server failed there, and asked directly later they are a torrent's again."""
         with self.lock:
             return {"%s:%s" % (e["host"], e["port"]) for e in self.errors if "why" not in e and self._lone(e["host"], e["port"])}
@@ -436,7 +447,7 @@ class History:
     RE_CTX = re.compile(r"^\[\d+ [^\]]*\]\s*")
     RE_FROM = re.compile(r"\bfrom \[?([0-9a-fA-F.:]+?)\]?:\d+")
     RE_DEST = re.compile(r"\b(?:dial (?:tcp|udp)\d? |connection to |connect to |lookup )\[?([\w.\-:]+?)\]?(?::(\d+))?(?=[:\s]|$)")
-    # 0.8.1: a server's name may have brackets itself («[VIP] NL»): the tag ends where the message begins
+    # 0.8.5: a server's name may have brackets itself («[VIP] NL»): the tag ends where the message begins
     RE_OUT = re.compile(r"\boutbound/[\w-]+\[(.+?)\](?=: |$)")
     RE_OUT_ANY = re.compile(r"\boutbound/[\w-]+\[([^\]]+)\]")
     RE_DNS = re.compile(r"\bprocess DNS packet: ([\w.\-]+?)\.?:")
@@ -461,7 +472,7 @@ class History:
                 "port": (dst.group(2) or "") if dst else "53" if dns else "", "outbound": out.group(1) if out else ""}
         item["first"] = item["ts"]
         with self.lock:
-            # 0.8.1: an address that did not answer itself, with no site's name and on a port no service has. The panel
+            # 0.8.5: an address that did not answer itself, with no site's name and on a port no service has. The panel
             # does not call it blocked, and a torrent's are not journalled one by one.
             named, many = self._attribute(item), False
             if not named and self._lone(item["host"], item["port"]):
@@ -476,7 +487,7 @@ class History:
                     item["why"] = re.sub(r'\S+->|"https?://[^"]*"', "", why.group(1))
                     self.unserved[item["outbound"], "%s:%s" % (item["host"], item["port"])] = item["ts"]
                     many = sum("why" in e for e in self.errors) >= KEEP_UNSERVED
-            # a retry storm is one line, not three hundred. 0.8.1: also when several addresses take turns
+            # a retry storm is one line, not three hundred. 0.8.5: also when several addresses take turns
             for i in range(len(self.errors) - 1, -1, -1):
                 last = self.errors[i]
                 if item["ts"] - last["ts"] >= 60:
@@ -496,7 +507,7 @@ class History:
     RE_ITSELF = re.compile(r"\bconnection to (\S+) using outbound/[\w-]+\[.+?\]: (?:dial|connect) (?:tcp|udp)\d? \1: ")
     RE_WHY = re.compile(r"\busing outbound/[\w-]+\[.+?\]: (.+)")
 
-    # 0.8.1: of these the ones _lone() is true of, straight out: for «Логи», where journalctl looks for them itself (PCRE)
+    # 0.8.5: of these the ones _lone() is true of, straight out: for «Логи», where journalctl looks for them itself (PCRE)
     PEER_LINE = (r"\bconnection to ((?!0\.|10\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|127\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.|"
                  r"192\.(?:0|168)\.|198\.(?:1[89]|51\.100)\.|203\.0\.113\.|2[45]\d\.)[\d.]+:(?!(?:\d{1,3}|10[01]\d|102[0-3]|%s) )\d+) "
                  r"using outbound/direct\[.+?\]: (?:dial|connect) (?:tcp|udp)\d? \1: " % "|".join(map(str, sorted(SERVICE_PORTS))))
@@ -504,7 +515,7 @@ class History:
 
     @classmethod
     def peer_lines(cls, lines, needed=()):
-        """0.8.1: which of the core's lines [(time, text)], oldest first, are a torrent's attempts at silent addresses: their
+        """0.8.5: which of the core's lines [(time, text)], oldest first, are a torrent's attempts at silent addresses: their
         numbers, by the rule of _silent. Only those that went straight out: through a server it may be the server that
         failed. The lines do not say whose they are; needed: the addresses that the journal, which knows, has kept."""
         h, got, read = cls(), [], 0
@@ -535,7 +546,7 @@ class History:
             return False
 
     def _silent(self, outbound, host, port, src, ts, count=True):
-        """0.8.1: notes a lone address that did not answer. True: it is a torrent's, counted with the others and not to
+        """0.8.5: notes a lone address that did not answer. True: it is a torrent's, counted with the others and not to
         be journalled. False: too few so far to tell, a device with only a few of them, or one somebody insists on.
         count=False: it is not known to be silent, the server failed: only whether it is a torrent's.
         Called for every line of a torrent: only the first ones, before it is recognised, look at the others."""
@@ -617,7 +628,7 @@ class History:
                 "devices": {ip: n for ip, n in got.items() if ip}}
 
     def _close(self, c, ts):
-        """Into the list of closed connections; 0.8.1: but not one of a torrent that brought nothing back: they alone
+        """Into the list of closed connections; 0.8.5: but not one of a torrent that brought nothing back: they alone
         filled the thousand in two minutes. Through a server they are the only trace of its peers."""
         out = (c.get("chain") or [""])[-1]
         if not c.get("down") and c.get("host") == c.get("ip") and self._lone(c.get("ip"), c.get("port")):
@@ -635,11 +646,11 @@ class History:
         """An outbound error names the destination but not the device: look for connections to the same
         host around that time. One device found → it is named ("guess"); several → listed in "maybe".
         Either way the route of such a connection tells the section and server.
-        0.8.1: returns whether the address is a site's: the connection has its name."""
+        0.8.5: returns whether the address is a site's: the connection has its name."""
         host, ts = item["host"], item["ts"]
         if not host:
             return False
-        if self.by_addr is None:  # 0.8.1: once per reading, not a look through every connection on each line
+        if self.by_addr is None:  # 0.8.5: once per reading, not a look through every connection on each line
             self.by_addr = {}
             for c in list(self.open.values()) + self.closed[-300:]:
                 for k in {c.get("host"), c.get("ip")}:

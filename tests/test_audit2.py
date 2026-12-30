@@ -151,7 +151,7 @@ class C1Downloads(Root):
 
         def up(url):
             calls.append(url)
-            return b"SRS\x03" + zlib.compress(b"DATA")  # 0.8.1: a whole file: one that breaks off is refused
+            return b"SRS\x03" + zlib.compress(b"DATA")  # 0.8.5: a whole file: one that breaks off is refused
         files, _, _ = core.refresh_rule_sets(cfg, force=True, fetch=up)
         self.assertEqual(core._retry_wait(key), 0)
 

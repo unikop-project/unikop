@@ -77,7 +77,7 @@ def set_root(root):
 def write_atomic(path, text, mode=0o600):
     """Text or bytes. On any failure (a full /data) the temporary file goes, the old file stays."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    # 0.8.1: ext4 has the contents on the disk before a rename over an existing file, but not before one that
+    # 0.8.5: ext4 has the contents on the disk before a rename over an existing file, but not before one that
     # makes a new file: after a power cut in the next half a minute it was there and empty.
     new = not os.path.exists(path)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-")
@@ -96,7 +96,7 @@ def write_atomic(path, text, mode=0o600):
 
 
 def write_state(path, text):
-    """0.8.1: write_atomic() for what the timer counts by. With a full /data every tick began from the old counters: a
+    """0.8.5: write_atomic() for what the timer counts by. With a full /data every tick began from the old counters: a
     dead server never sent its section direct, and nobody was told. Then the new text goes over the old one, which takes
     no space. One that does not fit the blocks of the file is not begun: half of it would be worse than the old one."""
     try:
@@ -148,7 +148,7 @@ def locked():
 
 @contextlib.contextmanager
 def run_lock():
-    """0.8.1: one process at a time reads a file of run/ and writes it back; held for that moment only. Not locked():
+    """0.8.5: one process at a time reads a file of run/ and writes it back; held for that moment only. Not locked():
     apply holds that for minutes, and while systemd runs ExecStartPre=guard. The folder itself is locked: a full disk
     has no room for a lock file."""
     fd = os.open(P.run, os.O_RDONLY)
@@ -227,7 +227,7 @@ def ensure_keys(cfg, log=None):
 
 
 def clash_secret():
-    if not os.path.exists(P.secret) or not os.path.getsize(P.secret):  # 0.8.1: empty after a power cut
+    if not os.path.exists(P.secret) or not os.path.getsize(P.secret):  # 0.8.5: empty after a power cut
         write_atomic(P.secret, secrets.token_urlsafe(24))
     with open(P.secret) as f:
         return f.read().strip()
@@ -237,7 +237,7 @@ def init(log=print):
     for d in (P.root, P.subs, P.run):
         os.makedirs(d, mode=0o700, exist_ok=True)
     if not os.path.exists(applied_path()) and not os.path.exists(P.config + ".prev"):
-        # 0.8.1: a power cut right after the first install left them empty, and the installer refused to run
+        # 0.8.5: a power cut right after the first install left them empty, and the installer refused to run
         # again. Only while nothing has been set up yet: later there is something to save them from.
         for path in (P.config, P.keys):
             if os.path.exists(path) and not os.path.getsize(path):
@@ -334,7 +334,7 @@ class _HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
         return new
 
     def http_error_302(self, req, fp, code, msg, headers):
-        """0.8.1: a server that sends the download on to one that does not answer, or stops half-way, did answer
+        """0.8.5: a server that sends the download on to one that does not answer, or stops half-way, did answer
         itself (_download)."""
         req.sent_on = True
         return super().http_error_302(req, fp, code, msg, headers)
@@ -384,7 +384,7 @@ CONNECT_TIMEOUT = 6  # seconds for one address of a server
 
 
 def _connect(address, timeout, source_address=None):
-    """0.8.1: socket.create_connection gives every address of a server the whole timeout: GitHub's lists have
+    """0.8.5: socket.create_connection gives every address of a server the whole timeout: GitHub's lists have
     four, and with packets to them dropped one list took two minutes. Here all of them together have it."""
     import socket
     end, error = time.monotonic() + timeout, None
@@ -445,7 +445,7 @@ def fetch_bytes(req, limit, timeout, deadline, via_proxy=False, headers=None, op
                 break
             chunks.append(chunk)
             size += len(chunk)
-        # 0.8.1: a connection closed half-way ends the reading without a word, and half a list was taken for the
+        # 0.8.5: a connection closed half-way ends the reading without a word, and half a list was taken for the
         # whole. By the header: resp.length does not count what read1() has read in older Pythons.
         length = str((getattr(resp, "headers", None) or {}).get("Content-Length") or "")
         if length.isdigit() and size < min(int(length), limit + 1) and not getattr(resp, "chunked", False):
@@ -453,7 +453,7 @@ def fetch_bytes(req, limit, timeout, deadline, via_proxy=False, headers=None, op
     return b"".join(chunks)
 
 
-# 0.8.1: the downloads of one run (a tick of the timer, an «Применить») share its time. They go one after another in
+# 0.8.5: the downloads of one run (a tick of the timer, an «Применить») share its time. They go one after another in
 # the process that also checks the servers and the DNS and switches the schedules: with a server that drops packets
 # those stood still for minutes.
 TIMER_DOWNLOADS = 25  # seconds; the timer comes every 30
@@ -543,7 +543,7 @@ def _retry_path():
 def _retry_state():
     try:
         state = read_json(_retry_path(), {})
-    except UnikopError:  # 0.8.1: empty after a power cut: it stopped every «Применить» and every tick
+    except UnikopError:  # 0.8.5: empty after a power cut: it stopped every «Применить» and every tick
         return {}
     return state if isinstance(state, dict) else {}
 
@@ -552,13 +552,13 @@ def _retry_wait(key, now=None, most=60):
     """Seconds before the next attempt for a key that failed, 0 when it may go now. most: minutes of a pause."""
     entry, now = _retry_state().get(key), now or time.time()
     if not isinstance(entry, dict) or float(entry.get("at", 0)) > now:
-        return 0  # 0.8.1: noted by a clock that ran ahead: it would hold until the clock gets there again
+        return 0  # 0.8.5: noted by a clock that ran ahead: it would hold until the clock gets there again
     n = max(1, int(entry.get("n", 1)))
     return max(0, float(entry.get("at", 0)) + min(most, RETRY_MINUTES[min(n, len(RETRY_MINUTES)) - 1]) * 60 - now)
 
 
 def _paused(key, url, via_proxy=False, now=None, soon=False):
-    """0.8.1: _retry_wait() of a download: its own, or its server's when that did not answer somebody else.
+    """0.8.5: _retry_wait() of a download: its own, or its server's when that did not answer somebody else.
     soon: somebody has just asked for something new: its server's pause is the shortest one."""
     server = _retry_wait(_server_key(url, via_proxy), now, RETRY_MINUTES[0] if soon else RETRY_MINUTES[-1])
     return max(_retry_wait(key, now), server)
@@ -800,7 +800,7 @@ def _error_path(key):
 def _note_sub_error(key, reason, unreached=False):
     """The last failed download of a subscription, kept on the router: the panel shows it after a
     reload and on another device, and a list that stopped updating days ago does not look fine.
-    unreached (0.8.1): the provider said nothing: it may have been the internet that was gone (notify.facts)."""
+    unreached (0.8.5): the provider said nothing: it may have been the internet that was gone (notify.facts)."""
     if reason is None:
         if os.path.exists(_error_path(key)):
             os.unlink(_error_path(key))
@@ -938,7 +938,7 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False,
         # could not yet read finalmask, say) is fetched again, or an update would wait for the next refresh.
         reread = age_h is not None and not _read_by_this(key)
         due = age_h is None or reread or age_h >= _parse_interval_hours(conn.get("update_interval", "1h"), 1.0) \
-            or age_h < 0  # 0.8.1: downloaded when the clock was ahead
+            or age_h < 0  # 0.8.5: downloaded when the clock was ahead
         wanted = (force and (only is None or only == key)) or ((due or moved) and only is None)
         if wanted and not force and not (asked and (moved or age_h is None)) and _paused("sub:%s:%s" % (key, fp), str(conn.get("url") or "")):
             wanted = False  # failed a moment ago: wait before asking the provider again
@@ -992,7 +992,7 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False,
                     refused.append(tr("подписка %s: новый адрес не скачался (%s); серверы прежнего адреса "
                                       "не используются") % (label, fetch_reason(exc)))
                 elif skipped and not force and not (asked and age_h is None):
-                    pass  # 0.8.1: the timer comes back to it
+                    pass  # 0.8.5: the timer comes back to it
                 elif os.path.exists(path):
                     warnings.append(tr("подписка %s не обновлена%s: %s") % (
                         label, tr(" (используется прежний список)"), fetch_reason(exc)))
@@ -1009,9 +1009,6 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False,
     return result, warnings + refused, changed
 
 
-PREVIEW_NAMES = 200
-
-
 def preview_subscription(conn, cached_key=None, fetch=None):
     """What a subscription would bring, before it is saved or applied: servers in the file and the
     names left after rename, prefix/suffix and filter. cached_key: read the cached copy of that saved
@@ -1020,7 +1017,9 @@ def preview_subscription(conn, cached_key=None, fetch=None):
     from .model import ModelError, check_reality_pq_filter, check_subscription
     conn = dict(conn) if isinstance(conn, dict) else {}
     conn["name"] = str(conn.get("name") or "").strip() or tr("подписка")
-    cached = cached_key is not None and os.path.exists(sub_path(cached_key))
+    # 0.8.5: a copy of what this address gave: another one typed in the draft showed the servers of the old one
+    cached = cached_key is not None and os.path.exists(sub_path(cached_key)) and \
+        _cached_source(cached_key) in (None, source_fingerprint(conn))
     try:
         if not cached:
             check_subscription(conn, conn["name"])
@@ -1046,7 +1045,7 @@ def preview_subscription(conn, cached_key=None, fetch=None):
     except Exception as exc:  # a bad rename or filter regex the model did not catch
         raise UnikopError(str(exc))
     return {"links": len(links), "nodes": len(nodes), "cached": cached,
-            "names": [n for n, _, _ in nodes][:PREVIEW_NAMES], "formats": format_counts(formats=[link_format(pl) if kind == "sidecar" else outbound_format(pl) for _, kind, pl in nodes]), "warnings": (errs + warnings)[:20],
+            "names": [n for n, _, _ in nodes], "formats": format_counts(formats=[link_format(pl) if kind == "sidecar" else outbound_format(pl) for _, kind, pl in nodes]), "warnings": (errs + warnings)[:20],
             "userinfo": userinfo}
 
 
@@ -1103,7 +1102,7 @@ def _run_mark():
 
 
 def rewrite_run_config(sb):
-    """0.8.1: the config that runs, with nothing new in it but the port of UniFi's client (srcip.before_start). What
+    """0.8.5: the config that runs, with nothing new in it but the port of UniFi's client (srcip.before_start). What
     knows it by its hash and by its time («Применено…») must not take it for another one."""
     from . import bypass
     times, was = os.stat(P.run_config), _run_mark()
@@ -1134,7 +1133,7 @@ def runs_cached_lists(cfg):
     same ones as a config built from them now has. A server this version writes in another way costs one rebuild."""
     from .generator import generate
 
-    entries = ["in-" + e["id"] for e in cfg.get("entries") or []]  # 0.8.1: no servers, and how they are built changes
+    entries = ["in-" + e["id"] for e in cfg.get("entries") or []]  # 0.8.5: no servers, and how they are built changes
 
     def servers(sb):
         return _server_ids({"outbounds": [ob for ob in (sb.get("outbounds") or []) + (sb.get("endpoints") or [])
@@ -1258,7 +1257,7 @@ def dns_twin(key, path):
 
 
 def _check_srs(data):
-    """0.8.1: the core does not start with a list that breaks off. After four bytes an .srs is one zlib stream,
+    """0.8.5: the core does not start with a list that breaks off. After four bytes an .srs is one zlib stream,
     whose end is marked."""
     import zlib
     stream = zlib.decompressobj()
@@ -1272,7 +1271,7 @@ def _check_srs(data):
 
 
 def _check_source(doc):
-    """0.8.1: a server's «{"message": …}» is JSON too, and the core does not start with it. An empty list may be
+    """0.8.5: a server's «{"message": …}» is JSON too, and the core does not start with it. An empty list may be
     null: Go writes it so."""
     if not isinstance(doc, dict) or not isinstance(doc.get("version"), int) or "rules" not in doc \
             or not isinstance(doc["rules"] or [], list):
@@ -1280,7 +1279,7 @@ def _check_source(doc):
 
 
 def _unreadable(path):
-    """0.8.1: whether a list stored here is one the core does not start with: cut short by a version before
+    """0.8.5: whether a list stored here is one the core does not start with: cut short by a version before
     this one, or emptied by a power cut."""
     try:
         with open(path, "rb") as f:
@@ -1370,7 +1369,7 @@ def _rs_log():
 def refresh_rule_sets(cfg, force=False, fetch=None, needed=None, check=False):
     """Keep every list and rule set of the sections as a local file. A failed download keeps the
     previous file; one never downloaded is left out of the config. Returns (files, warnings, changed).
-    0.8.1: needed: {key} of the lists somebody's «Применить» is refused without: asked for at once, whatever the
+    0.8.5: needed: {key} of the lists somebody's «Применить» is refused without: asked for at once, whatever the
     pause after the last failure; None from the timer. check: the files here are read through first, as they
     always are while the core is down: one it does not start with goes, to be downloaded again or left out."""
     from .generator import wanted_rule_sets
@@ -1402,13 +1401,13 @@ def refresh_rule_sets(cfg, force=False, fetch=None, needed=None, check=False):
         return max(present, key=os.path.getmtime) if present else None
     have = {key: stored(key) for key, *_ in wanted_rule_sets(cfg)}
     needed, asked = needed or (), needed is not None
-    # 0.8.1: the ones not there and the oldest first: the time may not be enough for all of them
+    # 0.8.5: the ones not there and the oldest first: the time may not be enough for all of them
     order = {key: (path is not None, key not in needed, os.path.getmtime(path) if path else 0) for key, path in have.items()}
     for key, url, kind, with_ips in sorted(wanted_rule_sets(cfg), key=lambda w: order[w[0]]):
         current = have[key]
         age_h = (time.time() - os.path.getmtime(current)) / 3600 if current else None
         src = _local_source(url) if url.startswith("/") else None  # before the reading: an edit during it shows
-        # 0.8.1: age_h < 0, a file from when the clock was ahead, counts for the downloaded ones too
+        # 0.8.5: age_h < 0, a file from when the clock was ahead, counts for the downloaded ones too
         wanted = force or age_h is None or age_h >= interval or age_h < 0 or (
             url.startswith("/") and (_local_changed(url, os.path.getmtime(current)) or
                                      src != before.get(key, {}).get("src")))
@@ -1444,10 +1443,10 @@ def refresh_rule_sets(cfg, force=False, fetch=None, needed=None, check=False):
             except Exception as exc:
                 if not url.startswith("/") and not isinstance(exc, NotYet):
                     _note_failure("rs:" + key)
-                # 0.8.1: the timer comes back to it; a list the apply is refused for has its reason said
+                # 0.8.5: the timer comes back to it; a list the apply is refused for has its reason said
                 skipped = isinstance(exc, Skipped) and not force and key not in needed
                 # a refused tunnel names who refused it (the section's server, with «Скачивать через секцию»)
-                # 0.8.1: nor «<urlopen error timed out>»: the refusal of an «Применить» shows it to the owner
+                # 0.8.5: nor «<urlopen error timed out>»: the refusal of an «Применить» shows it to the owner
                 if isinstance(exc, urllib.error.HTTPError) and exc.code >= 400:
                     why = tr("сервер ответил %d") % exc.code  # fetch_reason's words for these are a subscription's
                 else:
@@ -1573,7 +1572,7 @@ def _strict_lists(cfg):
 
 
 def _runs_without():
-    """0.8.1: those of them the running config goes without: they had not downloaded when it was applied with the
+    """0.8.5: those of them the running config goes without: they had not downloaded when it was applied with the
     core down. Refused for them, every rebuild (new servers of a subscription, «Скачивать через секцию») protected
     a block that has never worked."""
     ran = applied_config()
@@ -1611,7 +1610,7 @@ def build(cfg, force_subs=False, with_items=False, meta=None, now=None, asked=Fa
         # 0.7.1: «Проверьте загрузку списков» cannot help when the way they are downloaded is not there yet
         via = isinstance(exc, ListMissing) and cfg["settings"].get("lists_via_section")
         why = _lists_way_missing() if via else None
-        # 0.8.1: and which list, and why it did not come: warnings are not shown beside a refusal
+        # 0.8.5: and which list, and why it did not come: warnings are not shown beside a refusal
         failed = [] if why or not isinstance(exc, ListMissing) else [
             "%s: %s" % (url.rsplit("/", 1)[-1], i18n.translate_line(_rs_log()[key]["error"])) for key, url, *_ in wanted_rule_sets(cfg)
             if key in (needed or ()) and key not in rs_files and _rs_log().get(key, {}).get("error")]
@@ -1790,7 +1789,7 @@ SNAPSHOTS_KEEP = 10
 def save_snapshot(cfg, now=None, draft=False):
     """draft: edits that were saved and never ran (0.7.0): kept to be opened, not to be gone back to."""
     now = int(now if now is not None else time.time())
-    # 0.8.1: always the newest: with the clock behind the others the one just taken was the first to be deleted
+    # 0.8.5: always the newest: with the clock behind the others the one just taken was the first to be deleted
     sid = str(max([now] + [int(x) + 1 for x in list_snapshot_ids()[:1]]))
     write_atomic(os.path.join(P.snapshots, sid + ".json"), json.dumps(dict({"at": now, "config": cfg}, **({"draft": True} if draft else {})), ensure_ascii=False))
     for old in list_snapshot_ids()[SNAPSHOTS_KEEP:]:
@@ -1904,7 +1903,7 @@ def save_language(lang):
 
 
 def rebuild_wanted():
-    """0.8.1: the core runs a config of an older unikop, whose entries listed one address (see generator: with a
+    """0.8.5: the core runs a config of an older unikop, whose entries listed one address (see generator: with a
     torrent everything was slow). An update rebuilds nothing by itself, and with nothing changed the panel had no
     «Применить» to press. Told by the config itself: right after a rollback and after another update too."""
     try:
@@ -2017,7 +2016,7 @@ def _guard():
         dns = run_dns_port() if tool == "iptables" else None
         if dns:  # sing-box's DNS listens on all addresses: reachable only through our redirect
             for proto in ("udp", "tcp"):
-                if not ns:  # 0.8.1: the second process asks for the sites behind AmneziaWG (sidecar.sidecar_config)
+                if not ns:  # 0.8.5: the second process asks for the sites behind AmneziaWG (sidecar.sidecar_config)
                     want.append(["-s", "%s/32" % NS_IP, "-i", "unikop-awg0", "-p", proto, "-m", proto, "--dport", str(dns),
                                  "-j", "ACCEPT"])
                 # 0.7.1: not on lo: with the core on the gateway itself our own checks of its DNS
@@ -2155,7 +2154,7 @@ def dns_health_tick(probe=None):
         st = {}
     ok = (probe or dns_probe)(port)
     if not ok and not (st.get("down") or st.get("failing")):
-        # 0.8.1: as in health_tick: without internet no DNS server has failed. The chat was told of one after every outage.
+        # 0.8.5: as in health_tick: without internet no DNS server has failed. The chat was told of one after every outage.
         from .applycheck import online
         if not (online() if _internet is None else _internet):
             return None
@@ -2570,7 +2569,7 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
                     step()
                 except (UnikopError, OSError) as step_exc:
                     problems.append(str(step_exc))
-            why = "; ".join(problems)  # 0.8.1: each a message of its own, or it cannot be shown in the other language
+            why = "; ".join(problems)  # 0.8.5: each a message of its own, or it cannot be shown in the other language
             if failed:
                 said = UnikopError(tr("%s. Неудачный конфиг сохранён в %s. Прежний восстановлен, но и он не запустился: %s")
                                    % (exc, failed, why) if why else
@@ -2843,10 +2842,11 @@ def runtime():
         if tag.startswith("fo:") or tag in OWN_SELECTORS:  # 0.5.0: the speed test's and the bot's, not a section's
             continue
         if tag.startswith("s:") and len(p.get("all") or []) < 2:
-            continue  # 0.8.1: a shared WireGuard server under this section's name (build_section_target): nothing to choose
+            continue  # 0.8.5: a shared WireGuard server under this section's name (build_section_target): nothing to choose
         if p.get("type") in ("URLTest", "Selector"):
             kind = "urltest" if p["type"] == "URLTest" else "fallback" if tag.startswith("fb:") else "selector"
-            groups.append({"tag": tag, "type": kind, "section": tag.split(":", 1)[1] if ":" in tag else tag,
+            # 0.8.5: «Самый быстрый» of a group is "ut:<section>/<group>"
+            groups.append({"tag": tag, "type": kind, "section": tag.split(":", 1)[1].split("/", 1)[0] if ":" in tag else tag,
                            "now": p.get("now"),
                            "members": [{"tag": m, "delay": delay(m), "type": (proxies.get(m) or {}).get("type") or "",
                                         "format": formats.get(m) or ""}
@@ -2863,7 +2863,7 @@ def runtime():
     # When each was last probed (epoch seconds), so the card can say how fresh its verdict is.
     probed = probe_times(proxies)
     silent = _silent_members(proxies, probed)
-    # 0.8.1: the same of what only the timer asks (health_tick): the server of a section with one or with «Вручную», those of
+    # 0.8.5: the same of what only the timer asks (health_tick): the server of a section with one or with «Вручную», those of
     # «По приоритету», and an auto-select where nobody answers. With the time of that very check
     for tag, at in (_health_state().get("silent") or {}).items():
         p = proxies.get(tag) or {}
@@ -2882,18 +2882,81 @@ def select(group, name):
     clash("/proxies/" + urllib.parse.quote(group, safe=""), "PUT", {"name": name})
 
 
+def _section_urls(proxies, urls):
+    """0.8.5: {server or «По приоритету»: the own https:// address of its section}: its servers may not open the common
+    one. urls: {auto-select: its address}."""
+    out = {}
+    for tag, p in proxies.items():
+        kids = p.get("all") or []
+        own = urls.get(tag) if p.get("type") == "URLTest" else next((urls[m] for m in kids if m in urls), None) if tag.startswith("fb:") else None
+        if own and own.startswith("https://"):
+            out.update({m: own for m in [tag] + kids if m != "direct" and m not in urls})
+    return out
+
+
 def test_group(group, url=None):
-    q = urllib.parse.urlencode({"url": url or health_url(), "timeout": 5000})
-    return clash("/group/%s/delay?%s" % (urllib.parse.quote(group, safe=""), q), timeout=15)
+    """{server: its delay now} of those that answered."""
+    try:
+        was = clash("/proxies").get("proxies", {})
+    except UnikopError:
+        was = {}  # the check says so itself
+    urls, auto = _urltest_urls(), (was.get(group) or {}).get("type") == "URLTest"
+    own = url or urls.get(group) or health_url()
+
+    began = time.time() - 1
+
+    def check(by):
+        q = urllib.parse.urlencode({"url": by, "timeout": 5000})
+        return clash("/group/%s/delay?%s" % (urllib.parse.quote(group, safe=""), q), timeout=18 if auto else 15)
+    try:
+        got = check(own)
+        section = None if url or auto or set(got) - {"direct"} else _section_urls(was, urls).get(group)
+        if section and section != own:  # 0.8.5: as the timer does (health_tick)
+            got = check(section)
+    except UnikopError:
+        if not auto:
+            raise
+        got = {}  # 0.8.5: the official core is busy with its silent servers, for 15 s each ten of them
+    if not isinstance(got, dict):
+        return got
+    # 0.8.5: the official core passes over the servers of an auto-select it has checked within «Проверять каждые», and
+    # names nobody while a check of its own goes on: «Проверить» said «нет ответа» of servers that work. Those it still
+    # holds a delay of (a failed check wipes it) are asked one by one
+    try:
+        proxies = clash("/proxies").get("proxies", {})
+    except UnikopError:
+        return got
+    last = {m: proxies[m]["history"][-1] for m in (proxies.get(group) or {}).get("all") or []
+            if m not in got and (proxies.get(m) or {}).get("history")}
+    if not auto:
+        # 0.8.5: it names a step that is an auto-select, and not the server behind it: that one passed for silent. By what
+        # it has noted since: sing-box-extended leaves a silent one its old delay
+        return dict(got, **{m: x["delay"] for m, x in last.items() if x.get("delay") and (parse_time(x.get("time")) or 0) >= began})
+    known = {m: x.get("delay") for m, x in last.items()}
+    if own.startswith("http://"):  # the core asks a server by itself through another address: its word of a minute ago
+        return dict(got, **{m: d for m, d in known.items() if d})
+    until = time.monotonic() + 10  # of a long subscription, not each: a silent one takes 5 s
+    asked = _parallel(lambda m: test_proxy(m, own)["delay"] if time.monotonic() < until else known[m], [m for m, d in known.items() if d])
+    return dict(got, **{m: d for m, d in asked.items() if d})
 
 
 def test_proxy(tag, url=None):
     """One server's delay now, in ms, or None when it did not answer."""
-    q = urllib.parse.urlencode({"url": url or health_url(), "timeout": 5000})
-    try:
-        return {"delay": clash("/proxies/%s/delay?%s" % (urllib.parse.quote(tag, safe=""), q), timeout=8).get("delay")}
-    except UnikopError:
-        return {"delay": None}
+    def ask(by):
+        q = urllib.parse.urlencode({"url": by, "timeout": 5000})
+        try:
+            return clash("/proxies/%s/delay?%s" % (urllib.parse.quote(tag, safe=""), q), timeout=8).get("delay")
+        except UnikopError:
+            return None
+    delay = ask(url or health_url())
+    urls = {} if delay or url else {t: u for t, u in _urltest_urls().items() if u != health_url()}
+    if urls:  # 0.8.5: as the timer does: a section's own address is there because its servers do not open the common one
+        try:
+            own = _section_urls(clash("/proxies").get("proxies", {}), urls).get(tag)
+        except UnikopError:
+            own = None
+        delay = ask(own) if own else None
+    return {"delay": delay}
 
 
 def status():
@@ -2904,7 +2967,7 @@ def status():
     state = service_state()
     out = {"service": state, "entries": [], "subscriptions": subscription_info(cfg),
            "applied_at": int(os.path.getmtime(P.run_config)) if os.path.exists(P.run_config) else None,
-           # 0.8.1: as in /api/state: an open panel sees that another tab, a phone or SSH saved something
+           # 0.8.5: as in /api/state: an open panel sees that another tab, a phone or SSH saved something
            "config_changed": False, "revision": config_revision()}
     try:
         out["entries"] = [{"id": e["id"], "name": e.get("name", e["id"]), "port": e["port"]}
@@ -3278,14 +3341,14 @@ def install_core(name, fetch=None, log=print, keep_if_refused=False):
     binary = extract_binary(blob, spec["format"])
     os.makedirs(P.bin, exist_ok=True)
     tmp = core_path(name) + ".new"
-    # 0.8.1: the panel and a command over SSH may both get here: each took the other's file away, and neither installed
+    # 0.8.5: the panel and a command over SSH may both get here: each took the other's file away, and neither installed
     lock = open(os.path.join(P.bin, ".install.lock"), "a")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
         with open(tmp, "wb") as f:  # up to ~120 MB: never leave a half-written one on a full /data
             f.write(binary)
             f.flush()
-            os.fsync(f.fileno())  # 0.8.1: nor an empty one after a power cut (see write_atomic)
+            os.fsync(f.fileno())  # 0.8.5: nor an empty one after a power cut (see write_atomic)
         os.chmod(tmp, 0o755)
         p = run(tmp, "version", check=False)
         if p.returncode != 0:
@@ -3323,7 +3386,7 @@ def prune_cores(log=print):
 
 
 def core_runs(name):
-    """0.8.1: whether the core's file is there and starts: one emptied by a power cut passed for an installed one."""
+    """0.8.5: whether the core's file is there and starts: one emptied by a power cut passed for an installed one."""
     try:
         return os.access(core_path(name), os.X_OK) and run(core_path(name), "version", check=False, timeout=20).returncode == 0
     except (UnikopError, OSError):
@@ -3334,7 +3397,7 @@ def installed_version(name):
     """The version the core's binary reports, or None (missing, does not run)."""
     try:
         p = run(core_path(name), "version", check=False, timeout=20)
-    except (UnikopError, OSError):  # 0.8.1: an empty file: «Exec format error»
+    except (UnikopError, OSError):  # 0.8.5: an empty file: «Exec format error»
         return None
     first = (p.stdout or "").splitlines()[:1]
     parts = first[0].split() if first and p.returncode == 0 else []
@@ -3413,7 +3476,7 @@ def use_core(name, log=print, force=False):
             if isinstance(exc, OSError):
                 raise UnikopError(os_reason(exc) + tr(". Ничего не применено: работает прежняя конфигурация."))
             if returned and getattr(exc, "reason", None):
-                # 0.8.1: apply() has tried the old config with the new core and says that it does not start
+                # 0.8.5: apply() has tried the old config with the new core and says that it does not start
                 raise UnikopError(tr("%s. Прежнее ядро и конфигурация возвращены") % exc.reason)
             raise
         finally:
@@ -3458,7 +3521,7 @@ FAILS_TO_SWITCH = 2
 # Going back up takes three good checks in a row (DjGreeZ/UniFi-AmneziaWG does the same): fail-open
 # selectors interrupt connections on every switch, so a flapping node must not bounce a section.
 OKS_TO_RETURN = 3
-# 0.8.1: when a server that is about to be given up is asked again, in seconds. A poor way to it (a full uplink, a provider
+# 0.8.5: when a server that is about to be given up is asked again, in seconds. A poor way to it (a full uplink, a provider
 # that loses packets) made two checks of 5 s fail in a row every half an hour: the section went past a working server for
 # a minute and a half, and the chat was told each time.
 LAST_ASKS = (0, 1.5, 3)
@@ -3469,7 +3532,7 @@ def health_path():
 
 
 def _health_state():
-    """health.json. 0.8.1: a damaged one (0.8.0 left it empty after a power cut) is as good as none: the checks stopped
+    """health.json. 0.8.5: a damaged one (0.8.0 left it empty after a power cut) is as good as none: the checks stopped
     for good, and every «Применить» ended with an error over a config that was already running."""
     try:
         state = read_json(health_path(), {})
@@ -3478,7 +3541,7 @@ def _health_state():
     return {k: v for k, v in state.items() if isinstance(v, dict)} if isinstance(state, dict) else {}
 
 
-# 0.8.1: whether this run's health_tick() found internet; None: it had no servers to tell by, or has not looked
+# 0.8.5: whether this run's health_tick() found internet; None: it had no servers to tell by, or has not looked
 _internet = None
 
 
@@ -3509,6 +3572,7 @@ def _probe(tag, timeout_ms=5000, url=None):
 
 
 HEALTH_WORKERS = 8
+RETEST_WAIT = 6  # 0.8.5: s for the core's check of an auto-select while a server of it is known to answer: sing-box-extended takes 5
 
 
 def _parallel(fn, items):
@@ -3522,7 +3586,7 @@ def _parallel(fn, items):
 
 
 def _answers_yet(ask):
-    """0.8.1: the last word on a server: ask(0), ask(1), ask(2) at the times of LAST_ASKS, one answer is enough."""
+    """0.8.5: the last word on a server: ask(0), ask(1), ask(2) at the times of LAST_ASKS, one answer is enough."""
     answered = threading.Event()
 
     def once(i):
@@ -3539,7 +3603,7 @@ def health_tick(now=None, probe=None, log=print, url=None):
 
     When the internet itself is gone (direct fails too, and so does every server) nothing is counted
     or switched: no server failed, and sending everything direct would only delay the way back.
-    0.8.1: and the router itself has none past the core. The core reaches nothing at all, "direct" included, when the DNS
+    0.8.5: and the router itself has none past the core. The core reaches nothing at all, "direct" included, when the DNS
     server of the settings is dead or blocked: that looked the same, and no section ever went direct.
 
     direct | any server | the router | what the failed servers are, and a failed DNS probe (dns_health_tick)
@@ -3548,7 +3612,7 @@ def health_tick(now=None, probe=None, log=print, url=None):
     no     | no         | online     | the only thing dead, by the DNS server (WireGuard finds names itself) or as a site
     no     | no         | offline    | not counted, nothing is switched or said
 
-    0.8.1: before a section leaves its server, the server is asked again: see LAST_ASKS."""
+    0.8.5: before a section leaves its server, the server is asked again: see LAST_ASKS."""
     # One URL for every check of this tick: the servers, the URLTest group retest and direct. A direct
     # check against gstatic while the servers are checked against the admin's URL would read
     # "gstatic blocked here" as "the internet is down" and never fail a dead server over. 0.7.1: but for
@@ -3582,6 +3646,10 @@ def health_tick(now=None, probe=None, log=print, url=None):
     events = []
     members = [m for tag, p in proxies.items() if tag.startswith("fb:") for m in (p.get("all") or [])
                if m != "direct"]
+    # 0.8.5: the auto-selects whose servers stand after them one by one, and {server: the own address of its section}
+    singly = {m for tag, p in proxies.items() if tag.startswith("fb:") for m in p.get("all") or []
+              if (proxies.get(m) or {}).get("type") == "URLTest" and m not in http and set(proxies[m].get("all") or []) <= set(p["all"])}
+    section_url = {m: u for m, u in _section_urls(proxies, own_urls).items() if u != url and m in members}
 
     def has_delay(group):
         try:
@@ -3590,47 +3658,79 @@ def health_tick(now=None, probe=None, log=print, url=None):
             return False
         return any(((px.get(m) or {}).get("history") or [{}])[-1].get("delay") for m in (px.get(group) or {}).get("all") or [])
 
+    def neighbours(group, current):
+        """{server of an auto-select: does it answer}, of those that answered last time, the fastest first, until one does;
+        not all of a long subscription."""
+        delays = {m: ((proxies.get(m) or {}).get("history") or [{}])[-1].get("delay") for m in proxies[group].get("all") or [] if m != current}
+        left, out, until = sorted((m for m, d in delays.items() if d), key=delays.get), {}, time.monotonic() + 14
+        while left and not any(out.values()) and time.monotonic() < until:
+            out.update(_parallel(lambda m: probe(m, by=own_urls.get(group)), left[:HEALTH_WORKERS]))
+            del left[:HEALTH_WORKERS]
+        return out
+
     def target_alive(target):
         current = (proxies.get(target) or {}).get("now")
         if target.startswith("fb:") and current in seen:
             # 0.7.1: «По приоритету» on its auto-select, which was just judged by its own address. Asked by the
-            # common one, the section went direct for good while that auto-select worked. 0.8.1: so of any server of it
+            # common one, the section went direct for good while that auto-select worked. 0.8.5: so of any server of it
             return seen[current]
         by_group = target in http and target in state
         alive = not by_group and probe(target)
         if not alive and proxies.get(target, {}).get("type") == "URLTest":
-            t0 = time.monotonic()
-            try:
-                got = clash("/group/%s/delay?%s" % (urllib.parse.quote(target, safe=""),
-                                                    urllib.parse.urlencode({"url": own_urls.get(target, url), "timeout": 5000})),
-                            timeout=15)
-            except UnikopError:
-                got = None
+            # 0.8.5: a silent server keeps its delay in the core until it is asked, and the core goes on choosing it: with
+            # several silent at once, the section stood on one dead server after another. (Those of `singly` the timer asks)
+            near = {} if by_group or target in singly else neighbours(target, current)
+            t0, box = time.monotonic(), {}
+
+            def retest():
+                try:
+                    box["got"] = clash("/group/%s/delay?%s" % (urllib.parse.quote(target, safe=""), urllib.parse.urlencode(
+                        {"url": own_urls.get(target, url), "timeout": 5000})), timeout=15)
+                except UnikopError:
+                    pass
+            checking = threading.Thread(target=retest, daemon=True)
+            checking.start()
+            # 0.8.5: the official core waits 15 s for the silent one, and names nobody else: the others were checked within
+            # «Проверять каждые». A plain auto-select was half way to direct with a server of its own answering. It moves
+            # when that check ends, whether it is waited for or not; in «По приоритету» its servers stand in till then
+            if target in singly or any(near.values()):
+                checking.join(RETEST_WAIT)
+                if checking.is_alive():
+                    return target not in singly
+            checking.join()
+            got = box.get("got")
             # 0.7.1: the core tests a group by the group's own address whatever we ask for, http:// included, and
             # names the servers that answered. Its word counts: asked by the common address alone, which its
             # servers may not open, a section with an http:// address went direct for good with its servers alive.
             answered = isinstance(got, dict) and any(isinstance(d, int) and d > 0 for d in got.values())
             if by_group and not answered and time.monotonic() - t0 < 1:
                 # ... or named nobody because it is busy with a check of its own, which one silent server keeps going
-                # for 15 s: what it knows of the servers now. A check that failed has wiped the delay. 0.8.1: but not one
+                # for 15 s: what it knows of the servers now. A check that failed has wiped the delay. 0.8.5: but not one
                 # that ran into the time limit: a section stayed on its dead servers by the delay of the day before
                 answered = has_delay(target)
+            if target in singly:  # by the server it is on now, whoever else has answered: they come next
+                return (answered or has_delay(target)) and again(target)
             alive = by_group and answered or again(target)
             if target in http and not alive:
                 # From now on the group is asked at once: a failed check wipes the server's delay, and the
                 # group would move to another server at every tick
                 state[target] = {"by_group": True}
-            alive = alive or answered
+            alive = alive or answered or any(near.values())
         return alive
 
     def behind(target):
-        """0.8.1: for runtime(): the servers a check of it asks: all of an auto-select, or the one it goes through."""
+        """0.8.5: for runtime(): the servers a check of it asks: all of an auto-select, or the one it goes through."""
         p = proxies.get(target) or {}
         return (p.get("all") or []) if p.get("type") == "URLTest" else [p.get("now") or target]
 
     for t in [t for t, v in state.items() if t not in http and isinstance(v, dict) and v.get("by_group")]:
         del state[t]
     seen = _parallel(target_alive, members)  # servers and auto-selects, never an fb: itself
+    # 0.8.5: a section has an address of its own when its servers do not open the common one: with none of them answering by
+    # that, by its own. Not instead: a server of two sections, or of a group without the auto-select, may open only the common
+    common = {u for m, u in section_url.items() if seen[m]}
+    section_url = {m: u for m, u in section_url.items() if u not in common}
+    seen.update(_parallel(lambda m: probe(m, by=section_url[m]), list(section_url)))
     # 0.5.0: with «Блокировать» the sections route to their servers with no fo: selector; nothing is
     # switched for them, but they are watched the same way, so the alerts and «Обзор» know they are down
     watched = [t for t in watched_targets() if t in proxies]
@@ -3662,7 +3762,8 @@ def health_tick(now=None, probe=None, log=print, url=None):
     def answers_yet(target):
         if target in http and named:
             return target_alive(target)
-        return _answers_yet(lambda i: probe(target, by=None if named else KNOWN_URLS[i]))
+        return _answers_yet(lambda i: probe(target, by=None if named else KNOWN_URLS[i]) or
+                            target in section_url and probe(target, by=section_url[target]))
 
     # «По приоритету» leaves its server at the first failure when another one answers
     leaving = []

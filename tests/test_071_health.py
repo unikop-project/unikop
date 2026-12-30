@@ -229,7 +229,7 @@ class HealthTick(Root):
         self.assertEqual(c.proxies["fo:ut:A"]["now"], "direct")
 
     def test_an_http_section_whose_servers_died_again(self):
-        """0.8.1: a check that ran into its time limit leaves the old delay: the section stayed on its dead servers."""
+        """0.8.5: a check that ran into its time limit leaves the old delay: the section stayed on its dead servers."""
         self.run_config("http://own.example/204")
         c, clock = self.clash(lambda tag, url: tag == "direct"), [100.0]
         real = c.__call__

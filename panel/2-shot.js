@@ -119,7 +119,7 @@ function shotSet(on) {
     shot.nodes.clear(); shot.els.clear();
   }
   if (typeof renderTop !== "function" || !S.cfg) return;
-  // 0.8.1: the button is drawn again: it keeps the focus it was pressed with (Alt+Shift+S leaves the focus where it is)
+  // 0.8.5: the button is drawn again: it keeps the focus it was pressed with (Alt+Shift+S leaves the focus where it is)
   const act = document.activeElement, had = act && act.dataset.focusKey === "shot";
   renderTop();
   if (had) focusKey("shot");

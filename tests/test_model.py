@@ -240,8 +240,14 @@ class Generate(unittest.TestCase):
             {"name": "Без VPN", "mode": "direct"}]}
         sb, _, _ = self.gen(cfg)
         fb = next(o for o in sb["outbounds"] if o["tag"] == "fb:Заблокированное")
-        self.assertEqual(fb["outbounds"][:3], ["Заблокированное/NL", "ut:Заблокированное", "Заблокированное/DE"])
+        # 0.8.5: the fastest of the group «Подписка», not of the section: NL above it is not in it
+        self.assertEqual(fb["outbounds"][:3], ["Заблокированное/NL", "ut:Заблокированное/Подписка", "Заблокированное/DE"])
         self.assertEqual(fb["outbounds"][-1], "direct")
+        ut = [o for o in sb["outbounds"] if o["type"] == "urltest" and o["tag"].startswith("ut:Заблокированное")]
+        self.assertEqual([o["tag"] for o in ut], ["ut:Заблокированное/Подписка"])
+        self.assertEqual(ut[0]["outbounds"][0], "Заблокированное/DE")
+        self.assertGreater(len(ut[0]["outbounds"]), 1)
+        self.assertNotIn("Заблокированное/NL", ut[0]["outbounds"])
         rule = next(r for r in sb["route"]["rules"] if r.get("rule_set") == ["list-ru_blocked_all"])
         self.assertEqual(rule["outbound"], "fo:fb:Заблокированное")
 

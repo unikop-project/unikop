@@ -1,4 +1,4 @@
-// 0.8.1: what is typed and pressed in the panel is what it takes: a time typed on the keyboard, the first click
+// 0.8.5: what is typed and pressed in the panel is what it takes: a time typed on the keyboard, the first click
 // after a field, a file without a part of it, a computer whose clock is off. The router's answers to
 // «Применить» are played here: nothing is applied or sent.
 //   python3 tests/dev_server.py 8800 &  node tests/e2e/v081_panel.js http://127.0.0.1:8800/ [scenario]

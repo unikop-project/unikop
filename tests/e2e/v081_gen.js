@@ -1,4 +1,4 @@
-// 0.8.1: the panel says of a section what the router does with it: ports do not narrow «Весь трафик», «Только для
+// 0.8.5: the panel says of a section what the router does with it: ports do not narrow «Весь трафик», «Только для
 // устройств» alone catches nothing; «Куда пойдёт сайт?» says when a device gets a FakeIP address.
 //   python3 tests/dev_server.py 8800 &  node tests/e2e/v081_gen.js http://127.0.0.1:8800/
 const path = require("path");

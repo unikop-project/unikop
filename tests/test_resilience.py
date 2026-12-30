@@ -35,7 +35,7 @@ class RuleSets(Root):
     def body(url):
         if url.endswith(".json"):
             return json.dumps({"version": 3, "rules": [{"domain_suffix": ["a.com"], "ip_cidr": ["1.2.3.0/24"]}]}).encode()
-        return b"SRS\x03" + zlib.compress(b"DATA-" + url.encode())  # 0.8.1: a whole file: one that breaks off is refused
+        return b"SRS\x03" + zlib.compress(b"DATA-" + url.encode())  # 0.8.5: a whole file: one that breaks off is refused
 
     def keys(self):
         from unikop.generator import list_key, rule_set_key

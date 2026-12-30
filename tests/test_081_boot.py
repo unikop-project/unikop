@@ -1,4 +1,4 @@
-"""0.8.1: UniFi's client that was there before our NAT rules (a gateway boots, UniFi writes its tables anew, the core is
+"""0.8.5: UniFi's client that was there before our NAT rules (a gateway boots, UniFi writes its tables anew, the core is
 switched). The kernel decides on NAT at a flow's first packet and keeps to it in conntrack, the client goes on from the
 same port every 5 s: the tunnel stayed down for good. Reproduced with the real core and iptables in namespaces."""
 import os

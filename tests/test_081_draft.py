@@ -1,4 +1,4 @@
-"""0.8.1: an open panel learns that config.json was saved elsewhere (the rest: tests/e2e/v081_draft.js)."""
+"""0.8.5: an open panel learns that config.json was saved elsewhere (the rest: tests/e2e/v081_draft.js)."""
 import os
 import unittest
 from unittest import mock

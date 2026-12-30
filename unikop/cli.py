@@ -21,7 +21,7 @@ def cmd_init(args):
     print(tr("готово. Отредактируйте %s и выполните `unikop apply`.") % core.P.config)
 
 
-@core.download_time(300)  # 0.8.1: nobody cuts a wait over SSH: a big list over a slow line gets its time here
+@core.download_time(300)  # 0.8.5: nobody cuts a wait over SSH: a big list over a slow line gets its time here
 def cmd_apply(args):
     res = core.apply(force_subs=args.refresh, dry_run=args.dry_run)
     warn_all(res["warnings"])
@@ -80,7 +80,7 @@ def cmd_guard(args):
     if args.remove:
         return core.unguard()
     core.guard()
-    # 0.8.1: once more here (ExecStartPre), with nothing running: an apply that switches cores comes to the guard
+    # 0.8.5: once more here (ExecStartPre), with nothing running: an apply that switches cores comes to the guard
     # while the old one still sends, and its packets put the entry back
     from . import sidecar
     sidecar.drop_stale_flows(core.entry_ports(), core.ns_core())
@@ -187,7 +187,7 @@ def _notify_tick():
         raise UnikopError(tr("уведомления: %s") % type(exc).__name__)
 
 
-@core.download_time(core.TIMER_DOWNLOADS)  # 0.8.1: or the checks below would wait for a server that is not there
+@core.download_time(core.TIMER_DOWNLOADS)  # 0.8.5: or the checks below would wait for a server that is not there
 def cmd_maint(args):
     from . import sidecar, srcip, uipatch
     _maint_step(lambda: core.guard() and None)
@@ -305,7 +305,7 @@ def cmd_boot(args):
         except UnikopError as exc:
             warn_all([str(exc)])
         try:
-            # 0.8.1: what ran before, as the timer does: config.json may hold edits nobody has applied
+            # 0.8.5: what ran before, as the timer does: config.json may hold edits nobody has applied
             warn_all(core.apply(log=print, cfg=core.applied_config())["warnings"])
         except Exception as exc:  # whatever went wrong, the previous config must come up
             print(tr("предупреждение: пересборка не удалась (%s) — запускаю прежний конфиг") % exc)

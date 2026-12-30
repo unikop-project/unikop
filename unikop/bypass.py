@@ -120,7 +120,7 @@ def current():
     secs = running()
     out = [i for i in _items(_read()) if i["section"] in secs] if known() else []
     for i in out:
-        if i["kind"] == "lists":  # 0.8.1: the lists have names, an own rule set only this word: in the language of now
+        if i["kind"] == "lists":  # 0.8.5: the lists have names, an own rule set only this word: in the language of now
             i["what"] = ", ".join(tr("набор правил") if x == "набор правил" else x for x in str(i.get("what") or "").split(", "))
     try:
         health = core.read_json(core.health_path(), {}) if os.path.exists(core.health_path()) else {}
@@ -154,7 +154,7 @@ def facts(now):
     out = {}
     for i in current():
         key = ("partly:" if i["kind"] in PARTLY else "bypass:") + i["section"]
-        # 0.8.1: noted by a clock that ran ahead: it would be "starting" until the clock gets there again
+        # 0.8.5: noted by a clock that ran ahead: it would be "starting" until the clock gets there again
         settled = not 0 <= now - i["since"] < {"step": 0, "lists": LISTS_SETTLED}.get(i["kind"], SETTLED)
         if out.get(key, ("starting",))[0] == "starting":
             out[key] = (i["kind"] if settled else "starting", text(i))

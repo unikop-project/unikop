@@ -254,7 +254,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def h_get_state(self, rest):
         # 0.7.1: a config.json with a typo was shown as an empty one, and saving over it lost every section:
         # the panel now gets what runs, and why the file is not what it sees.
-        broken, revision = None, core.config_revision()  # 0.8.1: before the file: saved in between, a draft of the old one passed for one of the new
+        broken, revision = None, core.config_revision()  # 0.8.5: before the file: saved in between, a draft of the old one passed for one of the new
         try:
             cfg = core.load_config()
         except UnikopError as exc:
@@ -360,7 +360,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def h_get_logs(self, rest):
         """GET /api/logs?source=core&source=maint&level=warning&lines=300: the units' journald entries.
-        0.8.1: &find=203.0.113.7: with the lines of this address, whatever it is (see logs.read)."""
+        0.8.5: &find=203.0.113.7: with the lines of this address, whatever it is (see logs.read)."""
         from . import logs
         q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
         try:
@@ -653,9 +653,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send(200, r)
 
     def h_post_groups(self, rest):
-        if len(rest) != 2:
+        if len(rest) < 2:
             return self.fail(404, tr("не найдено"))
-        group, action = rest
+        # 0.8.5: the tag of a group's own auto-select has a "/", which a proxy on the way may unescape
+        group, action = "/".join(rest[:-1]), rest[-1]
         if action == "select":
             core.select(group, str(self.body().get("name", "")))
             return self.send(200, {"ok": True})

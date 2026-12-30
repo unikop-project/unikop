@@ -1,4 +1,4 @@
-"""0.8.1: the way from UniFi's VPN Client to the core: the entry's own addresses, the client's port, the MTU."""
+"""0.8.5: the way from UniFi's VPN Client to the core: the entry's own addresses, the client's port, the MTU."""
 import json
 import os
 import re
@@ -114,7 +114,7 @@ class Mtu(unittest.TestCase):
     def test_of_an_entry(self):
         new = {"main": dict(KEY, mtu=1440), "tv": KEY}
         for name in ("extended", "sing-box"):
-            self.assertEqual(self.of(config(name)), (1340, []))  # imported into UniFi before 0.8.1
+            self.assertEqual(self.of(config(name)), (1340, []))  # imported into UniFi before 0.8.5
             self.assertEqual(self.of(config(name), new), (1440, []))
             self.assertEqual(self.of(config(name, mtu=1380), new), (1380, []))
 

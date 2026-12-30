@@ -191,7 +191,7 @@ function routeVerdict(r) {
   const facts = [];
   facts.push(h("li", {}, T("Почему: "), routeReason(v), "."));
   if (r.ips && r.ips.length && r.domain) facts.push(h("li", { class: "muted" }, (r.ips_via === "singbox" ? T("Адрес по DNS sing-box: ") : T("Адрес по DNS роутера: ")) + r.ips.join(", ") + T(" · порт ") + r.port));
-  // 0.8.1: with FakeIP the core knows the site by its name alone
+  // 0.8.5: with FakeIP the core knows the site by its name alone
   if (r.fakeip) facts.push(h("li", { class: "muted" }, T("Устройство получает адрес FakeIP (198.18.x.x), поэтому сайт определяется по имени, а правила по IP-адресам его не видят.") +
     (r.fakeip_device ? T(" Показано для устройства из «Только для устройств» в настройках DNS: ") + r.fakeip_device + "." : "")));
   else if (r.domain && !(r.ips || []).length) facts.push(h("li", { class: "muted" }, T("Роутер не нашёл адрес сайта: проверены только правила по имени.")));

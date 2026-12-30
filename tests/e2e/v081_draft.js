@@ -1,4 +1,4 @@
-// 0.8.1: a draft and a configuration changed elsewhere meanwhile (another tab, a phone, SSH, a rollback): only this
+// 0.8.5: a draft and a configuration changed elsewhere meanwhile (another tab, a phone, SSH, a rollback): only this
 // draft's own edits stay in it, nothing of the other side is taken back or lost. The router is played here: nothing is
 // applied or sent; what a merge gives is checked by the real validation.
 //   python3 tests/dev_server.py 8800 &  node tests/e2e/v081_draft.js http://127.0.0.1:8800/ [scenario]

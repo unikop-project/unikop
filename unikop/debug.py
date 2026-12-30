@@ -472,7 +472,7 @@ def device_ips(domain, cfg):
 
 
 def fake_address(sb, domain, source, match_set):
-    """0.8.1: does the device `source` get FakeIP's address for the name? The DNS rules in their order, as the core
+    """0.8.5: does the device `source` get FakeIP's address for the name? The DNS rules in their order, as the core
     reads them for the device's query: static records and local names stand above FakeIP."""
     query = Probe(domain, [], None, source, "dns-in", match_set)
     for rule in (sb.get("dns") or {}).get("rules") or []:
@@ -483,7 +483,7 @@ def fake_address(sb, domain, source, match_set):
 
 def present_rule_sets(cfg):
     """{key: path} of the sections' lists that are downloaded now (newest of .srs / .json), and of their copies with
-    names alone, for FakeIP (0.8.1)."""
+    names alone, for FakeIP (0.8.5)."""
     from .generator import DNS_TWIN_TAG, wanted_rule_sets
     folder = os.path.join(core.P.root, "rulesets")
     out = {}
@@ -585,7 +585,7 @@ def route(query, device=None, port_number=None, entry=None, cfg=None, matchers=N
                 return k
         return None
 
-    # 0.8.1: a device that gets a fake address reaches the core with the site's name alone: rules by address pass it
+    # 0.8.5: a device that gets a fake address reaches the core with the site's name alone: rules by address pass it
     # by. Its DNS query has its own address whatever «Сохранять IP устройств» says; no device named: one of FakeIP's.
     settings, faked, assumed = cfg.get("settings") or {}, False, None
     if domain and fakeip_active(settings) and not core.dns_suspended():
@@ -662,7 +662,7 @@ def route(query, device=None, port_number=None, entry=None, cfg=None, matchers=N
 
 
 def own_addresses(entry):
-    """0.8.1: the devices the running core takes for itself (generator, "address" of an entry): a connection to one
+    """0.8.5: the devices the running core takes for itself (generator, "address" of an entry): a connection to one
     through the tunnel is refused before any rule, except for DNS."""
     from .generator import inbound_tag
     try:

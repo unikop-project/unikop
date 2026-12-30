@@ -67,7 +67,7 @@ function tunnelCell(id) {
     case "unknown": {
       const n = entryConns().filter((c) => String(c.inbound || "").split("/").pop() === "in-" + id).length;  // "wireguard/in-main"
       return n ? [h("span", { class: "dot ok", "aria-hidden": "true" }), T("Работает"), h("div", { class: "muted small" }, T("идёт трафик: ") + plural(n, "соединение", "соединения", "соединений"))]
-        // 0.8.1: not «нет» while nobody has asked, or the core gave no answer
+        // 0.8.5: not «нет» while nobody has asked, or the core gave no answer
         : [h("span", { class: "dot", "aria-hidden": "true" }), serviceUp() && (!S.runtime || S.runtime.error) ? T("Нет данных") : T("Трафика пока нет"), h("div", { class: "muted small" }, T("подключение видно по трафику устройств"))];
     }
     default: return h("span", { class: "muted", title: T("Точка входа ещё не применена: её файл и состояние появятся после «Применить».") }, T("после «Применить»"));

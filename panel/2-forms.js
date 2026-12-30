@@ -204,7 +204,7 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
 document.addEventListener("pointerdown", () => { document.documentElement.dataset.input = "pointer"; }, true);
 document.addEventListener("keydown", (e) => { if (!e.ctrlKey && !e.metaKey) document.documentElement.dataset.input = "key"; }, true);
 
-// 0.8.1: a field that redraws its page when left is left by pressing something else: the button was replaced
+// 0.8.5: a field that redraws its page when left is left by pressing something else: the button was replaced
 // under the pointer and its click never came, «Применить» included. The redraw waits for the release, on the
 // keyboard for the focus to come to the next control.
 let pressed = false;
@@ -261,7 +261,7 @@ function ddClose(refocus) {
   if (s) { s.removeAttribute("aria-expanded"); if (refocus && s.isConnected) s.focus({ preventScroll: true }); }
 }
 function ddPick(i) {
-  // 0.8.1: by its value: the page may have been drawn again under the open list, with other sections in it
+  // 0.8.5: by its value: the page may have been drawn again under the open list, with other sections in it
   const s = DD.sel, o = s && [...s.options].find((x) => x.value === DD.vals[i]);
   ddClose(true);
   if (!o || o.disabled || o.selected) return;

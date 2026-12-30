@@ -1,4 +1,4 @@
-// 0.8.1: the panel on a narrow phone and on the keyboard: long names, the box of «Вид», the switch of «Трафик»,
+// 0.8.5: the panel on a narrow phone and on the keyboard: long names, the box of «Вид», the switch of «Трафик»,
 // where the focus goes, the words about a section while it is typed. Nothing is applied or sent.
 //   python3 tests/dev_server.py 8800 &  node tests/e2e/v081_ui.js http://127.0.0.1:8800/ [scenario]
 const path = require("path");

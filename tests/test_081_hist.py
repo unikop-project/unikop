@@ -1,4 +1,4 @@
-"""0.8.1: the journal under a torrent, the reasons of switches, what Telegram was not told, one server in two sections."""
+"""0.8.5: the journal under a torrent, the reasons of switches, what Telegram was not told, one server in two sections."""
 import json
 import os
 import random

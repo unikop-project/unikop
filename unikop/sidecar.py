@@ -79,7 +79,7 @@ def _leads_to(endpoint, host, dns_section):
 
 
 def _signature(value):
-    """0.8.1: I1–I5 as sing-box-forkop takes them. It dies as it starts, with every AmneziaWG and xhttp server, on the counter
+    """0.8.5: I1–I5 as sing-box-forkop takes them. It dies as it starts, with every AmneziaWG and xhttp server, on the counter
     <c> and on a length outside 0…65535; its `check` says nothing. These packets are decoys: four random bytes do for a counter."""
     def tag(m):
         words = m.group(1).split()
@@ -98,11 +98,11 @@ def sidecar_config(items, log_level="warn", settings=None, refused=()):
     sing-box-forkop can dial (xhttp); it goes in as a "parser" outbound, so the core's own link
     parser reads every xhttp parameter — the same way Forkop adds links pasted by hand.
     Two-element (tag, endpoint) items are AmneziaWG, for older callers.
-    settings: 0.8.1, those of config.json, for the DNS of the names dialled here.
-    refused: 0.8.1, the numbers of the items the core does not take: their ports answer with a refusal.
+    settings: 0.8.5, those of config.json, for the DNS of the names dialled here.
+    refused: 0.8.5, the numbers of the items the core does not take: their ports answer with a refusal.
     """
     inbounds, endpoints, outbounds, rules = [], [], [{"type": "direct", "tag": "direct"}], []
-    # 0.8.1: a site dialled by its name (FakeIP) resolves here for AmneziaWG, as WireGuard carries addresses only, and
+    # 0.8.5: a site dialled by its name (FakeIP) resolves here for AmneziaWG, as WireGuard carries addresses only, and
     # the provider read every such name in plain DNS, past the DNS server of the settings. The names of the servers
     # themselves stay with DNS: asked through a section, they would wait for one another.
     dns = {"servers": [{"type": "udp", "tag": "dns", "server": DNS}], "final": "dns"}
@@ -134,7 +134,7 @@ def sidecar_config(items, log_level="warn", settings=None, refused=()):
                     own["domain_resolver"] = "name-%d" % i
                     dns["servers"].append({"type": "udp", "tag": "name-%d" % i, "server": DNS, "detour": target})
                 dns["servers"].append(own)
-                # 0.8.1: each server asks through itself, and without «DNS через секцию» in the other way when that fails.
+                # 0.8.5: each server asks through itself, and without «DNS через секцию» in the other way when that fails.
                 # The main core's DNS alone took servers that work for dead ones: the provider blocks the DNS server; 0.8.0
                 # is back («Вернуть»), and its guard keeps this process out; a dead server in the DNS section. The
                 # tunnel alone does too: the DNS server may not answer where it leads, or be the provider's own.
@@ -155,7 +155,7 @@ def sidecar_config(items, log_level="warn", settings=None, refused=()):
                  {"ip_is_private": True, "action": "reject"}]
     dns_rules += [{"inbound": tags, "action": "route", "server": way} for way, tags in sorted(last.items())]
     if any(r.get("server") == "main" for r in dns_rules):
-        # 0.8.1: the main core's DNS (dns-in) reaches what this namespace does not: a server at home or on the gateway
+        # 0.8.5: the main core's DNS (dns-in) reaches what this namespace does not: a server at home or on the gateway
         dns["servers"].append({"type": "udp", "tag": "main", "server": ROOT_IP, "server_port": DNS_PORT})
     if dns_rules:
         dns["rules"] = dns_rules
@@ -415,7 +415,7 @@ def _tunnel_silent(ports):
 
 
 def drop_stale_flows(ports, on=True):
-    """0.8.1: the kernel decides on NAT at a flow's first packet and keeps to it. UniFi's client that dialled
+    """0.8.5: the kernel decides on NAT at a flow's first packet and keeps to it. UniFi's client that dialled
     127.0.0.1:<entry> before our rules were there (a gateway boots, UniFi wrote its tables anew) goes on from the
     same port every 5 s, so its conntrack entry never expired and no rule ever saw it: no internet, whatever was
     restarted or applied. Dropped, the next packet takes the rules as they are now.
@@ -437,7 +437,7 @@ def main_firewall(ports, on=True):
     """The gateway's way into the main core in the namespace: its WireGuard entries at 127.0.0.1:<port>
     (UniFi's VPN Client dials them there), the core's way to the gateway's resolver and to the mask relay. Run by
     core.guard (start, apply, the timer every 30 s); off removes every trace. Returns True if it
-    changed anything. 0.8.1: and UniFi's client meets the rules as they are now (drop_stale_flows)."""
+    changed anything. 0.8.5: and UniFi's client meets the rules as they are now (drop_stale_flows)."""
     changed = False
     resolver = root_resolvers()[1] if on else None
     with core.iptables_lock():
@@ -569,7 +569,7 @@ def apply(tunnels, settings=None, log=print):
     if core.ns_core():
         raise UnikopError(tr("ядро sing-box-extended само ведёт AmneziaWG и xhttp — отдельный процесс не нужен"))
     try:
-        if not core.core_runs("forkop"):  # 0.8.1: an empty file, after a power cut, is no core
+        if not core.core_runs("forkop"):  # 0.8.5: an empty file, after a power cut, is no core
             core.install_core("forkop", log=log)
         os.makedirs(run_dir(), mode=0o700, exist_ok=True)
         staged, refused = config_path() + ".new", {}
@@ -579,7 +579,7 @@ def apply(tunnels, settings=None, log=print):
             p = run(core.core_path("forkop"), "check", "-c", staged, "-D", run_dir(), check=False)
             if p.returncode == 0:
                 break
-            # 0.8.1: one odd link of a subscription stopped this process, and every section of AmneziaWG and xhttp with
+            # 0.8.5: one odd link of a subscription stopped this process, and every section of AmneziaWG and xhttp with
             # it. The core names the server it does not take by its number in the list: the others go on without it.
             m = re.search(r"\b(outbound|endpoint)s?\[([0-9]+)\][^:]*: (.+)", re.sub(r"\x1b\[[0-9;]*m", "", p.stdout))
             tag = "".join(x["tag"] for x in cfg[m.group(1) + "s"][int(m.group(2)):][:1]) if m else ""

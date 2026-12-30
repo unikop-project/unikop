@@ -1,4 +1,4 @@
-// 0.8.1: what is edited of an entry point leaves the rest of it alone: an "mtu" set by hand was lost with a new name.
+// 0.8.5: what is edited of an entry point leaves the rest of it alone: an "mtu" set by hand was lost with a new name.
 //   python3 tests/dev_server.py 8800 &  node tests/e2e/v081_path.js http://127.0.0.1:8800/
 const { chromium } = require("playwright");
 

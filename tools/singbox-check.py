@@ -8,7 +8,7 @@ itself. The cores are the gateway's (linux-arm64): downloaded with their SHA-256
 on the gateway, and run through qemu-aarch64-static on another machine (CI). Each scenario turns on
 one feature (TLS fragmentation of «Напрямую», «Блокировать», DNS through sing-box, FakeIP, URLTest,
 Fallback, excluded devices, a schedule, ...): a field sing-box does not know fails here, not on a
-gateway. 0.8.1: with the official core also the second process, sing-box-forkop: a static binary, qemu runs it.
+gateway. 0.8.5: with the official core also the second process, sing-box-forkop: a static binary, qemu runs it.
 """
 import argparse
 import json
@@ -40,7 +40,7 @@ MASKED_TCP = _REALITY % ("mask.example.com", "type=tcp&flow=xtls-rprx-vision&fm=
     {"tcp": [{"type": "header-custom", "settings": {"clients": [[]], "servers": [[{"type": "hex", "packet": "00"}]]}}]},
     separators=(",", ":"))) + "#MASK")
 REALITY_XHTTP = _REALITY % ("rx.example.com", "type=xhttp&path=%2Fx#RX")
-# 0.8.1: an xhttp server with a separate download by name
+# 0.8.5: an xhttp server with a separate download by name
 XHTTP_DOWNLOAD = _REALITY % ("203.0.113.8", "type=xhttp&path=%2Fx&alpn=h3%2Ch2&extra=" + urllib.parse.quote(json.dumps(
     {"downloadSettings": {"address": "cdn.example.com", "port": 443, "network": "xhttp", "security": "tls",
                           "tlsSettings": {"serverName": "cdn.example.com", "alpn": ["h3"], "fingerprint": "chrome"},
@@ -75,7 +75,7 @@ def scenarios():
     variant("dns-section", lambda c: c["settings"].update(dns_mode="singbox", fakeip=False,
                                                            dns_detour_section=_section(c, "connection")["name"]))
 
-    def dns_section_download(c):  # 0.8.1: the way out of a download by name: the core looks for it while it builds the server
+    def dns_section_download(c):  # 0.8.5: the way out of a download by name: the core looks for it while it builds the server
         s = _section(c, "connection")
         s["connections"] = s["connections"] + [{"type": "link", "name": "DOWN", "link": XHTTP_DOWNLOAD}]
         c["settings"].update(dns_mode="singbox", fakeip=False, dns_detour_section=s["name"])
@@ -91,6 +91,15 @@ def scenarios():
             {"name": "Напрямую", "mode": "direct"}]}
     variant("fallback", fallback)
 
+    def fallback_groups(c):  # 0.8.5: an auto-select for each group, named as the owner named it
+        s = _section(c, "connection")
+        s["connections"] = s["connections"] + [{"type": "link", "name": n, "link": SS} for n in ("A", "B", "C")]
+        s["urltest"] = {"enabled": False}
+        s["fallback"] = {"enabled": True, "groups": [
+            {"name": "А/Б: «свои» #1", "mode": "only", "include": ["B", "A"], "urltest": True},
+            {"name": "Остальные", "mode": "rest", "urltest": True, "order": ["C"]}]}
+    variant("fallback-groups", fallback_groups)
+
     def shared(c):  # a server of the config's own list, used by two sections
         c["servers"] = [{"type": "link", "name": "Общий", "link": SS}]
         for s in c["sections"]:
@@ -99,7 +108,7 @@ def scenarios():
 
     variant("shared-server", shared)
 
-    def shared_wireguard(c):  # 0.8.1: one endpoint, and a group of one for the second section
+    def shared_wireguard(c):  # 0.8.5: one endpoint, and a group of one for the second section
         c["servers"] = [{"type": "wireguard", "name": "Дом", "conf": "[Interface]\nPrivateKey = %s\nAddress = 10.9.0.2/32\n"
                          "[Peer]\nPublicKey = %s\nEndpoint = 203.0.113.9:51820\nAllowedIPs = 0.0.0.0/0\n" % keypair()}]
         s = _section(c, "connection")
@@ -107,7 +116,7 @@ def scenarios():
         c["sections"].insert(0, dict(s, name="Вторая", destinations="work.example", all_traffic=False, lists=[]))
     variant("shared-wireguard", shared_wireguard)
 
-    # 0.8.1: the DNS of the second process: a DNS server by its address, by its name, at home, and «DNS через секцию»
+    # 0.8.5: the DNS of the second process: a DNS server by its address, by its name, at home, and «DNS через секцию»
     def amneziawg(**settings):
         def fn(c):
             c["sections"].insert(0, dict(_section(c, "connection"), name="AWG", destinations="awg.example", all_traffic=False, lists=[],
@@ -240,7 +249,7 @@ def main(argv=None):
             folder = os.path.join(core.P.run, "lists-" + name)
             os.makedirs(folder, exist_ok=True)
             files = rule_set_files(prefix, binary, cfg, folder)
-            # 0.8.1: as on a gateway: UniFi's client is known, and so are the devices («Сохранять IP устройств»)
+            # 0.8.5: as on a gateway: UniFi's client is known, and so are the devices («Сохранять IP устройств»)
             sb, _, items = generate_all(cfg, keys, subs, "secret", os.path.join(core.P.run, "cache.db"),
                                         rule_set_files=files, now=NOW, listed=["192.168.0.20", "192.168.0.21"],
                                         client_ports={e["port"]: 40404 for e in cfg["entries"]})

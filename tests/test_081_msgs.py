@@ -1,4 +1,4 @@
-"""0.8.1: «Логи» beside a torrent; a provider blamed for the outage of the internet; one late answer of the core; what a
+"""0.8.5: «Логи» beside a torrent; a provider blamed for the outage of the internet; one late answer of the core; what a
 clock that ran ahead left behind."""
 import http.client
 import io

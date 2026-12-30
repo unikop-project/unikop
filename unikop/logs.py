@@ -133,7 +133,7 @@ def _scan(args, since):
 def read(sources=None, level="info", lines=300, find="", needed=()):
     """The last `lines` entries at `level` or worse from the given sources, oldest first.
 
-    0.8.1: "peers" {"lines", "since", "more"}: how many lines of a torrent's silent addresses were left out, and since
+    0.8.5: "peers" {"lines", "since", "more"}: how many lines of a torrent's silent addresses were left out, and since
     when; "more": those were counted only in the last part of that time. At 50 a second they were all there was to read:
     a server that failed two minutes ago was in no list. Never left out: at the level «Всё и отладка», with the address
     `find`, of the addresses `needed` (those the journal of «Трафик» has kept)."""
@@ -147,7 +147,7 @@ def read(sources=None, level="info", lines=300, find="", needed=()):
     for s in sources:
         args += ["-u", SOURCES[s]]
     try:
-        # 0.8.1: --reverse: of the lines since a moment journalctl of Debian 11 gives the first ones, not the last
+        # 0.8.5: --reverse: of the lines since a moment journalctl of Debian 11 gives the first ones, not the last
         p, got, entries = _scan(args + (["--reverse", "--since", "@%d" % int(since)] if since else []), since)
     except Exception as exc:  # no journalctl here, or it hung
         out["error"] = tr("journalctl недоступен: %s") % exc
@@ -167,7 +167,7 @@ def read(sources=None, level="info", lines=300, find="", needed=()):
     entries = shown(e for e in entries if id(e) not in peers)
     start = max(since or 0, last - PEER_WINDOW)
     if got >= SCAN_LINES and left and len(left) + below > got // 2 and len(entries) < lines and start < first:
-        # 0.8.1: they filled the scan, with what the core says of them below that level: once more past them, to where the
+        # 0.8.5: they filled the scan, with what the core says of them below that level: once more past them, to where the
         # journal of «Трафик» looks back. No alternatives beside the «^»: tried at every letter of a line, 280 addresses
         # took journalctl more than its 15 seconds
         pattern = r"^(?![+-]\d{4} [\d-]+ [\d:.]+ (?:\x1b\[[\d;]*m)*(?:%s)\b)(?!%s.*%s%s)" % (
@@ -175,7 +175,7 @@ def read(sources=None, level="info", lines=300, find="", needed=()):
             "(?!connection to (?:%s) )" % "|".join(map(re.escape, needed)) if needed else "", History.PEER_LINE)
         try:
             p, got, older = _scan(args + ["--reverse", "--since", "@%d" % start, "--until", "@%d" % (first + 1), "--case-sensitive=yes", "--grep", pattern], start)
-            # 0.8.1: 1 without a word (core.run has both outputs in one): nothing found. A damaged file is named and passed by
+            # 0.8.5: 1 without a word (core.run has both outputs in one): nothing found. A damaged file is named and passed by
             if p.returncode == 0 or not re.sub(r".*\bfile\b.*", "", p.stdout).strip():
                 back = older[0]["ts"] if older and got >= SCAN_LINES else start
                 entries = shown(e for e in older if e["ts"] < first) + entries

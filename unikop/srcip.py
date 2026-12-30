@@ -47,7 +47,7 @@ def entry_interfaces(ports=None):
 
 
 def client_ports(ports):
-    """0.8.1: {entry port: the UDP port UniFi's VPN Client listens on}, for generator.generate_all. Read when a
+    """0.8.5: {entry port: the UDP port UniFi's VPN Client listens on}, for generator.generate_all. Read when a
     config is built and before the core starts; without `wg`, or with two clients at one entry, that entry is left out."""
     out = {}
     try:
@@ -98,7 +98,7 @@ _known = (None, frozenset())  # run/lan-reached.json: which file it was, and the
 
 
 def _reached(found=()):
-    """0.8.1: {address} of the devices something in the tunnel has ever got an answer from, `found` among them: written
+    """0.8.5: {address} of the devices something in the tunnel has ever got an answer from, `found` among them: written
     down as it happens (History.record_traffic, tick), because the history keeps 6 hours, and a name instead of the
     IP. Two processes write here, and mostly there is nothing new: one stat then."""
     global _known
@@ -140,13 +140,13 @@ def note_reached(conns):
 
 
 def listed_devices(conns=None):
-    """0.8.1: the devices' addresses for the entry's own list (see "address" in generator.generate_all), with
+    """0.8.5: the devices' addresses for the entry's own list (see "address" in generator.generate_all), with
     «Сохранять IP устройств» on: the ones seen as sources in the tunnel. Of too many, the ones with open connections
     now, then by their last traffic.
 
     The price: a connection through the tunnel TO a listed address is refused, the core takes it for one to itself.
     So never a device that something in the tunnel has connected to, nor the gateway. Read when a config is built
-    anyway: a device that comes later is as slow beside a torrent as before 0.8.1, until the next build."""
+    anyway: a device that comes later is as slow beside a torrent as before 0.8.5, until the next build."""
     try:
         rows = [line.split() for line in (run("ip", "-4", "-o", "addr", "show").stdout or "").splitlines()]
     except core.UnikopError:
@@ -174,7 +174,7 @@ RELIST_AFTER = 600
 
 
 def tick(now=None):
-    """The timer's part, 0.8.1: the devices reached meanwhile, also while the panel's process is not there; and the list
+    """The timer's part, 0.8.5: the devices reached meanwhile, also while the panel's process is not there; and the list
     of devices once more after «Сохранять IP устройств» was turned on."""
     conns = _open()
     note_reached(conns)
@@ -254,7 +254,7 @@ def _call_back(entries):
 
 
 def before_start():
-    """0.8.1: before the core starts (cmd_guard): run/config.json gets the port UniFi's client has now. UniFi makes its
+    """0.8.5: before the core starts (cmd_guard): run/config.json gets the port UniFi's client has now. UniFi makes its
     VPN Client anew with another one, and the core greeted the old one: 15 s without internet at every restart, until
     the next build."""
     from .generator import NS_CORES, NS_IP, greeting
@@ -264,7 +264,7 @@ def before_start():
     ns = sb["experimental"]["clash_api"]["external_controller"].startswith(NS_IP + ":")
     # a server of a section named «in-…» has no port
     entries = {e["listen_port"]: e for e in sb["endpoints"] if str(e["tag"]).startswith("in-") and "listen_port" in e}
-    # 0.8.1: whether the core before this one was on the gateway. applied.json does not know of one that passed its check
+    # 0.8.5: whether the core before this one was on the gateway. applied.json does not know of one that passed its check
     # and died at the start: UniFi's client had gone after its greeting, and stayed without internet for good. By the core
     # that starts, not by its config: the way back of a failed switch first tries the old config with the wrong core
     mark = os.path.join(core.P.run, "gateway-core")

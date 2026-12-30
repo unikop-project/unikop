@@ -26,7 +26,7 @@ HIDDEN = "<hidden>"
 SECRET_KEYS = {"uuid", "password", "private_key", "pre_shared_key", "psk", "secret", "short_id", "auth",
                "auth_str", "token", "hwid", "public_key", "peer_public_key", "reserved", "obfs_password",
                "username", "certificate", "certificate_path", "key_path",
-               # 0.8.1: VLESS Encryption; SSH; the client's certificate of TLS; Hysteria v1's password (a string,
+               # 0.8.5: VLESS Encryption; SSH; the client's certificate of TLS; Hysteria v1's password (a string,
                # Hysteria 2 has a dictionary there, whose own fields are looked at)
                "encryption", "user", "private_key_passphrase", "host_key", "client_key", "client_certificate", "obfs"}
 # public resolvers say which DNS is used, not who the user is
@@ -88,7 +88,7 @@ def mask_url(url):
     m = URL_RE.match(str(url or "").strip())
     if not m:
         return HIDDEN if url else url
-    # 0.8.1: without the login: https://name:password@host
+    # 0.8.5: without the login: https://name:password@host
     return "%s://%s%s" % (m.group(1), m.group(2).rpartition("@")[2], "/…" if m.group(3) else "")
 
 
@@ -108,7 +108,7 @@ def tree(value, key=None):
     """A JSON value (sing-box config, a raw outbound, a patch) with secret fields hidden."""
     k = str(key or "").lower()
     if isinstance(value, dict):
-        if k == "headers":  # 0.8.1: Authorization, Cookie and whatever a provider calls its own
+        if k == "headers":  # 0.8.5: Authorization, Cookie and whatever a provider calls its own
             return {kk: tree(vv, kk) if str(kk).lower() == "host" else HIDDEN for kk, vv in value.items()}
         return {kk: tree(vv, kk) for kk, vv in value.items()}
     if isinstance(value, list):
@@ -479,7 +479,7 @@ def logs_text(masks=None, needed=()):
     rows = ["%s [%s] %s: %s" % (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(e["ts"])), e["source"], e["level"], e["text"])
             for e in r.get("entries") or []]
     p = r.get("peers")
-    if p:  # 0.8.1: said, or a reader takes the log for whole
+    if p:  # 0.8.5: said, or a reader takes the log for whole
         rows.insert(0, tr("(не вошли строки о попытках торрентов, на которые никто не ответил: %s, с %s)") % (
             (tr("не меньше %d") if p["more"] else "%d") % p["lines"], time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(p["since"]))))
     if r.get("error"):

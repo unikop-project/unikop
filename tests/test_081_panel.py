@@ -1,4 +1,4 @@
-"""0.8.1: what the panel's sources promise and a browser is not needed to check (the rest: tests/e2e/v081_panel.js)."""
+"""0.8.5: what the panel's sources promise and a browser is not needed to check (the rest: tests/e2e/v081_panel.js)."""
 import glob
 import json
 import os

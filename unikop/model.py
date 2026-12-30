@@ -21,6 +21,7 @@ config's own "servers" list and the section points at the ones it uses.
                      "tolerance": 50, "idle_timeout": "30m", "interrupt": false},
         "fallback": {"enabled": false, "groups": [{"name": "…", "mode": "only|except|rest|direct",
                      "include": [], "include_regex": "", "exclude": [], "exclude_regex": "",
+                     "order": [],              # 0.8.5: servers tried first, by name (generator.group_order)
                      "urltest": false}]},
         "destinations": "example.com\\n.ru\\nfull:api.x.com\\nkeyword:google\\nregex:…\\n1.1.1.1\\n10.0.0.0/8",
         "lists": ["ru_blocked_all"],           # catalog.py: forkop, itdog:…, rf:…
@@ -422,7 +423,7 @@ def move_servers_to_list(cfg):
             filters = [(s.get("urltest") or {}).get("filter")] + list((s.get("fallback") or {}).get("groups") or [])
             for f in filters:
                 if isinstance(f, dict):
-                    for key in ("include", "exclude"):
+                    for key in ("include", "exclude", "order"):
                         if isinstance(f.get(key), list):
                             f[key] = [renamed.get(x, x) for x in f[key]]
     return cfg
@@ -611,6 +612,9 @@ def normalize(cfg):
             if g.get("mode", "only") not in FALLBACK_MODES:
                 raise ModelError(tr("Fallback секции %r: режим группы %r") % (name, g.get("mode")))
             _check_filter(dict(g, mode="only" if g.get("mode") == "only" else "except"), tr("Fallback секции %r") % name)
+            if g.get("order"):  # 0.8.5
+                _expect(g["order"], list, tr("Fallback секции %r: группа") % name + ", order")
+                g["order"] = [str(x) for x in g["order"]]
         parse_destinations(s.get("destinations", ""), tr("секция %r, «Домены и IP-адреса»") % name)
         lists = s.setdefault("lists", [])
         _expect(lists, list, tr("секция %r: lists") % name)

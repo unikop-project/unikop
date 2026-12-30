@@ -73,9 +73,12 @@ def groups():
         def delay(t):
             hist = (proxies.get(t) or {}).get("history") or []
             return hist[-1].get("delay") or None if hist else None
+        steps = p.get("all") or []
+        # 0.8.5: «самый быстрый» of a group is no server: it was counted with those after it, «Отвечают 6 из 7» of six
+        members = [t for t in steps if (proxies.get(t) or {}).get("type") != "URLTest" or not set(proxies[t].get("all") or []) <= set(steps)]
         out.append({"tag": tag, "name": notify._section_of(tag, sections), "now": now, "delay": delay(now),
-                    "pick": p.get("type") == "Selector" and tag.startswith("s:") and len(p.get("all") or []) > 1,
-                    "members": [(t, delay(t)) for t in p.get("all") or []]})
+                    "pick": p.get("type") == "Selector" and tag.startswith("s:") and len(members) > 1,
+                    "members": [(t, delay(t)) for t in members]})
     return sorted(out, key=lambda g: (order.get(g["name"], 99), g["tag"]))
 
 

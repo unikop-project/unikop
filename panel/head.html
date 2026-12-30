@@ -187,7 +187,7 @@ span.order{display:inline-flex;gap:2px}
 .row-link{border:0;background:none;padding:2px 0;min-width:24px;margin:0;color:inherit;text-align:left;cursor:pointer;border-radius:var(--r-xs)}
 .row-link:hover,tr.clickable:hover .row-link{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
 .long-name{overflow-wrap:anywhere}
-/* 0.8.1: position: a heading for screen readers alone (absolute) stood outside the box that scrolls and made the page wider */
+/* 0.8.5: position: a heading for screen readers alone (absolute) stood outside the box that scrolls and made the page wider */
 .table-wrap{position:relative;overflow-x:auto;overscroll-behavior-x:contain}
 .show-sm{display:none}.show-sm-inline{display:none}
 @media (max-width:600px){.hide-sm-inline{display:none}.show-sm-inline{display:inline}.sec-table:not(.selecting) .tick,.sec-table:not(.ordering) .order,.sec-table.filtered .order{display:none}.sec-table td.idx{padding-left:14px}.sec-table.ordering .order button{min-width:44px;min-height:44px}.sec-table.ordering:not(.filtered) td.actions,.sec-table.ordering:not(.filtered) thead th:last-child{display:none}}
@@ -419,6 +419,17 @@ body.drawer-open .toasts{bottom:84px}
 /* phone: the buttons go under the text, so the name, formats and address keep the row's width */
 @media (max-width:600px){.list .item:has(>.grow+.toolbar){flex-wrap:wrap}.list .item>.grow:has(+.toolbar){flex-basis:calc(100% - 64px)}.list .item>.order+.grow:has(+.toolbar){flex-basis:calc(100% - 92px)}.list .item>.grow+.toolbar{margin-left:auto}}
 .list .empty{padding:16px}
+/* 0.8.5: the cut of a long line above is for the lines of a server: in a group of «По приоритету» it cut the button
+   «Выбрать из серверов» off the form, whole */
+.list .item.align-top .grow div{overflow:visible;white-space:normal}
+@media (max-width:600px){.list .item.align-top{flex-wrap:wrap}.list .item.align-top>.grow{order:1;flex-basis:100%}.list .item.align-top>.btn{margin-left:auto}}
+/* the servers of such a group, step by step */
+.srv-order-box .hint{margin:0 0 8px}.srv-order-box .hint.warn{color:var(--text)}.srv-order-box>.btn{margin:0 0 10px}
+.srv-order{list-style:none;margin:0 0 10px;padding:0;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface)}
+.srv-order li{display:flex;align-items:center;gap:8px;min-height:32px;padding:2px 6px 2px 10px;border-bottom:1px solid var(--border)}
+.srv-order li:last-child{border-bottom:0}
+.srv-order .n{flex:none;min-width:1.6em;color:var(--faint);font-size:var(--fs-s);font-variant-numeric:tabular-nums}
+.srv-order .nm{flex:1;min-width:0;overflow-wrap:anywhere}
 .box{border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px;background:var(--surface-2)}
 .lists{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}
 .lists-h{grid-column:1/-1;font-size:var(--fs-s);color:var(--faint);margin:10px 0 0}
@@ -466,6 +477,7 @@ code{font-family:var(--mono);font-size:var(--fs-mono);background:var(--surface-2
 .groups-rt .grp + .grp{border-top:1px solid var(--border)}
 .groups-rt .grp-pick select{width:100%;max-width:320px}
 .groups-rt .grp-lbl{display:none}
+.groups-rt .grp-name .chip{white-space:normal;overflow-wrap:anywhere;max-width:100%}
 .groups-rt .grp-act{justify-content:flex-end;flex-wrap:wrap}
 .groups-rt .grp-row>*{min-width:0}
 .groups-rt .grp-grid{padding:0 16px 14px}
@@ -520,7 +532,7 @@ body.embed .nav hr{display:none}
 body.embed .nav .nav-i{white-space:nowrap;width:auto;gap:6px}
 body.embed .top{position:static;background:transparent;padding:6px 0 6px 12px;border:0;border-bottom:1px solid var(--border);justify-content:flex-end;grid-column:2;grid-row:1}
 body.embed .main{display:contents}body.embed .side{grid-column:1;grid-row:1}body.embed .content{grid-column:1/-1;grid-row:2}
-/* 0.8.1: out of sight, not display:none: the focus goes to the heading when a page opens, and fell to the document */
+/* 0.8.5: out of sight, not display:none: the focus goes to the heading when a page opens, and fell to the document */
 body.embed .top h1{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 body.embed .content{padding:16px 0 40px;max-width:none}
 body.embed .app{padding:0 16px}
@@ -590,7 +602,7 @@ details.view-pop>summary::after{content:"";width:12px;height:12px;background:cur
 details.view-pop[open]>summary::after{transform:rotate(-90deg)}
 .view-pop-body{position:absolute;left:0;top:calc(100% + 6px);z-index:8;display:grid;gap:12px;padding:12px;min-width:260px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
 .view-pop-body .inline-field{display:grid;gap:6px}
-/* 0.8.1: on a phone the box opened from the middle of the row past the right edge: it is as wide as the row */
+/* 0.8.5: on a phone the box opened from the middle of the row past the right edge: it is as wide as the row */
 @media (max-width:600px){.conn-bar{position:relative}details.view-pop{position:static}.view-pop-body{left:12px;right:12px;min-width:0}}
 .fail-line{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;margin:0 0 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--warn-soft);color:var(--text);text-align:left;font:inherit;cursor:pointer;min-height:48px}
 .fail-line.sev-high{background:var(--red-soft)}
@@ -847,7 +859,7 @@ kbd{opacity:1}.btn.primary kbd{border-color:rgba(255,255,255,.55)}
 .seg button[aria-pressed=true] .count:not(.bad){color:var(--muted)}
 /* what is broken now */
 .fail-ok{display:flex;align-items:center;gap:2px;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);margin-bottom:18px;font-size:var(--fs-m)}
-/* 0.8.1: a torrent's unanswered attempts: under the failures and in no count */
+/* 0.8.5: a torrent's unanswered attempts: under the failures and in no count */
 .fail-peers{margin:-8px 14px 18px;font-size:var(--fs-m);line-height:1.5}.fail-peers b{color:var(--text);font-weight:600}
 .problems{list-style:none;margin:0;padding:0}
 .problem{display:flex;gap:14px;align-items:flex-start;padding:12px 18px;border-top:1px solid var(--border);background:var(--warn-soft)}
@@ -944,7 +956,7 @@ table.connlog col.c-route{width:22%}
   .seg.small.states .count{margin-left:0}
   .conn-bar.collapsed>.states{display:grid}
   .mon-switch{flex-wrap:nowrap}.mon-switch .seg{flex:1 1 auto;min-width:0}.mon-switch>.btn{flex:none}.mon-switch>.btn .pause-l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-  /* 0.8.1: with errors in it «Соединения» stood out of the switch, its end under «Пауза»: the count goes to a second line, whole */
+  /* 0.8.5: with errors in it «Соединения» stood out of the switch, its end under «Пауза»: the count goes to a second line, whole */
   .mon-switch .seg button{flex:1 1 auto;padding-left:10px;padding-right:10px;white-space:normal;line-height:1.25}.mon-switch .count{display:inline-block;white-space:nowrap}
   .mon-tools{width:100%}.mon-tools input[type=search]{flex:1 1 160px;min-width:140px}
   /* Segments of three keep each label on one line; four go two by two. */
@@ -955,7 +967,7 @@ table.connlog col.c-route{width:22%}
   .drawer .seg:has(>button:nth-child(4)):not(.states){grid-auto-flow:row;grid-template-columns:1fr 1fr}
   .chips-row{padding:10px 12px 0}
   .problem{flex-direction:column;gap:8px;padding:12px 14px}
-  .problem .toolbar{flex-wrap:wrap}  /* 0.8.1: four Russian buttons made the page 430 px wide */
+  .problem .toolbar{flex-wrap:wrap}  /* 0.8.5: four Russian buttons made the page 430 px wide */
   table.connlog:not(.grouped) tr.err-row,table.connlog:not(.grouped) tr.err-row.warnlvl{background:var(--warn-soft);border-bottom:0;padding-bottom:4px}
   table.connlog:not(.grouped) tr.err-row.sev-high,table.connlog:not(.grouped) tr.err-diag.sev-high{background:var(--red-soft)}
   table.connlog:not(.grouped) tr.err-diag{display:block;padding:0 14px 12px;background:var(--warn-soft)}
@@ -971,7 +983,7 @@ table.devices td.num{white-space:nowrap}
   table.devices .err-badge{display:flex;width:fit-content}
   table.devices .err-badge,table.devices .idle-since{margin-right:-150px}
 }
-/* 0.8.1: phones of 360 and 375 px: the last column went past the edge */
+/* 0.8.5: phones of 360 and 375 px: the last column went past the edge */
 @media (max-width:389px){
   :is(table.devices,table.servers,table.events) :is(td,th){padding-right:8px}
   :is(table.devices,table.servers,table.events) :is(td,th)+:is(td,th){padding-left:8px}

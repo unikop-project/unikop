@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/unikop-project/unikop/actions/workflows/ci.yml/badge.svg)](https://github.com/unikop-project/unikop/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/unikop-project/unikop?include_prereleases&label=version)](https://github.com/unikop-project/unikop/releases) [![License](https://img.shields.io/badge/license-GPL--2.0-blue)](LICENSE)
 
-> The current version is `0.8.0`. The installed one is shown at the bottom of every panel page and in Settings → System → "About".
+> The current version is `0.8.5`. The installed one is shown at the bottom of every panel page and in Settings → System → "About".
 >
 > **Tested on:** UDM SE (UniFi OS 6.1.7) · UniFi Network 11.1.61.
 >
@@ -37,7 +37,7 @@ device ─▶ Policy Engine (UniFi) ─▶ WireGuard VPN Client "main"
 
 A **section** is a rule with an action:
 
-- **Via server**: traffic goes through the section's servers: links (VLESS + REALITY, VMess, Trojan, Shadowsocks/SS2022, Hysteria2, TUIC; VLESS over xhttp/splithttp too; the list of formats is in [Connection formats](#connection-formats)), WireGuard and AmneziaWG configs, subscriptions, or a raw sing-box outbound. With several servers, **URLTest** picks the fastest, **Fallback** keeps traffic on the first working group by priority (only selected / all except / the rest / direct), otherwise the server is chosen manually on "Overview".
+- **Via server**: traffic goes through the section's servers: links (VLESS + REALITY, VMess, Trojan, Shadowsocks/SS2022, Hysteria2, TUIC; VLESS over xhttp/splithttp too; the list of formats is in [Connection formats](#connection-formats)), WireGuard and AmneziaWG configs, subscriptions, or a raw sing-box outbound. With several servers, **URLTest** picks the fastest, **Fallback** keeps traffic on the first server that answers, in the order you set, otherwise the server is chosen manually on "Overview".
 - **Direct**: bypasses the proxy. A DPI bypass can be turned on: the start of a TLS connection is split (into TLS records or TCP segments), and some sites the provider's filter cuts open without a VPN.
 - **Block**: connections are dropped.
 
@@ -70,8 +70,8 @@ Domains are recognized from the connections themselves (TLS SNI, HTTP Host, QUIC
 When a section has several servers, the server for a connection is chosen in one of three ways.
 
 - **Manual** (the default). The first server in the list works. Another one is chosen on "Overview" in the "Server choice" card or right in the section editor, while the service runs.
-- **Fastest (URLTest)**. Every "Check every" (3 min by default) sing-box opens the "Test URL" through each server and takes the fastest one that answered. "Switch if faster by" (50 ms by default) keeps it from hopping between nearly equal servers. "Sleep without traffic after" (30 min by default): if nobody uses the section, checks stop until the next connection. "Which servers take part" narrows the choice by names or a regular expression.
-- **By priority (Fallback)**. Servers are split into groups in order. While the first group has a working server, traffic goes through it, otherwise through the next one. Checked every 30 s. A group takes servers as "Only selected" (by names or a regular expression), "All except", "The rest" (everything the groups above did not take) or "Direct" (the last step: bypass the proxy). The "Fastest within the group" flag picks inside a group by the section's URLTest.
+- **Fastest (URLTest)**. Every "Check every" (3 min by default) sing-box opens the "Test URL" through each server and takes the fastest one that answered. "Speed margin" (50 ms by default) keeps it from hopping between nearly equal servers. "Pause checks with no traffic after" (30 min by default): if nobody uses the section, checks stop until the next connection. "Servers to use" narrows the choice by names or a regular expression.
+- **By priority (Fallback)**. The servers stand in order, top to bottom: the first one that answers is used. When one above answers again, the section goes back to it. Checked every 30 s. The order is set in the section editor: a list of all servers, those of a subscription too, with the arrows "Up", "Down" and "Make first". New servers of a subscription come after those you have placed. Servers can be split into groups: "Only selected" (by names, in the order they are written, or by a regular expression), "All except", "Remaining" (everything the groups above did not take) or "Direct" (the last step: bypass the proxy). The "Fastest within the group" switch picks the fastest server of that group; the next group is used only when nobody in this one answers. How often to check and by what margin to switch is set once per section.
 
 Server names are the ones seen after the subscription's prefix, suffix, renaming and filter. The "Choose from servers" button shows exactly those.
 
@@ -94,7 +94,7 @@ So that a torrent does not slow down the rest of the traffic, the core gets, wit
 
 Devices that were already reached through the tunnel are left out of the list. Every 10 seconds unikop looks at the open connections and remembers for good the address of a device that answered (`run/lan-reached.json`), even if it was opened by name. If that address now belongs to another device, delete the file: the record starts anew. There are two cases it may not know of:
 
-- connections made before the update to 0.8.1: only the ones made by IP address in the last 6 hours are known;
+- connections made before the update to 0.8.5: only the ones made by IP address in the last 6 hours are known;
 - connections shorter than 10 seconds.
 
 If a device has become unreachable through the tunnel: turn the setting off and apply, open the device through the tunnel and, without closing it, turn the setting on and apply again. unikop will remember it from then on.
@@ -104,8 +104,8 @@ If a device has become unreachable through the tunnel: turn the setting off and 
 The check runs on the gateway, installs nothing and changes no system files:
 
 ```sh
-cd /tmp && curl -fsSLO https://github.com/unikop-project/unikop/releases/download/v0.8.0/unikop-0.8.0.tar.gz
-tar -xzf unikop-0.8.0.tar.gz && python3 unikop/tools/preflight.py
+cd /tmp && curl -fsSLO https://github.com/unikop-project/unikop/releases/download/v0.8.5/unikop-0.8.5.tar.gz
+tar -xzf unikop-0.8.5.tar.gz && python3 unikop/tools/preflight.py
 ```
 
 What it does:
@@ -122,7 +122,7 @@ It ends with a summary. On errors the script exits with code 1. The temporary fo
 On the gateway over SSH, as root, run the installer from a [release](https://github.com/unikop-project/unikop/releases):
 
 ```sh
-curl -fsSL https://github.com/unikop-project/unikop/releases/download/v0.8.0/install.sh | UNIKOP_LANG=en sh
+curl -fsSL https://github.com/unikop-project/unikop/releases/download/v0.8.5/install.sh | UNIKOP_LANG=en sh
 ```
 
 A release's `install.sh` knows its version and the archive's SHA-256: it downloads that release's `unikop-<version>.tar.gz` and checks the hash. Everything goes into `/data/unikop`. The core (sing-box-extended 1.14.10-extended-2.7.6) is downloaded from its author's GitHub and verified by SHA-256 as well (`unikop core ensure`). If the gateway already uses another core, an update keeps it.
@@ -130,7 +130,7 @@ A release's `install.sh` knows its version and the archive's SHA-256: it downloa
 **If GitHub is unreachable or very slow from the router**, use a mirror and/or an HTTP proxy:
 
 ```sh
-curl -fsSL https://gh-proxy.com/https://github.com/unikop-project/unikop/releases/download/v0.8.0/install.sh | UNIKOP_LANG=en sh -s -- --mirror https://gh-proxy.com/
+curl -fsSL https://gh-proxy.com/https://github.com/unikop-project/unikop/releases/download/v0.8.5/install.sh | UNIKOP_LANG=en sh -s -- --mirror https://gh-proxy.com/
 ```
 
 The mirror is used only when GitHub does not give a file, and only for files whose SHA-256 is known beforehand: the release archive (its hash is written into `install.sh`) and the core (its hash is in unikop's code). `--proxy http://host:port` is for every request to GitHub. Both are kept for updates from the panel (Settings → System → "If GitHub is unreachable", or `unikop source`). An `install.sh` downloaded through a mirror cannot be checked itself — use a mirror you trust.
@@ -139,8 +139,8 @@ The mirror is used only when GitHub does not give a file, and only for files who
 
 **Updating from the panel**: Settings → "unikop updates":
 
-- **Update channel**: "Releases (main)" — published releases, checked with SHA-256 (the default); "Beta (dev)" — the newest commit of the `dev` branch, i.e. everything done but not yet released. A dev build shows as `0.8.0 · dev 1a2b3c4` and is offered while the router has a different commit. To go back to releases, switch the channel back: the panel offers "Switch to release …".
-- **Check for updates**: the router asks GitHub for releases itself (and once a day from the maintenance timer); a new version shows in the card and at the bottom of every page ("available: 0.8.0") with "What's new" from the CHANGELOG. Betas are offered only while a beta is installed.
+- **Update channel**: "Releases (main)" — published releases, checked with SHA-256 (the default); "Beta (dev)" — the newest commit of the `dev` branch, i.e. everything done but not yet released. A dev build shows as `0.8.5 · dev 1a2b3c4` and is offered while the router has a different commit. To go back to releases, switch the channel back: the panel offers "Switch to release …".
+- **Check for updates**: the router asks GitHub for releases itself (and once a day from the maintenance timer); a new version shows in the card and at the bottom of every page ("available: 0.8.5") with "What's new" from the CHANGELOG. Betas are offered only while a beta is installed.
 - **Update to …**: the router downloads the release archive, checks its SHA-256 against the release's `SHA256SUMS` and runs the same `install.sh` as a unit of its own (`unikop-update`), since the installer restarts the panel API. The panel shows the progress and reloads itself on the new version.
 - **Install from a file…**: a release archive (`.tar.gz`) or a test build (`.zip`) straight from the browser, no scp. The panel shows the version in the file before installing.
 - **Going back**: the previous version stays in `/data/unikop/app.prev`. If an install fails after the new code was put in place, the previous one comes back by itself. "Go back" in the card switches to the previous version and back.
@@ -354,7 +354,7 @@ The `unikop-maint` timer checks the outbounds every 30 seconds and switches them
 
 | What happened | What follows |
 |---|---|
-| A section's server doesn't respond | Before leaving a server, unikop asks it three more times within a few seconds: on a poor connection single checks get lost while the server works. Then Fallback moves to the next working group at once, and to the "Direct" step after two failed checks in a row. If nothing responds, after two failed checks in a row (every 30 s) the section's traffic goes direct, and back after three good ones. Checks use the "Latency test URL" from the settings, or, for a "Fastest" section with its own test URL, that one. If the URL from the settings does not open directly either (blocked, mistyped, or the DNS server of the settings is down), the servers that did not respond are checked by the addresses `1.1.1.1`, `8.8.8.8` and `9.9.9.9`. This does not cover a section's own test URL: if it is mistyped, the section goes direct. Servers given by name also stop responding when the DNS server of the settings is down: such a section goes direct too. The panel shows a warning. "Block" in the settings drops such traffic instead. |
+| A section's server doesn't respond | Before leaving a server, unikop asks it three more times within a few seconds: on a poor connection single checks get lost while the server works. Then Fallback moves to the next server that answers at once, and to the "Direct" step after two failed checks in a row. If nothing responds, after two failed checks in a row (every 30 s) the section's traffic goes direct, and back after three good ones. Checks use the "Latency test URL" from the settings, or, for a "Fastest" section with its own test URL, that one; in "By priority" the servers of such a section are checked by it when none of them responds by the common one. If the URL from the settings does not open directly either (blocked, mistyped, or the DNS server of the settings is down), the servers that did not respond are checked by the addresses `1.1.1.1`, `8.8.8.8` and `9.9.9.9`. This does not cover the own test URL of a "Fastest" section: if it is mistyped, the section goes direct. Servers given by name also stop responding when the DNS server of the settings is down: such a section goes direct too. The panel shows a warning. "Block" in the settings drops such traffic instead. |
 | The whole internet is gone | If neither the servers nor the direct path respond and the router itself cannot reach the internet, nothing switches and nothing counts as a failure: sections stay on their servers, devices on their DNS, and everything works as soon as the internet is back. To tell this from a DNS failure, at such a moment the router itself contacts the "Latency test URL" and `1.1.1.1`, `8.8.8.8`, `77.88.8.8`. |
 | Reboot without internet | The core starts: rule sets are kept as local files (the official sing-box 1.13 doesn't start if a remote rule set was never downloaded). A rule set that wasn't downloaded is skipped; the section works on its other conditions. A list downloaded once stays as it was when an update fails. The exception is sections that must not let traffic past: "Block" and "Via server" with "On failure: block". If you gave them a list and it didn't download, the apply is cancelled and the previous configuration stays. On the first start such a section does not work yet, and the panel says so plainly; it doesn't hold up other changes and starts working once the list downloads. |
 | A rule set or subscription didn't download | The previous copy stays, also after a download that broke off half-way. "Apply" and "Update now" wait for downloads for a minute at most. If a big list doesn't make it: one that is already added is updated by `unikop apply --refresh` over SSH; a new one for a "Block" section goes into a "Direct" section first, the router downloads it by itself within a couple of minutes, then change the section's action. |

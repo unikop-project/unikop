@@ -1,4 +1,4 @@
-// 0.8.1: «Логи» beside a torrent: what the router left out is one calm row over the list, with an honest number; an
+// 0.8.5: «Логи» beside a torrent: what the router left out is one calm row over the list, with an honest number; an
 // address that is searched for is asked of the router; the saved file says it too.
 //   python3 tests/dev_server.py 9020 &  node tests/e2e/v081_logs.js http://127.0.0.1:9020/
 const fs = require("fs");

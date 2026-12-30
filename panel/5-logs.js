@@ -11,7 +11,7 @@ if (!S.logs) S.logs = { data: null, source: "", level: "info", q: "", paused: fa
 // 0.5.0: only the last request asked counts: a slow answer for «sing-box» arrived after «Панель» was
 // picked and its records stood under the other service's name until the next refresh.
 let logsSeq = 0, logsPending = 0, logsFindTimer = 0;
-// 0.8.1: the router leaves out the lines of a torrent's silent addresses, but for the one asked for: 203.0.113 or more of it
+// 0.8.5: the router leaves out the lines of a torrent's silent addresses, but for the one asked for: 203.0.113 or more of it
 const logsFind = () => (/^\d+\.\d+\.[\d.:]*$/.exec(S.logs.q.trim()) || [""])[0];
 async function loadLogs() {
   const L = S.logs, seq = ++logsSeq, find = L.find = logsFind();
@@ -79,7 +79,7 @@ function logItems(rows, kept) {
     return li;
   });
 }
-// 0.8.1: a torrent's attempts that nobody answers, up to 50 lines a second: they were the whole list, whatever had failed
+// 0.8.5: a torrent's attempts that nobody answers, up to 50 lines a second: they were the whole list, whatever had failed
 function logPeers() {
   const p = S.logs.data && !S.logs.data.error && S.logs.data.peers;
   if (!p) return "";
