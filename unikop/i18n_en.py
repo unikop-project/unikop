@@ -724,6 +724,9 @@ EN = {
     "Трафик снова идёт по секциям.": "Traffic follows the sections again.",
     "возвращать нечего: проверки после «Применить» нет": "nothing to roll back: there is no check after \"Apply\"",
     "минуты: нужно число": "minutes: a number is needed",
+    "предупреждение: порт VPN Client не обновлён: %s": "warning: the VPN Client's port was not updated: %s",
+    "видны IP устройств — конфиг пересобран, чтобы торрент не замедлял остальных":
+        "device IPs are seen now — the config was rebuilt so that a torrent does not slow the others down",
     "на роутере нет программы conntrack": "the router has no conntrack program",
     "после «Применить» пропал интернет — вернул прежнюю конфигурацию": "the internet was lost after \"Apply\" — the previous configuration is back",
     "служба не работает: открытых соединений нет": "the service is not running: there are no open connections",

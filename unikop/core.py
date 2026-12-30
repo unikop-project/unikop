@@ -132,6 +132,19 @@ def locked():
             fcntl.flock(f, fcntl.LOCK_UN)
 
 
+@contextlib.contextmanager
+def run_lock():
+    """0.8.1: one process at a time reads a file of run/ and writes it back; held for that moment only. Not locked():
+    apply holds that for minutes, and while systemd runs ExecStartPre=guard. The folder itself is locked: a full disk
+    has no room for a lock file."""
+    fd = os.open(P.run, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
 def load_config():
     """The config as model v2: defaults filled in, a v1 file migrated (on disk at the next save)."""
     from .model import ModelError, normalize
@@ -1076,6 +1089,22 @@ def _run_mark():
             return hashlib.sha256(f.read()).hexdigest()[:16]
     except OSError:
         return None
+
+
+def rewrite_run_config(sb):
+    """0.8.1: the config that runs, with nothing new in it but the port of UniFi's client (srcip.before_start). What
+    knows it by its hash and by its time («Применено…») must not take it for another one."""
+    from . import bypass
+    times, was = os.stat(P.run_config), _run_mark()
+    write_atomic(P.run_config, json.dumps(sb, ensure_ascii=False, indent=2))
+    os.utime(P.run_config, ns=(times.st_atime_ns, times.st_mtime_ns))
+    for path in (subs_applied_path(), bypass.path()):
+        try:
+            noted = read_json(path)
+            if noted["run"] == was:
+                write_atomic(path, json.dumps(dict(noted, run=_run_mark()), ensure_ascii=False))
+        except (UnikopError, OSError, KeyError, TypeError):
+            pass  # the timer notes it anew
 
 
 def subs_applied():
@@ -2459,7 +2488,8 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
         except UnikopError as exc:
             warnings.append(tr("AmneziaWG/xhttp не запущены: %s") % exc)
         try:
-            os.replace(staged, P.run_config)
+            with run_lock():
+                os.replace(staged, P.run_config)
             guard()
             restart()
             restarts = service_restarts()  # for applycheck.begin: a crash from here on is this config's
@@ -2501,7 +2531,8 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
                     pass
                 log(tr("неудачный конфиг не сохранён: %s") % copy_exc)
             try:
-                os.replace(P.run_config + ".prev", P.run_config)  # a rename: needs no free space
+                with run_lock():
+                    os.replace(P.run_config + ".prev", P.run_config)  # a rename: needs no free space
             except OSError as back_exc:
                 raise UnikopError(tr("%s. Прежний конфиг вернуть не удалось: %s") % (exc, back_exc))
             if sidecar.touched():

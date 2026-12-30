@@ -860,6 +860,11 @@ def strip_notes(rules, meta):
     return rules
 
 
+def greeting(port, ns):
+    """0.8.1: in an entry's peer: where UniFi's client is, so that the core comes to it first. ns: the core is in the namespace."""
+    return {"address": NS_GATEWAY if ns else "127.0.0.1", "port": port, "persistent_keepalive_interval": WG_KEEPALIVE}
+
+
 def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path="cache.db", log_level=None,
                  rule_set_files=None, strict_lists=False, meta=None, now=None, without=(), listed=(), client_ports=None):
     """generate() plus the sidecar items: [(tag, "awg" | "link", endpoint | link)] in port order.
@@ -1165,8 +1170,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             # 0.8.1: a restarted core does not know where UniFi's client is, and the client goes on with the old
             # session until 15 s of silence: that long the devices had no internet. With its port the core
             # greets it first. A port that is wrong by then changes nothing: the client comes by itself, as before.
-            peer.update(address=NS_GATEWAY if core in NS_CORES else "127.0.0.1", port=client_ports[e["port"]],
-                        persistent_keepalive_interval=WG_KEEPALIVE)
+            peer.update(greeting(client_ports[e["port"]], core in NS_CORES))
         endpoints.append({
             "type": "wireguard", "tag": inbound_tag(e["id"]), "system": False, "mtu": mtu,
             # 0.8.1: the core looks the source of every packet up here, and one it does not find costs a walk

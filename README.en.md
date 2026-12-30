@@ -88,7 +88,16 @@ unikop srcip enable     # if the result is "sing-box sees device addresses"
 
 The same from the panel: "Check and turn on" (on the device-conditions warning, on the Overview and in the section editor) removes NAT for 20 seconds, looks at the addresses of new connections and turns the setting on only if they are device addresses; otherwise it puts things back and says why (`POST /api/srcip/check`).
 
-So that a torrent does not slow down the rest of the traffic, the core gets, with its config, the addresses of the devices that have already used the tunnel (up to 128, the latest). A new device joins the list at the next "Apply". A device on the list cannot be reached through the tunnel itself, for example from a phone over Teleport; devices that were already reached that way are left out of the list. If a device has become unreachable like this: turn the setting off and apply, open the device and, without closing it, turn the setting on and apply again.
+So that a torrent does not slow down the rest of the traffic, the core gets, with its config, the addresses of the devices that use the tunnel. There are at most 64 of them: first the ones with open connections now, then by the time they were last active. The list is short because the devices outside it pay for it: next to 64 addresses their uploads are about a fifth slower. A new device joins the list at the next "Apply". After the setting is turned on, unikop rebuilds the config once by itself, about 10 minutes after it first sees device addresses; the core restarts then.
+
+**A device on the list cannot be reached through the tunnel itself**, for example from a phone over Teleport: the core takes the address for its own and refuses. It answers ping by itself, even when the device is switched off. "Debug → Where will a site go?" with the device's address shows that it is the core that answers.
+
+Devices that were already reached through the tunnel are left out of the list. Every 10 seconds unikop looks at the open connections and remembers for good the address of a device that answered (`run/lan-reached.json`), even if it was opened by name. If that address now belongs to another device, delete the file: the record starts anew. There are two cases it may not know of:
+
+- connections made before the update to 0.8.1: only the ones made by IP address in the last 6 hours are known;
+- connections shorter than 10 seconds.
+
+If a device has become unreachable through the tunnel: turn the setting off and apply, open the device through the tunnel and, without closing it, turn the setting on and apply again. unikop will remember it from then on.
 
 ## Check before installing
 

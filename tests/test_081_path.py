@@ -2,9 +2,12 @@
 import json
 import os
 import re
+import subprocess
 import sys
+import threading
 import time
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -12,7 +15,8 @@ sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 from test_071_core import Router, config as router_config  # noqa: E402
-from unikop import core, srcip  # noqa: E402
+from unikop import bypass, cli, core, srcip  # noqa: E402
+from unikop.history import History  # noqa: E402
 from unikop.generator import GATEWAY_ONLY, ConfigError, client_conf, generate_all, validate_entries  # noqa: E402
 
 KEY = {"server_private": "x" * 43 + "=", "server_public": "z" * 43 + "=", "client_private": "w" * 43 + "=", "client_public": "y" * 43 + "="}
@@ -129,16 +133,19 @@ class Gateway(Router):
     def setUp(self):
         super().setUp()
         self.wg, self.addr = {"wgclt1": (51821, "40404")}, "1: lo    inet 127.0.0.1/8 scope host lo\n5: br0    inet 192.168.0.1/24 scope global br0\n"
-        self.conns = []
+        self.conns, self.peer_key = [], "key"
         self.patch((core, "run", self.run_), (core, "clash", lambda path, *a, **k: {"proxies": {}, "connections": self.conns}))
 
     def run_(self, *args, check=True, timeout=None):
         out = ""
         if args[:2] == ("wg", "show"):
             if args[2:] == ("all", "endpoints"):
-                out = "".join("%s\tkey\t127.0.0.1:%d\n" % (i, port) for i, (port, _) in self.wg.items())
+                out = "".join("%s\t%s\t127.0.0.1:%d\n" % (i, self.peer_key, port) for i, (port, _) in self.wg.items())
             elif args[3] == "listen-port":
                 out = self.wg[args[2]][1] + "\n"
+        elif args[:2] == ("wg", "set"):
+            self.assertEqual((args[3:6], args[6][:10]), (("peer", self.peer_key, "endpoint"), "127.0.0.1:"))
+            self.wg[args[2]] = (int(args[6][10:]), self.wg[args[2]][1])
         elif args[:2] == ("ip", "-4"):
             out = self.addr
         return mock.Mock(returncode=0, stdout=out)
@@ -150,8 +157,17 @@ class Gateway(Router):
         with open(os.path.join(core.P.run, "history.json"), "w", encoding="utf-8") as f:
             f.write(json.dumps(data) if raw is None else raw)
 
-    def conn(self, source, destination, down=9, kind="wireguard/in-main"):
-        self.conns.append({"upload": 9, "download": down, "metadata": {"type": kind, "sourceIP": source, "destinationIP": destination}})
+    def conn(self, source, destination, down=9, kind="wireguard/in-main", host=""):
+        self.conns.append({"id": str(len(self.conns)), "upload": 9, "download": down,
+                           "metadata": {"type": kind, "sourceIP": source, "destinationIP": destination, "host": host}})
+
+    def reached(self):
+        with open(os.path.join(core.P.run, "lan-reached.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def guard(self):
+        """ExecStartPre of the core's unit."""
+        cli.cmd_guard(SimpleNamespace(remove=False))
 
     def entry(self):
         return next(e for e in core.read_json(core.P.run_config)["endpoints"] if e["tag"] == "in-main")
@@ -198,6 +214,274 @@ class Gateway(Router):
         self.history({"192.168.0.42": (1, ["192.168.0.30"]), "192.168.0.30": (1, [])})
         with mock.patch.object(core, "write_atomic", mock.Mock(side_effect=OSError(28, "No space left on device"))):
             self.assertEqual(srcip.listed_devices(), ["192.168.0.42"])
+
+    def test_how_many(self):
+        # measured, an upload of a device that is not listed: 171 MB/s in 0.8.0, 138 with 64 of them, 113 with 128
+        self.history({"10.1.0.%d" % (i + 1): (i, []) for i in range(100)}, {"2026-12-01": {"192.168.0.9": 5}})
+        self.conn("10.2.0.1", "203.0.113.1")
+        self.assertEqual(srcip.listed_devices(), ["10.1.0.%d" % (i + 1) for i in range(63)] + ["10.2.0.1"])  # open now, then the latest
+
+    # ---- the devices opened through the tunnel, as it happens
+
+    def test_opened_by_name(self):
+        self.history({"192.168.0.42": (1, ["nas.example"]), "192.168.0.30": (1, [])})
+        panel = History(os.path.join(core.P.run, "history.json"))
+        self.conn("192.168.0.42", "192.168.0.30", host="nas.example")
+        panel.record_traffic(self.conns)
+        self.conns.clear()  # 7 hours later: nothing is open, and the history has only ever had the name
+        self.assertEqual(self.reached(), ["192.168.0.30"])
+        self.assertEqual(srcip.listed_devices(), ["192.168.0.42"])
+
+    def test_the_timer_writes_it_down_too(self):
+        self.save(router_config(settings={"preserve_source_ip": False}))  # also before the setting is on
+        self.conn("10.77.1.2", "192.168.0.30", host="nas.example")
+        self.maint()
+        self.assertEqual(self.reached(), ["192.168.0.30"])
+
+    def test_what_is_not_a_device_that_answered(self):
+        self.conn("192.168.0.42", "192.168.0.30", down=0)
+        self.conn("192.168.0.42", "192.168.0.31", kind="mixed/speed-in")
+        for other in ("203.0.113.1", "10.77.1.1", "172.217.0.1", "fd00::5", "", None):
+            self.conn("192.168.0.42", other)
+        self.conns += [{"id": "x", "download": 5}, {"id": "y", "download": 5, "metadata": None}]
+        self.assertEqual(srcip.note_reached(self.conns), set())
+        self.assertEqual(srcip.note_reached(None), set())
+
+    def test_an_update_keeps_what_the_history_still_knows(self):
+        self.history({"192.168.0.42": (1, ["192.168.0.30", "nas.example"]), "192.168.0.30": (1, [])})
+        self.maint()  # the first tick of the new version; «Применить» comes a day later
+        self.history({"192.168.0.42": (1, []), "192.168.0.30": (1, [])})
+        self.assertEqual(srcip.listed_devices(), ["192.168.0.42"])
+
+    def test_nothing_is_written_when_nothing_is_new(self):
+        for ip in ("192.168.0.30", "192.168.0.31"):
+            self.conn("192.168.0.42", ip)
+        srcip.note_reached(self.conns)
+        with mock.patch.object(core, "write_atomic", mock.Mock(side_effect=AssertionError)), \
+                mock.patch.object(core, "read_json", mock.Mock(side_effect=AssertionError)):
+            for _ in range(3):
+                self.assertEqual(srcip.note_reached(self.conns), {"192.168.0.30", "192.168.0.31"})
+
+    def test_the_file_is_damaged_or_gone(self):
+        path = os.path.join(core.P.run, "lan-reached.json")
+        self.history({"192.168.0.42": (1, ["192.168.0.30"])})
+        self.conn("192.168.0.42", "192.168.0.31")
+        for raw in (None, "", "{", "null", "{}", "[1, null]", '["192.168.0.30"'):
+            if raw is None:
+                srcip.note_reached(self.conns)
+                os.unlink(path)
+            else:
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(raw)
+            got = srcip.note_reached(self.conns)
+            self.assertIn("192.168.0.31", got, raw)
+            self.assertEqual(set(self.reached()), got, raw)
+            self.assertEqual("192.168.0.30" in got, raw not in ("{}", "[1, null]"), raw)
+
+    def test_no_more_than_so_many(self):
+        srcip._reached("10.%d.%d.1" % (i // 200, i % 200) for i in range(srcip.REACHED_MAX + 50))
+        srcip._reached(["192.168.0.30"])
+        self.assertEqual((len(self.reached()), self.reached()[-1]), (srcip.REACHED_MAX, "192.168.0.30"))
+
+    def test_two_processes(self):
+        code = ("import sys, time; sys.path.insert(0, %r)\nfrom unikop import core, srcip\ncore.set_root(%r)\n"
+                "print(flush=True); sys.stdin.readline()\n"
+                "for i in range(25): srcip._reached(['192.168.%%s.%%d' %% (sys.argv[1], i)])" % (os.path.dirname(HERE), core.P.root))
+        all_ = [subprocess.Popen([sys.executable, "-c", code, str(n)], stdin=subprocess.PIPE, stdout=subprocess.PIPE) for n in range(3)]
+        for p in all_:
+            p.stdout.readline()
+        for p in all_:
+            p.stdin.write(b"\n")
+            p.stdin.close()
+        for p in all_:
+            self.assertEqual(p.wait(), 0)
+            p.stdout.close()
+        self.assertEqual(set(self.reached()), {"192.168.%d.%d" % (n, i) for n in range(3) for i in range(25)})
+        self.assertEqual(srcip._reached(), set(self.reached()))
+
+    # ---- the setting has been turned on
+
+    def listed(self):
+        return self.entry()["address"][:-2]
+
+    def turn_on(self, seen=()):
+        self.save(router_config(settings={"preserve_source_ip": False}))
+        self.maint()
+        self.conns.clear()
+        for ip in seen:
+            self.conn(ip, "203.0.113.1")  # opened during «Проверить и включить»
+        self.save(router_config(settings={"preserve_source_ip": True}))
+        self.assertEqual(self.listed(), [ip + "/32" for ip in seen])
+        self.maint(30)  # nobody yet: UniFi's NAT holds the connections that were open
+        self.conn("192.168.0.42", "203.0.113.1")
+        self.conn("192.168.0.60", "203.0.113.1")
+
+    def test_turned_on(self):
+        for seen in ([], ["192.168.0.40"]):  # with nobody, or with the few that a check has just seen
+            self.turn_on(seen)
+            started = self.restarted
+            for later in (60, 90, 600):
+                self.assertEqual(self.maint(later), "", later)
+            self.assertEqual(self.restarted, started)
+            self.assertIn("IP устройств", self.maint(700))
+            self.assertEqual((self.restarted, self.listed()[-2:]), (started + 1, ["192.168.0.42/32", "192.168.0.60/32"]))
+            self.conn("192.168.0.99", "203.0.113.1")
+            for later in (730, 1400, 90000):
+                self.assertEqual(self.maint(later), "", later)
+            self.assertEqual(self.restarted, started + 1)
+            self.assertFalse(core.config_pending(core.load_config()))
+
+    def test_turned_on_and_the_rebuild_fails(self):
+        self.turn_on()
+        started = self.restarted
+        self.maint(60)
+        self.failing = 1
+        self.assertIn("предупреждение", self.maint(700))
+        self.assertEqual((self.failing, self.restarted, self.listed()), (0, started + 1, []))  # the way back restarts too
+        for later in (730, 1400, 90000):
+            self.assertEqual(self.maint(later), "", later)
+        self.assertEqual(self.restarted, started + 1)
+
+    def test_turned_on_with_nobody_to_list(self):
+        self.save(router_config(settings={"preserve_source_ip": True}))
+        started = self.restarted
+        self.conn("10.77.1.2", "203.0.113.1")
+        self.conn("192.168.0.30", "203.0.113.1")
+        self.conn("192.168.0.42", "192.168.0.30")
+        self.conns[-1]["metadata"]["sourceIP"] = "192.168.0.30"  # the only device is one that is opened through the tunnel
+        for later in (60, 700, 1400):
+            self.assertEqual(self.maint(later), "", later)
+        self.assertEqual(self.restarted, started)
+
+    def test_turned_on_and_a_draft(self):
+        self.turn_on()
+        self.maint(60)
+        core.save_config(dict(core.load_config(), sections=[]))  # by SSH, not applied
+        self.maint(700)
+        self.assertEqual(self.listed(), ["192.168.0.42/32", "192.168.0.60/32"])
+        self.assertEqual([s["name"] for s in core.applied_config()["sections"]], ["V"])
+        self.assertTrue(core.config_pending(core.load_config()))
+
+    def test_turned_on_and_a_full_disk(self):
+        self.turn_on()
+        self.maint(60)
+        started, write = self.restarted, core.write_atomic
+
+        def full(path, *a, **k):
+            if path.endswith("relist.json"):
+                raise OSError(28, "No space left on device")
+            return write(path, *a, **k)
+        with mock.patch.object(core, "write_atomic", full):
+            self.maint(700)
+        self.assertEqual(self.restarted, started)  # it could not be told from done: every 30 s, for ever
+
+    def test_an_update_does_not_rebuild(self):
+        self.save(router_config(settings={"preserve_source_ip": True}))
+        started = self.restarted
+        self.conn("192.168.0.42", "203.0.113.1")
+        with mock.patch.object(core, "rebuild_wanted", lambda: True):  # built by 0.8.0, for which nobody is listed
+            for later in (60, 700, 90000):
+                self.assertEqual(self.maint(later), "", later)
+        self.assertEqual((self.restarted, os.path.exists(os.path.join(core.P.run, "relist.json"))), (started, False))
+
+    # ---- before a start of the core
+
+    def state_of(self):
+        st = os.stat(core.P.run_config)
+        return st.st_ino, st.st_mtime_ns
+
+    def test_unifi_made_its_client_anew(self):
+        self.save(router_config())
+        self.maint()
+        os.utime(core.P.run_config, (1000000000, 1000000000))
+        before, started = core.read_json(core.P.run_config), self.restarted
+        self.wg = {"wgclt1": (51821, "50505")}
+        self.guard()
+        after = core.read_json(core.P.run_config)
+        self.assertEqual(self.entry()["peers"][0]["port"], 50505)
+        for sb in (before, after):
+            sb["endpoints"][0]["peers"][0].pop("port")
+        self.assertEqual(after, before)
+        # «Применено…», the notes of its subscriptions and of the sections past the VPN: it is the same config
+        self.assertEqual(os.stat(core.P.run_config).st_mtime_ns, 1000000000 * 10 ** 9)
+        self.assertIsNotNone(core.subs_applied())
+        self.assertTrue(bypass.known())
+        self.assertFalse(core.config_pending(core.load_config()))
+        self.assertEqual((self.maint(60), self.maint(7200), self.restarted), ("", "", started))
+
+    def test_the_client_came_after_the_config(self):
+        self.wg = {}
+        self.save(router_config())
+        self.assertNotIn("port", self.entry()["peers"][0])
+        self.wg = {"wgclt1": (51821, "40404")}  # its .conf has just been uploaded
+        self.guard()
+        got = self.entry()["peers"][0]
+        self.save(router_config())
+        self.assertEqual((got["port"], got), (40404, self.entry()["peers"][0]))
+
+    def test_nothing_new_or_not_clear(self):
+        self.save(router_config())
+        was = self.state_of()
+        self.guard()
+        self.wg = {}  # UniFi has not started its client yet
+        self.guard()
+        self.wg = {"wgclt1": (51821, "50505"), "wgclt2": (51821, "50506")}
+        self.guard()
+        self.wg = {"wgclt1": (51999, "50505")}
+        self.guard()
+        self.assertEqual(self.state_of(), was)
+        self.wg = {"wgclt1": (51821, "50505")}
+        for change in (lambda sb: sb["endpoints"][0]["peers"].append({}), lambda sb: sb["endpoints"][0].pop("peers"),
+                       lambda sb: sb.pop("endpoints"), lambda sb: sb.pop("experimental"), None):
+            sb = core.read_json(core.P.run_config, {})
+            if change:
+                change(sb)
+            core.write_atomic(core.P.run_config, json.dumps(sb) if change else "{")
+            was = self.state_of()
+            self.guard()  # and never an exception: the core must start
+            self.assertEqual(self.state_of(), was)
+            core.write_atomic(core.P.run_config, "{}")
+            core.apply(log=lambda *_: None)
+            self.assertEqual(self.entry()["peers"][0]["port"], 50505)
+            self.wg = {"wgclt1": (51821, "60606")}
+            self.guard()
+            self.assertEqual(self.entry()["peers"][0]["port"], 60606)
+            self.wg = {"wgclt1": (51821, "50505")}
+            core.apply(log=lambda *_: None)
+        os.unlink(core.P.run_config)
+        self.guard()
+        self.assertFalse(os.path.exists(core.P.run_config))
+
+    def test_an_apply_at_the_same_time(self):
+        # the core crashed and systemd starts it while an apply puts its config in place: that one must stay
+        self.save(router_config())
+        new = dict(core.read_json(core.P.run_config), log={"level": "debug"})
+        self.wg = {"wgclt1": (51821, "50505")}
+        with core.run_lock():
+            t = threading.Thread(target=self.guard)
+            t.start()
+            t.join(.3)
+            core.write_atomic(core.P.run_config, json.dumps(new))
+        t.join(10)
+        got = core.read_json(core.P.run_config)
+        self.assertEqual((got["log"], got["endpoints"][0]["peers"][0]["port"]), ({"level": "debug"}, 50505))
+
+    def test_the_client_followed_the_other_core(self):
+        # without the conntrack program: sing-box on the gateway greeted from a port the kernel gave, and back in the
+        # namespace nobody was there: no internet, whatever was restarted
+        self.save(router_config())
+        self.peer_key, self.wg = core.read_json(core.P.keys)["main"]["server_public"], {"wgclt1": (36235, "40404")}
+        self.guard()
+        self.assertEqual(self.wg, {"wgclt1": (51821, "40404")})
+        self.assertEqual(self.entry()["peers"][0]["port"], 40404)
+        self.peer_key, self.wg = "somebody", {"wgclt1": (36235, "40404")}  # not our client
+        self.guard()
+        self.assertEqual(self.wg, {"wgclt1": (36235, "40404")})
+        self.peer_key = core.read_json(core.P.keys)["main"]["server_public"]
+        core.select_core_link("sing-box")
+        core.apply(log=lambda *_: None)
+        self.guard()  # on the gateway it is there that the core answers
+        self.assertEqual(self.wg, {"wgclt1": (36235, "40404")})
 
     # ---- the build
 

@@ -28,7 +28,7 @@ import threading
 import time
 from collections import Counter
 
-from . import core
+from . import core, srcip
 from .i18n import tr
 
 INTERVAL = 60
@@ -293,6 +293,8 @@ class History:
             self.live = {ip: {"up": 0 if first or dt <= 0 else round(m[0] / dt), "down": 0 if first or dt <= 0 else round(m[1] / dt), "count": m[2]}
                          for ip, m in moved.items()}
             self.last_read = ts
+        if self.path:  # the devices opened through the tunnel, as it happens: the hosts here go after 6 h
+            srcip.note_reached(conns)
 
     def _flush(self, minute):
         """The finished minute's bucket becomes one point per device; old points and hosts go."""

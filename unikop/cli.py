@@ -88,6 +88,10 @@ def cmd_guard(args):
     # with device conditions would see the VPN Client's address and fall to direct until the timer.
     from . import srcip
     try:
+        srcip.before_start()
+    except Exception as exc:  # the core starts as it did before
+        print(tr("предупреждение: порт VPN Client не обновлён: %s") % exc)
+    try:
         if core.load_config()["settings"].get("preserve_source_ip"):
             srcip.apply(True)
     except Exception as exc:  # the guard itself is done; a start must not fail over this
@@ -201,6 +205,7 @@ def cmd_maint(args):
         _maint_step(core.dns_health_tick)
         from . import bypass
         _maint_step(bypass.ensure)  # 0.8.0: which sections go past the VPN, if an older version applied this
+        _maint_step(lambda: srcip.tick(time.time()))
     _maint_step(core.schedule_tick)  # 0.5.0: a section's schedule opened or closed its window
     _maint_step(_notify_tick)  # 0.4.8: Telegram, on a change of what the steps above found
     if os.path.exists(core.stopped_path()):
