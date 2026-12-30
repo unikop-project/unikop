@@ -264,9 +264,11 @@ def _read_state():
         return {}
 
 
-def _write_state(st):
+def _write_state(st, spare=2048):
+    """0.8.1: with `spare` bytes to grow. On a full /data the file is written over itself, within its size: what tick()
+    saves before the messages fitted and what it saves after them did not, so they went out again every 30 seconds."""
     os.makedirs(core.P.run, mode=0o700, exist_ok=True)
-    core.write_state(state_path(), json.dumps(st, ensure_ascii=False))
+    core.write_state(state_path(), json.dumps(st, ensure_ascii=False) + " " * spare)
 
 
 # ---------------------------------------------------------------- Telegram
@@ -664,13 +666,19 @@ def tick(now=None, send_fn=None):
             log = []  # the counter starts again when the unit is reset
         st["restart_log"] = (log + [[int(now), n]])[-40:]
     looked = st.get("looked_at") or now
-    if str(st.get("summary_week") or "") > _week_key(now):
-        # 0.8.1: noted by a clock that ran ahead: no summary came until that week. On a Monday before SUMMARY_HOUR it is
-        # the week before: this one's is still to come
-        st["summary_week"] = _week_key(now - SUMMARY_HOUR * 3600)
+    if str(st.get("summary_week") or "") <= _week_key(now):
+        st.pop("summary_ahead", None)
+    else:
+        # 0.8.1: noted by a clock that ran ahead: no summary came until that week. Or this one is behind, as after a start
+        # before NTP: that passes within the hour. On a Monday before SUMMARY_HOUR it is the week before: this one's is
+        # still to come
+        since = st["summary_ahead"] = min(st.get("summary_ahead") or now, now)
+        if now - since >= 3600:
+            st["summary_week"] = _week_key(since - SUMMARY_HOUR * 3600)
+            del st["summary_ahead"]
     ended = _note_outages(st, now)
     _note_quota(st, now)
-    _write_state(st)
+    _write_state(st, 1024)
     # 0.4.8: Telegram did not answer a moment ago: not 20 s of waiting on every run. 0.8.1: but what begins and ends
     # meanwhile (up to 32 minutes) is noted, as what could not be sent. A pause longer than that is none: the clock was
     # set back, and nothing would be said until the old time comes again.

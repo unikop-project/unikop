@@ -3522,13 +3522,13 @@ def _parallel(fn, items):
 
 
 def _answers_yet(ask):
-    """0.8.1: the last word on a server: asked LAST_ASKS more times, one answer is enough."""
+    """0.8.1: the last word on a server: ask(0), ask(1), ask(2) at the times of LAST_ASKS, one answer is enough."""
     answered = threading.Event()
 
-    def once(wait):
-        if not answered.wait(wait) and ask():
+    def once(i):
+        if not answered.wait(LAST_ASKS[i]) and ask(i):
             answered.set()
-    _parallel(once, LAST_ASKS)
+    _parallel(once, range(len(LAST_ASKS)))
     return answered.is_set()
 
 
@@ -3560,15 +3560,17 @@ def health_tick(now=None, probe=None, log=print, url=None):
     http = {t for t, u in own_urls.items() if u.startswith("http://")}
     own_urls = {t: u for t, u in own_urls.items() if u.startswith("https://")}
     if probe is None:
-        def probe(tag, group=False):
+        def probe(tag, group=False, by=None):
             # 0.7.1: of an URLTest group, the server it uses now: a probe of the group itself counts as
             # traffic, and it went on checking all its servers day and night whatever its idle_timeout
             member = (proxies.get(tag) or {}).get("now") if (proxies.get(tag) or {}).get("type") == "URLTest" else None
-            return _probe(tag if group else member or tag, url=own_urls.get(tag, url))
+            return _probe(tag if group else member or tag, url=by or own_urls.get(tag, url))
         direct_ok = lambda: _probe("direct", url=url)  # noqa: E731
         again = lambda t: probe(t, group=True)  # noqa: E731  (the retest has chosen anew: "now" above is old)
     else:
-        again, direct_ok = probe, lambda: probe("direct")
+        asked = probe
+        again, direct_ok = asked, lambda: asked("direct")
+        probe = lambda tag, by=None: asked(tag)  # noqa: E731
     now = int(now if now is not None else time.time())
     global _internet
     _internet = None
@@ -3632,16 +3634,17 @@ def health_tick(now=None, probe=None, log=print, url=None):
     watched = [t for t in watched_targets() if t in proxies]
     judged = [tag[3:] for tag in proxies if tag.startswith("fo:")] + watched
     targets = _parallel(target_alive, judged)
+    named = True
     if seen or targets:
-        from .applycheck import KNOWN_URL, online
-        some, named = any(seen.values()) or any(targets.values()), True
+        from .applycheck import KNOWN_URLS, online
+        some = any(seen.values()) or any(targets.values())
         if not (some and all(seen.values()) and all(targets.values())):
             named = direct_ok()
         _internet = bool(some or named or online())
         if not _internet:
             return []
         if not named:
-            url, own_urls = KNOWN_URL, {}
+            url, own_urls = KNOWN_URLS[0], {}
             seen.update(_parallel(target_alive, [m for m, ok in seen.items() if not ok]))
             targets.update(_parallel(target_alive, [t for t, ok in targets.items() if not ok]))
 
@@ -3656,7 +3659,9 @@ def health_tick(now=None, probe=None, log=print, url=None):
         current = (proxies.get(target) or {}).get("now")
         if target.startswith("fb:") and current in seen:
             target = current
-        return target_alive(target) if target in http else _answers_yet(lambda: probe(target))
+        if target in http and named:
+            return target_alive(target)
+        return _answers_yet(lambda i: probe(target, by=None if named else KNOWN_URLS[i]))
 
     # «По приоритету» leaves its server at the first failure when another one answers
     leaving = [p.get("now") for tag, p in proxies.items() if tag.startswith("fb:") and seen.get(p.get("now")) is False

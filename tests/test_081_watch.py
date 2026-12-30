@@ -41,6 +41,7 @@ class World(Root):
         super().setUp()
         self.now, self.internet, self.dns, self.dead, self.test_url, self.telegram = NOW, True, True, set(), True, True
         self.lost = {}  # server: how many of its next checks get no answer in time
+        self.blocked = ()  # addresses that do not open through the servers: their hoster closes them
         self.proxies = {"fo:" + DEAD: {"type": "Selector", "now": DEAD, "all": [DEAD, "direct"]}, DEAD: {"type": "VLESS"}, "direct": {"type": "Direct"}}
         self.said, self.selected, self.restarted, self.lock = [], [], [], threading.Lock()
         self.applied({"dns_mode": "singbox"})
@@ -64,7 +65,7 @@ class World(Root):
         if not self.internet or tag in self.dead or not self.dns and tag in self.dns_down_kills:
             return False
         if url != core.HEALTH_URL:
-            return True
+            return url not in self.blocked
         if not self.dns and tag in self.dns_down_names:
             return False
         return self.test_url is not None and (tag != "direct" or self.dns and self.test_url)  # its name is resolved by that same server
@@ -208,6 +209,17 @@ class Counted(World):
         self.tick(2)
         self.assertEqual((self.state(), self.proxies["fb:Tv"]["now"], self.proxies["fo:fb:Tv"]["now"]), (("direct", False), "Tv/B", "fb:Tv"))
 
+    def test_nor_a_known_address(self):
+        """The hoster of the server closes 1.1.1.1: another one is asked before the section is sent past it."""
+        self.test_url, known = None, applycheck.KNOWN_URLS
+        for blocked in (known[:1], known[:2], known[1:]):
+            self.blocked = blocked
+            self.tick(5)
+            self.assertEqual((self.said, self.selected), ([], []), blocked)
+        self.blocked = known  # nothing at all opens through it
+        self.tick(2)
+        self.assertEqual(self.state(), ("direct", False))
+
     def test_no_section_through_a_server(self):
         self.proxies = {"direct": {"type": "Direct"}}
         self.dns = self.internet = False
@@ -235,6 +247,15 @@ class Counted(World):
             with mock.patch.object(applycheck, "_gateway_ok", lambda u: url), \
                     mock.patch.object(applycheck, "_known_answers", lambda address, name: address in known):
                 self.assertEqual(applycheck.online(), want)
+
+    def test_a_stub_answers_a_plain_http_test_url(self):
+        """An http:// address of an older version: the core asks HEALTH_URL in its place, and so must the router."""
+        self.applied({"dns_mode": "singbox", "latency_test_url": "http://check.example/204"})
+        self.assertEqual(core.health_url(), "http://check.example/204")
+        asked = []
+        with mock.patch.object(applycheck, "_gateway_ok", lambda url: asked.append(url) or url.startswith("http://")), \
+                mock.patch.object(applycheck, "_known_answers", lambda *a: False):
+            self.assertEqual((applycheck.online(), asked), ("", [core.HEALTH_URL]))
 
     def test_a_providers_stub_is_no_internet(self):
         """«Пополните счёт»: any connection is taken, and answered by somebody else."""
@@ -398,6 +419,27 @@ class FullDisk(World):
         self.tick(3)
         self.assertEqual(self.state(), (DEAD, False))
         self.assertEqual(len(self.said), 4, self.said)
+
+    def test_a_message_is_not_repeated(self):
+        """The counters of notify.json just fitted before the message was sent, and did not with what it added to them."""
+        path = notify.state_path()
+        self.tick(4)
+        for size in (2000, 3000, 3060, 3100, 4000, 4050, 4090, 4130):  # its block holds 4096
+            st = core.read_json(path)
+            st["seen"], st["outages"], st["pad"] = {}, [], ""
+            st["pad"] = "x" * (size - len(json.dumps(st, ensure_ascii=False).encode()))
+            core.write_atomic(path, json.dumps(st, ensure_ascii=False))
+            self.said.clear()
+            with self.full():
+                self.dead = {DEAD}
+                for _ in range(8):
+                    try:
+                        self.tick()
+                    except OSError:  # as cli._maint_step
+                        self.now += 30
+            self.dead = set()
+            self.assertLessEqual(len(self.said), 1, (size, self.said[:3]))
+            self.tick(4)
 
     def test_over_the_old_text(self):
         path = os.path.join(core.P.run, "state.json")

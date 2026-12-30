@@ -40,7 +40,8 @@ CHECKS = ("core", "dns")
 CRASHED = ("activating", "failed")  # the core's unit states between and after crashes
 # 0.8.1: by address, the router's resolver may be what is wrong; of three owners, a provider blocks one or two
 WELL_KNOWN = (("1.1.1.1", "one.one.one.one"), ("8.8.8.8", "dns.google"), ("77.88.8.8", "common.dot.dns.yandex.net"))
-KNOWN_URL = "https://1.1.1.1/"  # for core.health_tick: the servers asked by another address than the test URL
+# for core.health_tick: the servers asked by addresses without a name. Three, a hoster may block one
+KNOWN_URLS = ("https://1.1.1.1/", "https://8.8.8.8/", "https://9.9.9.9/")
 
 
 def state_path():
@@ -88,7 +89,10 @@ def online():
     """0.8.1: whether the router itself has internet, not through the core: "test": the test URL opens, "known": only the
     others do, "": nothing. Not by the test URL alone: where a provider blocks that one, no server and no DNS would ever
     count as failed."""
-    asks = [lambda: _gateway_ok(core.health_url())] + [lambda known=known: _known_answers(*known) for known in WELL_KNOWN]
+    url = core.health_url()
+    if url.startswith("http://"):
+        url = core.HEALTH_URL  # the core's API asks this one instead; and a provider's stub answers any http://
+    asks = [lambda: _gateway_ok(url)] + [lambda known=known: _known_answers(*known) for known in WELL_KNOWN]
     got = list(core._parallel(lambda ask: ask(), asks).values())
     return "test" if got[0] else "known" if any(got) else ""
 

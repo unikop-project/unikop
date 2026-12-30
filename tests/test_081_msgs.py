@@ -394,6 +394,16 @@ class ClockAhead(State):
         self.summaries(mon - 6 * 86400, mon + 40 * 86400)
         self.assertEqual(self.summaries(mon + 9 * 3600, mon + 11 * 3600, mon + 12 * 3600), [0, 1, 0])
 
+    def test_a_clock_that_is_behind_for_minutes(self):
+        """After a start, until NTP sets it: the summary of the week was sent again after every such start."""
+        self.patch(notify, "summary", lambda now=None: "сводка")
+        mon, day = self.monday(), 86400
+        self.summaries(mon - 6 * day)
+        self.assertEqual(self.summaries(mon + 11 * 3600), [1])
+        for behind in (7 * day, 365 * day):
+            start = mon + 2 * day + 15 * 3600
+            self.assertEqual(self.summaries(start - behind, start - behind + 120, start + 180, start + 240), [0] * 4, behind)
+
     def test_the_look_for_updates(self):
         asked = []
         self.patch(core, "fetch_bytes", lambda *a, **k: asked.append(1) or b"[]")
