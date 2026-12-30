@@ -11,6 +11,7 @@ const RU = {
   portsOnly: /^Если порты 25 → блокировать\./, allTraffic: /^Если порты 25 или весь трафик точек входа → блокировать\./,
   devices: /^Если порты 25 или весь трафик 2 устройств → блокировать\./, narrowed: /^Если адрес есть в 1 своей записи \(порты 25, только с 1 устройства\) или весь трафик 2 устройств → блокировать\./,
   notNarrow: /«Порты» не сужают «Весь трафик этих точек входа»: секция заберёт всё, а не только порты 25\./, notNarrowDev: /от этих устройств секция заберёт всё, от остальных — порты 25\./,
+  notNarrowSome: /от этих устройств секция заберёт всё, от устройств из «Только для устройств» — порты 25\./,
   nothing: /«Только для устройств» лишь сужает другие условия, а их нет: секция ничего не поймает\./,
   onlyPorts: "Только порты 25", onlyPortsDev: "Только порты 25 этих устройств", all: "Весь трафик", keep: "Оставить как есть", allDev: "Весь трафик этих устройств", without: "Сохранить без условий",
   none: "нет условий", fake: /Устройство получает адрес FakeIP/, assumed: /Показано для устройства из «Только для устройств» в настройках DNS: 192\.168\.7\.0\/24\./, notFound: /Роутер не нашёл адрес/,
@@ -20,6 +21,7 @@ const EN = {
   portsOnly: /^If ports 25 → block\./, allTraffic: /^If ports 25 or all entry point traffic → block\./,
   devices: /^If ports 25 or all traffic of 2 devices → block\./, narrowed: /^If the address is in 1 custom entry \(ports 25, only from 1 device\) or all traffic of 2 devices → block\./,
   notNarrow: /"Ports" do not narrow "All traffic of these entry points": the section will take everything, not only ports 25\./, notNarrowDev: /will take everything from these devices, and from the others ports 25\./,
+  notNarrowSome: /will take everything from these devices, and from the devices in "Only for devices" ports 25\./,
   nothing: /"Only for devices" only narrows other conditions, and there are none: the section will catch nothing\./,
   onlyPorts: "Only ports 25", onlyPortsDev: "Only ports 25 of these devices", all: "All traffic", keep: "Keep it as it is", allDev: "All traffic of these devices", without: "Save without conditions",
   none: "no conditions", fake: /The device gets a FakeIP address/, assumed: /Shown for a device from "Only for devices" in the DNS settings: 192\.168\.7\.0\/24\./, notFound: /did not find the site.s address/,
@@ -87,6 +89,21 @@ const EN = {
     await edit({ ports: "25", all_traffic_devices: D }); await save.click(); await press(t.keep);
     check(await saved(KEYS) === JSON.stringify(["25", false, [], D]), where + "«Оставить как есть» changed the section");
     check(t.plus.test((await page.locator("#content").innerText()).replace(/\s+/g, " ")), where + "the table reads as if the ports narrowed the devices");
+    // «Только для устройств» filled in: the ports are taken of those alone, and of nobody else
+    await edit({ ports: "25", devices: D.slice(1), all_traffic_devices: D.slice(0, 1) }); await save.click();
+    said = await ask.count() ? await ask.innerText() : "";
+    check(t.notNarrowSome.test(said), where + "ports of some devices, all of another: " + said);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where + "the question is wider than the screen");
+    await shot("some");
+    await press(t.onlyPortsDev);
+    check(await saved(KEYS) === JSON.stringify(["25", false, [D[1], D[0]], []]), where + "«Только порты» of these devices and of the others: " + await saved(KEYS));
+    // everything was taken of everyone: the ports stay everyone's, not of the one device listed beside it
+    await edit({ ports: "25", all_traffic: true, all_traffic_devices: D.slice(0, 1) }); await save.click(); await press(t.onlyPorts);
+    check(await saved(KEYS) === '["25",false,[],[]]', where + "«Только порты» left only the devices listed: " + await saved(KEYS));
+    // of some devices: theirs, and those of the device listed beside them
+    await edit({ ports: "25", all_traffic: true, devices: D.slice(1), all_traffic_devices: D.slice(0, 1) }); await save.click(); await press(t.onlyPorts);
+    check(await saved(KEYS) === JSON.stringify(["25", false, [D[1], D[0]], []]), where + "«Только порты» lost a device: " + await saved(KEYS));
+
     said = await edit({ ports: "25", destinations: "site.example", devices: D.slice(1), all_traffic_devices: D });
     check(t.narrowed.test(said), where + "each condition with its own limits: " + said);
     await save.click();
@@ -117,8 +134,7 @@ const EN = {
         item: { field: "domain_suffix", value: "site.example" } }, device_sections: [], trail: [], unchecked: [] };
     const route = async () => {
       await page.locator('[data-focus-key="dbg-host"]').fill("site.example"); await page.locator('[data-focus-key="dbg-route-go"]').click();
-      await page.waitForFunction((n) => { const el = document.querySelector(".dbg-facts"); return el && el.children.length >= n; }, 2);
-      await page.waitForTimeout(150);
+      await page.waitForFunction(() => !S.dbg.routeBusy && document.querySelector(".dbg-facts li + li"));
       return page.locator(".dbg-facts").innerText();
     };
     let facts = await route();
@@ -127,6 +143,7 @@ const EN = {
     answer = Object.assign({}, answer, { fakeip: false, fakeip_device: null });
     facts = await route();
     check(!t.fake.test(facts) && t.notFound.test(facts), where + "no address: " + facts);
+    await page.unrouteAll({ behavior: "ignoreErrors" });  // the page's own requests are still on their way
   }));
   await browser.close();
   if (fails.length) { console.error(fails.join("\n")); process.exit(1); }

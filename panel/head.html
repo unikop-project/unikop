@@ -947,6 +947,7 @@ table.connlog col.c-route{width:22%}
   .drawer .seg:has(>button:nth-child(4)):not(.states){grid-auto-flow:row;grid-template-columns:1fr 1fr}
   .chips-row{padding:10px 12px 0}
   .problem{flex-direction:column;gap:8px;padding:12px 14px}
+  .problem .toolbar{flex-wrap:wrap}  /* 0.8.1: four Russian buttons made the page 430 px wide */
   table.connlog:not(.grouped) tr.err-row,table.connlog:not(.grouped) tr.err-row.warnlvl{background:var(--warn-soft);border-bottom:0;padding-bottom:4px}
   table.connlog:not(.grouped) tr.err-row.sev-high,table.connlog:not(.grouped) tr.err-diag.sev-high{background:var(--red-soft)}
   table.connlog:not(.grouped) tr.err-diag{display:block;padding:0 14px 12px;background:var(--warn-soft)}

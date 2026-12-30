@@ -9,7 +9,7 @@ const URL = process.argv[2] || "http://127.0.0.1:8800/";
 const only = process.argv[3];
 const fails = [];
 const check = (ok, what) => { if (!ok) fails.push(what); };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));  // a hand's own pace only: what the panel does next is waited for
 const json = (r, body, status = 200) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 // an answer may come after its page is gone
 const on = (page, pattern, fn) => page.route(pattern, async (r) => { try { await fn(r); } catch (e) { if (!/closed|disposed|handled/i.test(e.message)) fails.push(pattern + ": " + e.message); } });
@@ -20,8 +20,10 @@ const shot = (page, name) => (process.env.SHOTS ? page.screenshot({ path: path.j
 async function open(ctx, hash, setup, lang = "ru") {
   const page = await ctx.newPage();
   page.on("pageerror", (e) => fails.push(hash + ": script error: " + e.message));
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(15000);
   page.on("dialog", (d) => d.accept().catch(() => {}));
+  // counted for press(): on a touch screen the click comes some time after the finger is up
+  await page.addInitScript(() => { window.clicks = 0; addEventListener("click", () => { window.clicks++; }, true); });
   const router = { cfg: null, rev: 0, status: null, apply: null, applied: 0, asked: 0 };
   router.take = (cfg) => { router.cfg = JSON.parse(JSON.stringify(cfg)); router.cfg.sections.forEach((s, i) => { if (!s.color) s.color = i + 1; }); router.rev++; };
   await on(page, "**/api/state", async (r) => {
@@ -51,13 +53,22 @@ async function open(ctx, hash, setup, lang = "ru") {
 }
 const done = (page) => page.waitForFunction(() => !S.busy, null, { timeout: 15000 });
 const flat = (t) => t.replace(/\s+/g, " ").trim();
+// Until it is so, or time is up: the check after it says what is wrong. Never «after 200 ms» on a loaded machine.
+const until = (page, fn, arg) => page.waitForFunction(fn, arg).catch(() => {});
+const reads = (page, sel, rx) => until(page, ([s, r, f]) => [...document.querySelectorAll(s)].some((el) => new RegExp(r, f).test(el.innerText.replace(/\s+/g, " "))), [sel, rx.source, rx.flags]);
+// What the panel put off to the next turn (afterPress) is done
+const settle = (page) => page.evaluate(() => new Promise((r) => setTimeout(() => setTimeout(r))));
+// The page asked for is painted: the first paint waits for the router's answers (SETTLE_MS)
+const visit = async (page, hash) => { await page.evaluate((x) => { go(x); }, hash); await until(page, () => !go.settling); };
 // A press as a hand does it: the place is taken once, and the button is down for a moment.
 async function press(page, el, touch) {
   await el.scrollIntoViewIfNeeded();
-  const b = await el.boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+  const b = await el.boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2, was = await page.evaluate(() => window.clicks);
   if (touch) await page.touchscreen.tap(x, y);
   else { await page.mouse.move(x, y); await page.mouse.down(); await sleep(60); await page.mouse.up(); }
-  await sleep(200);
+  // no click at all is the very fault looked for (the element was replaced under the pointer): not waited for long
+  await page.waitForFunction((n) => window.clicks > n, was, { timeout: 3000 }).catch(() => {});
+  await settle(page);
 }
 
 const T = {};
@@ -86,7 +97,7 @@ T.schedule = async (ctx) => {
   check(/до 18:02 следующего дня/.test(flat(await card.innerText())), "schedule: the hint keeps the old time");
   check(/Пн–Пт 22:30–18:02/.test(flat(await fold.locator("summary").innerText())), "schedule: the heading keeps the old time: " + await fold.locator("summary").innerText());
   await shot(page, "schedule");
-  await card.locator("footer .btn.primary").click(); await sleep(200);
+  await card.locator("footer .btn.primary").click(); await until(page, () => !topDrawer());
   const sch = await page.evaluate(() => S.cfg.sections.find((s) => s.name === "Заблокированное").schedule);
   check(sch && sch.from === "22:30" && sch.to === "18:02", "schedule: in the draft: " + JSON.stringify(sch));
 };
@@ -96,6 +107,8 @@ for (const touch of [false, true]) T[touch ? "tap" : "click"] = async (_, browse
   const ctx = await browser.newContext(touch ? { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 900 } });
   const who = touch ? "tap: " : "click: ";
   const { page, router } = await open(ctx, "#settings", (p, r) => { r.apply = (x) => json(x, { error: "нет" }, 400); });
+  // two quick taps on a heading select its words, and the page waits for the reader who selected them
+  await page.addStyleTag({ content: "#content h2{user-select:none}" });
   await page.evaluate(() => { S.dnsMore = true; S.cfg.settings.dns_mode = "singbox"; S.cfg.settings.dns_servers = ["https://1.1.1.1/dns-query"]; S.cfg.settings.preserve_source_ip = true; S.cfg.settings.static_hosts = ""; S.cfg.settings.bootstrap_dns = []; render(); });
   const dns = page.locator('textarea[placeholder^="https://1.1.1.1"]'), hosts = page.locator('textarea[placeholder*="nas.home"]'), boot = page.locator("textarea.ta-1");
   const apply = page.locator('button.primary:visible', { hasText: /^Применить/ }).first();
@@ -152,9 +165,43 @@ T.tab = async (ctx) => {
   await page.evaluate(() => { S.dnsMore = true; S.cfg.settings.dns_mode = "singbox"; S.cfg.settings.latency_test_url = "https://a.example/204"; render(); });
   const at = () => page.evaluate(() => { const a = document.activeElement; return a.dataset.focusKey || a.placeholder || a.tagName; });
   for (const [name, el] of [["DNS", page.locator('textarea[placeholder^="https://1.1.1.1"]')], ["latency address", page.locator('[data-focus-key="latency-url-own"]')]]) {
-    await el.focus(); await page.keyboard.press("Tab"); await sleep(100); const next = await at();
-    await el.focus(); await page.keyboard.press("Control+End"); await page.keyboard.type("1"); await page.keyboard.press("Tab"); await sleep(100);
+    await el.focus(); await page.keyboard.press("Tab"); await settle(page); const next = await at();
+    await el.focus(); await page.keyboard.press("Control+End"); await page.keyboard.type("1"); await page.keyboard.press("Tab"); await settle(page);
     check(await at() === next, "tab: from the " + name + " edited to " + await at() + ", not to " + next);
+  }
+};
+
+// Settings → DNS → «Дополнительно»: open by itself for the one value set in it, and that value is taken out: what is
+// pressed or tabbed to next is still there
+T.fold = async (_, browser) => {
+  for (const touch of [false, true]) {
+    const ctx = await browser.newContext(touch ? { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 900 } });
+    const { page } = await open(ctx, "#settings");
+    const who = "fold, " + (touch ? "tap" : "click") + ": ", at = () => page.evaluate(() => { const a = document.activeElement; return a.dataset.focusKey || a.placeholder || a.tagName; });
+    const fold = page.locator("#content details.more"), dns = page.locator('textarea[placeholder^="https://1.1.1.1"]'), hosts = page.locator('textarea[placeholder*="nas.home"]'), boot = page.locator("textarea.ta-1");
+    const only = (set) => page.evaluate((x) => { S.dnsMore = undefined; Object.assign(S.cfg.settings, { dns_mode: "unifi", dns_servers: [], bootstrap_dns: [], static_hosts: "", dns_strategy: "prefer_ipv4", dns_detour_section: "" }, x); render(); }, set);
+    const open_ = () => fold.evaluate((d) => d.open);
+    await only({}); check(!await open_(), who + "open with nothing set in it");
+    for (const [what, set, el] of [["DNS server", { dns_servers: ["9.9.9.9"] }, dns], ["bootstrap", { bootstrap_dns: ["77.88.8.8"] }, boot]]) {
+      await only(set); check(await open_(), who + "closed over the " + what + " set in it");
+      await el.fill(""); await press(page, hosts, touch); await page.keyboard.type("192.168.0.20 nas.home");
+      check(await page.evaluate(() => S.cfg.settings.static_hosts) === "192.168.0.20 nas.home", who + "the " + what + " cleared: typed into the next field and lost, the focus is on " + await at());
+      if (what === "DNS server") await shot(page, "fold-" + (touch ? "390" : "1280"));
+      if (touch) continue;
+      for (const key of ["Tab", "Shift+Tab"]) {
+        await only(set); await el.focus(); await page.keyboard.press(key); await settle(page); const next = await at();
+        await only(set); await el.fill(""); await page.keyboard.press(key); await settle(page);
+        check(await at() === next, who + key + " from the " + what + " cleared to " + await at() + ", not to " + next);
+      }
+    }
+    // a list set back to what it was, the same
+    await only({ dns_strategy: "ipv4_only" });
+    await page.locator('[data-focus-key="set:dns_strategy"]').focus(); await page.locator('[data-focus-key="set:dns_strategy"]').selectOption("prefer_ipv4"); await settle(page);
+    check(await open_() && await at() === "set:dns_strategy", who + "a choice taken back folds it, the focus is on " + await at());
+    // the reader's own press still closes it
+    await press(page, fold.locator("summary"), touch); await page.evaluate(() => render());
+    check(!await open_(), who + "closed by the reader and open again");
+    await ctx.close();
   }
 };
 
@@ -162,7 +209,7 @@ T.tab = async (ctx) => {
 T.undo = async (ctx) => {
   const toasts = (page) => page.locator("#toasts button", { hasText: /Вернуть|Отменить/ });
   const pages = async (page, what) => {
-    if (await toasts(page).count()) { await toasts(page).first().click(); await sleep(150); }
+    if (await toasts(page).count()) { await toasts(page).first().click(); await settle(page); }
     for (const p of ["overview", "servers", "sections"]) {
       const ok = await page.evaluate(async (x) => { try { await go(x); render(); return S.page === x && !!document.querySelector("#content .card"); } catch (e) { return e.message; } }, p);
       check(ok === true, "undo, " + what + ": " + p + ": " + ok);
@@ -175,10 +222,11 @@ T.undo = async (ctx) => {
   ]) {
     const { page } = await open(ctx, "#sections");
     await page.evaluate(act);
-    if (what === "a server deleted") { await page.locator(".drawer footer .btn.danger").click(); await sleep(150); }
+    if (what === "a server deleted") { await page.locator(".drawer footer .btn.danger").click(); await until(page, () => document.querySelector("#toasts button")); }
     check(await toasts(page).count() === 1, "undo, " + what + ": no way back at all");
     if (what === "a server deleted") await page.evaluate(() => { S.cfg.sections[0].enabled = false; render(); });
-    await page.evaluate(() => saveAndApply(true)); await done(page); await sleep(100);
+    await page.evaluate(() => saveAndApply(true)); await done(page);
+    await until(page, () => ![...document.querySelectorAll("#toasts button")].some((b) => /Вернуть|Отменить/.test(b.textContent)));
     check(await toasts(page).count() === 0, "undo, " + what + ": the toast is up after «Применить»");
     await pages(page, what);
     await page.close();
@@ -209,7 +257,7 @@ T.server = async (ctx) => {
   else await page.evaluate(() => editSharedServer(sharedServer("Мой"), render));
   const card = page.locator(".drawer").last();
   await card.locator('[data-field="url"]').evaluate((el) => { const i = el.matches("input") ? el : el.querySelector("input"); i.value = "https://new.example/s"; i.dispatchEvent(new Event("input", { bubbles: true })); });
-  await card.locator("footer .btn.primary").click(); await sleep(300);
+  await card.locator("footer .btn.primary").click(); await until(page, () => !topDrawer());  // the router is asked about the address first
   check(await page.evaluate(() => S.cfg.servers.find((c) => c.name === "Мой").url) === "https://new.example/s", "server: an address mended from the message is lost");
 };
 
@@ -221,7 +269,7 @@ T.dns = async (ctx) => {
       r.status = (st) => { delete st.dns_failing; delete st.dns_suspended; if (mode) st[mode] = true; };
       await on(p, "**/api/connlog**", (x) => json(x, { closed: [], errors: [], cleared_at: null }));
     }, lang);
-    const load = async () => { await page.evaluate(async () => { await load(); render(); refreshTop(); }); await sleep(100); };
+    const load = async () => { await page.evaluate(async () => { await load(); render(); refreshTop(); }); await settle(page); };
     const count = async (el) => +((flat(await el.innerText()).match(all) || [])[1] || 0);
     const card = page.locator(".card.svc .svc-state");
     await load(); const quiet = await count(card);
@@ -230,27 +278,31 @@ T.dns = async (ctx) => {
       check(await count(card) === quiet + 1, lang + " " + m + ": the card says " + flat(await card.innerText()));
       check(await card.locator(".dot.warn").count() === 1, lang + " " + m + ": a green dot over DNS that does not answer");
       if (m === "dns_failing") await shot(page, "dns-" + lang);
-      await page.evaluate(() => go("sections")); await sleep(150);
+      await visit(page, "sections"); await reads(page, "#top-actions", all);
       check(await count(page.locator("#top-actions")) === quiet + 1, lang + " " + m + ": the header says " + flat(await page.locator("#top-actions").innerText()));
-      await page.evaluate(() => go("overview")); await sleep(150);
+      await visit(page, "overview");
       mode = null; await load();
     }
     await page.close();
   }
 };
 
-// «Загрузить из файла…»: a file of sections alone opens, one that is no configuration says so
+// «Загрузить из файла…»: a file of sections alone opens, one that is no configuration says so, a damaged one says where
 T.file = async (ctx) => {
   const ad = { name: "Из файла", action: "block", lists: ["ads"] };
+  const choose = async (page, cfg) => {
+    const chooser = page.waitForEvent("filechooser"); await page.locator("[data-focus-key=setup-import]").click();
+    await (await chooser).setFiles({ name: "мой.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(cfg)) });
+    await page.locator("#toasts > *").first().waitFor().catch(() => {});  // a file that breaks the pages says nothing
+    return flat((await page.locator("#toasts > *").allInnerTexts()).join(" "));
+  };
+  const walk = (page) => page.evaluate(async () => { try { showChanges(false); for (const p of ["overview", "sections", "entries", "servers", "settings"]) { await go(p); render(); } return { names: S.cfg.sections.map((s) => s.name), entries: S.cfg.entries, saved: JSON.parse(S.saved).entries, secs: S.cfg.sections }; } catch (e) { return { error: e.message }; } });
   const load = async (what, make, opens) => {
     const { page } = await open(ctx, "#settings");
     const cfg = await page.evaluate(() => JSON.parse(S.saved));
-    const choose = page.waitForEvent("filechooser"); await page.locator("[data-focus-key=setup-import]").click();
-    await (await choose).setFiles({ name: "мой.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(make(cfg))) });
-    await sleep(400);
-    const said = flat((await page.locator("#toasts > *").allInnerTexts()).join(" "));
+    const said = await choose(page, make(cfg));
     check(opens ? /открыта как черновик/.test(said) : /Это не конфигурация unikop/.test(said), "file, " + what + ": says «" + said + "»");
-    const r = await page.evaluate(async () => { try { showChanges(false); for (const p of ["overview", "sections", "entries", "servers"]) { await go(p); render(); } return { names: S.cfg.sections.map((s) => s.name), entries: S.cfg.entries, saved: JSON.parse(S.saved).entries, secs: S.cfg.sections }; } catch (e) { return { error: e.message }; } });
+    const r = await walk(page);
     check(!r.error, "file, " + what + ": the pages are dead: " + r.error);
     if (!r.error) check(opens === r.names.includes("Из файла"), "file, " + what + ": the draft holds " + r.names);
     await page.close();
@@ -262,7 +314,33 @@ T.file = async (ctx) => {
   await load("whole", (c) => Object.assign(c, { sections: c.sections.concat(ad) }), true);
   await load("a null section", (c) => Object.assign(c, { sections: [null, ad] }), false);
   await load("a word for a section", (c) => Object.assign(c, { sections: ["ads"] }), false);
-  await load("a null entry", (c) => Object.assign(c, { sections: [ad], entries: [null] }), false);
+
+  // it is a configuration, and a part of it is not one: the part is named, nothing is opened
+  for (const [lang, says] of [["ru", (w) => "Файл конфигурации повреждён: " + w + "."], ["en", (w) => "The configuration file is damaged: " + w + "."]]) {
+    const { page } = await open(ctx, "#settings", null, lang), ru = lang === "ru";
+    const cfg = await page.evaluate(() => JSON.parse(S.saved));
+    const sec = ru ? "секция «Из файла»" : "the section \"Из файла\"", servers = ru ? "серверы" : "servers";
+    for (const [what, more, where] of [
+      ["a null server", { servers: [null] }, servers],
+      ["servers that are no list", { servers: {} }, servers],
+      ["a null entry", { entries: [null] }, ru ? "точки входа" : "entry points"],
+      ["a word for a DNS list", { settings: Object.assign({}, cfg.settings, { dns_servers: "1.1.1.1" }) }, ru ? "настройки" : "settings"],
+      ["a null connection", { sections: [ad, Object.assign({}, ad, { action: "connection", connections: [null] })] }, sec],
+      ["a word for the lists", { sections: [Object.assign({}, ad, { lists: "ads" })] }, sec],
+      ["a null rule set", { sections: [Object.assign({}, ad, { rule_sets: [null] })] }, sec],
+      ["no action", { sections: [{ name: "Из файла" }] }, sec],
+      ["a section without a name", { sections: [{ action: "block", devices: "192.168.0.2" }] }, ru ? "секция «№1»" : "the section \"№1\""],
+    ]) {
+      const said = await choose(page, Object.assign({}, cfg, { sections: cfg.sections.concat(ad) }, more));
+      check(said.includes(says(where)), "file, " + lang + ", " + what + ": says «" + said + "», not «" + says(where) + "»");
+      const r = await walk(page);
+      check(!r.error && !r.names.includes("Из файла"), "file, " + lang + ", " + what + ": opened: " + (r.error || r.names));
+      if (r.error || !said) break;  // the rest would fail over the same dead page
+      if (what === "a null connection") await shot(page, "file-" + lang);
+      await page.evaluate(() => { document.getElementById("toasts").replaceChildren(); go("settings"); }); await until(page, () => !go.settling);
+    }
+    await page.close();
+  }
 };
 
 // A computer or a phone with a wrong clock reads the same page as one with the right one
@@ -277,18 +355,18 @@ T.clock = async (_, browser) => {
         closed: [{ id: "c1", host: "closed.example", port: 443, source: "192.168.0.31", chain: ["direct"], start: now - 400, end: now - 300, up: 1, down: 2, network: "tcp" }],
         errors: [["now.example", 120], ["old.example", 3000]].map(([host, ago]) => ({ ts: now - ago, host, port: 443, source: "192.168.0.20", outbound: "direct", level: "error", text: "i/o timeout" })) }));
     });
-    await sleep(400);
+    await until(page, () => !go.settling && S.connlog && S.runtime);
     const o = seen[off] = {};
     const text = async () => flat(await page.locator("#content").innerText());
     o.applied = ((await text()).match(/применено [^.·]*?(назад|только что)/) || [])[0];
     o.tunnel = await page.evaluate(() => S.status.entries.map((e) => tunnelOf(e.id).state).join());
     o.handshake = ((await text()).match(/рукопожатие (только что|\d+ \S+ назад)/) || [])[0];
     o.failures = await page.evaluate(() => recentErrors().map((c) => c.host).join());
-    await page.evaluate(() => { S.connState = "closed"; return go("monitor/conns"); }); await sleep(300);
+    await page.evaluate(() => { S.connState = "closed"; }); await visit(page, "monitor/conns");
     o.closed = await page.evaluate(() => connFiltered(connEntries(), false).filter((c) => c.state === "closed").map((c) => c.host + " " + Math.round(c.dur)).join());
     o.live = await page.evaluate(() => connEntries().filter((c) => c.state === "open").map((c) => Math.round(c.dur / 60)).join());
     o.stamp = /^\d\d:\d\d:\d\d$/.test(await page.evaluate((t) => fmtStamp(t), now)) || new Date(now * 1000).getHours() * 3600 + new Date(now * 1000).getMinutes() * 60 < 5;
-    await page.evaluate(() => go("settings/system")); await sleep(200);
+    await visit(page, "settings/system"); await reads(page, "#content", /работает \d+ ч \d+ мин/);
     o.runs = ((await text()).match(/работает (\d+ ч \d+ мин)/) || [])[1];
     // what this browser counts by itself stays on its own clock
     o.undo = await page.evaluate(() => { rememberApply("before"); return !!recentApply(); });
@@ -330,8 +408,8 @@ T.width = async (_, browser) => {
       const t = JSON.stringify(await (await r.fetch()).json()).split("Заблокированное/NL").join("Заблокированное/" + long);
       await r.fulfill({ body: t, contentType: "application/json" });
     }), lang);
-    await sleep(500);
     const chip = page.locator(".flow-to .chip", { hasText: "Амстердам" }).first();
+    await chip.waitFor().catch(() => {});
     check(await chip.count() === 1, "width: the name is not in the flow");
     const r = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     check(r[0] <= r[1], "width " + lang + " " + width + ": the page is " + r[0] + " wide");
@@ -340,10 +418,72 @@ T.width = async (_, browser) => {
   }
 };
 
+// «Что не работает» on a phone: a site that fails directly has four buttons, and the page is as wide as the screen;
+// an error that came nine times is not called «разово»
+T.failures = async (_, browser) => {
+  for (const [lang, once, again] of [["ru", "разово", "повторяется"], ["en", "once", "repeats"]]) for (const width of [360, 390, 1280]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 }), now = Math.floor(Date.now() / 1000), where = "failures, " + lang + " " + width + ": ";
+    const err = (host, port, more) => Object.assign({ ts: now - 5, first: now - 300, level: "error", host, port, outbound: "direct", source: "192.168.0.20", maybe: [], rule: "", repeat: 1,
+      text: "connection: open connection to " + host + ":" + port + " using outbound/direct[direct]: dial tcp " + host + ":" + port + ": i/o timeout" }, more);
+    let errors = [err("blocked.example", "443", { repeat: 4 })];
+    const { page } = await open(ctx, "#monitor/conns", (p) => on(p, "**/api/connlog**", (x) => json(x, { closed: [], errors, peers: [], cleared_at: null })), lang);
+    await until(page, () => !go.settling && S.connlog);
+    if (width < 1000) await page.locator('[data-focus-key="fail-open"]').click();
+    const row = page.locator("#fail-summary .problem").first(), buttons = row.locator(".toolbar .btn"); await row.waitFor();
+    check(await buttons.count() === 4, where + "buttons: " + await buttons.allInnerTexts());
+    const wide = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+    check(wide[0] <= wide[1], where + "the page is " + wide[0] + " wide");
+    for (const b of await buttons.all()) { const x = await b.boundingBox(); check(x.x >= 0 && x.x + x.width <= width, where + "«" + await b.innerText() + "» is cut off: " + Math.round(x.x) + "+" + Math.round(x.width)); }
+    await row.scrollIntoViewIfNeeded(); await shot(page, "failures-" + lang + "-" + width);
+
+    errors = [["77.77.1.2", "51413", { lone: true, repeat: 9 }], ["5.45.3.4", "6881", { lone: true }], ["one.example", "443", { outbound: "Заблокированное/NL", repeat: 2 }]].map((x) => err(...x));
+    await page.evaluate(async () => { S.connState = "error"; await loadConnlog(); render(); });
+    const word = async (host) => { const c = page.locator("tr.err-row", { hasText: host }).locator(".st"); return [flat(await c.locator(".st-sev").innerText()), await c.getAttribute("title"), await c.evaluate((e) => e.classList.contains("sev-low"))]; };
+    const [one, title] = await word("5.45.3.4");
+    check(one === once, where + "an error of one time is «" + one + "»");
+    for (const host of ["77.77.1.2", "one.example"]) {
+      const w = await word(host);
+      check(w[0] === again && w[1] !== title && w[2], where + host + ", an error of several times: " + w);
+    }
+    await page.locator("tr.err-row", { hasText: "77.77.1.2" }).scrollIntoViewIfNeeded(); await shot(page, "again-" + lang + "-" + width);
+    await ctx.close();
+  }
+};
+
+// A WireGuard server two sections share is one for the core, under the first section's name: the second one's card,
+// list and check say its own name whole
+T.shared = async (_, browser) => {
+  for (const lang of ["ru", "en"]) for (const width of [390, 1280]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 }), where = "shared, " + lang + " " + width + ": ";
+    const { page } = await open(ctx, "#overview", async (p, r) => {
+      r.cfg = (await (await p.request.get(URL + "api/state")).json()).config;
+      const by = (name, servers) => ({ name, enabled: true, action: "connection", lists: ["youtube"], connections: servers.map((x) => ({ type: "server", name: x })), urltest: { enabled: false }, fallback: { enabled: false, groups: [] } });
+      r.cfg.servers = [{ type: "wireguard", name: "Дом", conf: "[Interface]" }, { type: "link", name: "NL", link: "trojan://p@h.example:443" }];
+      r.cfg.sections = [by("Работа", ["Дом"]), by("Кино", ["Дом", "NL"])];
+      await on(p, "**/api/runtime", async (x) => { const j = await (await x.fetch()).json(); j.groups = [{ tag: "s:Кино", type: "selector", section: "Кино", now: "Работа/Дом",
+        members: [{ tag: "Работа/Дом", delay: 40, type: "WireGuard", format: "" }, { tag: "Кино/NL", delay: 60, type: "Trojan", format: "" }] }]; j.connections = []; return json(x, j); });
+    }, lang);
+    await page.locator(".grp-pick select").waitFor();
+    const options = async (el) => (await el.locator("option").allTextContents()).map((x) => x.split(" · ")[0]).join();
+    check(await options(page.locator(".grp-pick select")) === "Дом,NL", where + "the choice: " + await options(page.locator(".grp-pick select")));
+    await page.locator('[data-focus-key="grp-open:s:Кино"]').click();
+    const tiles = (await page.locator(".srv-grid .srv-name").allInnerTexts()).map((x) => flat(x).replace(/\s*(сейчас|current)$/, "")).join();
+    check(tiles === "Дом,NL", where + "the tiles: " + tiles);
+    await page.locator(".grp").scrollIntoViewIfNeeded(); await shot(page, "shared-" + lang + "-" + width);
+    await page.evaluate(() => editSection(S.cfg.sections[1], undefined, undefined, "route"));
+    const now = page.locator(".drawer select").filter({ has: page.locator('option[value="Работа/Дом"]') });
+    check(await options(now) === "Дом,NL", where + "«Сейчас работает»: " + await options(now));
+    // and what else a member may be is called as before
+    const names = await page.evaluate(() => ["direct", "ut:Кино", "Кино/NL", ""].map((x) => memberLabel({ section: "Кино" }, x)).join("|"));
+    check(names === (lang === "ru" ? "Напрямую|Самый быстрый|NL|" : "Direct|Fastest|NL|"), where + "the others: " + names);
+    await ctx.close();
+  }
+};
+
 // English: a hint names the button as the button is called
 T.words = async (ctx) => {
   const { page } = await open(ctx, "#servers", null, "en");
-  await page.evaluate(() => editSharedServer(null, render, "subscription")); await sleep(200);
+  await page.evaluate(() => editSharedServer(null, render, "subscription"));
   const card = page.locator(".drawer").last();
   const button = flat(await card.locator(".check-row .btn").first().innerText());
   const hint = (flat(await card.innerText()).match(/Press "?(\w+)"?: the router downloads/) || [])[1];
@@ -356,11 +496,14 @@ T.words = async (ctx) => {
 
 (async () => {
   const browser = await chromium.launch();
-  await Promise.all(Object.keys(T).filter((k) => !only || k === only).map(async (k, i) => {
-    await sleep(i * 150);
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-    try { await T[k](ctx, browser); } catch (e) { fails.push(k + ": " + e.message.split("\n")[0]); }
-    await ctx.close();
+  // four at a time: a runner has two to four cores
+  const todo = Object.keys(T).filter((k) => !only || k === only);
+  await Promise.all([1, 2, 3, 4].map(async () => {
+    for (let k; (k = todo.shift());) {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      try { await T[k](ctx, browser); } catch (e) { fails.push(k + ": " + e.message.split("\n")[0]); }
+      await ctx.close();
+    }
   }));
   await browser.close();
   if (fails.length) { console.error(fails.join("\n")); process.exit(1); }

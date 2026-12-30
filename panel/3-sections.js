@@ -830,12 +830,16 @@ function editSection(orig, preset, at, step, { onCancel, focus, err } = {}) {
       // 0.8.1: ports do not narrow «Весь трафик»: a block of port 25 cut off everything
       const wholeDevs = (w.all_traffic_devices || []).length && !hasAddresses(w);
       if (hasPorts(w) && (w.all_traffic || wholeDevs) && !st.portsOk) {
+        const some = (w.devices || []).length > 0;  // «Только для устройств»: the ports are taken of those alone
         const only = () => {
+          // «Весь трафик этих точек входа» was everyone's: the ports stay everyone's, not of the devices listed beside it
+          if (wholeDevs && (some || !w.all_traffic)) w.devices = [...new Set([...(w.devices || []), ...w.all_traffic_devices])];
+          if (wholeDevs) w.all_traffic_devices = [];
           w.all_traffic = false;
-          if (wholeDevs) { w.devices = [...new Set([...(w.devices || []), ...w.all_traffic_devices])]; w.all_traffic_devices = []; }
         };
-        throw new Question(w.all_traffic ? T("«Порты» не сужают «Весь трафик этих точек входа»: секция заберёт всё, а не только порты ") + w.ports + "."
-          : T("«Порты» не сужают «Весь трафик устройств»: от этих устройств секция заберёт всё, от остальных — порты ") + w.ports + ".", [
+        throw new Question((w.all_traffic ? T("«Порты» не сужают «Весь трафик этих точек входа»: секция заберёт всё, а не только порты ")
+          : some ? T("«Порты» не сужают «Весь трафик устройств»: от этих устройств секция заберёт всё, от устройств из «Только для устройств» — порты ")
+            : T("«Порты» не сужают «Весь трафик устройств»: от этих устройств секция заберёт всё, от остальных — порты ")) + w.ports + ".", [
           [T("Только порты ") + w.ports + (w.all_traffic ? "" : T(" этих устройств")), answer(only), true],
           w.all_traffic ? [T("Весь трафик"), answer(() => { w.ports = ""; })] : [T("Оставить как есть"), answer(() => { st.portsOk = true; })]]);
       }

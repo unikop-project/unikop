@@ -34,6 +34,7 @@ const check = (ok, what) => { if (!ok) fails.push(what); };
     check((await entries()).endsWith('{"id":"tv","name":"tv","port":51822}]'), where + "one without: " + await entries());
     await edit("add-entry", [[0, "kids"], [1, "Kids"]]);
     check((await entries()).endsWith(',{"id":"kids","name":"Kids","port":51821}]'), where + "a new one: " + await entries());
+    await page.unrouteAll({ behavior: "ignoreErrors" });  // the page's own requests are still on their way
   }));
   // After an update the core goes on with the older config: with nothing changed there was no «Применить» at all.
   await Promise.all([["ru", 390, "Применить"], ["en", 1280, "Apply"]].map(async ([lang, width, apply]) => {

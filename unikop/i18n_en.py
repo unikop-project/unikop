@@ -1043,6 +1043,8 @@ EN = {
         "%s: \"Ports\" do not narrow \"All traffic of these entry points\" — the section takes everything, not only ports %s. If you want only the ports, untick it.",
     "%s: «Порты» не сужают «Весь трафик устройств» — от этих устройств секция забирает всё, от остальных порты %s. Нужны только порты этих устройств — перенесите их в «Только для устройств».":
         "%s: \"Ports\" do not narrow \"All traffic of devices\" — the section takes everything from these devices, and from the others ports %s. If you want only the ports of these devices, move them to \"Only for devices\".",
+    "%s: «Порты» не сужают «Весь трафик устройств» — от этих устройств секция забирает всё, от устройств из «Только для устройств» порты %s. Нужны только порты этих устройств — перенесите их в «Только для устройств».":
+        "%s: \"Ports\" do not narrow \"All traffic of devices\" — the section takes everything from these devices, and from the devices in \"Only for devices\" ports %s. If you want only the ports of these devices, move them to \"Only for devices\".",
     "%s: в ней только IP-адреса, а сайты секций ниже (%s) при включённом FakeIP определяются по имени и сюда не попадут. Чтобы сайт шёл по этой секции, впишите в неё его имя.":
         "%s: it has only IP addresses, and with FakeIP on the sites of the sections below (%s) are recognised by name and will not get here. For a site to go by this section, add its name to it.",
     "секция «%s»: её подписка не загружена — вместо выбранных серверов работают другие": "section \"%s\": its subscription is not loaded — other servers work instead of the chosen ones",

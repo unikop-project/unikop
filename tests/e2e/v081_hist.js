@@ -19,7 +19,7 @@ const check = (ok, what) => { if (!ok) fails.push(what); };
     await page.route("**/api/connlog**", async (r) => { const j = await (await r.fetch()).json(); change(j); return r.fulfill({ json: j }); });
     await page.goto(URL + "#monitor/conns");
     await page.waitForFunction(() => typeof S !== "undefined" && S.cfg && S.status && render.page && S.connlog && document.querySelector("#fail-summary"));
-    const load = async (fn) => { change = fn; await page.evaluate(async () => { await loadConnlog(); render(); }); await page.waitForTimeout(150); };
+    const load = async (fn) => { change = fn; await page.evaluate(async () => { await loadConnlog(); render(); }); };
     const text = async (sel) => (await page.locator(sel).allInnerTexts()).join(" | ").replace(/\s+/g, " ");
     const badge = () => page.evaluate(() => { const c = navCount(PAGES.find((x) => x[0] === "monitor")); return c ? c.textContent.trim() : ""; });
     const line = page.locator("#fail-summary .fail-peers");
@@ -36,7 +36,7 @@ const check = (ok, what) => { if (!ok) fails.push(what); };
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where + "wider than the screen");
     if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, "torrent-" + lang + "-" + width + ".png") });
     if (there) await line.locator("button").first().click();
-    await page.waitForTimeout(150);
+    await page.locator("[role=dialog]").first().waitFor().catch(() => {});
     check(await page.locator("[role=dialog]").count() > 0, where + "the device does not open");
     await page.keyboard.press("Escape");
 
@@ -80,6 +80,7 @@ const check = (ok, what) => { if (!ok) fails.push(what); };
     [t] = await problems(err("151.101.1.1", "443", { outbound: section + "/NL", text: "connection: open connection to 151.101.1.1:443 using outbound/vless[" + section + "/NL]: dial tcp 203.0.113.7:443: connect: connection refused" }));
     check((ru ? /Сервер «NL».* отказал/ : /Server "NL".* refused/).test(t), where + "a server's refusal: " + t);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), where + "wider than the screen with failures");
+    await page.unrouteAll({ behavior: "ignoreErrors" });  // the page's own requests are still on their way
   }));
   await browser.close();
   if (fails.length) { console.error(fails.join("\n")); process.exit(1); }

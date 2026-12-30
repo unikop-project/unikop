@@ -731,8 +731,9 @@ VIEWS.settings = () => {
           st.fakeip && !(st.dns_devices || []).some((x) => String(x).split("#")[0].trim()) ? [" ", h("span", { class: "fail-text" }, T("Не включён: укажите устройства выше."))] : null)] : null,
       // 0.4.7 (F16): the card showed every DNS field at once (the routing tab ran 2700 px). What the chosen
       // mode needs stays in sight; the rest waits under «Дополнительно», open by itself when something there is set.
+      // 0.8.1: an edit in it keeps it open: its only value cleared folded it away under the pointer and the focus.
       st.dns_mode === "singbox" ? field(T("DNS-серверы"), onBlur(bList(st, "dns_servers", { class: "ta-3", placeholder: "https://1.1.1.1/dns-query\ntls://dns.google\n8.8.8.8" })), T("Используется первый сервер из списка.")) : null,
-      h("details", { class: "more", open: S.dnsMore || (st.bootstrap_dns || []).some((x) => String(x).trim()) || (st.dns_strategy && st.dns_strategy !== "prefer_ipv4") || String(st.static_hosts || "").trim()
+      h("details", { class: "more", oninput: () => { S.dnsMore = true; }, open: S.dnsMore || (st.bootstrap_dns || []).some((x) => String(x).trim()) || (st.dns_strategy && st.dns_strategy !== "prefer_ipv4") || String(st.static_hosts || "").trim()
           || st.dns_detour_section || (st.dns_mode === "singbox" ? st.dns_fallback === "none" : (st.dns_servers || []).some((x) => (x = String(x).trim()) && x !== "https://1.1.1.1/dns-query")) ? true : null },
         // the reader's own open/close survives a re-render (a select here redraws the page); not «toggle»:
         // it also fires for the open set at creation
@@ -837,6 +838,16 @@ async function importExtras(file) {
     render();
   } catch (e) { toast(plainError(e.message).text, "err"); }
 }
+// 0.8.1: the first part of a file that no page can draw (a null, a word for a list), in the reader's words: it
+// opened as a draft and every page went blank. What the values mean is the router's to check.
+const whole = (list) => Array.isArray(list) && list.every((x) => x && typeof x === "object");
+function configFlaw(cfg) {
+  const lists = (x, like) => Object.keys(like).every((k) => !x[k] || !Array.isArray(like[k]) || Array.isArray(x[k]));
+  const sound = (s) => ACTIONS[s.action] && lists(s, newSection()) && [s.connections, s.rule_sets].every((v) => !v || whole(v));
+  const i = cfg.sections.findIndex((s) => !sound(s));
+  return i >= 0 ? T("секция ") + q(cfg.sections[i].name || "№" + (i + 1)) : cfg.servers && !whole(cfg.servers) ? T("серверы")
+    : cfg.entries && !whole(cfg.entries) ? T("точки входа") : !lists(cfg.settings || {}, ST()) ? T("настройки") : null;
+}
 function importConfig() {
   const inp = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: async () => {
     const f = inp.files && inp.files[0]; inp.remove();
@@ -845,9 +856,9 @@ function importConfig() {
     try { file = JSON.parse(await f.text()); } catch (e) { toast(T("Файл не JSON: ") + e.message, "err"); return; }
     const setup = file && file.kind === SETUP_KIND;
     const cfg = setup ? file.config : file;  // a configuration alone: the file of 0.4.6–0.4.8
-    // 0.8.1: a null for a section or an entry broke every page, with no word why
-    const whole = (list) => Array.isArray(list) && list.every((x) => x && typeof x === "object");
-    if (!cfg || !whole(cfg.sections) || (cfg.entries && !whole(cfg.entries))) { toast(T("Это не конфигурация unikop: в файле нет списка секций."), "err"); return; }
+    if (!cfg || !whole(cfg.sections)) { toast(T("Это не конфигурация unikop: в файле нет списка секций."), "err"); return; }
+    const flaw = configFlaw(cfg);
+    if (flaw) { toast(T("Файл конфигурации повреждён: ") + flaw + ".", "err"); return; }
     let missing = [], off = [];
     if (setup && !file.servers) {
       // a section of the same name keeps this router's servers; the shared list comes along for them
@@ -2201,9 +2212,10 @@ function statusOf(c, recent) {
   if (c.state === "open") return h("div", { class: "st st-open" }, T("открыто"));
   if (c.state === "closed") return h("div", { class: "st st-closed" }, T("закрыто"));
   const sev = errSeverity(c, recent);
-  return h("div", { class: "st st-error sev-" + sev, title: sev === "high" ? T("Повторяется или задевает несколько сайтов и устройств") : T("Разовый сбой") },
+  const once = sev !== "high" && !(c.repeat > 1);  // 0.8.1: «разово» stood beside «×9»
+  return h("div", { class: "st st-error sev-" + sev, title: once ? T("Разовый сбой") : T("Повторяется или задевает несколько сайтов и устройств") },
     // The colour is said in words too: red repeats or spreads, amber happened once.
-    kindLabel(errDiagnosis(c).kind), h("span", { class: "st-sev" }, sev === "high" ? T("повторяется") : T("разово")));
+    kindLabel(errDiagnosis(c).kind), h("span", { class: "st-sev" }, once ? T("разово") : T("повторяется")));
 }
 function whenCell(c, recent) {
   const open = connOpen.has(c.key);

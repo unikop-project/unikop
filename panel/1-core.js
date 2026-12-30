@@ -1440,7 +1440,8 @@ function tagLabel(tag) {
   if (!sec && /^[^/]+\/./.test(t)) return t.slice(t.indexOf("/") + 1) + T(" (секции больше нет)");
   return sec || t;
 }
-const memberLabel = (g, t) => (t === "direct" ? T("Напрямую") : t.startsWith("ut:") ? T(MODES.urltest) : t.slice(g.section.length + 1) || t);
+// 0.8.1: a WireGuard server two sections share bears the other one's name: cut by this one's length it read «а/Дом»
+const memberLabel = (g, t) => (t.startsWith(g.section + "/") ? t.slice(g.section.length + 1) : tagLabel(t));
 
 // What the core service is doing and what to do about it: one wording for the header and the overview.
 // The chosen core's file is missing: the service may still run on the old process, but the next

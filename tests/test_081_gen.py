@@ -181,6 +181,14 @@ class Sections(unittest.TestCase):
         self.assertIn("снимите", w)
         w, = self.said(dict(mail, all_traffic_devices=["192.168.1.5"]))
         self.assertIn("«Только для устройств»", w)
+        self.assertIn("от остальных порты 25, 465-587", w)
+        # «Только для устройств» filled in: the others are not caught at all
+        w, = self.said(dict(mail, all_traffic_devices=["192.168.1.5"], devices=["192.168.1.6"]))
+        self.assertIn("от устройств из «Только для устройств» порты 25, 465-587", w)
+        self.assertNotIn("остальных", w)
+        self.assertEqual(self.own_rules(dict(mail, all_traffic_devices=["192.168.1.5"], devices=["192.168.1.6"])),
+                         [{"port": [25], "port_range": ["465:587"], "source_ip_cidr": ["192.168.1.6/32"], "action": "reject"},
+                          {"source_ip_cidr": ["192.168.1.5/32"], "action": "reject"}])
         # ports that narrow something are not news: alone, on addresses, of some devices
         for kw in ({}, {"destinations": "mail.example"}, {"devices": ["192.168.1.5"]}, {"entries": ["tv"]},
                    {"destinations": "mail.example", "all_traffic_devices": ["192.168.1.5"]}):
