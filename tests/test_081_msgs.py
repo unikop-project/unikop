@@ -237,6 +237,17 @@ class Logs(Root):
                 body = next(tar.extractfile(m).read().decode() for m in tar.getmembers() if m.name.endswith("logs.txt"))
             self.assertEqual(body.count(":5001 using outbound/direct"), 1, body[:500])
 
+    def test_a_torrent_after_its_server_died(self):
+        """Through the server its peers failed by the server's fault; then the section went direct, and they are silent themselves."""
+        h, server = History(), "vless[Dom/FI]"
+        h.record_log({"type": "error", "payload": "[1 5.0s] " + silent("5.45.60.70:51413", server, dialled="203.0.113.7:443")}, now=NOW - 400)
+        self.assertIn("why", h.connlog()["errors"][0])
+        self.patch(core, "status", lambda: {})
+        self.journal([line(NOW - 400, silent("5.45.60.70:51413", server, dialled="203.0.113.7:443")), line(NOW - 300, silent("5.45.60.70:51413"))], torrent(300))
+        handler = mock.Mock(path="/api/logs?level=error&lines=500", server=mock.Mock(history=h))
+        api.Handler.h_get_logs(handler, [])
+        self.assertEqual([server in e["text"] for e in handler.send.call_args[0][1]["entries"]], [True])
+
     def test_the_pattern_is_the_rule(self):
         """journalctl and _lone say the same of every address and port."""
         rnd, rx = random.Random(3), re.compile(History.PEER_LINE)

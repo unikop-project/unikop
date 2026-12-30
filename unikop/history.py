@@ -418,9 +418,10 @@ class History:
                     "peers": [x for x in map(self._peers_item, self.peers) if x]}
 
     def like_peers(self):
-        """0.8.1: the addresses of its errors, a named site's too, that by the core's line alone may pass for a torrent's."""
+        """0.8.1: the addresses of its errors, a named site's too, that by the core's line alone may pass for a torrent's.
+        Not those with "why": the server failed there, and asked directly later they are a torrent's again."""
         with self.lock:
-            return {"%s:%s" % (e["host"], e["port"]) for e in self.errors if self._lone(e["host"], e["port"])}
+            return {"%s:%s" % (e["host"], e["port"]) for e in self.errors if "why" not in e and self._lone(e["host"], e["port"])}
 
     def clear_connlog(self, now=None):
         """Forget closed connections and errors. Open ones stay: they are still there, and each is
