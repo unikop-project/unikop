@@ -230,7 +230,7 @@ T.focus = async (browser) => {
 
   // «Правки из прошлого раза не применены»
   for (const name of ["Скрыть сообщение", "Восстановить", "Удалить черновик"]) {
-    await page.evaluate(() => { S.notice = { kind: "warn", draft: { count: 1, data: { cfg: clone(S.cfg), uids: S.cfg.sections.map((s) => s._uid) } }, title: "Есть неприменённые правки" }; render(); });
+    await page.evaluate(() => { S.notice = { kind: "warn", draft: { count: 1, data: { cfg: clone(S.cfg), uids: S.cfg.sections.map((s) => s._uid), saved: S.saved } }, title: "Есть неприменённые правки" }; render(); });
     await press(named(page.locator("#content .banner"), name));
     check(await page.evaluate(() => !S.notice), "«" + name + "»: the offer stays");
     await lands("«" + name + "»", "title");
