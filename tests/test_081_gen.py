@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from tests import test_071_core
 from tests.test_071_links import ENC, GOOD, KEY32, UUID, vless, vmess, xhttp
-from unikop import api, core, debug
+from unikop import core, debug
 from unikop.generator import generate_all, list_key, rule_set_key, subscription_key, subscription_nodes
 from unikop.links import LinkError, parse_link, parse_subscription
 
@@ -81,8 +81,8 @@ class Links(unittest.TestCase):
     def test_new_names_of_the_session_fields(self):
         """Xray 26.6 renamed them; the core passes the new ones by, and the server gets the session where it does not look."""
         new = {"sessionIDPlacement": "header", "sessionIDKey": "X-Sess", "xmux": {"maxConnections": 2}}
-        for core in ("extended", "sing-box"):
-            got = extra_of(self.kept(xhttp(new), core))
+        for name in ("extended", "sing-box"):
+            got = extra_of(self.kept(xhttp(new), name))
             self.assertEqual(got, {"sessionPlacement": "header", "sessionKey": "X-Sess", "xmux": {"maxConnections": 2}})
         # base64, and the leg back
         raw = base64.urlsafe_b64encode(json.dumps(new).encode()).decode().rstrip("=")
