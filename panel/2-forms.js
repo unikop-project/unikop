@@ -261,10 +261,11 @@ function ddClose(refocus) {
   if (s) { s.removeAttribute("aria-expanded"); if (refocus && s.isConnected) s.focus({ preventScroll: true }); }
 }
 function ddPick(i) {
-  const s = DD.sel, o = s && s.options[i];
+  // 0.8.1: by its value: the page may have been drawn again under the open list, with other sections in it
+  const s = DD.sel, o = s && [...s.options].find((x) => x.value === DD.vals[i]);
   ddClose(true);
-  if (!o || o.disabled || s.selectedIndex === i) return;
-  s.selectedIndex = i;
+  if (!o || o.disabled || o.selected) return;
+  s.value = o.value;
   s.dispatchEvent(new Event("input", { bubbles: true }));
   s.dispatchEvent(new Event("change", { bubbles: true }));
 }
@@ -332,7 +333,7 @@ function ddOpen(s) {
   });
   pop.addEventListener("focusout", (e) => { if (!pop.contains(e.relatedTarget)) ddClose(false); });
   document.body.append(pop);
-  DD.sel = s; DD.pop = pop; DD.i = -1;
+  DD.sel = s; DD.pop = pop; DD.i = -1; DD.vals = [...s.options].map((o) => o.value);
   s.setAttribute("aria-expanded", "true");
   ddPlace();
   ddMove(Math.max(0, s.selectedIndex));
