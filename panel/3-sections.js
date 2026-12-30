@@ -584,7 +584,7 @@ function schedText(sch) {
   return days + " " + (sch.from === sch.to ? T("весь день") : sch.from + "–" + sch.to);
 }
 const schedChip = (s) => (s.schedule ? h("span", { class: "chip sched-chip" }, h("span", { class: "visually-hidden" }, T("по расписанию") + ": "), schedText(s.schedule)) : null);
-function scheduleField(w, paint) {
+function scheduleField(w, paint, changed) {
   const on = !!w.schedule;
   const tg = toggle(on, (v) => {
     if (v) w.schedule = { days: [0, 1, 2, 3, 4], from: "09:00", to: "18:00" }; else delete w.schedule;
@@ -596,15 +596,18 @@ function scheduleField(w, paint) {
   const sch = w.schedule, names = DAY_NAMES(), full = DAY_FULL();
   const days = h("div", { class: "checks sched-days", role: "group", "aria-label": T("Дни") }, names.map((n, i) => h("label", {},
     h("input", { type: "checkbox", checked: sch.days.includes(i), "aria-label": full[i], "data-focus-key": i ? null : "sched-days", "data-field": i ? null : "sched-days",
-      onchange: (e) => { sch.days = sch.days.filter((x) => x !== i); if (e.target.checked) sch.days.push(i); sch.days.sort(); } }), n)));
+      onchange: (e) => { sch.days = sch.days.filter((x) => x !== i); if (e.target.checked) sch.days.push(i); sch.days.sort(); changed(); } }), n)));
   // «с» alone would be the seconds' unit in English: each time gets its own word
+  const spans = () => (TIME_OK(sch.from) && TIME_OK(sch.to) && sch.to < sch.from ? T("Окно заходит за полночь: до ") + sch.to + T(" следующего дня. ")
+    : sch.from === sch.to ? T("Начало и конец совпадают — весь день. ") : "");
+  const said = h("span", {}, spans());
+  // 0.8.1: a browser says «change» after every digit and arrow. The fields were drawn again each time, the caret
+  // went back to the hours, and 22:30 typed became 00:00: the fields stay, only the words about them change.
   const time = (k, label) => h("label", { class: "sched-at" }, label, " ", h("input", { type: "time", value: sch[k], step: 60, "data-field": "sched-" + k, "data-focus-key": "sched-" + k,
-    onchange: (e) => { sch[k] = e.target.value.slice(0, 5); paint(); focusKey("sched-" + k); } }));
-  const overnight = TIME_OK(sch.from) && TIME_OK(sch.to) && sch.to < sch.from;
+    onchange: (e) => { sch[k] = e.target.value.slice(0, 5); said.textContent = spans(); changed(); } }));
   return field(T("Расписание"), h("div", { class: "sched" }, sw, days,
     h("div", { class: "sched-time" }, time("from", T("Начало")), time("to", T("Конец")))),
-    [overnight ? T("Окно заходит за полночь: до ") + sch.to + T(" следующего дня. ") : sch.from === sch.to ? T("Начало и конец совпадают — весь день. ") : "",
-      T("В другое время секции как будто нет. В момент переключения ядро перезапускается — связь прерывается на несколько секунд. Время — роутера.")]);
+    [said, T("В другое время секции как будто нет. В момент переключения ядро перезапускается — связь прерывается на несколько секунд. Время — роутера.")]);
 }
 
 // 0.5.0: a field typed into and emptied again, or a filter left on «Все», is not a change: such values
@@ -1231,18 +1234,19 @@ function condStep(w, st, paint) {
 
   // Narrowing and device conditions: most sections need none of them, so they wait folded.
   const set = [];
-  if (w.schedule) set.push(schedText(w.schedule));
+  if (w.schedule) set.push(schedText(w.schedule));  // the first one: kept up below
   if (String(w.ports || "").trim()) set.push(T("порты ") + w.ports);
   if ((w.devices || []).length) set.push(plural(w.devices.length, "устройство", "устройства", "устройств"));
   if ((w.all_traffic_devices || []).length) set.push(T("весь трафик ") + plural(w.all_traffic_devices.length, "устройства", "устройств", "устройств"));
   if ((w.entries || []).length || w.all_traffic) set.push(T("точки входа"));
+  const setText = h("span", {}, set.length ? set.join(" · ") : T("не заданы — для всех"));
   const showEntries = S.cfg.entries.length > 1 || w.all_traffic || (w.entries || []).length;
   const inner = [
     field(T("Порты"), bText(w, "ports", { placeholder: "443, 50000-65535", "data-field": "ports", inputmode: "numeric", oninput: (e) => { w.ports = e.target.value; st.refresh(); } }), T("Пусто — любые. На «Весь трафик» не действуют.")),
     srcipNote(paint, w),
     devicesField(w, "devices", T("Только для устройств"), T("Условия выше действуют только для этих устройств."), "devices"),
     devicesField(w, "all_traffic_devices", T("Весь трафик устройств"), T("Всё от этих устройств идёт по действию секции, без других условий."), "all-devices"),
-    scheduleField(w, paint),
+    scheduleField(w, paint, () => { set[0] = schedText(w.schedule); setText.textContent = set.join(" · "); st.refresh(); }),
   ];
   if (showEntries) {
     const box = h("div", { class: "checks mb-10" }, S.cfg.entries.map((e) => h("label", {},
@@ -1250,7 +1254,7 @@ function condStep(w, st, paint) {
     inner.push(field(T("Только для точек входа"), box, T("Точка входа — VPN Client в UniFi. Пусто — для всех.")), bCheck(w, "all_traffic", T("Весь трафик этих точек входа (без условий)"), paint));
   }
   out.push(h("details", { class: "fold", open: st.foldMore || (st.foldMore === null && set.length) ? true : null, ontoggle: (e) => { st.foldMore = e.target.open; } },
-    h("summary", {}, showEntries ? T("Уточнить: порты, устройства, точки входа, расписание") : T("Уточнить: порты, устройства, расписание"), h("span", {}, set.length ? set.join(" · ") : T("не заданы — для всех"))),
+    h("summary", {}, showEntries ? T("Уточнить: порты, устройства, точки входа, расписание") : T("Уточнить: порты, устройства, расписание"), setText),
     h("div", { class: "in" }, inner)));
   return out;
 }
