@@ -472,6 +472,7 @@ EN = {
     "не удалось скачать %s: %s": "could not download %s: %s",
     "ссылка не разбирается: %s": "link cannot be parsed: %s",
     "entries[%s]: MTU должен быть числом 1280..1500": "entries[%s]: MTU must be a number 1280..1500",
+    "точка входа «%s»: MTU %d для этого ядра велик, взят %d": "entry point \"%s\": MTU %d is too large for this core, %d is used",
     "entries[%s]: UDP-порт %d занят службами UniFi (%s)": "entries[%s]: UDP port %d is used by UniFi services (%s)",
     "%s: REALITY short id (sid) — до 16 шестнадцатеричных символов, чётное число": "%s: REALITY short id (sid) must be up to 16 hex characters, an even number of them",
     "%s: ключ REALITY (pbk) неверный — нужно 43 символа, в ссылке %d. Скорее всего, ссылка скопирована не целиком: скопируйте её у провайдера ещё раз":

@@ -23,7 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from .generator import BOT_PORT, BOT_TAG, DNS_TWIN_TAG, NS_CORES, NS_IP, OWN_SELECTORS, SPEED_PORT, SPEED_TAG, ConfigError, ListMissing, client_conf as _client_conf, generate, validate_entries
+from .generator import BOT_PORT, BOT_TAG, DNS_TWIN_TAG, NEW_MTU, NS_CORES, NS_IP, OWN_SELECTORS, SPEED_PORT, SPEED_TAG, ConfigError, ListMissing, client_conf as _client_conf, generate, validate_entries
 from .links import parse_subscription
 from .formats import counts as format_counts, link_format, outbound_format
 from . import __version__, i18n
@@ -184,7 +184,7 @@ def ensure_keys(cfg, log=None):
             continue
         sp, spub = keypair()
         cp, cpub = keypair()
-        keys[e["id"]] = {"server_private": sp, "server_public": spub, "client_private": cp, "client_public": cpub}
+        keys[e["id"]] = {"server_private": sp, "server_public": spub, "client_private": cp, "client_public": cpub, "mtu": NEW_MTU}
         changed = True
         if log:
             log(tr("созданы ключи для точки входа %r — загрузите её .conf в UniFi") % e["id"])

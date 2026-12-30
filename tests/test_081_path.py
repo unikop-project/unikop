@@ -1,6 +1,7 @@
-"""0.8.1: the way from UniFi's VPN Client to the core: the entry's own addresses and the client's port."""
+"""0.8.1: the way from UniFi's VPN Client to the core: the entry's own addresses, the client's port, the MTU."""
 import json
 import os
+import re
 import sys
 import time
 import unittest
@@ -12,15 +13,16 @@ sys.path.insert(0, HERE)
 
 from test_071_core import Router, config as router_config  # noqa: E402
 from unikop import core, srcip  # noqa: E402
-from unikop.generator import GATEWAY_ONLY, generate_all  # noqa: E402
+from unikop.generator import GATEWAY_ONLY, ConfigError, client_conf, generate_all, validate_entries  # noqa: E402
 
 KEY = {"server_private": "x" * 43 + "=", "server_public": "z" * 43 + "=", "client_private": "w" * 43 + "=", "client_public": "y" * 43 + "="}
 KEYS = {"main": KEY, "tv": KEY}
 LISTED = ["192.168.0.20", "192.168.0.42"]
 
 
-def config(core_="extended", **settings):
-    return {"version": 3, "core": core_, "entries": [{"id": "main", "name": "Main", "port": 51821}, {"id": "tv", "port": 51822}],
+def config(core_="extended", mtu=None, **settings):
+    main = {"id": "main", "name": "Main", "port": 51821}
+    return {"version": 3, "core": core_, "entries": [dict(main, mtu=mtu) if mtu else main, {"id": "tv", "port": 51822}],
             "settings": settings, "sections": []}
 
 
@@ -94,6 +96,31 @@ class ClientPort(unittest.TestCase):
         for n in (2, 3):  # which of them is alive is not known
             many = "".join("wgclt%d\tkey\t127.0.0.1:51821\n" % i for i in range(1, n + 1))
             self.assertEqual(self.ports(many, {"wgclt%d" % i: "4040%d" % i for i in range(1, n + 1)}), {})
+
+
+class Mtu(unittest.TestCase):
+    """path-4, path-5: 1440 with new keys only, never more in the namespace, the same in the core and in the .conf."""
+
+    def of(self, cfg, keys=KEYS):
+        built, _, warnings = entries(cfg, keys)
+        conf = int(re.search(r"MTU = (\d+)", client_conf(cfg, keys, "main")).group(1))
+        self.assertEqual(built["in-main"]["mtu"], conf)
+        return conf, [w for w in warnings if "MTU" in w]
+
+    def test_of_an_entry(self):
+        new = {"main": dict(KEY, mtu=1440), "tv": KEY}
+        for name in ("extended", "sing-box"):
+            self.assertEqual(self.of(config(name)), (1340, []))  # imported into UniFi before 0.8.1
+            self.assertEqual(self.of(config(name), new), (1440, []))
+            self.assertEqual(self.of(config(name, mtu=1380), new), (1380, []))
+
+    def test_too_large_for_the_namespace(self):
+        got, warnings = self.of(config("extended", mtu=1500))
+        self.assertEqual((got, len(warnings)), (1440, 1), warnings)
+        self.assertIn("«Main»: MTU 1500", warnings[0])
+        self.assertEqual(self.of(config("sing-box", mtu=1500)), (1500, []))
+        validate_entries(config(mtu=1500))  # lowered, not refused: the owner's config must go on applying
+        self.assertRaises(ConfigError, validate_entries, config(mtu=1501))
 
 
 class Gateway(Router):
@@ -198,6 +225,19 @@ class Gateway(Router):
         # and the next build, whatever it is for, takes them
         core.apply(log=lambda *_: None)
         self.assertEqual((self.entry()["address"][:2], self.entry()["peers"][0]["port"]), (["192.168.0.42/32", "192.168.0.60/32"], 50505))
+
+    def test_an_update_keeps_the_mtu_of_imported_entries(self):
+        cfg = router_config()
+        cfg["entries"] = [{"id": "main", "name": "Main", "port": 51821}]
+        self.save(cfg)
+        self.assertEqual(self.entry()["mtu"], 1440)  # made now, imported later
+        keys = core.read_json(core.P.keys, {})
+        del keys["main"]["mtu"]  # made by 0.8.0, and its .conf with 1340 is in UniFi
+        core.write_atomic(core.P.keys, json.dumps(keys))
+        cfg["entries"].append({"id": "tv", "name": "TV", "port": 51822})
+        self.save(cfg)
+        self.assertEqual([e["mtu"] for e in core.read_json(core.P.run_config)["endpoints"]], [1340, 1440])
+        self.assertEqual([re.search(r"MTU = (\d+)", client_conf(core.load_config(), core.read_json(core.P.keys, {}), i)).group(1) for i in ("main", "tv")], ["1340", "1440"])
 
 
 if __name__ == "__main__":

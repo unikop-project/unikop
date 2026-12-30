@@ -662,7 +662,8 @@ function editEntry(e) {
       if (S.cfg.entries.some((x) => x !== e && x.id === v)) throw new FieldError("id", T("Такой ID уже есть"));
       const p = +w.port; if (!(Number.isInteger(p) && p >= 1024 && p <= 65535)) throw new FieldError("port", T("Порт: 1024–65535"));
       if (S.cfg.entries.some((x) => x !== e && x.port === p)) throw new FieldError("port", T("Порт уже занят другой точкой входа"));
-      const next = { id: v, name: String(w.name || "").trim() || v, port: p };
+      // 0.8.1: the rest of the entry stays: an "mtu" set by hand was lost with a new name
+      const next = { ...e, id: v, name: String(w.name || "").trim() || v, port: p };
       if (isNew) S.cfg.entries.push(next); else S.cfg.entries[S.cfg.entries.indexOf(e)] = next;
     },
   });

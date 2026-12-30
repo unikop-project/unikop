@@ -29,6 +29,10 @@ from .i18n import tr
 MAX_ENTRIES = 4
 ENTRY_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,15}$")
 WG_MTU = 1340
+# 0.8.1: of an entry whose keys are made from now on (core.ensure_keys): a torrent's datagram, some 1400 bytes,
+# goes as one packet and not as two. No larger behind the namespace's veth (NS_CORES): 1440 and WireGuard's own
+# 60 bytes are its 1500, and a packet that does not fit is lost without a word.
+NEW_MTU = NS_MTU = 1440
 WG_KEEPALIVE = 25
 LISTS_PROXY_PORT = 9091
 # 0.5.0: «Замерить скорость»: a proxy on the gateway whose only way out is the selector below, set to
@@ -83,6 +87,13 @@ def inbound_tag(entry_id):
 def entry_addresses(index):
     """(sing-box side, UniFi side) /32 addresses for the index-th entry."""
     return "10.77.%d.1/32" % (index + 1), "10.77.%d.2/32" % (index + 1)
+
+
+def entry_mtu(e, keys, core):
+    """The MTU of an entry's tunnel, for the core and for the .conf alike. A larger one on our end alone can hang
+    uploads, so an entry imported into UniFi before 0.8.1 keeps its 1340: what a new one gets is kept with its keys."""
+    mtu = e.get("mtu") or keys.get("mtu") or WG_MTU
+    return min(mtu, NS_MTU) if core in NS_CORES else mtu
 
 
 # UDP ports UniFi OS itself uses: a DROP from our guard there would cut the gateway's own services.
@@ -1090,6 +1101,9 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         if not k.get("server_private") or not k.get("client_public"):
             raise ConfigError(tr("нет ключей для точки входа %r — выполните `unikop init`") % e["id"])
         local, remote = entry_addresses(index)
+        mtu = entry_mtu(e, k, core)
+        if mtu < e.get("mtu", 0):
+            b.warnings.append(tr("точка входа «%s»: MTU %d для этого ядра велик, взят %d") % (e.get("name") or e["id"], e["mtu"], mtu))
         peer = {"public_key": k["client_public"], "allowed_ips": ["0.0.0.0/0"]}
         if (client_ports or {}).get(e["port"]):
             # 0.8.1: a restarted core does not know where UniFi's client is, and the client goes on with the old
@@ -1098,7 +1112,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             peer.update(address=NS_GATEWAY if core in NS_CORES else "127.0.0.1", port=client_ports[e["port"]],
                         persistent_keepalive_interval=WG_KEEPALIVE)
         endpoints.append({
-            "type": "wireguard", "tag": inbound_tag(e["id"]), "system": False, "mtu": int(e.get("mtu", WG_MTU)),
+            "type": "wireguard", "tag": inbound_tag(e["id"]), "system": False, "mtu": mtu,
             # 0.8.1: the core looks the source of every packet up here, and one it does not find costs a walk
             # over all the addresses it has open: with a torrent's hundreds of peers the whole entry was 3-20
             # times slower. remote is the source after UniFi's NAT; without it (preserve_source_ip) the devices'
@@ -1162,6 +1176,6 @@ def client_conf(cfg, keys, entry_id):
         return ("[Interface]\nPrivateKey = %s\nAddress = %s\nDNS = %s\nMTU = %d\n\n"
                 "[Peer]\nPublicKey = %s\nEndpoint = 127.0.0.1:%d\nAllowedIPs = 0.0.0.0/0\n"
                 "PersistentKeepalive = %d\n") % (
-                    k["client_private"], remote, client_dns(cfg.get("settings") or {}), int(e.get("mtu", WG_MTU)),
+                    k["client_private"], remote, client_dns(cfg.get("settings") or {}), entry_mtu(e, k, cfg.get("core") or "sing-box"),
                     k["server_public"], e["port"], WG_KEEPALIVE)
     raise ConfigError(tr("нет точки входа %r") % entry_id)
