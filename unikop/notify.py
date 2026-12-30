@@ -264,11 +264,18 @@ def _read_state():
         return {}
 
 
-def _write_state(st, spare=2048):
-    """0.8.1: with `spare` bytes to grow. On a full /data the file is written over itself, within its size: what tick()
-    saves before the messages fitted and what it saves after them did not, so they went out again every 30 seconds."""
+def _write_state(st, need=0):
+    """0.8.1: with room to grow. On a full /data the file is written over itself, within its size: what tick() saved before
+    the messages fitted and what it saved after them did not, so they went out again every 30 seconds. With `need` bytes
+    or not at all, before the messages; with as many as there are after them."""
     os.makedirs(core.P.run, mode=0o700, exist_ok=True)
-    core.write_state(state_path(), json.dumps(st, ensure_ascii=False) + " " * spare)
+    text = json.dumps(st, ensure_ascii=False)
+    try:
+        core.write_state(state_path(), text + " " * (need or 2048))
+    except OSError:
+        if need:
+            raise
+        core.write_state(state_path(), text)
 
 
 # ---------------------------------------------------------------- Telegram

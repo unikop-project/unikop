@@ -424,7 +424,7 @@ class FullDisk(World):
         """The counters of notify.json just fitted before the message was sent, and did not with what it added to them."""
         path = notify.state_path()
         self.tick(4)
-        for size in (2000, 3000, 3060, 3100, 4000, 4050, 4090, 4130):  # its block holds 4096
+        for size in (900, 1900, 2000, 2060, 2900, 3000, 3060, 3100, 4000, 4050, 4090, 4130):  # its block holds 4096
             st = core.read_json(path)
             st["seen"], st["outages"], st["pad"] = {}, [], ""
             st["pad"] = "x" * (size - len(json.dumps(st, ensure_ascii=False).encode()))
@@ -438,7 +438,7 @@ class FullDisk(World):
                     except OSError:  # as cli._maint_step
                         self.now += 30
             self.dead = set()
-            self.assertLessEqual(len(self.said), 1, (size, self.said[:3]))
+            self.assertIn(len(self.said), (0, 1) if size > 2900 else (1,), (size, self.said[:3]))
             self.tick(4)
 
     def test_over_the_old_text(self):
