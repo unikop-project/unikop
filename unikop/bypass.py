@@ -154,7 +154,8 @@ def facts(now):
     out = {}
     for i in current():
         key = ("partly:" if i["kind"] in PARTLY else "bypass:") + i["section"]
-        settled = now - i["since"] >= {"step": 0, "lists": LISTS_SETTLED}.get(i["kind"], SETTLED)
+        # 0.8.1: noted by a clock that ran ahead: it would be "starting" until the clock gets there again
+        settled = not 0 <= now - i["since"] < {"step": 0, "lists": LISTS_SETTLED}.get(i["kind"], SETTLED)
         if out.get(key, ("starting",))[0] == "starting":
             out[key] = (i["kind"] if settled else "starting", text(i))
     return out

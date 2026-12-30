@@ -444,6 +444,16 @@ class Missed(State):
         self.assertEqual(len(self.go(600, 1200)), 1)
 
 
+class BypassClock(unittest.TestCase):
+    def test_noted_by_a_clock_that_ran_ahead(self):
+        """It was "starting", that is unsaid, until the clock got there again."""
+        now = 1_000_000
+        for since, kind in ((now + 86400, "server"), (now - 5, "starting"), (now - 3600, "server")):
+            note = {"section": "V", "kind": "server", "what": "", "since": since}
+            with mock.patch.object(bypass, "current", lambda: [note]), mock.patch.object(bypass, "text", lambda i: "t"):
+                self.assertEqual(bypass.facts(now), {"bypass:V": (kind, "t")}, since)
+
+
 class SharedServer(State):
     """bot-5: one WireGuard server in two sections."""
 
