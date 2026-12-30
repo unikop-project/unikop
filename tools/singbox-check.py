@@ -88,6 +88,14 @@ def scenarios():
 
     variant("shared-server", shared)
 
+    def shared_wireguard(c):  # 0.8.1: one endpoint, and a group of one for the second section
+        c["servers"] = [{"type": "wireguard", "name": "Дом", "conf": "[Interface]\nPrivateKey = %s\nAddress = 10.9.0.2/32\n"
+                         "[Peer]\nPublicKey = %s\nEndpoint = 203.0.113.9:51820\nAllowedIPs = 0.0.0.0/0\n" % keypair()}]
+        s = _section(c, "connection")
+        s.update(connections=[{"type": "server", "name": "Дом"}], urltest={"enabled": False}, fallback={"enabled": False})
+        c["sections"].insert(0, dict(s, name="Вторая", destinations="work.example", all_traffic=False, lists=[]))
+    variant("shared-wireguard", shared_wireguard)
+
     def narrow(c):  # «Только для устройств», ports, a rule set by URL
         s = _section(c, "connection")
         s.update(devices=["192.168.0.20"], ports="443, 50000-65535",

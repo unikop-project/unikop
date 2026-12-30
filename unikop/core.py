@@ -2559,7 +2559,7 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
 def _groups(sb):
     """{section: [server tags]} of the groups whose server the owner picks by hand («s:…»); the first is the default."""
     return {o["tag"][2:]: o.get("outbounds") or [] for o in sb.get("outbounds") or []
-            if o.get("type") == "selector" and str(o.get("tag")).startswith("s:")}
+            if o.get("type") == "selector" and str(o.get("tag")).startswith("s:") and len(o.get("outbounds") or []) > 1}
 
 
 def _server_ids(sb):
@@ -2778,6 +2778,8 @@ def runtime():
     for tag, p in proxies.items():
         if tag.startswith("fo:") or tag in OWN_SELECTORS:  # 0.5.0: the speed test's and the bot's, not a section's
             continue
+        if tag.startswith("s:") and len(p.get("all") or []) < 2:
+            continue  # 0.8.1: a shared WireGuard server under this section's name (build_section_target): nothing to choose
         if p.get("type") in ("URLTest", "Selector"):
             kind = "urltest" if p["type"] == "URLTest" else "fallback" if tag.startswith("fb:") else "selector"
             groups.append({"tag": tag, "type": kind, "section": tag.split(":", 1)[1] if ":" in tag else tag,

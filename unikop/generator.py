@@ -616,7 +616,9 @@ def build_section_target(s, members, settings, b):
         return fb_tag
     if ut_tag:
         return ut_tag
-    if len(tags) == 1:
+    # 0.8.1: a WireGuard server that another section has too bears that section's name: this one goes through a group
+    # of its own, or its traffic, its bypass and its alerts would all be said of the other one
+    if len(tags) == 1 and tags[0] == "%s/%s" % (s["name"], members[0][1]):
         return tags[0]
     sel = "s:" + s["name"]
     b.outbounds.append({"type": "selector", "tag": sel, "outbounds": tags, "default": tags[0]})

@@ -74,7 +74,7 @@ class Found(unittest.TestCase):
                          "sections": [dict(section("A"), connections=[wg]), dict(section("B"), connections=[wg]),
                                       section("Two", urltest={"enabled": True}), section("Dir", fallback=fb), section("None", servers=())]})
         generate_all(cfg, KEYS, {}, "x", meta=meta)
-        self.assertEqual(meta["through"], {"A": "A/WG", "B": "A/WG", "Two": "ut:Two"})
+        self.assertEqual(meta["through"], {"A": "A/WG", "B": "s:B", "Two": "ut:Two"})
 
     def test_filter_and_groups_nobody_matches(self):
         gone = {"mode": "only", "include": ["US"], "name": "America"}

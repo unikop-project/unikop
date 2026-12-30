@@ -216,5 +216,49 @@ class Reasons(unittest.TestCase):
                          [("old", "D0", history.REASON_GONE), ("D0", "new", history.REASON_START)])
 
 
+class SharedServer(State):
+    """bot-5: one WireGuard server in two sections."""
+
+    def setUp(self):
+        super().setUp()
+        self.wg = {"type": "server", "name": "Home"}
+        self.cfg = normalize({"version": 3, "entries": [{"id": "main", "port": 51821}], "settings": {},
+                              "servers": [{"type": "wireguard", "name": "Home", "conf": WG}],
+                              "sections": [dict(section(n, servers=()), destinations=d, connections=[self.wg]) for n, d in (("Видео", "video.example"), ("Работа", "work.example"))]})
+        self.meta = {}
+        self.sb = generate_all(self.cfg, KEYS, {}, "x", meta=self.meta)[0]
+        self.runs(self.cfg, [], through=self.meta["through"])
+
+    def test_each_section_goes_under_its_own_name(self):
+        out = {r["domain_suffix"][0]: r["outbound"] for r in self.sb["route"]["rules"] if str(r.get("outbound")).startswith("fo:")}
+        self.assertEqual(out, {"video.example": "fo:Видео/Home", "work.example": "fo:s:Работа"})
+        self.assertEqual(sum(e.get("tag") == "Видео/Home" for e in self.sb["endpoints"]), 1)
+        self.assertEqual(self.meta["through"], {"Видео": "Видео/Home", "Работа": "s:Работа"})
+
+    def test_traffic_and_alerts(self):
+        h, chain = History(), ["Видео/Home", "s:Работа", "fo:s:Работа"]
+        for down, t in ((0, 0), (700, 10), (700, 70)):
+            h.record_traffic([conn("1.2.3.4", 443, PHONE, T, chain, down)], now=T + t)
+        (day,) = h.days.values()
+        self.assertEqual({notify._traffic_of(k, self.cfg["sections"]): n for k, n in day["targets"].items()}, {"Работа": 768})
+        self.tick(NOW)
+        self.health(down=self.targets)
+        self.assertEqual(sorted(x.split("»")[0].split("«")[1] for x in self.tick(NOW + 30)), ["Видео/Home", "Работа"])
+
+    def test_there_is_nothing_to_choose(self):
+        proxies = {"Видео/Home": {"type": "WireGuard", "history": [{"delay": 40}]}, "s:Работа": {"type": "Selector", "now": "Видео/Home", "all": ["Видео/Home"]},
+                   "s:Two": {"type": "Selector", "now": "Two/A", "all": ["Two/A", "Two/B"]}}
+        self.patch(core, "clash", lambda path, *_, **k: {"proxies": proxies} if path == "/proxies" else {"connections": []})
+        self.assertEqual([g["tag"] for g in core.runtime()["groups"]], ["s:Two"])
+        self.assertEqual(core._groups(self.sb), {})
+        h = History()
+        for now in ("Видео/Home", "Кино/Home"):  # the other section was renamed: no switch of this one's
+            h.record({now: proxies["Видео/Home"], "s:Работа": {"type": "Selector", "now": now, "all": [now]}}, now=1000)
+        self.assertEqual(h.events, [])
+        g = next(g for g in botctl.groups() if g["name"] == "Работа")
+        self.assertEqual((g["pick"], botctl._name(g, g["now"])), (False, "Home"))
+        self.assertEqual(bot._server("Работа/a/b", "Работа"), "a/b")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -233,7 +233,7 @@ class SharedWireGuardKey(unittest.TestCase):
         wg = [e for e in sb["endpoints"] if e["tag"] != "in-main"]
         self.assertEqual([e["tag"] for e in wg], ["A/Дом"])
         b = next(r for r in sb["route"]["rules"] if r.get("domain_suffix") == ["b.com"])
-        self.assertEqual(b["outbound"], "fo:A/Дом")
+        self.assertEqual(b["outbound"], "fo:s:B")  # 0.8.1: the server is one, the section keeps its own name
 
     def test_same_key_different_settings_refused(self):
         with self.assertRaises(ConfigError):

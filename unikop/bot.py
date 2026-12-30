@@ -189,7 +189,8 @@ def devices_card(hist, period, now, theme):
 def _server(tag, section):
     """A server as people call it: without its section in front."""
     tag = str(tag or "")
-    return tag[len(section) + 1:] if tag.startswith(section + "/") else "" if tag == section else tag
+    # 0.8.1: nor another's: a WireGuard server of two sections has the first one's name
+    return tag[len(section) + 1:] if tag.startswith(section + "/") else "" if tag == section else tag.split("/", 1)[-1]
 
 
 def _servers(hist, now, since, only=None):
