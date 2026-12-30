@@ -570,7 +570,8 @@ EN = {
     "это не архив unikop: нужен .tar.gz или .zip": "this is not a unikop archive: a .tar.gz or .zip is needed",
     "это не похоже на токен GitHub: он начинается с github_pat_ или ghp_": "this does not look like a GitHub token: it starts with github_pat_ or ghp_",
     # apply, rollback and the timer (review fixes)
-    " Но и прежний конфиг не запустился: %s": " But the previous config did not start either: %s",
+    "%s. Неудачный конфиг сохранён в %s. Прежний восстановлен, но и он не запустился: %s": "%s. The failed config is saved to %s. The previous one is back, but it did not start either: %s",
+    "%s. Неудачный конфиг не сохранён (нет места на диске?). Прежний восстановлен, но и он не запустился: %s": "%s. The failed config was not saved (is the disk full?). The previous one is back, but it did not start either: %s",
     "%s. Прежний конфиг вернуть не удалось: %s": "%s. Could not put the previous config back: %s",
     "%s. Прежний конфиг восстановлен (неудачный не сохранён: нет места на диске?)": "%s. The previous config is back (the failed one was not saved: is the disk full?)",
     "неудачный конфиг не сохранён: %s": "the failed config was not saved: %s",

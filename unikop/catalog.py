@@ -11,6 +11,7 @@ A list is one or more files: a domain .srs and, for some, a subnet list (.srs or
 file is downloaded by unikop itself (core.refresh_rule_sets), on the settings' update interval, through
 the «download lists through section» if one is set; a failed download keeps the previous file.
 """
+from .i18n import tr
 
 FORKOP = "https://github.com/ushan0v/forkop-lists/releases/latest/download"
 ITDOG = "https://github.com/itdoginfo/allow-domains/releases/latest/download"
@@ -140,7 +141,8 @@ def title(lid):
     item = LISTS.get(lid)
     if not item:
         return lid
-    return item["title"] if item["source"] == "forkop" else "%s · %s" % (item["title"], SOURCES[item["source"]]["title"])
+    name = tr(item["title"])  # 0.8.1: five of them are in Russian, and stood so in the messages of an English panel
+    return name if item["source"] == "forkop" else "%s · %s" % (name, SOURCES[item["source"]]["title"])
 
 
 def of_key(file_key):

@@ -2262,11 +2262,14 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
                     step()
                 except (UnikopError, OSError) as step_exc:
                     problems.append(str(step_exc))
-            msg = (tr("%s. Прежний конфиг восстановлен, неудачный сохранён в %s") % (exc, failed) if failed else
-                   tr("%s. Прежний конфиг восстановлен (неудачный не сохранён: нет места на диске?)") % exc)
-            if problems:
-                msg += tr(" Но и прежний конфиг не запустился: %s") % "; ".join(problems)
-            raise UnikopError(msg)
+            why = "; ".join(problems)  # 0.8.1: each a message of its own, or it cannot be shown in the other language
+            if failed:
+                raise UnikopError(tr("%s. Неудачный конфиг сохранён в %s. Прежний восстановлен, но и он не запустился: %s")
+                                  % (exc, failed, why) if why else
+                                  tr("%s. Прежний конфиг восстановлен, неудачный сохранён в %s") % (exc, failed))
+            raise UnikopError(tr("%s. Неудачный конфиг не сохранён (нет места на диске?). Прежний восстановлен, но и он не "
+                                 "запустился: %s") % (exc, why) if why else
+                              tr("%s. Прежний конфиг восстановлен (неудачный не сохранён: нет места на диске?)") % exc)
         os.replace(applied_path() + ".new", applied_path())
         note_subs_applied(meta["subs"])
         from . import bypass

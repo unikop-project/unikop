@@ -23,7 +23,7 @@ import threading
 import time
 import urllib.request
 
-from . import core
+from . import core, i18n
 from .core import UnikopError, write_atomic
 from .i18n import tr
 
@@ -263,7 +263,8 @@ def rollback(st, reason="auto"):
                 edits = core.save_snapshot(saved, draft=True)
             res = core.save_and_apply(core.with_immediate(core.snapshot(str(cur["snapshot"])), saved), log=lambda *_: None)
         except (UnikopError, OSError) as exc:
-            return _write(dict(cur, state="rollback_failed", error=str(exc)[:300]))
+            # 0.8.1: kept in Russian, shown in the language of whoever looks (shown); 300 letters cut the reason off
+            return _write(dict(cur, state="rollback_failed", error=i18n.to_russian(str(exc))[:600]))
         return _write(dict(cur, state="rolled_back", by=reason, bad=edits or res.get("snapshot"), broke=res.get("snapshot"),
                            back_at=int(time.time())))
 
@@ -276,7 +277,12 @@ def tick(st, now=None, probe_fn=probe):
         return None
     now = now or time.time()
     if now < st.get("deadline", 0):
-        failed = verdict(st.get("before") or {}, probe_fn())
+        after = probe_fn()
+        if "dns" in (st.get("failed") or []) and core.run_dns_port() and core.dns_suspended():
+            # 0.8.1: the timer has taken the devices off this very DNS by now: that is no recovery, and the
+            # config with the dead DNS server stayed
+            after = dict(after, dns=False)
+        failed = verdict(st.get("before") or {}, after)
         if failed != []:
             return None  # still broken, or cannot tell (one slow answer from the WAN): the wait goes on
         crashed = _restarts_since(st)
@@ -384,6 +390,8 @@ def shown(now=None):
         return None
     out = {k: st.get(k) for k in ("state", "id", "at", "failed", "deadline", "bad", "back_at", "error", "by", "recovered")
             if st.get(k) is not None}
+    if out.get("error"):
+        out["error"] = i18n.translate_line(str(out["error"]))
     if st.get("deadline"):
         out["left"] = max(0, int(st["deadline"] - now))  # the browser's clock may be off: it counts from this
     return out

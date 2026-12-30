@@ -41,6 +41,48 @@ def key(url):
     return rule_set_key(url, False)
 
 
+class DeadDns(Checked):
+    def test_the_timers_own_way_out_is_no_recovery(self):
+        after = {"gateway": True, "core": True, "dns": False}
+        self.patch((core, "run_dns_port", lambda: 5399), (core, "dns_suspended", lambda: self.suspended))
+        for self.suspended, dns, state in ((False, False, None), (True, None, None), (False, True, "ok")):
+            st = applycheck._write(dict(self.st, state="failed", failed=["dns"], deadline=time.time() + 60))
+            got = applycheck.tick(st, probe_fn=lambda: dict(after, dns=dns))
+            self.assertEqual(got and got["state"], state, self.suspended)
+        # what failed was not the DNS: taking the devices off it says nothing
+        st = applycheck._write(dict(self.st, state="failed", failed=["core"], deadline=time.time() + 60))
+        self.suspended = True
+        self.assertEqual(applycheck.tick(st, probe_fn=lambda: dict(after, dns=None))["state"], "ok")
+
+
+class English(Checked):
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(i18n.set_language, i18n.language())
+
+    def test_why_the_way_back_failed(self):
+        self.failing = 9
+        self.patch((core, "restart", mock.Mock(side_effect=core.UnikopError(core.tr(
+            "сервис не запустился или перезапускается, смотрите: journalctl -u %s -n 50") % core.SERVICE))))
+        for asked_in in ("ru", "en"):
+            i18n.set_language(asked_in)
+            applycheck._write(dict(self.st, state="failed", failed=["core"], deadline=0))
+            self.assertEqual(applycheck.rollback(self.st)["state"], "rollback_failed")
+            i18n.set_language("en")
+            said = applycheck.shown()["error"]
+            self.assertNotRegex(said, "[а-яё]")
+            self.assertEqual(said.count("service failed to start"), 2, said)
+            i18n.set_language("ru")
+            self.assertIn("Прежний восстановлен, но и он не запустился: сервис", applycheck.shown()["error"])
+
+    def test_the_titles_of_the_lists(self):
+        for lid, item in catalog.LISTS.items():
+            i18n.set_language("ru")
+            self.assertTrue(catalog.title(lid).startswith(item["title"]))
+            i18n.set_language("en")
+            self.assertNotRegex(catalog.title(lid), "[а-яё]")
+
+
 class Archive(unittest.TestCase):
     def test_the_rest_of_the_secrets(self):
         servers = [
