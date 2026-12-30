@@ -80,6 +80,10 @@ def cmd_guard(args):
     if args.remove:
         return core.unguard()
     core.guard()
+    # 0.8.1: once more here (ExecStartPre), with nothing running: an apply that switches cores comes to the guard
+    # while the old one still sends, and its packets put the entry back
+    from . import sidecar
+    sidecar.drop_stale_flows(core.entry_ports(), core.ns_core())
     # Before the core starts (ExecStartPre): device IPs kept from the first connection, or sections
     # with device conditions would see the VPN Client's address and fall to direct until the timer.
     from . import srcip

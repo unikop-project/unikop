@@ -26,6 +26,8 @@ AmneziaWG and xhttp built in): then there is no sidecar, and the gateway reaches
     Clash API and the lists proxy: 169.254.77.2, from the gateway only (FORWARD drops the LAN)
 """
 import os
+import shutil
+import time
 
 from . import core, dnsrelay, maskrelay
 from .core import UnikopError
@@ -335,11 +337,39 @@ def _main_rules(ports, dns):
     return {("OUTPUT", OUT_CHAIN): out, ("PREROUTING", RESOLVER_CHAIN): pre}
 
 
+def _tunnel_silent(ports):
+    """UniFi's client dials one of these entries and has no session: no handshake in the 180 s a session lives."""
+    try:
+        now = time.time()
+        return any(port in ports and abs(now - (t["handshake"] or 0)) > 180 for port, t in (core.tunnels() or {}).items())
+    except (UnikopError, OSError):
+        return False
+
+
+def drop_stale_flows(ports, on=True):
+    """0.8.1: the kernel decides on NAT at a flow's first packet and keeps to it. UniFi's client that dialled
+    127.0.0.1:<entry> before our rules were there (a gateway boots, UniFi wrote its tables anew) goes on from the
+    same port every 5 s, so its conntrack entry never expired and no rule ever saw it: no internet, whatever was
+    restarted or applied. Dropped, the next packet takes the rules as they are now.
+    on, the core in the namespace: the entries without its DNAT or our SNAT (their answers go to 127.0.0.1, those of
+    one that works to 169.254.77.1) and the ones a core on the gateway began itself, from the entry port.
+    Off, the core on the gateway: the entries that still lead to the namespace.
+    Without the conntrack program all is as it was; nothing here is a reason for the caller to fail."""
+    try:
+        for port in map(str, ports if shutil.which("conntrack") else ()):
+            dialled = ("--orig-dst", "127.0.0.1", "--orig-port-dst", port)
+            for stale in (((*dialled, "--reply-dst", "127.0.0.1"), ("--orig-src", "127.0.0.1", "--orig-port-src", port))
+                          if on else ((*dialled, "--reply-src", NS_IP),)):
+                run("conntrack", "-D", "-p", "udp", *stale, check=False, timeout=5)
+    except (UnikopError, OSError):
+        pass
+
+
 def main_firewall(ports, on=True):
     """The gateway's way into the main core in the namespace: its WireGuard entries at 127.0.0.1:<port>
     (UniFi's VPN Client dials them there), the core's way to the gateway's resolver and to the mask relay. Run by
     core.guard (start, apply, the timer every 30 s); off removes every trace. Returns True if it
-    changed anything."""
+    changed anything. 0.8.1: and UniFi's client meets the rules as they are now (drop_stale_flows)."""
     changed = False
     resolver = root_resolvers()[1] if on else None
     with core.iptables_lock():
@@ -364,13 +394,15 @@ def main_firewall(ports, on=True):
             changed = core.ensure_first_jump("iptables", "nat", parent, chain, OUR_CHAINS, runner=run) or changed
     if on and _link_exists(VETH_ROOT):
         set_route_localnet(True)
+    if changed or _tunnel_silent(ports):
+        drop_stale_flows(ports, on)
     return changed
 
 
 def ns_down():
     if private_mounts():
         return _on_host("down")
-    main_firewall([], on=False)
+    main_firewall(core.entry_ports(), on=False)
     for table, parent, chain in (("filter", "FORWARD", FWD_CHAIN), ("nat", "POSTROUTING", NAT_CHAIN)):
         while run("iptables", "-w", "-t", table, "-D", parent, "-j", chain, check=False).returncode == 0:
             pass
@@ -532,6 +564,8 @@ def maint():
         return None
     if not firewall_present():
         firewall()
+        if core.ns_core():  # a client that came between the guard's DNAT and this SNAT
+            drop_stale_flows(core.entry_ports())
         return tr("правила iptables для AmneziaWG восстановлены")
     # 0.4.6: the gateway's resolvers change with its WAN (another provider, a router in front taken
     # away); the namespace kept the ones of the last start, a resolver that may no longer answer.
