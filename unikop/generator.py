@@ -1070,7 +1070,8 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         elif missing:
             b.warnings.append(tr("%s: %s ещё не скачан(ы), секция работает без них") % (where, ", ".join(missing_labels)))
         if missing and s["action"] == "connection":
-            b.bypass.append((s["name"], "lists", ", ".join(missing_labels)))
+            # 0.8.1: noted in Russian whatever the language is now: it is said later, perhaps in another one (bypass.current)
+            b.bypass.append((s["name"], "lists", ", ".join("набор правил" if x == tr("набор правил") else x for x in missing_labels)))
         ports, ranges = parse_ports(s.get("ports", ""))
         devices = parse_devices(s.get("devices"))
         narrow = {}  # what narrows the section: ports, «Только для устройств», UniFi entries

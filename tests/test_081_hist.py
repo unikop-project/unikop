@@ -354,6 +354,19 @@ class Words(State):
             self.patch(core, "subscription_info", lambda cfg: {"X/T": {"userinfo": {"total": total, "used": total - left}}})
             self.assertEqual(notify.facts(NOW)["quota:X/T"], ("low", "подписка «T»: осталось %s трафика" % said))
 
+    def test_a_list_noted_before_the_language_was_changed(self):  # bot-7
+        s, meta = section(rule_sets=[{"url": "https://a.example/1.srs"}], lists=["ru_blocked_all"]), {}
+        self.addCleanup(i18n.set_language, "ru")
+        for built, now, said in (("ru", "en", "rule set"), ("en", "ru", "набор правил")):
+            i18n.set_language(built)
+            generate_all(config(s), KEYS, {}, "x", meta=meta, rule_set_files={})
+            self.runs(config(s), meta["bypass"])
+            i18n.set_language(now)
+            (i,) = bypass.current()
+            self.assertTrue(i["what"].endswith(", " + said), i)
+            self.assertTrue(bypass.text(i).endswith(", " + said))
+            self.assertEqual(json.loads(json.dumps(core.status()["bypass"]))[0]["what"], i["what"])  # the panel's
+
 
 if __name__ == "__main__":
     unittest.main()

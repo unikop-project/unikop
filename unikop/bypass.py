@@ -119,6 +119,9 @@ def current():
     """[{"section", "kind", "what", "since"}] as of now, the worst first."""
     secs = running()
     out = [i for i in _items(_read()) if i["section"] in secs] if known() else []
+    for i in out:
+        if i["kind"] == "lists":  # 0.8.1: the lists have names, an own rule set only this word: in the language of now
+            i["what"] = ", ".join(tr("набор правил") if x == "набор правил" else x for x in str(i.get("what") or "").split(", "))
     try:
         health = core.read_json(core.health_path(), {}) if os.path.exists(core.health_path()) else {}
     except core.UnikopError:
