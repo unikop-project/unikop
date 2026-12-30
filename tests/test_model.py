@@ -31,7 +31,7 @@ def keys_for(cfg):
 _P, _ = wgkeys.keypair()
 _, _PUB = wgkeys.keypair()
 WG_CONF = ("[Interface]\nPrivateKey = %s\nAddress = 10.9.0.2/32\n\n[Peer]\nPublicKey = %s\n"
-           "Endpoint = wg.example.com:51820\nAllowedIPs = 0.0.0.0/0\n") % (_P, _PUB)
+           "Endpoint = 203.0.113.9:51820\nAllowedIPs = 0.0.0.0/0\n") % (_P, _PUB)
 
 SUB = ["trojan://pw@a.example:443#🇩🇪 Германия",
        "trojan://pw@b.example:443#🇷🇺 Россия",

@@ -1527,7 +1527,7 @@ def _runs_without():
     return _strict_lists(ran) - have
 
 
-def build(cfg, force_subs=False, with_items=False, meta=None, now=None, asked=False):
+def build(cfg, force_subs=False, with_items=False, meta=None, now=None, asked=False, second_core=True):
     from . import srcip
     from .generator import generate_all
     keys = ensure_keys(cfg)
@@ -1545,7 +1545,7 @@ def build(cfg, force_subs=False, with_items=False, meta=None, now=None, asked=Fa
         # first start there is nothing to keep, and the warning says what does not work yet.
         sb, gen_warnings, items = generate_all(cfg, keys, subs, clash_secret(), os.path.join(P.run, "cache.db"),
                                                None, rs_files, strict_lists=service_state() == "active", meta=meta,
-                                               now=now, without=without,
+                                               now=now, without=without, second_core=second_core,
                                                listed=srcip.listed_devices() if cfg["settings"].get("preserve_source_ip") else (),
                                                client_ports=srcip.client_ports([e["port"] for e in cfg["entries"]]))
     except ConfigError as exc:
@@ -2380,6 +2380,24 @@ class Superseded(UnikopError):
     """The timer's rebuild was overtaken: another apply or a stop from the panel came first."""
 
 
+def _second_core(cfg, log=print):
+    """0.8.1: (is sing-box-forkop there for the WireGuard servers given by a name, what to say). Downloaded here,
+    before the config is built: without it those servers stay in the main core, as they were, and keep working."""
+    from .generator import wireguard_by_name
+    names = [] if os.access(core_path("forkop"), os.X_OK) else wireguard_by_name(cfg)
+    if not names:
+        return True, []
+    listed = ", ".join("«%s»" % n for n in names)
+    try:
+        install_core("forkop", log=log)
+    except UnikopError as exc:
+        return False, [tr("Серверы WireGuard, заданные именем, а не IP-адресом (%s), пока работают в основном ядре: %s. Если "
+                          "такое имя перестанет открываться, ядро не запустится. Нажмите «Применить» ещё раз позже "
+                          "или впишите в .conf IP-адрес.") % (listed, exc)]
+    return True, [tr("Скачано второе ядро, sing-box-forkop: в нём теперь работают серверы WireGuard, заданные именем, а не "
+                     "IP-адресом (%s) — официальное ядро не запускается, пока такое имя не открывается.") % listed]
+
+
 def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=False):
     """Build, check, restart, verify; roll back on failure. cfg: apply this model config instead of
     config.json (the timer passes the last applied one). if_revision: the timer's applied_revision()
@@ -2394,7 +2412,10 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
         cfg = load_config() if cfg is None else cfg
         meta = {}
         now = time.time()  # 0.5.0: the sections on by their schedule, as built and as noted below
-        sb, warnings, _, items = build(cfg, force_subs, with_items=True, meta=meta, now=now, asked=if_revision is False)
+        second, said = (True, []) if dry_run else _second_core(cfg, log)
+        sb, warnings, _, items = build(cfg, force_subs, with_items=True, meta=meta, now=now, asked=if_revision is False,
+                                       second_core=second)
+        warnings += said
         os.makedirs(P.run, mode=0o700, exist_ok=True)
         staged = P.run_config + ".new"
         write_atomic(staged, json.dumps(sb, ensure_ascii=False, indent=2))
@@ -2427,7 +2448,10 @@ def apply(force_subs=False, dry_run=False, log=print, cfg=None, if_revision=Fals
         try:
             warnings += sidecar.apply(items, cfg["settings"].get("log_level", "warn"), log=log)
         except UnikopError as exc:
-            warnings.append(tr("AmneziaWG/xhttp не запущены: %s") % exc)
+            from .wgconf import needs_forkop_core  # 0.8.1: plain WireGuard given by a name runs there too
+            plain = [tag for tag, kind, ep in items if kind == "awg" and not needs_forkop_core(ep)]
+            warnings.append((tr("AmneziaWG/xhttp и WireGuard по имени не запущены: %s") if plain else
+                             tr("AmneziaWG/xhttp не запущены: %s")) % exc)
         try:
             os.replace(staged, P.run_config)
             guard()

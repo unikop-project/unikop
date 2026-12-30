@@ -273,7 +273,7 @@ The script asks for a link (one or several) or a subscription URL without echoin
 |---|---|---|
 | `extended` | [sing-box-extended](https://github.com/shtorm-7/sing-box-extended) 1.14.10-extended-2.7.6 | the default; one core with AmneziaWG (2.0 too) and xhttp built in; runs in its own network namespace |
 | `sing-box` | [sing-box](https://github.com/SagerNet/sing-box) 1.13.21, official build | an alternative, downloaded when chosen |
-| `forkop` | [sing-box-forkop](https://github.com/ushan0v/sing-box-forkop) 1.14.4-r1, base | downloaded with `sing-box` when there are AmneziaWG or xhttp servers |
+| `forkop` | [sing-box-forkop](https://github.com/ushan0v/sing-box-forkop) 1.14.4-r1, base | downloaded with `sing-box` when there are AmneziaWG or xhttp servers, or WireGuard ones with a name instead of an IP address |
 
 Only `extended` is installed. The alternatives are downloaded when chosen (Settings → "Core" or `unikop core use sing-box`), with a SHA-256 check and a return to the previous core if the new one does not start. Going back to `extended` deletes the alternatives' binaries so they don't take space (~80 MB). A gateway already on `sing-box` stays on it after a unikop update.
 
@@ -309,7 +309,9 @@ sing-box 1.13 (UniFi, sections) --SOCKS--> 169.254.77.2:52080+i  [netns unikop-a
    default via 169.254.77.1 (veth unikop-awg0) -> UniFi routing -> WAN (MASQUERADE)
 ```
 
-All of this comes up automatically on `unikop apply` when the config has AmneziaWG or xhttp servers. The system gets the `unikop-awg` service, the `unikop-awg` namespace, a veth pair and two iptables chains (`UNIKOP_AWG_FWD` in FORWARD, `UNIKOP_AWG_NAT` in nat POSTROUTING). A timer restores the chains if UniFi rewrites them.
+Ordinary WireGuard servers whose `Endpoint` is a name, not an IP address, run there too. sing-box 1.13 looks up the address of such a server at start-up and exits when the name does not resolve: the provider closed, or the gateway booted before the internet. Then no section would work. In a separate process only that server stays without an answer, and it works again by itself once the name resolves. This process asks `1.1.1.1` for names, not the "DNS servers" of the settings, so write a server with a local-network name as an IP address. If sing-box-forkop could not be downloaded, such a server stays in the main core, and "Apply" warns about it.
+
+All of this comes up automatically on `unikop apply` when the config has such servers, AmneziaWG or xhttp ones. The system gets the `unikop-awg` service, the `unikop-awg` namespace, a veth pair and two iptables chains (`UNIKOP_AWG_FWD` in FORWARD, `UNIKOP_AWG_NAT` in nat POSTROUTING). A timer restores the chains if UniFi rewrites them.
 
 A check on the gateway (brings the setup up for a while, then removes everything). While unikop's core runs in that namespace it does not start, so as not to cut the VPN off:
 
@@ -347,12 +349,12 @@ The `unikop-maint` timer checks the outbounds every 30 seconds and switches them
 |---|---|
 | A section's server doesn't respond | Fallback moves to the next working group at once, and to the "Direct" step after two failed checks in a row. If nothing responds, after two failed checks in a row (every 30 s) the section's traffic goes direct, and back after three good ones. Checks use the "Latency test URL" from the settings, or, for a "Fastest" section with its own test URL, that one. The panel shows a warning. "Block" in the settings drops such traffic instead. |
 | The whole internet is gone | If neither the servers nor the direct path respond, nothing switches: sections stay on their servers and work as soon as the internet is back. |
-| Reboot without internet | The core starts: rule sets are kept as local files (the official sing-box 1.13 doesn't start if a remote rule set was never downloaded). A rule set that wasn't downloaded is skipped; the section works on its other conditions. A list downloaded once stays as it was when an update fails. The exception is sections that must not let traffic past: "Block" and "Through a server" with "On failure: block". If you gave them a list and it didn't download, the apply is cancelled and the previous configuration stays. On the first start such a section does not work yet, and the panel says so plainly; it doesn't hold up other changes and starts working once the list downloads. |
+| Reboot without internet | The core starts: rule sets are kept as local files, and with the official core WireGuard servers with a name instead of an IP address run in a separate process (sing-box 1.13 itself doesn't start if a remote rule set was never downloaded or the name of such a server doesn't resolve). A rule set that wasn't downloaded is skipped; the section works on its other conditions. A list downloaded once stays as it was when an update fails. The exception is sections that must not let traffic past: "Block" and "Through a server" with "On failure: block". If you gave them a list and it didn't download, the apply is cancelled and the previous configuration stays. On the first start such a section does not work yet, and the panel says so plainly; it doesn't hold up other changes and starts working once the list downloads. |
 | A rule set or subscription didn't download | The previous copy stays, also after a download that broke off half-way. "Apply" waits for downloads for a minute at most; if a big list doesn't make it, run `unikop apply` over SSH. |
 | A new config didn't start | The previous one comes back; the failed one is kept in `run/config.json.failed`. With no previous one (first start), the core is stopped rather than restarted forever. |
 | Applying after a switch to direct | Sections get their servers back at once: the "direct" choice in sing-box's cache is reset. |
 | sing-box crashes | systemd restarts it with no limit on attempts. |
-| The AmneziaWG/xhttp process doesn't start | The main core is applied anyway; those nodes go to the fallback. If sing-box-forkop refuses the new config, the old process is stopped: its ports no longer match the sections. |
+| The AmneziaWG/xhttp (and WireGuard by name) process doesn't start | The main core is applied anyway; those nodes go to the fallback. If sing-box-forkop refuses the new config, the old process is stopped: its ports no longer match the sections. |
 | UniFi rewrote iptables | The timer puts our rules back within 30 s. |
 | DNS | In "UniFi DNS" mode nothing changes. In "through sing-box" mode, when the core stops or crashes the port 53 redirect is removed and devices get answers from UniFi again. |
 

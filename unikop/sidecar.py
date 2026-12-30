@@ -1,4 +1,5 @@
 """Sidecar for what only sing-box-forkop can run — AmneziaWG and xhttp — in its own network namespace.
+0.8.1: and WireGuard servers given by a name, which the official core cannot start without (generator.second_core_for).
 
 Why: sing-box 1.14 (the only core with AmneziaWG) looks for the default route in table main;
 UniFi keeps it in per-WAN tables and checks main first (pref 32000), so adding one there would
@@ -30,6 +31,7 @@ import os
 from . import core, dnsrelay, maskrelay
 from .core import UnikopError
 from .i18n import tr
+from .wgconf import needs_forkop_core
 
 NS = "unikop-awg"
 VETH_ROOT, VETH_NS = "unikop-awg0", "unikop-awg1"
@@ -64,12 +66,13 @@ def socks_outbound(tag, index):
 def sidecar_config(items, log_level="warn"):
     """items: [(tag, kind, payload)] in the port order the main config used.
 
-    kind "awg": payload is an AmneziaWG endpoint. kind "link": payload is a share link only
+    kind "awg": payload is an AmneziaWG or WireGuard endpoint. kind "link": payload is a share link only
     sing-box-forkop can dial (xhttp); it goes in as a "parser" outbound, so the core's own link
     parser reads every xhttp parameter — the same way Forkop adds links pasted by hand.
     Two-element (tag, endpoint) items are AmneziaWG, for older callers.
     """
     inbounds, endpoints, outbounds, rules = [], [], [{"type": "direct", "tag": "direct"}], []
+    plain = []  # 0.8.1: WireGuard servers that ran in the main core until now: a home network behind one stays open
     for i, item in enumerate(items):
         if len(item) == 2:
             item = (item[0], "awg", item[1])
@@ -84,11 +87,12 @@ def sidecar_config(items, log_level="warn"):
         else:
             target = "link-%d" % i
             outbounds.append({"type": "parser", "tag": target, "link": payload})
-        rules.append({"inbound": [itag], "action": "route", "outbound": target})
+        rule = {"inbound": [itag], "action": "route", "outbound": target}
+        (plain if kind == "awg" and not needs_forkop_core(payload) else rules).append(rule)
     # Only the SOCKS bridges route (an AmneziaWG endpoint is an inbound too: its peer must not get out
     # through here), and only to public addresses: private ones go direct in the main core already.
     rules[:0] = [{"inbound": ["socks-%d" % i for i in range(len(items))], "invert": True, "action": "reject"},
-                 {"ip_is_private": True, "action": "reject"}]
+                 *plain, {"ip_is_private": True, "action": "reject"}]
     return {
         "log": {"level": log_level, "timestamp": True},
         "dns": {"servers": [{"type": "udp", "tag": "dns", "server": DNS}], "final": "dns"},

@@ -1028,5 +1028,10 @@ EN = {
     "%s: в encryption неверные настройки padding — возьмите у провайдера новую ссылку": "%s: the padding settings in encryption are wrong — get a new link from the provider",
     "%s: в ссылке неверный адрес сервера — возьмите у провайдера новую ссылку": "%s: the server address in the link is wrong — get a new link from the provider",
     "%s: gRPC с «/» в serviceName работает только с ядром sing-box": "%s: gRPC with \"/\" in serviceName works only with the sing-box core",
+    "AmneziaWG/xhttp и WireGuard по имени не запущены: %s": "AmneziaWG/xhttp and WireGuard by name not running: %s",
+    "Серверы WireGuard, заданные именем, а не IP-адресом (%s), пока работают в основном ядре: %s. Если такое имя перестанет открываться, ядро не запустится. Нажмите «Применить» ещё раз позже или впишите в .conf IP-адрес.":
+        "WireGuard servers given by a name, not an IP address (%s), run in the main core for now: %s. If such a name stops resolving, the core will not start. Press \"Apply\" again later or put an IP address in the .conf.",
+    "Скачано второе ядро, sing-box-forkop: в нём теперь работают серверы WireGuard, заданные именем, а не IP-адресом (%s) — официальное ядро не запускается, пока такое имя не открывается.":
+        "The second core, sing-box-forkop, is downloaded: WireGuard servers given by a name, not an IP address (%s), now run in it — the official core does not start while such a name does not resolve.",
     "секция «%s»: её подписка не загружена — вместо выбранных серверов работают другие": "section \"%s\": its subscription is not loaded — other servers work instead of the chosen ones",
 }

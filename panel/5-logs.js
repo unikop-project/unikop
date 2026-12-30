@@ -2,7 +2,7 @@
 // ------------------------------------------------------------------ logs: journald of the unikop services
 // Newest first, refreshed every 5 s. «Очистить» hides what is there now (journald itself is UniFi's too
 // and is not touched); the router remembers the moment, so every browser sees the same.
-const LOG_SOURCES = [["", "Все"], ["core", "sing-box", "Маршрутизация трафика"], ["awg", "AmneziaWG", "Отдельный процесс для AmneziaWG и xhttp (с ядром sing-box 1.13)"],
+const LOG_SOURCES = [["", "Все"], ["core", "sing-box", "Маршрутизация трафика"], ["awg", "AmneziaWG", "Отдельный процесс для AmneziaWG, xhttp и WireGuard по имени (с ядром sing-box 1.13)"],
   ["maint", "Обслуживание", "Проверки раз в 30 секунд"], ["api", "Панель", "Эта страница и её API"]];
 const LOG_LEVELS = [["error", "Ошибки"], ["warning", "Предупреждения и ошибки"], ["info", "Всё"], ["debug", "Всё и отладка"]];
 const LOG_LEVEL_WORD = { error: "Ошибка", warning: "Предупреждение" };
