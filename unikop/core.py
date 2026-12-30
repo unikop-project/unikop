@@ -3592,13 +3592,14 @@ def health_tick(now=None, probe=None, log=print, url=None):
 
     def target_alive(target):
         current = (proxies.get(target) or {}).get("now")
-        if target.startswith("fb:") and (current in http or current in own_urls):
+        if target.startswith("fb:") and current in seen:
             # 0.7.1: «По приоритету» on its auto-select, which was just judged by its own address. Asked by the
-            # common one, the section went direct for good while that auto-select worked.
+            # common one, the section went direct for good while that auto-select worked. 0.8.1: so of any server of it
             return seen[current]
         by_group = target in http and target in state
         alive = not by_group and probe(target)
         if not alive and proxies.get(target, {}).get("type") == "URLTest":
+            t0 = time.monotonic()
             try:
                 got = clash("/group/%s/delay?%s" % (urllib.parse.quote(target, safe=""),
                                                     urllib.parse.urlencode({"url": own_urls.get(target, url), "timeout": 5000})),
@@ -3609,9 +3610,10 @@ def health_tick(now=None, probe=None, log=print, url=None):
             # names the servers that answered. Its word counts: asked by the common address alone, which its
             # servers may not open, a section with an http:// address went direct for good with its servers alive.
             answered = isinstance(got, dict) and any(isinstance(d, int) and d > 0 for d in got.values())
-            if by_group and not answered:
+            if by_group and not answered and time.monotonic() - t0 < 1:
                 # ... or named nobody because it is busy with a check of its own, which one silent server keeps going
-                # for 15 s: what it knows of the servers now. A check that failed has wiped the delay.
+                # for 15 s: what it knows of the servers now. A check that failed has wiped the delay. 0.8.1: but not one
+                # that ran into the time limit: a section stayed on its dead servers by the delay of the day before
                 answered = has_delay(target)
             alive = by_group and answered or again(target)
             if target in http and not alive:
@@ -3634,6 +3636,7 @@ def health_tick(now=None, probe=None, log=print, url=None):
     watched = [t for t in watched_targets() if t in proxies]
     judged = [tag[3:] for tag in proxies if tag.startswith("fo:")] + watched
     targets = _parallel(target_alive, judged)
+    groups = [t for t in targets if t.startswith("fb:") and proxies[t].get("now") in seen]  # judged by the server they are on
     named = True
     if seen or targets:
         from .applycheck import KNOWN_URLS, online
@@ -3644,9 +3647,10 @@ def health_tick(now=None, probe=None, log=print, url=None):
         if not _internet:
             return []
         if not named:
-            url, own_urls = KNOWN_URLS[0], {}
-            seen.update(_parallel(target_alive, [m for m, ok in seen.items() if not ok]))
-            targets.update(_parallel(target_alive, [t for t, ok in targets.items() if not ok]))
+            # not by target_alive: the core tests a group by the group's own address again, 10 s more for nothing
+            by_address = lambda t: any(_parallel(lambda u: probe(t, by=u), KNOWN_URLS).values())  # noqa: E731
+            seen.update(_parallel(by_address, [m for m, ok in seen.items() if not ok]))
+            targets.update(_parallel(by_address, [t for t, ok in targets.items() if not ok and t not in groups]))
 
     def last_fail(target):
         """This failure would send the sections of the target past it, or call it dead."""
@@ -3656,18 +3660,19 @@ def health_tick(now=None, probe=None, log=print, url=None):
         return proxies["fo:" + target].get("now") != "direct" and (state.get("fo:" + target) or {}).get("fails", 0) + 1 >= FAILS_TO_SWITCH
 
     def answers_yet(target):
-        current = (proxies.get(target) or {}).get("now")
-        if target.startswith("fb:") and current in seen:
-            target = current
         if target in http and named:
             return target_alive(target)
         return _answers_yet(lambda i: probe(target, by=None if named else KNOWN_URLS[i]))
 
     # «По приоритету» leaves its server at the first failure when another one answers
-    leaving = [p.get("now") for tag, p in proxies.items() if tag.startswith("fb:") and seen.get(p.get("now")) is False
-               and ((state.get(tag) or {}).get("fails") or {}).get(p.get("now"), 0) < FAILS_TO_SWITCH]
+    leaving = []
+    for tag, p in proxies.items():
+        if tag.startswith("fb:") and seen.get(p.get("now")) is False and \
+                ((state.get(tag) or {}).get("fails") or {}).get(p.get("now"), 0) < FAILS_TO_SWITCH:
+            # ... and when none of them did, the others are asked again too
+            leaving += [p["now"]] if any(seen.get(m) for m in p["all"]) else [m for m in p["all"] if m in seen]
     seen.update(_parallel(answers_yet, leaving))
-    targets.update(_parallel(answers_yet, [t for t, ok in targets.items() if not ok and last_fail(t)]))
+    targets.update(_parallel(answers_yet, [t for t, ok in targets.items() if not ok and t not in groups and last_fail(t)]))
     # Fallback groups first: keep each on its first working member, in the order the user set.
     for tag, p in proxies.items():
         if not tag.startswith("fb:"):
@@ -3712,6 +3717,9 @@ def health_tick(now=None, probe=None, log=print, url=None):
             state[tag].setdefault("direct_since", now)
         else:
             state[tag].pop("direct_since", None)
+    for t in groups:  # after the move: the server the group has just been moved to counts, not what was lost through the one it left
+        if proxies[t].get("now") in seen:
+            targets[t] = seen[proxies[t]["now"]]
     # 0.8.0: a section on its step «Напрямую» does what it is set up to: sent direct once more, it was said to
     # have its server back as soon as a check went through that step
     on_step = {t for t in targets if t.startswith("fb:") and (state.get(t) or {}).get("direct_since")}

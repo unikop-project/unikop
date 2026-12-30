@@ -219,6 +219,20 @@ class Counted(World):
         self.blocked = known  # nothing at all opens through it
         self.tick(2)
         self.assertEqual(self.state(), ("direct", False))
+        self.blocked = known[:1]  # and it comes back by any of them
+        self.tick(3)
+        self.assertEqual(self.state(), (DEAD, False))
+
+    def test_a_dead_auto_select_and_a_closed_test_url(self):
+        """Every look at the group waits for its servers, 5 s each time: a tick took longer than the 30 s between two of them."""
+        self.test_url, self.dead, asked = False, {"Tv/A", "Tv/B"}, []
+        self.proxies.update({"ut:Tv": {"type": "URLTest", "now": "Tv/A", "all": ["Tv/A", "Tv/B"]}, "Tv/A": {"type": "VLESS"}, "Tv/B": {"type": "VLESS"},
+                             "fo:ut:Tv": {"type": "Selector", "now": "ut:Tv", "all": ["ut:Tv", "direct"]}})
+        self.patch(core, "clash", lambda path, *a, **kw: asked.append(path) or self.clash(path, *a, **kw))
+        self.tick(2)
+        self.assertEqual(self.proxies["fo:ut:Tv"]["now"], "direct")
+        self.assertEqual(self.state(), (DEAD, False))
+        self.assertEqual(len([p for p in asked if p.startswith("/group/")]), 2)
 
     def test_no_section_through_a_server(self):
         self.proxies = {"direct": {"type": "Direct"}}
@@ -324,6 +338,19 @@ class Lossy(World):
         self.dead = {"Tv/A"}
         self.tick()
         self.assertEqual(self.selected, [("fb:Tv", "Tv/B")])
+
+    def test_the_server_moved_to_is_not_blamed(self):
+        """Both checks through the first server were lost, it dies half a minute later, the second one answers: the section
+        moved to it and was sent past the VPN in the same tick."""
+        self.proxies = {"fb:Tv": {"type": "Selector", "now": "Tv/A", "all": ["Tv/A", "Tv/B"]}, "Tv/A": {"type": "VLESS"}, "Tv/B": {"type": "VLESS"},
+                        "fo:fb:Tv": {"type": "Selector", "now": "fb:Tv", "all": ["fb:Tv", "direct"]}, "direct": {"type": "Direct"}}
+        self.slow("Tv/A", 2)
+        self.dead = {"Tv/A"}
+        self.tick(4)
+        self.assertEqual((self.selected, self.said), ([("fb:Tv", "Tv/B")], []))
+        self.dead = {"Tv/A", "Tv/B"}
+        self.tick(2)
+        self.assertEqual(self.proxies["fo:fb:Tv"]["now"], "direct")
 
 
 class NoNames(World):

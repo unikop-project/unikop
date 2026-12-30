@@ -228,6 +228,25 @@ class HealthTick(Root):
         self.assertTrue(self.tick(6))
         self.assertEqual(c.proxies["fo:ut:A"]["now"], "direct")
 
+    def test_an_http_section_whose_servers_died_again(self):
+        """0.8.1: a check that ran into its time limit leaves the old delay: the section stayed on its dead servers."""
+        self.run_config("http://own.example/204")
+        c, clock = self.clash(lambda tag, url: tag == "direct"), [100.0]
+        real = c.__call__
+
+        def silent(path, *a, **kw):
+            if path.startswith("/group/"):
+                clock[0] += 5
+                return {}
+            return real(path, *a, **kw)
+        self.patch(core, "clash", silent)
+        self.patch(core.time, "monotonic", lambda: clock[0])
+        core.write_atomic(core.health_path(), json.dumps({"ut:A": {"by_group": True}}))
+        c.proxies["A/2"]["history"] = [{"delay": 40, "time": "2026-01-01T00:00:00Z"}]
+        self.assertEqual(self.tick(1), [])
+        self.assertTrue(self.tick(2))
+        self.assertEqual(c.proxies["fo:ut:A"]["now"], "direct")
+
     def test_direct_forgotten_once_the_section_is_on_its_server(self):
         """An apply during the check gives the section its server back; the check then wrote «direct» over it."""
         c = self.clash(lambda tag, url: True)
