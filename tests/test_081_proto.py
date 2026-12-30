@@ -19,6 +19,7 @@ REALITY = "&security=reality&sni=a.example&pbk=%s&sid=ab" % KEY32
 SINGBOX_DNS = {"dns_mode": "singbox", "dns_servers": ["https://9.9.9.9/dns-query"], "fakeip": True,
                "dns_devices": ["192.168.0.0/24"]}
 PLAIN = {"type": "udp", "tag": "dns", "server": "1.1.1.1"}
+MAIN = {"type": "udp", "tag": "main", "server": "169.254.77.1", "server_port": 5399}
 
 
 def xhttp(host="198.51.100.7", security=TLS, alpn="", extra=None):
@@ -94,13 +95,35 @@ class Links(unittest.TestCase):
 class Xhttp(unittest.TestCase):
     def test_http_version_as_xray_picks_it(self):
         """HTTP/3 or HTTP/1.1 for one name alone, HTTP/2 for a list; sing-box-extended goes by the first name."""
-        for alpn, want in (("http/1.1,h2", "h2,http/1.1"), ("h3,h2,http/1.1", "h2,http/1.1"), ("h3,h2", "h2"), ("h2,h3", "h2"),
+        for alpn, want in (("h3,h2,http/1.1", "h2,http/1.1"), ("h3,h2", "h2"), ("h2,h3", "h2"),
                            ("h3,http/1.1", "h2,http/1.1"), ("h2,http/1.1", "h2,http/1.1"), ("h2", "h2"), ("http/1.1", "http/1.1"),
                            ("h3", "h3"), ("", None)):
             for name in ("extended", "sing-box"):
                 self.assertEqual(query(check_forkop_link(xhttp(alpn=alpn), core=name)).get("alpn"), want, alpn)
         for alpn, want in (("h3", "h2"), ("http/1.1", "h2,http/1.1"), ("h3,h2", "h2"), ("h2", "h2"), ("", None)):
             self.assertEqual(query(check_forkop_link(xhttp(alpn=alpn, security=REALITY), core="extended")).get("alpn"), want, alpn)
+
+    def test_a_front_without_http2_goes_on_working(self):
+        """nginx with «listen 443 ssl» behind alpn=http/1.1,h2: sing-box-extended spoke HTTP/1.1 to it up to 0.8.0, and a
+        front with both takes that name alone. sing-box-forkop spoke HTTP/2 to such a link always, and goes on with it."""
+        for alpn in ("http/1.1,h2", "http/1.1,h2,h3", "http/1.1, h2", "http/1.1,h3"):
+            self.assertEqual(query(check_forkop_link(xhttp(alpn=alpn), core="extended"))["alpn"], "http/1.1", alpn)
+            self.assertEqual(query(check_forkop_link(xhttp(alpn=alpn), core="sing-box"))["alpn"], "h2,http/1.1", alpn)
+        for alpn in (["http/1.1", "h2"], "http/1.1,h2"):
+            link = check_forkop_link(xhttp(extra=download("198.51.100.8", alpn=alpn)), core="extended")
+            self.assertEqual(leg(link)["tlsSettings"]["alpn"], ["http/1.1"], alpn)
+
+    def test_reality_with_a_hello_that_has_no_key_share(self):
+        """android and 360 open no REALITY server, in Xray neither; sing-box-forkop refuses its whole config over one."""
+        for fp in ("android", "360"):
+            for name in ("extended", "sing-box"):
+                self.assertEqual(query(check_forkop_link(xhttp(security=REALITY + "&fp=" + fp), core=name))["fp"], "chrome")
+                self.assertEqual(parse_link(vless("tcp", "", REALITY + "&fp=" + fp).replace(TLS, ""), core=name)[1]["tls"]["utls"],
+                                 {"enabled": True, "fingerprint": "chrome"})
+            # plain TLS does with them, and the hellos REALITY can use stay as they are written
+            self.assertEqual(query(check_forkop_link(xhttp(security=TLS + "&fp=" + fp), core="sing-box"))["fp"], fp)
+        for fp in ("firefox", "safari", "ios", "edge", "qq", "random", "randomized"):
+            self.assertEqual(query(check_forkop_link(xhttp(security=REALITY + "&fp=" + fp), core="sing-box"))["fp"], fp)
 
     def test_no_fingerprint_over_quic(self):
         """«unsupported usage for uTLS»: the core dialled no server with alpn=h3."""
@@ -189,6 +212,12 @@ def awg(n, allowed="0.0.0.0/0", address=None):
             "AllowedIPs = %s\n" % (private, address or "10.55.%d.2/32" % n, wgkeys.keypair()[1], n, allowed)}
 
 
+def first(inbound, server):
+    """The rules that ask this DNS server and take its answer, if there is one within 2 s."""
+    return [{"inbound": [inbound], "action": "evaluate", "server": server, "timeout": "2s"},
+            {"inbound": [inbound], "match_response": True, "response_rcode": "NOERROR", "action": "respond"}]
+
+
 class SitesBehindAmneziaWG(unittest.TestCase):
     """The official core: AmneziaWG lives in a second process and resolves the sites it is asked for by name. It asked
     1.1.1.1 in plain DNS, past the DNS server of the settings."""
@@ -215,13 +244,31 @@ class SitesBehindAmneziaWG(unittest.TestCase):
         return sb, side["dns"]
 
     def test_the_dns_server_of_the_settings_is_asked(self):
+        """Through each server itself, and by the main core when that has no answer. By the main core alone, servers that
+        work went for dead ones as soon as it had none: the provider blocks the DNS server, or 0.8.0 is back."""
         sb, dns = self.config(awg(1), self.XH, awg(2))
-        self.assertEqual(dns["servers"][1:], [{"type": "udp", "tag": "main", "server": "169.254.77.1", "server_port": 5399}])
+        self.assertEqual(dns["servers"][1:], [{"type": "https", "tag": "dns-0", "server": "9.9.9.9", "detour": "awg-0"},
+                                              {"type": "https", "tag": "dns-2", "server": "9.9.9.9", "detour": "awg-2"}, MAIN])
         # xhttp servers get the name as it is: only their own address and that of a download are asked for here
-        self.assertEqual(dns["rules"], [{"inbound": ["socks-0", "socks-2"], "action": "route", "server": "main"}])
+        self.assertEqual(dns["rules"], first("socks-0", "dns-0") + first("socks-2", "dns-2") + [
+            {"inbound": ["socks-0", "socks-2"], "action": "route", "server": "main"}])
         self.assertEqual(next(i for i in sb["inbounds"] if i["tag"] == "dns-in")["listen_port"], 5399)
         items = [("S1/W1", "awg", {"type": "amneziawg", "tag": "S1/W1"})]
         self.assertEqual(self.second_process(items, {"log_level": "info"})["log"]["level"], "info")
+
+    def test_a_dns_server_given_by_name_or_at_home(self):
+        """Its name is asked in plain DNS, which a provider may block: the main core knows it already. One at home, or on
+        the router, only the main core reaches."""
+        named = {"type": "https", "tag": "dns-0", "server": "dns.example", "domain_resolver": "dns", "detour": "awg-0"}
+        _, dns = self.config(awg(1), dns_servers=["https://dns.example/dns-query"])
+        self.assertEqual(dns["servers"][1:], [named, MAIN])
+        self.assertEqual(dns["rules"], first("socks-0", "main") + [{"inbound": ["socks-0"], "action": "route", "server": "dns-0"}])
+        for server in ("192.168.0.42", "udp://127.0.0.1:5353", "https://[fd00::1]/dns-query"):
+            _, dns = self.config(awg(1), awg(2), dns_servers=[server])
+            self.assertEqual((dns["servers"][1:], dns["rules"]), (
+                [MAIN], [{"inbound": ["socks-0", "socks-1"], "action": "route", "server": "main"}]), server)
+        # nor does a tunnel that leads elsewhere
+        self.assertEqual(self.config(awg(1, allowed="198.51.100.0/24"))[1]["servers"][1:], [MAIN])
 
     def test_each_server_asks_through_itself_with_a_dns_section(self):
         """The provider may block the DNS server; and a dead server of that section must not silence the others."""
@@ -282,6 +329,67 @@ class SitesBehindAmneziaWG(unittest.TestCase):
                 if mine in rules:  # before the rule that closes the port to everyone else
                     self.assertEqual(rules[rules.index(mine) + 1],
                                      "! -i lo -p %s -m %s --dport 5399 -m conntrack ! --ctstate DNAT -j DROP" % (proto, proto))
+
+
+class OddServersOfTheSecondProcess(unittest.TestCase):
+    """One link sing-box-forkop does not take was its whole config lost, and all sections of AmneziaWG and xhttp with it."""
+    ITEMS = [("S1/W1", "awg", {"type": "amneziawg"}), ("S2/A", "link", "good"), ("S2/B", "link", "odd: fault 1"),
+             ("S2/C", "link", "odd: fault 2"), ("S2/D", "link", "odd: fault 1"), ("S3/W2", "awg", {"type": "amneziawg"})]
+
+    def apply(self, items, refuses):
+        """(warnings or the error, the config written, systemctl) of sidecar.apply with a core that refuses(config)."""
+        calls = []
+
+        def run(*args, check=True, timeout=None):
+            if args[0] == "systemctl":
+                calls.append(" ".join(args[1:]))
+                return mock.Mock(returncode=0, stdout="active\n")
+            with open(args[args.index("-c") + 1], encoding="utf-8") as f:
+                why = refuses(json.load(f))
+            return mock.Mock(returncode=1 if why else 0, stdout=why or "")
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(sidecar, "run_dir", lambda: os.path.join(root, "side")), \
+                mock.patch.object(core, "ns_core", lambda name=None: False), \
+                mock.patch.object(core, "core_runs", lambda name: True), \
+                mock.patch.object(sidecar, "install_unit", lambda: None), mock.patch.object(sidecar, "run", run):
+            try:
+                said = sidecar.apply(items, SINGBOX_DNS)
+            except core.UnikopError as exc:
+                return str(exc), None, calls
+            with open(sidecar.config_path(), encoding="utf-8") as f:
+                return said, json.load(f), calls
+
+    @staticmethod
+    def link_refused(cfg):
+        """As sing-box-forkop 1.14.4-r1 puts it: the first one, by its number."""
+        return next(("\x1b[31mFATAL\x1b[0m[0000] initialize outbound[%d] parser[%s]: invalid XHTTP settings: %s\n" % (
+            i, o["tag"], o["link"]) for i, o in enumerate(cfg["outbounds"]) if o.get("link", "").startswith("odd")), None)
+
+    def test_the_others_go_on(self):
+        said, cfg, calls = self.apply(self.ITEMS, self.link_refused)
+        self.assertEqual(said, ["S2/B, S2/D: пропущено серверов: 2 — invalid XHTTP settings: odd: fault 1",
+                                "S2/C: пропущен сервер — invalid XHTTP settings: odd: fault 2"])
+        self.assertIn("restart unikop-awg", calls)
+        self.assertNotIn("disable --now unikop-awg", calls)
+        # every port stays with its own server: the main core numbers them the same way
+        self.assertEqual([i["listen_port"] for i in cfg["inbounds"]], list(range(52080, 52086)))
+        self.assertEqual({r["inbound"][0]: r.get("outbound", r["action"]) for r in cfg["route"]["rules"][2:]}, {
+            "socks-0": "awg-0", "socks-1": "link-1", "socks-2": "reject", "socks-3": "reject", "socks-4": "reject", "socks-5": "awg-5"})
+        self.assertEqual([o["tag"] for o in cfg["outbounds"]], ["direct", "link-1"])
+
+    def test_an_amneziawg_server_too(self):
+        def refuses(cfg):
+            tags = [e["tag"] for e in cfg["endpoints"]]
+            return "FATAL[0000] decode config at /x: endpoints[%d].address: no '/'" % tags.index("awg-5") if "awg-5" in tags else None
+        said, cfg, _ = self.apply(self.ITEMS, refuses)
+        self.assertEqual(said, ["S3/W2: пропущен сервер — no '/'"])
+        self.assertNotIn("awg-5", json.dumps(cfg))  # nor a DNS server through it
+
+    def test_a_refusal_of_no_server_in_particular(self):
+        for why in ("FATAL[0000] decode config: dns.rules[0]: unknown", "FATAL[0000] initialize outbound[0] direct[direct]: x", "killed"):
+            said, cfg, calls = self.apply(self.ITEMS, lambda cfg: why)
+            self.assertIn(why, said)
+            self.assertIsNone(cfg)
+            self.assertEqual(calls[-1], "disable --now unikop-awg", why)
 
 
 if __name__ == "__main__":

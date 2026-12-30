@@ -27,6 +27,7 @@ AmneziaWG and xhttp built in): then there is no sidecar, and the gateway reaches
 """
 import ipaddress
 import os
+import re
 import shutil
 import time
 
@@ -77,7 +78,7 @@ def _leads_to(endpoint, host, dns_section):
         any(ip in ipaddress.ip_network(n) for p in endpoint.get("peers") or [] for n in p.get("allowed_ips") or [])
 
 
-def sidecar_config(items, log_level="warn", settings=None):
+def sidecar_config(items, log_level="warn", settings=None, refused=()):
     """items: [(tag, kind, payload)] in the port order the main config used.
 
     kind "awg": payload is an AmneziaWG endpoint. kind "link": payload is a share link only
@@ -85,13 +86,14 @@ def sidecar_config(items, log_level="warn", settings=None):
     parser reads every xhttp parameter — the same way Forkop adds links pasted by hand.
     Two-element (tag, endpoint) items are AmneziaWG, for older callers.
     settings: 0.8.1, those of config.json, for the DNS of the names dialled here.
+    refused: 0.8.1, the numbers of the items the core does not take: their ports answer with a refusal.
     """
     inbounds, endpoints, outbounds, rules = [], [], [{"type": "direct", "tag": "direct"}], []
     # 0.8.1: a site dialled by its name (FakeIP) resolves here for AmneziaWG, as WireGuard carries addresses only, and
     # the provider read every such name in plain DNS, past the DNS server of the settings. The names of the servers
     # themselves stay with DNS: asked through a section, they would wait for one another.
     dns = {"servers": [{"type": "udp", "tag": "dns", "server": DNS}], "final": "dns"}
-    settings, dns_rules, asked = settings or {}, [], []
+    settings, dns_rules, last = settings or {}, [], {}
     main, via = next((x for x in settings.get("dns_servers") or [] if str(x).strip()), ""), settings.get("dns_detour_section")
     if route_resolver(settings, "") != "dns-main":
         main = ""
@@ -101,19 +103,29 @@ def sidecar_config(items, log_level="warn", settings=None):
         tag, kind, payload = item
         itag = "socks-%d" % i
         inbounds.append({"type": "mixed", "tag": itag, "listen": NS_IP, "listen_port": BASE_PORT + i})
+        if i in refused:
+            rules.append({"inbound": [itag], "action": "reject"})
+            continue
         if kind == "awg":
             e = dict(payload)
             e["tag"] = "awg-%d" % i
             endpoints.append(e)
             target = e["tag"]
-            # «DNS через секцию»: each server asks through itself. By way of the section, a dead server of it left
-            # the check of the others without an answer, and the section never moved to one that works.
-            own = dns_server(main, "dns-%d" % i, "dns", target) if main and via else None
-            if own and _leads_to(e, own["server"], tag.startswith(via + "/")):
+            ways = ["main"] if main else []
+            own = dns_server(main, "dns-%d" % i, "dns", target) if main else None
+            if own and _leads_to(e, own["server"], via and tag.startswith(via + "/")):
                 dns["servers"].append(own)
-                dns_rules.append({"inbound": [itag], "action": "route", "server": own["tag"]})
-            elif main:
-                asked.append(itag)
+                # 0.8.1: each server asks through itself, and without «DNS через секцию» in the other way when that fails.
+                # The main core's DNS alone took servers that work for dead ones: the provider blocks the DNS server; 0.8.0
+                # is back («Вернуть»), and its guard keeps this process out; a dead server in the DNS section. The
+                # tunnel alone does too: the DNS server may not answer where it leads, or be the provider's own.
+                # One given by name comes second: that name is asked in plain DNS, which may be blocked as well.
+                ways = [own["tag"]] if via else ["main", own["tag"]] if "domain_resolver" in own else [own["tag"], "main"]
+            if len(ways) > 1:
+                dns_rules += [{"inbound": [itag], "action": "evaluate", "server": ways[0], "timeout": "2s"},
+                              {"inbound": [itag], "match_response": True, "response_rcode": "NOERROR", "action": "respond"}]
+            if ways:
+                last.setdefault(ways[-1], []).append(itag)
         else:
             target = "link-%d" % i
             outbounds.append({"type": "parser", "tag": target, "link": payload})
@@ -122,9 +134,10 @@ def sidecar_config(items, log_level="warn", settings=None):
     # through here), and only to public addresses: private ones go direct in the main core already.
     rules[:0] = [{"inbound": ["socks-%d" % i for i in range(len(items))], "invert": True, "action": "reject"},
                  {"ip_is_private": True, "action": "reject"}]
-    if asked:  # the main core's DNS (dns-in) reaches what this namespace does not: a server at home or on the gateway
+    dns_rules += [{"inbound": tags, "action": "route", "server": way} for way, tags in sorted(last.items())]
+    if any(r.get("server") == "main" for r in dns_rules):
+        # 0.8.1: the main core's DNS (dns-in) reaches what this namespace does not: a server at home or on the gateway
         dns["servers"].append({"type": "udp", "tag": "main", "server": ROOT_IP, "server_port": DNS_PORT})
-        dns_rules.append({"inbound": asked, "action": "route", "server": "main"})
     if dns_rules:
         dns["rules"] = dns_rules
     return {
@@ -540,12 +553,24 @@ def apply(tunnels, settings=None, log=print):
         if not core.core_runs("forkop"):  # 0.8.1: an empty file, after a power cut, is no core
             core.install_core("forkop", log=log)
         os.makedirs(run_dir(), mode=0o700, exist_ok=True)
-        cfg = sidecar_config(tunnels, (settings or {}).get("log_level") or "warn", settings)
-        staged = config_path() + ".new"
-        core.write_atomic(staged, json.dumps(cfg, ensure_ascii=False, indent=2))
-        p = run(core.core_path("forkop"), "check", "-c", staged, "-D", run_dir(), check=False)
-        if p.returncode != 0:
-            raise UnikopError(tr("sing-box-forkop отклонил конфиг AmneziaWG:\n") + p.stdout.strip())
+        staged, refused = config_path() + ".new", {}
+        while True:
+            cfg = sidecar_config(tunnels, (settings or {}).get("log_level") or "warn", settings, refused)
+            core.write_atomic(staged, json.dumps(cfg, ensure_ascii=False, indent=2))
+            p = run(core.core_path("forkop"), "check", "-c", staged, "-D", run_dir(), check=False)
+            if p.returncode == 0:
+                break
+            # 0.8.1: one odd link of a subscription stopped this process, and every section of AmneziaWG and xhttp with
+            # it. The core names the server it does not take by its number in the list: the others go on without it.
+            m = re.search(r"\b(outbound|endpoint)s?\[([0-9]+)\][^:]*: (.+)", re.sub(r"\x1b\[[0-9;]*m", "", p.stdout))
+            tag = "".join(x["tag"] for x in cfg[m.group(1) + "s"][int(m.group(2)):][:1]) if m else ""
+            if "-" not in tag:
+                raise UnikopError(tr("sing-box-forkop отклонил конфиг AmneziaWG:\n") + p.stdout.strip())
+            refused[int(tag.rpartition("-")[2])] = m.group(3).strip()[:200]
+        for why in dict.fromkeys(refused.values()):
+            names = [tunnels[i][0] for i in refused if refused[i] == why]
+            warnings.append(tr("%s: пропущен сервер — %s") % (names[0], why) if len(names) == 1 else
+                            tr("%s: пропущено серверов: %d — %s") % (", ".join(names[:5]), len(names), why))
     except UnikopError:
         # The main core is about to number its SOCKS ports for the new list: the old sidecar left
         # running would carry one section's traffic through another section's tunnel. Stop it (the
