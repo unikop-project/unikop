@@ -25,7 +25,10 @@ HIDDEN = "<hidden>"
 # keys whose values are secrets wherever they appear (sing-box outbounds, raw outbounds, patches)
 SECRET_KEYS = {"uuid", "password", "private_key", "pre_shared_key", "psk", "secret", "short_id", "auth",
                "auth_str", "token", "hwid", "public_key", "peer_public_key", "reserved", "obfs_password",
-               "username", "certificate", "certificate_path", "key_path"}
+               "username", "certificate", "certificate_path", "key_path",
+               # 0.8.1: VLESS Encryption; SSH; the client's certificate of TLS; Hysteria v1's password (a string,
+               # Hysteria 2 has a dictionary there, whose own fields are looked at)
+               "encryption", "user", "private_key_passphrase", "host_key", "client_key", "client_certificate", "obfs"}
 # public resolvers say which DNS is used, not who the user is
 KNOWN_PUBLIC = {"1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9", "149.112.112.112", "77.88.8.8", "77.88.8.1",
                 "94.140.14.14", "208.67.222.222", "2606:4700:4700::1111", "2001:4860:4860::8888"}
@@ -85,7 +88,8 @@ def mask_url(url):
     m = URL_RE.match(str(url or "").strip())
     if not m:
         return HIDDEN if url else url
-    return "%s://%s%s" % (m.group(1), m.group(2), "/…" if m.group(3) else "")
+    # 0.8.1: without the login: https://name:password@host
+    return "%s://%s%s" % (m.group(1), m.group(2).rpartition("@")[2], "/…" if m.group(3) else "")
 
 
 def text(s):
@@ -104,6 +108,8 @@ def tree(value, key=None):
     """A JSON value (sing-box config, a raw outbound, a patch) with secret fields hidden."""
     k = str(key or "").lower()
     if isinstance(value, dict):
+        if k == "headers":  # 0.8.1: Authorization, Cookie and whatever a provider calls its own
+            return {kk: tree(vv, kk) if str(kk).lower() == "host" else HIDDEN for kk, vv in value.items()}
         return {kk: tree(vv, kk) for kk, vv in value.items()}
     if isinstance(value, list):
         if k in SECRET_KEYS and value:

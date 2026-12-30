@@ -438,7 +438,7 @@ Attach the **diagnostic archive** to a bug: Settings → System → "Report a bu
 - `network.txt` — unikop's units, iptables rules, `ip rule`, WireGuard handshakes, disk and memory;
 - `logs.txt` — the last 1500 lines of the unikop units' log (`--no-logs` leaves it out).
 
-Hidden: server links (protocol and format stay), paths and tokens in subscription addresses, WireGuard configs, UUIDs, passwords, keys, HWID, the Clash API secret, server addresses (the top-level domain stays), public IP and MAC addresses. The same server is marked the same in every file: `<host-1>.net`, `<IPv4-2>`. Kept: section and list names, the sections' own addresses, settings and LAN addresses. An archive with the logs also keeps the sites your devices open — look through `logs.txt` and `runtime.json` (the open connections) before attaching it to a public issue.
+Hidden: server links (protocol and format stay), paths and tokens in subscription addresses, WireGuard configs, UUIDs, logins, passwords, keys, request headers, HWID, the Clash API secret, server addresses (the top-level domain stays), public IP and MAC addresses. The same server is marked the same in every file: `<host-1>.net`, `<IPv4-2>`. Kept: section and list names, the sections' own addresses, settings and LAN addresses. An archive with the logs also keeps the sites your devices open — look through `logs.txt` and `runtime.json` (the open connections) before attaching it to a public issue.
 
 ## Interface diagnostics
 
