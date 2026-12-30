@@ -920,7 +920,13 @@ function mergeDraft(mine, was, now, renamed = new Map()) {
   const put = (kind, value) => all.forEach((c) => { if (all[0][kind] || all[2][kind]) c[kind] = value; });
   const merge = (kind) => {
     const l = list(...all.map((c) => c[kind] || []), kind === "sections" && T("Порядок секций"), thing(kind));
-    if (kind === "entries" && !l.length) l.push(...(all[0].entries || []));  // each deleted the other's last one: there must be one
+    if (kind === "entries") {
+      if (!l.length) l.push(...(all[0].entries || []));  // each deleted the other's last one: there must be one
+      // 0.8.1: a tunnel has its address by the place in this list, and UniFi has the .conf of those on the router: they
+      // stay where they are, one added here goes after them
+      const place = new Map((all[2].entries || []).map((e, i) => [e.id, i])), at = (e) => (place.has(e.id) ? place.get(e.id) : place.size);
+      l.sort((a, b) => at(a) - at(b));
+    }
     put(kind, l); return l;
   };
   const settings = fields(...all.map((c) => c.settings || {}), (k) => T(SETTING_LABELS[k] || k));
