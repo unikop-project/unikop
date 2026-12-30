@@ -21,6 +21,7 @@ def cmd_init(args):
     print(tr("готово. Отредактируйте %s и выполните `unikop apply`.") % core.P.config)
 
 
+@core.download_time(300)  # 0.8.1: nobody cuts a wait over SSH: a big list over a slow line gets its time here
 def cmd_apply(args):
     res = core.apply(force_subs=args.refresh, dry_run=args.dry_run)
     warn_all(res["warnings"])
@@ -178,6 +179,7 @@ def _notify_tick():
         raise UnikopError(tr("уведомления: %s") % type(exc).__name__)
 
 
+@core.download_time(core.TIMER_DOWNLOADS)  # 0.8.1: or the checks below would wait for a server that is not there
 def cmd_maint(args):
     from . import sidecar, srcip, uipatch
     _maint_step(lambda: core.guard() and None)

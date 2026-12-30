@@ -41,6 +41,341 @@ def key(url):
     return rule_set_key(url, False)
 
 
+class Web(Router):
+    """Lists come from self.lists: a body, or what goes wrong; every request takes self.takes seconds."""
+
+    def setUp(self):
+        super().setUp()
+        self.lists, self.got, self.takes, self.clock = {}, [], 0, [1000.0]
+        self.patch((core, "_open", self.open), (core.time, "monotonic", lambda: self.clock[0]))
+
+    def open(self, req, timeout, via_proxy=False, opener=None):
+        if via_proxy and self.state != "active":
+            raise core.NotYet("ядро не запущено")
+        self.got.append(req.full_url)
+        body = self.lists.get(req.full_url, SILENT)
+        self.clock[0] += min(self.takes, timeout)
+        if isinstance(body, Exception):
+            raise body
+        return contextlib.closing(io.BytesIO(body))
+
+    def asked_for(self, fn, *args, **kw):
+        n = len(self.got)
+        fn(*args, **kw)
+        return self.got[n:]
+
+    def sets(self):
+        with open(core.P.run_config) as f:
+            return {r["tag"] for r in json.load(f)["route"].get("rule_set") or []}
+
+    def file(self, url):
+        return os.path.join(core.P.root, "rulesets", key(url) + ".srs")
+
+    def old(self, *urls, hours=25):
+        for u in urls:
+            os.utime(self.file(u), (time.time() - hours * 3600,) * 2)
+
+    def errors(self):
+        return {i["url"]: i["error"] for i in core.lists_status()["items"]}
+
+
+class Cut(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        said, sent = (int(x) for x in self.path[1:].split("/"))
+        self.send_response(200)
+        if said:
+            self.send_header("Content-Length", str(said))
+        self.end_headers()
+        self.wfile.write(b"x" * sent)
+
+
+class BrokenOff(unittest.TestCase):
+    def test_half_a_file_is_not_a_file(self):
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Cut)
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+        def fetch(said, sent, limit=300000):
+            req = urllib.request.Request("http://127.0.0.1:%d/%d/%d" % (srv.server_address[1], said, sent))
+            return len(core.fetch_bytes(req, limit, 5, 5))
+        with self.assertRaises(ValueError) as ctx:
+            fetch(200000, 70000)
+        self.assertIn("оборвалась", str(ctx.exception))
+        self.assertEqual(fetch(200000, 200000), 200000)
+        self.assertEqual(fetch(0, 70000), 70000)  # a server that does not say the length
+        self.assertEqual(fetch(200000, 200000, limit=1000), 1001)  # over the limit: the caller says so
+
+    def test_what_the_core_would_not_start_with(self):
+        self.assertEqual(core.convert_rule_set(SRS, True), (SRS, "srs"))
+        for body in (SRS[:-1], SRS[:30000], SRS[:4], b"SRS\x03DATA", b'{"message": "rate limit exceeded"}',
+                     b'{"version": "3", "rules": []}', b'{"version": 3, "rules": {"a": 1}}'):
+            for with_ips in (True, False):
+                with self.assertRaises(ValueError):
+                    core.convert_rule_set(body, with_ips)
+        good = b'{"version": 3, "rules": [{"domain": ["a.example"]}]}'
+        self.assertEqual(json.loads(core.convert_rule_set(good, False)[0]), json.loads(good))
+        for empty in (b'{"version": 3, "rules": null}', b'{"version": 3, "rules": []}'):  # the core takes both
+            self.assertEqual(json.loads(core.convert_rule_set(empty, False)[0])["rules"], [])
+
+
+class StoredList(Web):
+    def test_a_bad_download_keeps_the_good_file(self):
+        self.lists[ONE] = SRS
+        self.save(lists(ONE))
+        for bad in (SRS[:20000], b'{"message": "rate limit exceeded"}'):
+            self.lists[ONE] = bad
+            self.old(ONE)
+            self.assertIn("не обновлён (используется прежний)", self.maint())
+            with open(self.file(ONE), "rb") as f:
+                self.assertEqual(f.read(), SRS)
+            self.assertFalse(os.path.exists(self.file(ONE)[:-4] + ".json"))
+            os.unlink(core._retry_path())
+
+    def test_a_stub_does_not_keep_the_core_down(self):
+        """Left by the version before: the core restarts in a circle and the lists come only through the core."""
+        self.lists[ONE] = SRS
+        self.save(lists(ONE))
+        self.save(lists(ONE, settings={"lists_via_section": "V"}))
+        for stub in (SRS[:20000], b""):
+            with open(self.file(ONE), "wb") as f:
+                f.write(stub)
+            self.state, n = "activating", self.restarted
+            self.maint()
+            self.assertEqual((self.restarted, self.sets()), (n + 1, set()))
+            self.state = "active"  # with the core comes the way to the list, and the list
+            self.maint()
+            self.assertEqual((self.restarted, self.sets()), (n + 2, {key(ONE)}))
+            with open(self.file(ONE), "rb") as f:
+                self.assertEqual(f.read(), SRS)
+            self.assertEqual((self.maint(), self.restarted), ("", n + 2))
+
+    def test_a_stub_is_downloaded_again_by_an_apply(self):
+        self.lists[ONE] = SRS
+        self.save(lists(ONE))
+        with open(self.file(ONE), "wb") as f:
+            f.write(SRS[:20000])
+        self.assertEqual(self.asked_for(self.maint), [])  # the core runs with the whole one: at the next apply
+        self.assertEqual(self.asked_for(self.save, lists(ONE, settings={"log_level": "info"})), [ONE])
+        self.assertFalse(core._unreadable(self.file(ONE)))
+
+
+class SilentServer(Web):
+    def setUp(self):
+        super().setUp()
+        self.takes = 1
+        self.lists = {ONE: SRS, TWO: SRS, ELSE: SRS}
+        self.save(lists(ONE, TWO, ELSE))
+        self.old(ONE, TWO, ELSE)
+        self.old(TWO, hours=26)
+        self.takes = 100  # until the request is given up
+
+    def test_the_timer_asks_it_once(self):
+        self.lists.update({ONE: SILENT, TWO: SILENT})
+        self.lists[ELSE] = SRS
+        began = self.clock[0]
+        self.assertEqual(self.asked_for(self.maint), [TWO])  # the oldest one
+        self.assertLessEqual(self.clock[0] - began, 25)
+        self.assertEqual({u: bool(e) for u, e in self.errors().items()}, {ONE: False, TWO: True, ELSE: False})
+        # remembered: the next ticks go past it to the rest
+        self.takes = 1
+        self.assertEqual([self.asked_for(self.maint), self.asked_for(self.maint)], [[ELSE], []])
+        self.assertGreater({i["url"]: i["next_at"] for i in core.lists_status()["items"]}[ONE], time.time() + 200)
+        # and it is asked again once the pause is over
+        self.lists.update({ONE: SRS, TWO: SRS})
+        state = core._retry_state()
+        with open(core._retry_path(), "w") as f:
+            json.dump({k: dict(v, at=v["at"] - 301) for k, v in state.items()}, f)
+        self.assertEqual(self.asked_for(self.maint), [TWO, ONE])
+        self.assertEqual((core._retry_state(), any(self.errors().values())), ({}, False))
+
+    def test_the_time_of_a_tick(self):
+        self.takes = 9  # slow, but it answers
+        self.assertEqual(self.asked_for(self.maint), [TWO, ONE])
+        self.assertEqual(self.asked_for(self.maint), [ELSE])
+        self.assertFalse(any(self.errors().values()))
+
+    def test_one_address_that_hangs_does_not_hold_the_others(self):
+        self.lists[TWO] = socket.timeout("timed out")  # connected, and then nothing
+        self.assertEqual(self.asked_for(self.maint), [TWO])
+        self.takes = 1
+        self.assertEqual(self.asked_for(self.maint), [ONE, ELSE])
+
+    def test_an_error_page_is_an_answer(self):
+        self.takes = 1
+        self.lists[TWO] = urllib.error.HTTPError(TWO, 404, "x", {}, None)
+        self.assertEqual(sorted(self.asked_for(self.maint)), [ONE, TWO, ELSE])
+
+    def test_through_a_section_it_is_another_way(self):
+        self.lists.update({ONE: SILENT, TWO: SILENT})
+        self.maint()
+        self.assertGreater(core._paused("x", ONE), 0)
+        self.assertEqual(core._paused("x", ONE, via_proxy=True), 0)
+
+    def test_update_now_says_what_was_not_updated(self):
+        self.lists.update({ONE: SILENT, TWO: SILENT, ELSE: SILENT})
+        n, began = len(self.got), self.clock[0]
+        said = core.update_lists(log=lambda *_: None)["warnings"]
+        self.assertEqual((self.got[n:], len(said)), ([TWO, ELSE], 3))
+        self.assertLessEqual(self.clock[0] - began, 60)  # nginx: 120
+        self.assertTrue(all(self.errors().values()))
+
+    def test_an_apply_stays_far_from_the_timeout_of_nginx(self):
+        many = ["https://h%d.example/x.srs" % i for i in range(9)]
+        began = self.clock[0]
+        self.save(lists(ONE, TWO, ELSE, *many, action="bypass"))
+        self.assertLessEqual(self.clock[0] - began, 60)  # nginx: 120
+        self.assertTrue(self.restarted)
+
+    def test_subscriptions_share_the_time(self):
+        """The real fetch_subscription: a server that is not there takes its part, and is not asked twice."""
+        subs = [{"type": "subscription", "name": n, "url": "https://dead.example/" + n} for n in "PQ"]
+        cfg = config(servers=subs, sections=[{"name": "V", "action": "connection", "destinations": "example.com",
+                                              "connections": [{"type": "server", "name": n} for n in "PQ"]}])
+        self.patches[[p.attribute for p in self.patches].index("fetch_subscription")].stop()
+        core.write_atomic(core.applied_path(), json.dumps(core.validate(cfg)[0]))
+        self.assertEqual(self.asked_for(self.maint), ["https://dead.example/P"])
+        self.assertEqual(self.asked_for(self.maint), [])
+        info = core.subscription_info(core.applied_config())
+        self.assertEqual([bool(info[":servers/" + n].get("error")) for n in "PQ"], [True, False])
+
+
+class BigList(Web):
+    """Over a slow line: data comes all the time."""
+
+    def body(self, seconds):
+        test, left = self, [seconds]
+
+        class Slow(io.BytesIO):
+            def read1(self, n=-1):
+                test.clock[0] += 1
+                left[0] -= 1
+                return (SRS if left[0] == 0 else b"") if left[0] <= 0 else b"x"
+        return Slow()
+
+    def fetch(self, seconds, budget, whole):
+        with mock.patch.object(core, "_open", lambda *a: contextlib.closing(self.body(seconds))), core.download_time(budget, whole):
+            return core._download(urllib.request.Request(ONE), 1 << 20, 30, 120)
+
+    def test_the_timer_lets_it_finish_an_apply_does_not(self):
+        self.assertTrue(self.fetch(100, core.TIMER_DOWNLOADS, False))
+        with self.assertRaises(core.Skipped):
+            self.fetch(100, core.APPLY_DOWNLOADS, True)
+        self.assertTrue(self.fetch(40, core.APPLY_DOWNLOADS, True))
+        self.assertEqual(core._retry_state(), {})
+
+
+class Connect(unittest.TestCase):
+    def test_every_address_gets_a_little(self):
+        clock, given = [0.0], []
+
+        def connect(addr, timeout, source=None):
+            given.append((addr[0], timeout))
+            if addr[0] == works:
+                return mock.Mock()
+            clock[0] += timeout
+            raise socket.timeout("timed out")
+        ips = ["203.0.113.%d" % i for i in range(1, 9)]
+        with mock.patch.object(socket, "getaddrinfo", lambda *a: [(2, 1, 6, "", (ip, 443)) for ip in ips]), \
+                mock.patch.object(socket, "create_connection", connect), mock.patch.object(core.time, "monotonic", lambda: clock[0]):
+            works = ips[2]
+            core._connect(("raw.example", 443), 20).settimeout.assert_called_with(20)
+            self.assertEqual((given, clock[0]), ([(ip, core.CONNECT_TIMEOUT) for ip in ips[:3]], 12))
+            works, clock[0] = None, 0
+            with self.assertRaises(socket.timeout):
+                core._connect(("raw.example", 443), 20)
+            self.assertEqual(clock[0], 20)
+
+    def test_downloads_use_it(self):
+        seen = []
+        with mock.patch.object(core, "_connect", lambda *a: seen.append(a) or (_ for _ in ()).throw(socket.timeout("timed out"))), \
+                mock.patch.dict(os.environ, {k: "" for k in os.environ if k.lower().endswith("_proxy")}):
+            with self.assertRaises(urllib.error.URLError):
+                core._open(urllib.request.Request("https://raw.example/x"), 7)
+        self.assertEqual(seen[0][:2], (("raw.example", 443), 7))
+
+
+class NeverDownloaded(Web):
+    """A «Блокировать» section whose list was not there at the first start: the core runs without it."""
+
+    def setUp(self):
+        super().setUp()
+        self.state = "inactive"
+        self.assertTrue(self.save(lists(ONE))["warnings"])
+        self.state = "active"
+
+    def test_the_timer_goes_on(self):
+        self.web[A] = link("new.example")
+        self.age()
+        self.assertNotIn("ERR", self.maint())
+        self.assertEqual(self.runs(), ["new.example"])
+
+    def test_edits_go_through(self):
+        self.save(lists(ONE, settings={"log_level": "info"}))
+        self.save(lists(ONE, settings={"lists_via_section": "V"}))
+        self.lists[ONE] = SRS  # and once it is there, it is not let go of
+        core.update_lists(log=lambda *_: None)
+        self.assertEqual(self.sets(), {key(ONE)})
+        os.unlink(self.file(ONE))
+        self.lists[ONE] = SILENT
+        with self.assertRaises(core.UnikopError):
+            self.save(lists(ONE))
+
+    def test_a_block_that_would_be_new_is_refused(self):
+        for cfg in (lists(ONE, TWO), lists(TWO)):
+            with self.assertRaises(core.UnikopError):
+                self.save(cfg)
+        self.save(lists(ONE, action="bypass"))
+        with self.assertRaises(core.UnikopError):  # it is this apply that makes a block of it
+            self.save(lists(ONE))
+
+
+class AskedAgain(Web):
+    def setUp(self):
+        super().setUp()
+        self.save(config())
+
+    def refused(self, cfg):
+        with self.assertRaises(core.UnikopError) as ctx:
+            self.save(cfg)
+        self.assertIn("не скачан", str(ctx.exception))
+
+    def test_a_press_asks_for_the_list_it_is_refused_for(self):
+        self.assertEqual([self.asked_for(self.refused, lists(ONE, TWO)) for _ in range(2)], [[ONE], [ONE]])
+        self.lists.update({ONE: SRS, TWO: SRS})
+        self.assertEqual(self.asked_for(self.save, lists(ONE, TWO)), [ONE, TWO])
+
+    def test_that_list_goes_first(self):
+        cfg = lists(ELSE, action="bypass")
+        cfg["sections"].append(dict(lists(ONE)["sections"][1], name="Block"))
+        self.lists[ONE] = SRS
+        self.assertEqual(self.asked_for(self.save, cfg), [ONE, ELSE])
+
+    def test_not_for_one_it_goes_through_without(self):
+        """GitHub blocked for good: no «Применить» pays for it each time."""
+        self.assertEqual([self.asked_for(self.save, lists(ONE, TWO, action="bypass", settings={"log_level": level}))
+                          for level in ("info", "warn")], [[ONE], []])
+        state = core._retry_state()  # silent for days, last asked six minutes ago
+        with open(core._retry_path(), "w") as f:
+            json.dump({k: {"at": v["at"] - 360, "n": 9} for k, v in state.items()}, f)
+        self.assertEqual(self.asked_for(self.maint), [])
+        self.assertEqual(self.asked_for(self.save, lists(ONE, TWO, action="bypass")), [TWO])
+
+
+class BadAddress(Web):
+    def test_it_stops_nothing_else(self):
+        """The model takes an address the parser does not."""
+        bad = "https://[bad/x"
+        self.save(lists(bad, action="bypass"))
+        self.web[A] = link("new.example")
+        self.age()
+        self.assertNotIn("ERR", self.maint())
+        self.assertEqual((self.runs(), core.lists_status()["items"][0]["url"]), (["new.example"], bad))
+
+
 class DeadDns(Checked):
     def test_the_timers_own_way_out_is_no_recovery(self):
         after = {"gateway": True, "core": True, "dns": False}

@@ -13,6 +13,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -150,7 +151,7 @@ class C1Downloads(Root):
 
         def up(url):
             calls.append(url)
-            return b"SRS\x03DATA"
+            return b"SRS\x03" + zlib.compress(b"DATA")  # 0.8.1: a whole file: one that breaks off is refused
         files, _, _ = core.refresh_rule_sets(cfg, force=True, fetch=up)
         self.assertEqual(core._retry_wait(key), 0)
 

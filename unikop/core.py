@@ -333,6 +333,37 @@ def _lists_way_missing():
               "настройку, потом добавьте список.")
 
 
+CONNECT_TIMEOUT = 6  # seconds for one address of a server
+
+
+def _connect(address, timeout, source_address=None):
+    """0.8.1: socket.create_connection gives every address of a server the whole timeout: GitHub's lists have
+    four, and with packets to them dropped one list took two minutes. Here all of them together have it."""
+    import socket
+    end, error = time.monotonic() + timeout, None
+    for info in socket.getaddrinfo(address[0], address[1], 0, socket.SOCK_STREAM):
+        left = min(CONNECT_TIMEOUT, end - time.monotonic())
+        if left <= 0:
+            break
+        try:
+            sock = socket.create_connection(info[4][:2], left, source_address)
+        except OSError as exc:
+            error = exc
+            continue
+        sock.settimeout(timeout)
+        return sock
+    raise error or socket.timeout("timed out")
+
+
+class _ShortConnect(urllib.request.HTTPSHandler):
+    def do_open(self, http_class, req, **kw):
+        def connection(*args, **kwargs):
+            c = http_class(*args, **kwargs)
+            c._create_connection = _connect
+            return c
+        return super().do_open(connection, req, **kw)
+
+
 def _open(req, timeout, via_proxy=False, opener=None):
     """via_proxy: the config being built wants its downloads through a section. With the core down there
     is no such path, and going direct would show the lists' sources the gateway's own address: the
@@ -344,7 +375,7 @@ def _open(req, timeout, via_proxy=False, opener=None):
         if opener is None:
             raise NotYet(tr("ядро не запущено, а списки скачиваются только через секцию — загрузка подождёт"))
     else:
-        opener = urllib.request.build_opener(_HttpsOnlyRedirects)
+        opener = urllib.request.build_opener(_HttpsOnlyRedirects, _ShortConnect)
     return opener.open(req, timeout=timeout)
 
 
@@ -367,7 +398,88 @@ def fetch_bytes(req, limit, timeout, deadline, via_proxy=False, headers=None, op
                 break
             chunks.append(chunk)
             size += len(chunk)
+        # 0.8.1: a connection closed half-way ends the reading without a word, and half a list was taken for the
+        # whole. By the header: resp.length does not count what read1() has read in older Pythons.
+        length = str((getattr(resp, "headers", None) or {}).get("Content-Length") or "")
+        if length.isdigit() and size < min(int(length), limit + 1) and not getattr(resp, "chunked", False):
+            raise ValueError(tr("загрузка оборвалась на середине"))
     return b"".join(chunks)
+
+
+# 0.8.1: the downloads of one run (a tick of the timer, an «Применить») share its time. They go one after another in
+# the process that also checks the servers and the DNS and switches the schedules: with a server that drops packets
+# those stood still for minutes.
+TIMER_DOWNLOADS = 25  # seconds; the timer comes every 30
+APPLY_DOWNLOADS = 60  # nginx gives a request up after 120, and the restart of the core needs its part of them
+LEAST_LEFT = 10       # no download is begun with less than this left
+_run_time = threading.local()
+
+
+class Skipped(NotYet):
+    """Not asked for in this run: its server has just failed to answer, or the time is up. No failure of the
+    list or subscription itself: it is not noted as one."""
+
+
+class _RunTime:
+    def __init__(self, seconds, whole):
+        self.left, self.whole, self.silent = seconds, whole, {}  # silent: {server: why}
+
+
+@contextlib.contextmanager
+def download_time(seconds, whole=False):
+    """The downloads inside begin within `seconds`; one inside another shares the outer one's time. A download that
+    is coming in may go on to its own deadline (a big list over a slow line), with whole it may not."""
+    if getattr(_run_time, "now", None):
+        yield
+        return
+    _run_time.now = _RunTime(seconds, whole)
+    try:
+        yield
+    finally:
+        _run_time.now = None
+
+
+def _server_key(url, via_proxy=False):
+    """A server in fetch-retry.json; asked through a section it is another one: that way may work."""
+    try:
+        host = urllib.parse.urlsplit(url).hostname or ""
+    except ValueError:  # an address like https://[x: its own download says so
+        host = ""
+    return "host:%s%s" % ("via:" if via_proxy else "", host)
+
+
+def _download(req, limit, timeout, deadline, via_proxy=False, **kw):
+    """fetch_bytes() for lists and subscriptions, within the time of the run. A server that cannot be reached is
+    not asked for anything else in this run, and by the timer not before its pause ends (_paused)."""
+    import socket
+    run_ = getattr(_run_time, "now", None)
+    if run_ is None:
+        return fetch_bytes(req, limit, timeout, deadline, via_proxy, **kw)
+    server = _server_key(req.full_url, via_proxy)
+    if server in run_.silent:
+        raise Skipped(run_.silent[server])
+    if run_.left < LEAST_LEFT:
+        raise Skipped(tr("не хватило времени, попробуйте ещё раз"))
+    began, cut = time.monotonic(), run_.whole and run_.left < deadline
+    try:
+        body = fetch_bytes(req, limit, min(timeout, 20, run_.left), run_.left if cut else deadline, via_proxy, **kw)
+    except urllib.error.HTTPError:
+        raise  # it did answer
+    except (urllib.error.URLError, socket.timeout) as exc:
+        run_.silent[server] = fetch_reason(exc, via_proxy)
+        # Remembered when it did not connect at all. An address that connects and hangs has a pause of its own: with
+        # one for the server it would be asked first each time, and the good ones after it never.
+        if isinstance(exc, urllib.error.URLError):
+            _note_failure(server)
+        raise
+    except ValueError as exc:
+        if cut and not isinstance(exc, NotYet) and time.monotonic() - began >= run_.left:
+            raise Skipped(tr("не хватило времени, попробуйте ещё раз"))
+        raise
+    finally:
+        run_.left -= time.monotonic() - began
+    _note_failure(server, False)
+    return body
 
 
 # A failed download is tried again after 5, 10, 20, 40 min, then hourly — not on every 30-second tick:
@@ -379,21 +491,32 @@ def _retry_path():
     return os.path.join(P.run, "fetch-retry.json")
 
 
-def _retry_wait(key, now=None):
-    """Seconds before the next attempt for a key that failed, 0 when it may go now."""
-    entry = read_json(_retry_path(), {}).get(key) if os.path.exists(_retry_path()) else None
-    if not isinstance(entry, dict):
-        return 0
+def _retry_state():
+    try:
+        state = read_json(_retry_path(), {})
+    except UnikopError:  # 0.8.1: empty after a power cut: it stopped every «Применить» and every tick
+        return {}
+    return state if isinstance(state, dict) else {}
+
+
+def _retry_wait(key, now=None, most=60):
+    """Seconds before the next attempt for a key that failed, 0 when it may go now. most: minutes of a pause."""
+    entry, now = _retry_state().get(key), now or time.time()
+    if not isinstance(entry, dict) or float(entry.get("at", 0)) > now:
+        return 0  # 0.8.1: noted by a clock that ran ahead: it would hold until the clock gets there again
     n = max(1, int(entry.get("n", 1)))
-    left = float(entry.get("at", 0)) + RETRY_MINUTES[min(n, len(RETRY_MINUTES)) - 1] * 60 - (now or time.time())
-    return max(0, left)
+    return max(0, float(entry.get("at", 0)) + min(most, RETRY_MINUTES[min(n, len(RETRY_MINUTES)) - 1]) * 60 - now)
+
+
+def _paused(key, url, via_proxy=False, now=None, soon=False):
+    """0.8.1: _retry_wait() of a download: its own, or its server's when that did not answer somebody else.
+    soon: somebody has just asked for something new: its server's pause is the shortest one."""
+    server = _retry_wait(_server_key(url, via_proxy), now, RETRY_MINUTES[0] if soon else RETRY_MINUTES[-1])
+    return max(_retry_wait(key, now), server)
 
 
 def _retry_note(key, failed):
-    try:
-        state = read_json(_retry_path(), {}) if os.path.exists(_retry_path()) else {}
-    except UnikopError:
-        state = {}
+    state = _retry_state()
     if failed:
         state[key] = {"at": time.time(), "n": int((state.get(key) or {}).get("n", 0)) + 1}
     elif key in state:
@@ -487,7 +610,7 @@ def fetch_subscription(conn, via_proxy=False, meta=None):
         for key, value in device_headers(conn["hwid"]).items():
             req.add_unredirected_header(key, value)
     hdr = {}
-    body = fetch_bytes(req, SUB_MAX_BYTES, 20, 60, via_proxy, headers=hdr)
+    body = _download(req, SUB_MAX_BYTES, 20, 60, via_proxy, headers=hdr)
     if meta is not None:
         meta["userinfo"] = parse_userinfo(hdr.get("subscription-userinfo"))
     if len(body) > SUB_MAX_BYTES:
@@ -495,9 +618,9 @@ def fetch_subscription(conn, via_proxy=False, meta=None):
     return body.decode("utf-8", "replace")
 
 
-def _note_failure(key):
+def _note_failure(key, failed=True):
     try:
-        _retry_note(key, True)
+        _retry_note(key, failed)
     except (OSError, UnikopError):
         pass  # a full disk: retrying every tick is still better than failing here
 
@@ -764,9 +887,10 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False,
         # 0.5.5: the cache holds links, not the provider's file: a list read by another version (one that
         # could not yet read finalmask, say) is fetched again, or an update would wait for the next refresh.
         reread = age_h is not None and not _read_by_this(key)
-        due = age_h is None or reread or age_h >= _parse_interval_hours(conn.get("update_interval", "1h"), 1.0)
+        due = age_h is None or reread or age_h >= _parse_interval_hours(conn.get("update_interval", "1h"), 1.0) \
+            or age_h < 0  # 0.8.1: downloaded when the clock was ahead
         wanted = (force and (only is None or only == key)) or ((due or moved) and only is None)
-        if wanted and not force and not (asked and (moved or age_h is None)) and _retry_wait("sub:%s:%s" % (key, fp)):
+        if wanted and not force and not (asked and (moved or age_h is None)) and _paused("sub:%s:%s" % (key, fp), str(conn.get("url") or "")):
             wanted = False  # failed a moment ago: wait before asking the provider again
         if wanted:
             try:
@@ -809,12 +933,16 @@ def refresh_subscriptions(cfg, force=False, only=None, fetch=None, strict=False,
                 if not str(conn.get("url", "")).startswith("/"):
                     _note_sub_meta(key, userinfo)
             except Exception as exc:  # provider/network errors must not take the tunnel down
-                _note_failure("sub:%s:%s" % (key, fp))
-                _note_sub_error(key, fetch_reason(exc))
+                skipped = isinstance(exc, Skipped)
+                if not skipped:
+                    _note_failure("sub:%s:%s" % (key, fp))
+                    _note_sub_error(key, fetch_reason(exc))
                 moved = moved and not _take_former(key, conn)
                 if moved:
                     refused.append(tr("подписка %s: новый адрес не скачался (%s); серверы прежнего адреса "
                                       "не используются") % (label, fetch_reason(exc)))
+                elif skipped and not force and not (asked and age_h is None):
+                    pass  # 0.8.1: the timer comes back to it
                 elif os.path.exists(path):
                     warnings.append(tr("подписка %s не обновлена%s: %s") % (
                         label, tr(" (используется прежний список)"), fetch_reason(exc)))
@@ -1063,11 +1191,46 @@ def dns_twin(key, path):
         return None, str(exc)[:200]
 
 
+def _check_srs(data):
+    """0.8.1: the core does not start with a list that breaks off. After four bytes an .srs is one zlib stream,
+    whose end is marked."""
+    import zlib
+    stream = zlib.decompressobj()
+    try:
+        for i in range(4, len(data), 16384):  # by pieces: what comes out is not needed
+            stream.decompress(data[i:i + 16384])
+    except zlib.error:
+        pass
+    if not stream.eof:
+        raise ValueError(tr("файл списка неполный или повреждён"))
+
+
+def _check_source(doc):
+    """0.8.1: a server's «{"message": …}» is JSON too, and the core does not start with it. An empty list may be
+    null: Go writes it so."""
+    if not isinstance(doc, dict) or not isinstance(doc.get("version"), int) or "rules" not in doc \
+            or not isinstance(doc["rules"] or [], list):
+        raise ValueError(tr("это не набор правил sing-box: нет полей version и rules"))
+
+
+def _unreadable(path):
+    """0.8.1: whether a list stored here is one the core does not start with: cut short by a version before
+    this one, or emptied by a power cut."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+        _check_srs(data) if path.endswith(".srs") else _check_source(json.loads(data))
+    except (OSError, ValueError):
+        return True
+    return False
+
+
 def convert_rule_set(data, with_ips, local=False):
     """Downloaded bytes -> (bytes, ext). .srs stays binary; a sing-box source .json and a plain text
     list (Forkop's format) become source .json, without addresses unless with_ips. For a local file
     errors name the line but do not quote it (warnings reach the panel)."""
     if data[:3] == b"SRS":
+        _check_srs(data)
         return data, "srs"
     text = data.decode("utf-8", "replace").lstrip("﻿")
     if text.lstrip().startswith("{"):
@@ -1075,8 +1238,9 @@ def convert_rule_set(data, with_ips, local=False):
             doc = json.loads(text)
         except ValueError as exc:
             raise ValueError(tr("JSON набора правил не читается") + ("" if local else ": %s" % exc))
+        _check_source(doc)
         if not with_ips:
-            doc["rules"] = _without_ips(doc.get("rules") or [])
+            doc["rules"] = _without_ips(doc["rules"] or [])
         return json.dumps(doc).encode(), "json"
     import ipaddress
     from .model import DOMAIN_RE
@@ -1137,9 +1301,12 @@ def _rs_log():
     return {k: v for k, v in state.items() if isinstance(v, dict)} if isinstance(state, dict) else {}
 
 
-def refresh_rule_sets(cfg, force=False, fetch=None):
+def refresh_rule_sets(cfg, force=False, fetch=None, needed=None, check=False):
     """Keep every list and rule set of the sections as a local file. A failed download keeps the
-    previous file; one never downloaded is left out of the config. Returns (files, warnings, changed)."""
+    previous file; one never downloaded is left out of the config. Returns (files, warnings, changed).
+    0.8.1: needed: {key} of the lists somebody's «Применить» is refused without: asked for at once, whatever the
+    pause after the last failure; None from the timer. check: the files here are read through first, as they
+    always are while the core is down: one it does not start with goes, to be downloaded again or left out."""
     from .generator import wanted_rule_sets
     via = bool(cfg.get("settings", {}).get("lists_via_section"))
     if fetch is None:
@@ -1150,22 +1317,37 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
             if missing:
                 raise NotYet(missing)
             req = urllib.request.Request(url, headers={"User-Agent": "unikop"})
-            return fetch_bytes(req, RULESET_MAX_BYTES, 30, 120, via)
+            return _download(req, RULESET_MAX_BYTES, 30, 120, via)
     interval = _parse_interval_hours(cfg.get("settings", {}).get("update_interval", "1d"))
     folder = os.path.join(P.root, "rulesets")
     files, warnings, changed = {}, [], False
     log = {}  # key -> the outcome of this run's attempt, for the panel's list of downloads
     before = _rs_log()
-    for key, url, kind, with_ips in wanted_rule_sets(cfg):
-        existing = [os.path.join(folder, key + ext) for ext in (".srs", ".json")]
-        present = [x for x in existing if os.path.exists(x)]
-        current = max(present, key=os.path.getmtime) if present else None
+    check = check or service_state() != "active"
+
+    def stored(key):
+        present = [x for x in (os.path.join(folder, key + ext) for ext in (".srs", ".json")) if os.path.exists(x)]
+        for path in [x for x in present if check and _unreadable(x)]:
+            present.remove(path)
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+        return max(present, key=os.path.getmtime) if present else None
+    have = {key: stored(key) for key, *_ in wanted_rule_sets(cfg)}
+    needed, asked = needed or (), needed is not None
+    # 0.8.1: the ones not there and the oldest first: the time may not be enough for all of them
+    order = {key: (path is not None, key not in needed, os.path.getmtime(path) if path else 0) for key, path in have.items()}
+    for key, url, kind, with_ips in sorted(wanted_rule_sets(cfg), key=lambda w: order[w[0]]):
+        current = have[key]
         age_h = (time.time() - os.path.getmtime(current)) / 3600 if current else None
         src = _local_source(url) if url.startswith("/") else None  # before the reading: an edit during it shows
-        wanted = force or age_h is None or age_h >= interval or (
-            url.startswith("/") and (age_h < 0 or _local_changed(url, os.path.getmtime(current)) or
+        # 0.8.1: age_h < 0, a file from when the clock was ahead, counts for the downloaded ones too
+        wanted = force or age_h is None or age_h >= interval or age_h < 0 or (
+            url.startswith("/") and (_local_changed(url, os.path.getmtime(current)) or
                                      src != before.get(key, {}).get("src")))
-        if wanted and not force and not url.startswith("/") and _retry_wait("rs:" + key):
+        if wanted and not force and not url.startswith("/") and not (key in needed and age_h is None) \
+                and _paused("rs:" + key, url, via, soon=asked and age_h is None):
             wanted = False
         if wanted:
             try:
@@ -1196,14 +1378,16 @@ def refresh_rule_sets(cfg, force=False, fetch=None):
             except Exception as exc:
                 if not url.startswith("/") and not isinstance(exc, NotYet):
                     _note_failure("rs:" + key)
+                skipped = isinstance(exc, Skipped) and not force  # 0.8.1: the timer comes back to it
                 # a refused tunnel names who refused it (the section's server, with «Скачивать через секцию»)
                 why = fetch_reason(exc, via) if "Tunnel connection failed" in str(exc) else str(exc)
-                log[key] = {"at": time.time(), "error": i18n.to_russian(why)[:300]}
-                if src and isinstance(exc, ValueError):
-                    log[key]["src"] = src  # its contents are wrong: read again when it changes, not at every tick
-                label = url.rsplit("/", 1)[-1] if kind == "list" else url
-                warnings.append(tr("список %s не обновлён%s: %s") % (
-                    label, tr(" (используется прежний)") if current else "", why))
+                if not skipped:
+                    log[key] = {"at": time.time(), "error": i18n.to_russian(why)[:300]}
+                    if src and isinstance(exc, ValueError):
+                        log[key]["src"] = src  # its contents are wrong: read again when it changes, not at every tick
+                    label = url.rsplit("/", 1)[-1] if kind == "list" else url
+                    warnings.append(tr("список %s не обновлён%s: %s") % (
+                        label, tr(" (используется прежний)") if current else "", why))
         if current:
             files[key] = current
             if fakeip_on(cfg.get("settings") or {}):
@@ -1265,13 +1449,15 @@ def lists_status(cfg=None, now=None):
             st = os.stat(cur)
             item["file"] = {"format": "srs" if cur.endswith(".srs") else "json", "size": st.st_size, "updated_at": st.st_mtime}
         if not url.startswith("/"):
-            wait = _retry_wait("rs:" + key, now)
-            item["next_at"] = now + wait if wait else (st.st_mtime + interval_h * 3600 if cur else now)
+            wait = _paused("rs:" + key, url, bool(cfg.get("settings", {}).get("lists_via_section")), now)
+            due = st.st_mtime + interval_h * 3600 if cur else now
+            item["next_at"] = max(due, now + wait) if wait else due
         items.append(item)
     st_ = cfg.get("settings", {})
     return {"items": items, "update_interval": st_.get("update_interval", "1d"), "via": st_.get("lists_via_section") or ""}
 
 
+@download_time(APPLY_DOWNLOADS, whole=True)
 def update_lists(log=print):
     """«Обновить сейчас»: download every list of the running config again, and rebuild if a file
     appeared or moved. Like the timer, it does not take what is saved but not applied."""
@@ -1307,14 +1493,39 @@ def run(*args, check=True, timeout=None):
     return p
 
 
+def _strict_lists(cfg):
+    """{file key} of the lists of the sections that must not leak: a running core does not take a config
+    without one of them."""
+    from .generator import must_not_leak, wanted_rule_sets
+    st = cfg.get("settings") or {}
+    return {key for key, *_ in wanted_rule_sets({"sections": [s for s in cfg.get("sections") or [] if must_not_leak(s, st)]})}
+
+
+def _runs_without():
+    """0.8.1: those of them the running config goes without: they had not downloaded when it was applied with the
+    core down. Refused for them, every rebuild (new servers of a subscription, «Скачивать через секцию») protected
+    a block that has never worked."""
+    ran = applied_config()
+    if ran is None:
+        return set()
+    try:
+        have = {r.get("tag") for r in (read_json(P.run_config).get("route") or {}).get("rule_set") or []}
+    except (UnikopError, OSError, AttributeError):
+        return set()
+    return _strict_lists(ran) - have
+
+
 def build(cfg, force_subs=False, with_items=False, meta=None, now=None, asked=False):
     from . import srcip
     from .generator import generate_all
     keys = ensure_keys(cfg)
-    subs, warnings, changed = refresh_subscriptions(cfg, force_subs, strict=True, asked=asked)
+    without = _runs_without()
+    needed = (_strict_lists(cfg) - without if service_state() == "active" else set()) if asked else None
+    with download_time(APPLY_DOWNLOADS, whole=True):
+        subs, warnings, changed = refresh_subscriptions(cfg, force_subs, strict=True, asked=asked)
+        rs_files, rs_warnings, rs_changed = refresh_rule_sets(cfg, force_subs, needed=needed, check=True)
     if meta is not None:
         meta["subs"] = subs_state(cfg, subs)
-    rs_files, rs_warnings, rs_changed = refresh_rule_sets(cfg, force_subs)
     warnings += rs_warnings
     changed = changed or rs_changed
     try:
@@ -1322,7 +1533,8 @@ def build(cfg, force_subs=False, with_items=False, meta=None, now=None, asked=Fa
         # first start there is nothing to keep, and the warning says what does not work yet.
         sb, gen_warnings, items = generate_all(cfg, keys, subs, clash_secret(), os.path.join(P.run, "cache.db"),
                                                None, rs_files, strict_lists=service_state() == "active", meta=meta,
-                                               now=now, listed=srcip.listed_devices() if cfg["settings"].get("preserve_source_ip") else (),
+                                               now=now, without=without,
+                                               listed=srcip.listed_devices() if cfg["settings"].get("preserve_source_ip") else (),
                                                client_ports=srcip.client_ports([e["port"] for e in cfg["entries"]]))
     except ConfigError as exc:
         # 0.7.1: «Проверьте загрузку списков» cannot help when the way they are downloaded is not there yet

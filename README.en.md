@@ -339,7 +339,7 @@ python3 unikop/tools/diag-awg-netns.py /tmp/my-awg.conf # a real server: externa
 | `unikop language [ru\|en]` | language of the panel and messages |
 | `unikop diag [-o file] [--no-logs]` | diagnostic archive for an issue, see [Reporting a problem](#reporting-a-problem) |
 
-The `unikop-maint` timer checks the outbounds every 30 seconds and switches them to the fallback when needed. It also repeats `guard`, restores the AmneziaWG rules and the panel route, and updates subscriptions and rule sets. Subscriptions update on their own interval, lists on the common one. If the set of servers or downloaded lists changed, the config is rebuilt.
+The `unikop-maint` timer checks the outbounds every 30 seconds and switches them to the fallback when needed. It also repeats `guard`, restores the AmneziaWG rules and the panel route, and updates subscriptions and rule sets. Subscriptions update on their own interval, lists on the common one. A source that doesn't respond is skipped for 5–60 minutes and doesn't hold up the rest. If the set of servers or downloaded lists changed, the config is rebuilt.
 
 ## When the internet or a proxy goes down
 
@@ -347,8 +347,8 @@ The `unikop-maint` timer checks the outbounds every 30 seconds and switches them
 |---|---|
 | A section's server doesn't respond | Fallback moves to the next working group at once, and to the "Direct" step after two failed checks in a row. If nothing responds, after two failed checks in a row (every 30 s) the section's traffic goes direct, and back after three good ones. Checks use the "Latency test URL" from the settings, or, for a "Fastest" section with its own test URL, that one. The panel shows a warning. "Block" in the settings drops such traffic instead. |
 | The whole internet is gone | If neither the servers nor the direct path respond, nothing switches: sections stay on their servers and work as soon as the internet is back. |
-| Reboot without internet | The core starts: rule sets are kept as local files (the official sing-box 1.13 doesn't start if a remote rule set was never downloaded). A rule set that wasn't downloaded is skipped; the section works on its other conditions. A list downloaded once stays as it was when an update fails. The exception is sections that must not let traffic past: "Block" and "Through a server" with "On failure: block". If their list was never downloaded while the core already runs, the apply is cancelled and the previous configuration stays. On the first start such a section does not work yet, and the panel says so plainly. |
-| A rule set or subscription didn't download | The previous copy stays. |
+| Reboot without internet | The core starts: rule sets are kept as local files (the official sing-box 1.13 doesn't start if a remote rule set was never downloaded). A rule set that wasn't downloaded is skipped; the section works on its other conditions. A list downloaded once stays as it was when an update fails. The exception is sections that must not let traffic past: "Block" and "Through a server" with "On failure: block". If you gave them a list and it didn't download, the apply is cancelled and the previous configuration stays. On the first start such a section does not work yet, and the panel says so plainly; it doesn't hold up other changes and starts working once the list downloads. |
+| A rule set or subscription didn't download | The previous copy stays, also after a download that broke off half-way. "Apply" waits for downloads for a minute at most; if a big list doesn't make it, run `unikop apply` over SSH. |
 | A new config didn't start | The previous one comes back; the failed one is kept in `run/config.json.failed`. With no previous one (first start), the core is stopped rather than restarted forever. |
 | Applying after a switch to direct | Sections get their servers back at once: the "direct" choice in sing-box's cache is reset. |
 | sing-box crashes | systemd restarts it with no limit on attempts. |

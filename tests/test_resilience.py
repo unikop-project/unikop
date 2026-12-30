@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -34,7 +35,7 @@ class RuleSets(Root):
     def body(url):
         if url.endswith(".json"):
             return json.dumps({"version": 3, "rules": [{"domain_suffix": ["a.com"], "ip_cidr": ["1.2.3.0/24"]}]}).encode()
-        return b"SRS\x03DATA-" + url.encode()
+        return b"SRS\x03" + zlib.compress(b"DATA-" + url.encode())  # 0.8.1: a whole file: one that breaks off is refused
 
     def keys(self):
         from unikop.generator import list_key, rule_set_key
@@ -61,7 +62,7 @@ class RuleSets(Root):
         self.assertEqual(len(warnings), 3)
         self.assertIn("используется прежний", warnings[0])
         with open(files[rule_set_key(self.RU)], "rb") as f:
-            self.assertEqual(f.read(), b"SRS\x03DATA-" + self.RU.encode())
+            self.assertEqual(f.read(), self.body(self.RU))
 
     def test_never_downloaded_is_absent(self):
         def down(url):
@@ -238,7 +239,7 @@ class FormatChange(Root):
         from unikop.generator import rule_set_key
         key = rule_set_key(self.URL)
         folder = os.path.join(core.P.root, "rulesets")
-        bodies = {"json": json.dumps({"version": 3, "rules": [{"domain_suffix": ["a.com"]}]}).encode(), "srs": b"SRS\x03X"}
+        bodies = {"json": json.dumps({"version": 3, "rules": [{"domain_suffix": ["a.com"]}]}).encode(), "srs": b"SRS\x03" + zlib.compress(b"X")}
         for first, then in (("json", "srs"), ("srs", "json")):
             shutil.rmtree(folder, ignore_errors=True)
             files, _, _ = core.refresh_rule_sets(self.CFG, fetch=lambda u: bodies[first])

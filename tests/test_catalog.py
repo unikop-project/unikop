@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from unikop import catalog, core  # noqa: E402
@@ -108,7 +109,7 @@ class Downloads(unittest.TestCase):
             name = req.full_url.rsplit("/", 1)[-1]
             if name in bad:
                 raise OSError("HTTP Error 404")
-            return b"SRS\x03x" if name.endswith(".srs") else b"a.example\n"
+            return b"SRS\x03" + zlib.compress(b"x") if name.endswith(".srs") else b"a.example\n"
         core.fetch_bytes = fetch
         st = core.lists_status(self.cfg)
         self.assertEqual([i["file"] for i in st["items"]], [None, None, None])

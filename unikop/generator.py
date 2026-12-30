@@ -616,6 +616,11 @@ def wanted_rule_sets(cfg):
     return out
 
 
+def must_not_leak(s, settings):
+    """A section whose traffic must not go past it: it blocks, or goes through a server with «При сбое: блокировать»."""
+    return s.get("action") == "block" or (s.get("action") == "connection" and settings.get("on_failure", "direct") == "block")
+
+
 def rule_set_format(path):
     return "source" if path.endswith(".json") else "binary"
 
@@ -841,7 +846,7 @@ def strip_notes(rules, meta):
 
 
 def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path="cache.db", log_level=None,
-                 rule_set_files=None, strict_lists=False, meta=None, now=None, listed=(), client_ports=None):
+                 rule_set_files=None, strict_lists=False, meta=None, now=None, without=(), listed=(), client_ports=None):
     """generate() plus the sidecar items: [(tag, "awg" | "link", endpoint | link)] in port order.
 
     rule_set_files: {key: path} of downloaded rule-sets (see wanted_rule_sets); None = all present
@@ -849,6 +854,7 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
     strict_lists: a section that must not leak (it blocks, or it goes through a server with
     on_failure "block") but whose list was never downloaded refuses the whole config, so the running
     one stays. Without it (nothing runs yet) the section is left out with a warning that says so.
+    without: 0.8.1: {key} of the lists the running config has no copy of either: no reason to refuse.
     meta: a dict to receive what is not sing-box config: "formats" {member tag: «VLESS · REALITY · TCP»}.
     listed, client_ports: 0.8.1, what only the gateway knows: srcip.listed_devices() and srcip.client_ports()."""
     try:
@@ -1006,8 +1012,8 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
             (sets if k in present else missing).append(k)
             if k not in present and tr("набор правил") not in missing_labels:
                 missing_labels.append(tr("набор правил"))
-        strict = s["action"] == "block" or (s["action"] == "connection" and settings.get("on_failure", "direct") == "block")
-        if missing and strict and strict_lists:
+        strict = must_not_leak(s, settings)
+        if strict and strict_lists and any(k not in without for k in missing):
             raise ListMissing(tr("%s: %s не скачан(ы), а без них секция не действует (%s) — применение отменено, "
                                  "работает прежняя конфигурация. Проверьте загрузку списков или уберите их из секции.")
                               % (where, ", ".join(missing_labels),
