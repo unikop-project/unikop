@@ -1082,12 +1082,14 @@ def generate_all(cfg, keys, subscription_links=None, clash_secret="", cache_path
         k = keys.get(e["id"]) or {}
         if not k.get("server_private") or not k.get("client_public"):
             raise ConfigError(tr("нет ключей для точки входа %r — выполните `unikop init`") % e["id"])
-        local, _ = entry_addresses(index)
+        local, remote = entry_addresses(index)
         endpoints.append({
-            "type": "wireguard", "tag": inbound_tag(e["id"]), "system": False,
-            "mtu": int(e.get("mtu", WG_MTU)), "address": [local], "private_key": k["server_private"],
-            "listen_port": e["port"],
-            "peers": [{"public_key": k["client_public"], "allowed_ips": ["0.0.0.0/0"]}],
+            "type": "wireguard", "tag": inbound_tag(e["id"]), "system": False, "mtu": int(e.get("mtu", WG_MTU)),
+            # 0.8.1: the core looks the source of every packet up here, and one it does not find costs a walk
+            # over all the addresses it has open: with a torrent's hundreds of peers the whole entry was 3-20
+            # times slower. remote is the source after UniFi's NAT; local stays the last one: the core dials from that.
+            "address": [remote, local], "private_key": k["server_private"],
+            "listen_port": e["port"], "peers": [{"public_key": k["client_public"], "allowed_ips": ["0.0.0.0/0"]}],
         })
 
     config = {
