@@ -94,7 +94,7 @@ const M = {
   "moved here, added there": [(c) => { c.sections.unshift(c.sections.pop()); }, (c) => add(c, { name: "Игры", action: "bypass", destinations: "a.example" }, 1),
     { list: ["Изменён порядок секций"], names: [V, A, "Игры", R, Z] }],
   "moved here, deleted there": [(c) => { c.sections.unshift(c.sections.pop()); }, (c) => drop(c, "sections", "Российское"), { list: ["Изменён порядок секций"], names: [V, A, Z] }],
-  "moved apart": [(c) => { c.sections.unshift(c.sections.pop()); }, (c) => { c.sections.reverse(); }, { list: ["Изменён порядок секций"], names: [V, A, R, Z] }],
+  "moved apart": [(c) => { c.sections.unshift(c.sections.pop()); }, (c) => { c.sections.reverse(); }, { list: ["Изменён порядок секций"], names: [V, A, R, Z], said: "Порядок секций" }],
   "moved the same way": [(c) => { c.sections.reverse(); }, (c) => { c.sections.reverse(); }, { list: [], names: [V, Z, R, A] }],
   "renamed here, edited there": [(c) => { sec(c, "ТВ").name = "Кино"; }, (c) => { sec(c, "ТВ").destinations = "tv.example"; }, { list: ["Изменена секция «Кино» | название: ТВ → Кино"], names: [A, R, Z, "Кино"], text: { Кино: "tv.example" } }],
   "renamed apart": [(c) => { sec(c, "ТВ").name = "Кино"; }, (c) => { sec(c, "ТВ").name = "Телевизор"; }, { list: ["Изменена секция «Кино» | название: Телевизор → Кино"], names: [A, R, Z, "Кино"], said: "«Кино»" }],
@@ -121,7 +121,54 @@ const M = {
   // with no devices a section would catch everybody's traffic
   "each took away the other's last device": [(c) => { const s = sec(c, "ТВ"); s.all_traffic_devices = s.all_traffic_devices.slice(1); }, (c) => { const s = sec(c, "ТВ"); s.all_traffic_devices = s.all_traffic_devices.slice(0, 1); },
     { base: (c) => { sec(c, "ТВ").all_traffic_devices = ["192.168.0.60", "192.168.0.61"]; }, list: 1, names: [A, R, Z, V], said: "«ТВ»", see: (c) => sec(c, "ТВ").all_traffic_devices.join() === "192.168.0.61" }],
+  // no devices means everybody: «для всех» on one side, one more device on the other; mine stays, said
+  "all the devices here, one more there": [(c) => { sec(c, "Заблокированное").devices = []; }, (c) => { sec(c, "Заблокированное").devices.push("192.168.0.21"); },
+    { base: (c) => { sec(c, "Заблокированное").devices = ["192.168.0.20"]; }, list: 1, names: [A, R, Z, V], said: "«Заблокированное»", see: (c) => !sec(c, "Заблокированное").devices.length }],
+  "one more device here, all of them there": [(c) => { sec(c, "Заблокированное").devices.push("192.168.0.21"); }, (c) => { sec(c, "Заблокированное").devices = []; },
+    { base: (c) => { sec(c, "Заблокированное").devices = ["192.168.0.20"]; }, list: 1, names: [A, R, Z, V], said: "«Заблокированное»", see: (c) => sec(c, "Заблокированное").devices.join() === "192.168.0.20,192.168.0.21" }],
+  "all the entry points here, one more there": [(c) => { sec(c, "Заблокированное").entries = []; }, (c) => { sec(c, "Заблокированное").entries.push("tv"); },
+    { base: (c) => { sec(c, "Заблокированное").entries = ["main"]; }, list: 1, names: [A, R, Z, V], said: "«Заблокированное»", see: (c) => !sec(c, "Заблокированное").entries.length }],
+  "DNS for all the devices here, one more there": [(c) => { c.settings.dns_devices = []; }, (c) => { c.settings.dns_devices.push("192.168.0.21"); },
+    { base: (c) => { c.settings.dns_devices = ["192.168.0.20"]; }, list: 1, names: [A, R, Z, V], said: "DNS только для устройств", see: (c) => !c.settings.dns_devices.length }],
+  "all the devices here, an address there": [(c) => { sec(c, "Заблокированное").devices = []; }, (c) => { sec(c, "Заблокированное").destinations += "\nt.example"; },
+    { base: (c) => { sec(c, "Заблокированное").devices = ["192.168.0.20"]; }, list: 1, names: [A, R, Z, V], see: (c) => !sec(c, "Заблокированное").devices.length && /t\.example/.test(sec(c, "Заблокированное").destinations) }],
+  // …and ports with no address mean the whole port, for everybody
+  "each took away the other's last address": [(c) => { sec(c, "Заблокированное").destinations = "b.example"; }, (c) => { sec(c, "Заблокированное").destinations = "a.example"; },
+    { base: (c) => Object.assign(sec(c, "Заблокированное"), { destinations: "a.example\nb.example", lists: [], ports: "443" }), list: 1, names: [A, R, Z, V], said: "«Заблокированное»", text: { [Z]: "b.example" } }],
+  "the last address removed here, the last list there": [(c) => { sec(c, "Заблокированное").destinations = ""; }, (c) => { sec(c, "Заблокированное").lists = []; },
+    { base: (c) => Object.assign(sec(c, "Заблокированное"), { destinations: "a.example", lists: ["youtube"], ports: "443" }), names: [A, R, Z, V], said: "«Заблокированное»", see: (c) => sec(c, "Заблокированное").lists.join() === "youtube" && !sec(c, "Заблокированное").destinations }],
+  "switched on here, its only entry point deleted there": [(c) => { sec(c, "Реклама").enabled = true; }, (c) => drop(c, "entries", "tv"),
+    { base: (c) => Object.assign(sec(c, "Реклама"), { entries: ["tv"], enabled: false }), names: [A, R, Z, V], entries: "main:51821,tv:51822", said: "Реклама, ТВ-приставки", see: (c) => sec(c, "Реклама").entries.join() === "tv" }],
+  // which section is which when the names were moved about there: an edit goes to the one it was made on
+  "an old name given to another section there": [(c) => { sec(c, "Заблокированное").enabled = false; }, (c) => { sec(c, "Заблокированное").name = "Старое"; add(c, { name: "Заблокированное", action: "bypass", destinations: "new.example" }); },
+    { list: ["Изменена секция «Старое» | выключена"], names: [A, R, "Старое", V, Z], off: ["Старое"], text: { [Z]: "new.example" } }],
+  "copied there and then edited, edited here": [(c) => { sec(c, "Заблокированное").enabled = false; }, (c) => { add(c, Object.assign(JSON.parse(JSON.stringify(sec(c, "Заблокированное"))), { name: "Копия" })); sec(c, "Заблокированное").ports = "443"; },
+    { list: 1, names: [A, R, Z, V, "Копия"], off: [Z], said: "«Заблокированное»" }],
+  "two names swapped there": [(c) => { sec(c, "Заблокированное").enabled = false; }, (c) => { const a = sec(c, "Российское"), b = sec(c, "Заблокированное"); a.name = "Заблокированное"; b.name = "Российское"; },
+    { list: ["Изменена секция «Российское» | выключена"], names: [A, Z, R, V], off: [R], see: (c) => sec(c, "Российское").lists.join() === "ru_blocked_all" }],
+  "three names moved round there": [(c) => { sec(c, "Заблокированное").ports = "443"; sec(c, "Реклама").enabled = false; }, (c) => { const [a, b, d] = c.sections; a.name = "Российское"; b.name = "Заблокированное"; d.name = "Реклама"; },
+    { list: ["Изменена секция «Российское» | выключена", "Изменена секция «Реклама» | порты — изменено"], names: [R, Z, A, V], off: [R], see: (c) => sec(c, "Реклама").ports === "443" && !sec(c, "Заблокированное").ports }],
+  "one deleted there, another took its name": [(c) => { sec(c, "Заблокированное").ports = "443"; }, (c) => { drop(c, "sections", "Российское"); sec(c, "Заблокированное").name = "Российское"; },
+    { list: ["Изменена секция «Российское» | порты — изменено"], names: [A, R, V], see: (c) => sec(c, "Российское").lists.join() === "ru_blocked_all" }],
+  "both deleted and renamed there, both edited here": [(c) => { sec(c, "Заблокированное").ports = "443"; sec(c, "Российское").enabled = false; }, (c) => { drop(c, "sections", "Российское"); sec(c, "Заблокированное").name = "Российское"; },
+    { list: ["Новая секция «Российское 2»", "Изменена секция «Российское» | порты — изменено"], names: [A, "Российское 2", R, V], off: ["Российское 2"], said: "«Российское 2»" }],
+  "renamed and edited there in one card, edited here": [(c) => { sec(c, "Заблокированное").enabled = false; }, (c) => { Object.assign(sec(c, "Заблокированное"), { name: "Через VPN", ports: "443" }); },
+    { list: ["Изменена секция «Через VPN» | выключена"], names: [A, R, "Через VPN", V], off: ["Через VPN"], see: (c) => sec(c, "Через VPN").ports === "443" }],
+  "deleted here, renamed and edited there": [(c) => drop(c, "sections", "Заблокированное"), (c) => { Object.assign(sec(c, "Заблокированное"), { name: "Через VPN", ports: "443" }); },
+    { list: ["Удалена секция «Через VPN»"], names: [A, R, V], said: "«Через VPN»" }],
+  "another section under the old name there": [(c) => { sec(c, "Заблокированное").enabled = false; }, (c) => { drop(c, "sections", "Заблокированное"); add(c, { name: "Заблокированное", action: "bypass", destinations: "new.example" }); },
+    { list: ["Изменена секция «Заблокированное» | выключена"], names: [A, R, V, Z], off: [Z], said: "«Заблокированное»", text: { [Z]: "new.example" } }],
+  "another section much like it there": [(c) => { sec(c, "Заблокированное").enabled = false; }, (c) => { const s = sec(c, "Заблокированное"); drop(c, "sections", "Заблокированное"); add(c, { name: "Работа", action: "bypass", destinations: s.destinations + "\nwork.example" }); },
+    { base: (c) => { sec(c, "Заблокированное").lists = []; }, list: ["Изменена секция «Работа» | выключена"], names: [A, R, V, "Работа"], off: ["Работа"], said: "«Работа»" }],
+  "a section's servers moved apart": [(c) => { const l = sec(c, "Заблокированное").connections; l.unshift(l.pop()); }, (c) => { sec(c, "Заблокированное").connections.reverse(); },
+    { base: (c) => { sec(c, "Заблокированное").connections = ["NL", "DE", "NL (ТВ)"].map((name) => ({ type: "server", name })); }, list: 1, names: [A, R, Z, V], said: "«Заблокированное»", see: (c) => sec(c, "Заблокированное").connections.map((x) => x.name).join() === "NL (ТВ),NL,DE" }],
   // servers
+  "an old name given to another server there": [(c) => sec(c, "ТВ").connections.push({ type: "server", name: "DE" }), (c) => { ren(c, "DE", "Германия"); c.servers.push({ type: "link", name: "DE", link: link("other.example") }); },
+    { list: ["Изменена секция «ТВ» | + сервер Германия"], servers: ["NL", "Германия", "Провайдер", "NL (ТВ)", "DE"], see: (c) => sec(c, "ТВ").connections[1].name === "Германия" && !/other/.test(srv(c, "Германия").link) }],
+  "two servers' names swapped there": [(c) => sec(c, "ТВ").connections.push({ type: "server", name: "DE" }), (c) => { ren(c, "DE", "tmp"); ren(c, "NL", "DE"); ren(c, "tmp", "NL"); },
+    { list: ["Изменена секция «ТВ» | + сервер NL"], servers: ["DE", "NL", "Провайдер", "NL (ТВ)"], see: (c) => sec(c, "ТВ").connections[1].name === "NL" }],
+  "a server renamed and edited there, edited here": [(c) => sec(c, "ТВ").connections.push({ type: "server", name: "DE" }), (c) => { ren(c, "DE", "Германия"); srv(c, "Германия").reality_pq = true; },
+    { list: ["Изменена секция «ТВ» | + сервер Германия"], servers: ["NL", "Германия", "Провайдер", "NL (ТВ)"], see: (c) => srv(c, "Германия").reality_pq === true }],
   "a server added there": [(c) => { sec(c, "ТВ").enabled = false; }, (c) => c.servers.push({ type: "link", name: "FR", link: link("fr.example") }), { list: ["Изменена секция «ТВ» | выключена"], off: [V], servers: ["NL", "DE", "Провайдер", "NL (ТВ)", "FR"] }],
   "servers added on both sides": [(c) => { c.servers.push({ type: "link", name: "SE", link: link("se.example") }); sec(c, "ТВ").connections.push({ type: "server", name: "SE" }); }, (c) => { c.servers.push({ type: "link", name: "FR", link: link("fr.example") }); sec(c, "ТВ").connections.unshift({ type: "server", name: "FR" }); },
     { list: ["Изменена секция «ТВ» | + сервер SE", "Серверы | + SE"], servers: ["NL", "DE", "Провайдер", "NL (ТВ)", "SE", "FR"], see: (c) => sec(c, "ТВ").connections.map((x) => x.name).join() === "FR,NL (ТВ),SE" }],
@@ -145,6 +192,8 @@ const M = {
   "each deleted the other's last entry point": [(c) => drop(c, "entries", "tv"), (c) => drop(c, "entries", "main"), { list: ["Точки входа | + Основной | − ТВ-приставки"], entries: "main:51821", said: "Основной" }],
   "an entry point deleted there, taken here": [(c) => add(c, { name: "Игры", action: "bypass", destinations: "a.example", entries: ["tv"] }), (c) => drop(c, "entries", "tv"), { list: ["Новая секция «Игры»", "Точки входа | + ТВ-приставки"], entries: "main:51821,tv:51822", said: "ТВ-приставки" }],
   "an entry point's port and name": [(c) => { ent(c, "tv").name = "Приставки"; }, (c) => { ent(c, "tv").port = 51830; }, { entries: "main:51821,tv:51830", list: 1, see: (c) => ent(c, "tv").name === "Приставки" }],
+  "the port chosen here is taken there": [(c) => { ent(c, "tv").port = 51830; }, (c) => c.entries.push({ id: "kids", name: "Дети", port: 51830 }), { entries: "main:51821,tv:51831,kids:51830", list: 1,
+    tells: "Порт 51830 на роутере уже занят точкой входа «Дети»: в черновике у «ТВ-приставки» теперь порт 51831. Укажите его и в VPN Client." }],
   // settings
   "settings on both sides": [(c) => { c.settings.disable_quic = true; }, (c) => { c.settings.log_level = "info"; c.settings.static_hosts += "\n192.168.0.21 tv.home"; }, { list: ["Настройки | QUIC: выкл. → вкл."], see: (c) => c.settings.log_level === "info" && /tv\.home/.test(c.settings.static_hosts) }],
   "one setting on both sides": [(c) => { c.settings.log_level = "debug"; c.settings.dns_servers = ["https://9.9.9.9/dns-query"]; }, (c) => { c.settings.log_level = "info"; c.settings.dns_servers = ["https://8.8.8.8/dns-query"]; },
@@ -191,7 +240,7 @@ T.merge = async (ctx) => {
     check(eq(c.sections.filter((s) => s.enabled === false).map((s) => s.name), want.off || []), at + "off: " + c.sections.filter((s) => s.enabled === false).map((s) => s.name));
     for (const [n, text] of Object.entries(want.text || {})) check((c.sections.find((s) => s.name === n) || {}).destinations === text, at + n + " has " + JSON.stringify((c.sections.find((s) => s.name === n) || {}).destinations));
     const told = (want.said || "").replace(/[«»]/g, "");
-    check(told ? r.said.includes(": " + told + ".") : !r.said, at + "said «" + r.said + "»");
+    check(want.tells ? r.said === want.tells : told ? r.said.includes(": " + told + ".") : !r.said, at + "said «" + r.said + "»");
     check(r.see, at + "not what was expected: " + JSON.stringify(c).slice(0, 1500));
     check(!r.refused, at + "the router refuses it: " + r.refused);
     check(r.steady, at + "a second merge changes it again");
@@ -208,7 +257,7 @@ T.random = async (ctx) => {
     const demo = S.saved, bad = [];
     const edit = (c, side, n) => {  // one edit of a configuration, marked with its side
       const s = any(c.sections), mark = side + n, keys = ["dns_detour_section", "lists_via_section"];
-      switch (rnd(17)) {
+      switch (rnd(18)) {
         case 0: { const name = any(["Игры", "Кино", mark]); if (!sec(c, name)) add(c, { name, action: "bypass", destinations: mark + ".example" }, rnd(c.sections.length + 1)); return; }
         case 1: if (c.sections.length > 1) drop(c, "sections", s.name); keys.forEach((k) => { if (!sec(c, c.settings[k])) c.settings[k] = ""; }); return;
         case 2: { const to = any(["Имя " + mark, "Кино"]); if (sec(c, to)) return; keys.forEach((k) => { if (c.settings[k] === s.name) c.settings[k] = to; }); s.name = to; return; }
@@ -225,7 +274,8 @@ T.random = async (ctx) => {
         case 13: { const id = any(["kids", "guest"]); let port = 51821; while (c.entries.some((e) => e.port === port)) port++; if (!ent(c, id) && c.entries.length < 3) { c.entries.push({ id, name: mark, port }); s.entries = (s.entries || []).concat(id); } return; }
         case 14: if (c.entries.length > 1) drop(c, "entries", any(c.entries).id); return;
         case 15: c.settings[any(["disable_quic", "bittorrent_direct"])] = !!rnd(2); c.settings.log_level = any(["info", "debug", "warn"]); return;
-        case 16: { const x = any(c.sections.filter((y) => y.action === "connection")); if (x) c.settings[any(keys)] = x.name; }
+        case 16: { const x = any(c.sections.filter((y) => y.action === "connection")); if (x) c.settings[any(keys)] = x.name; return; }
+        case 17: { const x = any(c.sections), of = keys.map((k) => c.sections.find((y) => y.name === c.settings[k])); [s.name, x.name] = [x.name, s.name]; keys.forEach((k, i) => { if (of[i]) c.settings[k] = of[i].name; }); }  // two names swapped
       }
     };
     for (let n = 0; n < 400; n++) {
@@ -481,6 +531,117 @@ T.quiet = async (ctx, browser) => {
     check(await page.evaluate(() => S.applied === S.saved), at + "what runs now is not known");
     await own.close();
   }
+};
+
+// The router's answer is held back until go() is called; asked: how many questions are waiting
+const hold = async (page, pattern) => { let go; const gate = new Promise((r) => { go = r; }), o = { asked: 0, go }; await on(page, pattern, async (r) => { o.asked++; await gate; await r.fallback(); }); return o; };
+const beat = (page) => page.evaluate(() => beat());
+
+// «Вернуть как было» undoes the last «Применить» of this tab: gone once another device has changed something after it,
+// it would go too, without a word
+T.back = async (ctx) => {
+  const { page, router } = await open(ctx, "#overview"), way = page.locator('[data-focus-key="undo-apply"], [data-focus-key="svc-undo"]');
+  const mine = async () => { await page.evaluate(() => { S.cfg.sections[1].enabled = S.cfg.sections[1].enabled === false; render(); }); await apply(page); };
+  await mine(); check(await way.count() === 1, "back: not offered after an «Применить»");
+  // the language and the core are switched at once and stay as they are: they take nothing away
+  router.elsewhere((c) => { c.settings.language = "en"; c.core = "sing-box"; }); await beat(page);
+  check(await page.evaluate(() => LANG) === "en" && await way.count() === 1, "back: gone with the language or the core");
+  router.elsewhere((c) => { c.settings.language = "ru"; }); await beat(page);
+  await page.evaluate(() => { S.notice = null; render(); }); check(await way.count() === 1, "back: not on the card of the service");
+  phone(router); await beat(page);
+  check(await way.count() === 0, "back: offered after another device's change, on the card");
+  await mine(); check(await way.count() === 1, "back: not offered after the next one");
+  const later = (n) => router.elsewhere((c) => { c.sections.push(Object.assign({}, c.sections[0], { name: "Ещё " + n, destinations: "l" + n + ".example" })); });
+  later(1); await beat(page); check(await way.count() === 0, "back: offered after another device's change, in the banner");
+  // …which came between the «Применить» and the question what is saved now
+  router.apply = (r, body) => { router.take(body.config); const revision = "r" + router.rev; later(2); return json(r, { ok: true, warnings: [], entries: 2, snapshot: "before", revision }); };
+  await mine(); check(await way.count() === 0, "back: offered for a configuration this tab did not write"); router.apply = null;
+  // …with the question open: it goes with its button, and the page is not «busy» for good
+  await mine(); await way.click(); later(3); await page.evaluate(() => loadKeeping().then(render));
+  check(!(await page.locator(".undo-ask").count()) && await page.evaluate(() => calmPage()), "back: the question stays open for ever");
+  // …while the old configuration was on its way: shown as a draft, not applied
+  await mine(); const old = JSON.parse(JSON.stringify(router.cfg)), n = router.applies; old.sections[1].enabled = old.sections[1].enabled === false;
+  await on(page, "**/api/snapshots/**", async (r) => { later(4); await beat(page); return json(r, { config: old }); });
+  await way.click(); await page.locator('[data-focus-key$="-yes"]').click();
+  await page.waitForFunction(() => changesOpen, null, { timeout: 3000 }).catch(() => {}); await done(page);
+  check(router.applies === n && router.cfg.sections.some((s) => s.name === "Ещё 4") && (await list(page)).length === 2, "back: another device's change is undone: " + router.cfg.sections.map((s) => s.name) + " " + JSON.stringify(await list(page)));
+};
+
+// An open drop-down gives what was pressed in it, whatever the page has by then
+T.listbox = async (ctx) => {
+  for (const how of ["the mouse", "the keys"]) {
+    const { page, router } = await open(ctx, "#settings"), rows = page.locator(".dd-pop > *");
+    const sel = page.locator("#content .field", { hasText: "Скачивать через секцию" }).locator("select");
+    const last = async () => { if (how === "the mouse") await rows.last().click(); else { await page.keyboard.press("End"); await page.keyboard.press("Enter"); } };
+    const top = (name) => router.elsewhere((c) => { c.sections.unshift(Object.assign({}, c.sections.find((s) => s.name === "Заблокированное"), { name, lists: [], destinations: "w.example" })); });
+    await sel.click(); const was = await rows.allInnerTexts();
+    check(was[was.length - 1] === "ТВ", "listbox: the last is " + was);
+    top("Работа"); await beat(page);
+    check(!(await names(page)).includes("Работа"), "listbox, " + how + ": the page is drawn over under an open list");
+    // drawn all the same: a rollback, an answer that was slow
+    await page.evaluate(() => loadKeeping().then(render)); await last();
+    check(await page.evaluate(() => ST().lists_via_section) === "ТВ", "listbox, " + how + ": pressed «ТВ», set " + await page.evaluate(() => ST().lists_via_section));
+    check(await sel.evaluate((e) => e.value) === "ТВ", "listbox, " + how + ": the field says " + await sel.evaluate((e) => e.value));
+    // what was pressed is gone: nothing is chosen instead of it
+    await page.evaluate(() => { ST().lists_via_section = ""; render(); }); await sel.click();
+    router.elsewhere((c) => { c.sections = c.sections.filter((s) => s.name !== "ТВ"); }); await page.evaluate(() => loadKeeping().then(render)); await last();
+    check(await page.evaluate(() => ST().lists_via_section) === "" && !(await rows.count()), "listbox, " + how + ": «ТВ» is gone, set " + await page.evaluate(() => ST().lists_via_section));
+    await page.close();
+  }
+};
+
+// Saved elsewhere and not running: said, as after a reload, but not in the moment another device's «Применить» needs
+T.unrun = async (ctx) => {
+  const { page, router } = await open(ctx, "#sections"), note = page.locator("#content .banner", { hasText: "Сохранённые правки не запущены" });
+  const ssh = (n) => { const c = JSON.parse(JSON.stringify(router.cfg)); c.sections[n].enabled = c.sections[n].enabled === false; router.save(c); };
+  ssh(0); await beat(page); check(!(await note.count()) && await page.evaluate(() => S.cfg.sections[0].enabled === false), "unrun: said while the other device's «Применить» is under way");
+  router.applied = router.cfg; await beat(page); await beat(page); check(!(await note.count()), "unrun: said of what runs");
+  ssh(1); await beat(page); await beat(page);
+  check(await note.count() === 1 && await note.getByRole("button", { name: "Вернуть работающую, правки — в черновик" }).count() === 1, "unrun: not said that the saved edit does not run");
+  await page.getByRole("button", { name: "Скрыть сообщение" }).click(); await beat(page); await beat(page);
+  check(!(await note.count()), "unrun: said again after it was put away");
+  // in place of an old «Применено», and gone when it runs
+  await page.evaluate(() => { S.cfg.sections[1].ports = "443"; render(); }); await apply(page); ssh(2); await beat(page); await beat(page);
+  check(await note.count() === 1 && await page.locator("#content .banner").count() === 1, "unrun: «Применено» stays over it");
+  router.applied = router.cfg; await beat(page); check(!(await note.count()), "unrun: stays though it runs now");
+};
+
+// The answer about the other device's change comes slowly, and the reader has begun something: it waits
+T.slow = async (ctx) => {
+  const { page, router } = await open(ctx, "#settings");
+  await page.evaluate(() => { S.dnsMore = true; render(); });
+  let other = () => router.elsewhere((c) => { c.sections[2].ports = c.sections[2].ports === "443" ? "80" : "443"; }), taken = () => page.evaluate(() => S.cfg.sections[2].ports) , run = async (then) => {
+    other(); const h = await hold(page, "**/api/state"); await page.evaluate(() => { window.asking = beat(); });
+    for (let i = 0; i < 80 && !h.asked; i++) await sleep(25);
+    await then(); h.go(); await page.evaluate(() => window.asking);
+  };
+  await run(() => page.locator("#content h2, #content h3").first().evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); getSelection().removeAllRanges(); getSelection().addRange(r); }));
+  check(await page.evaluate(() => String(getSelection())) !== "", "slow: the selected text is let go");
+  await page.evaluate(() => getSelection().removeAllRanges()); await beat(page);
+  check(await taken() === router.cfg.sections[2].ports, "slow: not shown once the reader is done");
+  const field = page.locator('#content textarea[placeholder^="https://1.1.1.1"]'), was = await field.inputValue();
+  await run(async () => { await field.click(); await page.keyboard.press("Control+End"); await page.keyboard.type("\n8.8.8.8\n"); }); await page.keyboard.type("9.9.9.9");
+  const now = await page.evaluate(() => [document.activeElement.value, ST().dns_servers.join("\n")]);
+  check(now[0] === was + "\n8.8.8.8\n9.9.9.9" && now[1] === now[0], "slow: what was being typed: " + JSON.stringify(now));
+  // …and both are kept: refused once, then this tab's edit goes over the other's
+  await page.evaluate(() => document.activeElement.blur()); await apply(page); await apply(page);
+  check(router.cfg.settings.dns_servers.length === 3 && router.cfg.sections[2].ports === await taken() && router.applies === 2, "slow: then " + JSON.stringify([router.cfg.settings.dns_servers, router.cfg.sections[2].ports, router.applies]));
+  // …also when the answer brings only that what was saved runs now
+  const c = JSON.parse(JSON.stringify(router.cfg)); c.sections[2].ports = "8080"; router.save(c); await beat(page);
+  other = () => { router.applied = router.cfg; };
+  await run(async () => { await field.click(); await page.keyboard.press("Control+End"); await page.keyboard.type("\n1.0.0.1\n"); }); await page.keyboard.type("1.1.1.1");
+  check(await taken() === "8080" && (await field.inputValue()).endsWith("\n9.9.9.9\n1.0.0.1\n1.1.1.1"), "slow: what was being typed, once it runs: " + JSON.stringify(await field.inputValue()));
+};
+
+// The language switched in another tab: the whole of the refusal is in it, and says what became of the draft
+T.tongue = async (ctx) => {
+  const { page, router } = await open(ctx, "#sections");
+  await page.evaluate(() => { S.cfg.sections.unshift(S.cfg.sections.pop()); S.cfg.entries[1].port = 51830; render(); });
+  router.elsewhere((c) => { c.settings.language = "en"; c.sections.reverse(); c.entries.push({ id: "kids", name: "Kids", port: 51830 }); }); await apply(page);
+  const said = await page.locator("#content .banner").first().innerText();
+  check(!/[а-яё]/i.test(said.replace("ТВ-приставки", "")), "tongue: two languages: " + said);
+  check(/After you started editing/.test(said) && /: Section order\. The draft keeps/.test(said) && /Port 51830 is already used on the router by the entry point .Kids.: in the draft, .ТВ-приставки. now has port 51831\. Set it in VPN Client too\./.test(said), "tongue: said " + said);
+  check(eq(router.cfg.entries.map((e) => e.port), [51821, 51822, 51830]) && eq(await page.evaluate(() => S.cfg.entries.map((e) => e.port)), [51821, 51831, 51830]), "tongue: the ports " + await page.evaluate(() => S.cfg.entries.map((e) => e.port).join()));
 };
 
 (async () => {

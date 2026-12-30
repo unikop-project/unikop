@@ -192,16 +192,27 @@ async function beat() {
 // first edit here was refused. Without a draft or a card open the page takes it over by itself: the reader stays on the
 // same section (its place in the list may be another one now), and nothing moves under the eyes.
 let revSeen = null;  // what still differed after a load: not asked again on every beat
+let unrun = null;  // the revision taken over while it did not run
 async function takeSaved(st) {
   // …and once more when what was only saved by then runs
   const news = () => (st.revision !== S.revision || (!st.config_changed && S.applied !== S.saved) ? [st.revision, S.revision, st.config_changed].join() : null);
-  const calm = () => !dirty() && calmPage() && !typing();
+  const inHand = () => !calmPage() || typing() || !!DD.pop, calm = () => !dirty() && !inHand();
+  // 0.8.1: an edit over SSH looked as if it worked. Said when it does not run a beat later either: an «Применить»
+  // elsewhere saves first and runs after, and this banner's button would undo it
+  if (unrun && calm()) {
+    const same = unrun === st.revision && st.config_changed && pendingOnRouter();
+    unrun = null;
+    if (same && (!S.notice || S.notice.kind === "ok")) { S.notice = { kind: "warn", title: T("Сохранённые правки не запущены"), pending: true }; renderSoon(); }
+  }
   if (!st.revision || !news() || news() === revSeen || !calm()) return;
   let drawn;
-  try { await loadRuntime(); if (!calm()) return; drawn = S.cfg.sections.slice(); await loadKeeping(); } catch (_) { return; }  // the next beat asks again
+  // 0.8.1: the reader may have started typing, or opened something, while the router was answering: the field drawn again lost it
+  try { await loadRuntime(); if (!calm()) return; drawn = S.cfg.sections.slice(); await loadKeeping(inHand); } catch (_) { return; }  // the next beat asks again
+  if (heldFor) return;  // …and once they are done
   revSeen = news();
-  if (heldFor) return;  // a card opened meanwhile
-  if (S.notice && S.notice.pending && !pendingOnRouter()) S.notice = null;
+  unrun = pendingOnRouter() ? S.revision : null;
+  if (S.notice && S.notice.pending && !unrun) S.notice = null;
+  if (inHand()) { renderOwed = true; return; }
   const act = document.activeElement, rows = [...document.querySelectorAll("#content tr[data-i]")];
   const row = act && act.closest("#content tr[data-i]") || rows.find((r) => r.getBoundingClientRect().top >= 0);
   const sec = row && drawn[+row.dataset.i], nth = row ? [...row.querySelectorAll(FOCUSABLE)].indexOf(act) : -1, top = row && row.getBoundingClientRect().top;
@@ -752,7 +763,7 @@ async function saveAndApply(force, back) {
     const ran = (back ? T("Прежняя конфигурация возвращена в ") + fmtClock(Date.now() / 1000) : at) + T(" — служба работает") + (warnings.length ? ", " + plural(warnings.length, "замечание", "замечания", "замечаний") : "");
     S.notice = { kind: live ? "ok" : "err", title: live ? ran : T("Сохранено в ") + fmtClock(Date.now() / 1000),
       lines: applySummary(res), warnings, snapshot: live ? res.snapshot : null, snapshotAt: Date.now() / 1000 };
-    rememberApply(live ? res.snapshot : null);
+    rememberApply(live && res.revision === S.revision ? res.snapshot : null);  // 0.8.1: another one's «Применить» may have come in between
     if (live) probeServers(S.notice);
   } catch (e) {
     if (!had) { ensureColors(S.cfg); S.saved = JSON.stringify(send); retagSent(S.cfg, sent); S.revision = res.revision || S.revision; }  // what the router now holds
@@ -803,26 +814,38 @@ const canon = (v) => JSON.stringify(v, (_, x) => (x && typeof x === "object" && 
 // Three ways: mine — the draft, was — the configuration it was made on, now — the router's. What is untouched here comes
 // from now, what is untouched there stays mine; lists and lines of text take the changes of both. Changed on both
 // sides: mine stays, «Черновик» shows it against now, and its name is in `clash`. Pure, for the tests: gives back
-// cfg, at (where in mine a thing was, −1: it came from now), uids, renamed (as renamedServers) and clash.
+// cfg, at (where in mine a thing was, −1: it came from now), uids, renamed (as renamedServers), clash and ports (of the
+// entry points whose own one is taken on the router).
 function mergeDraft(mine, was, now, renamed = new Map()) {
   const all = [mine, was, now].map(clone), things = new Map(), clash = new Set(), need = new Set();
   const eq = (a, b) => canon(a) === canon(b), refKeys = ["dns_detour_section", "lists_via_section"];
   // One mark instead of its name for what is the same thing in the three, also when it was renamed: a section here is
   // known by its number, a server by the note of its rename, one renamed there by all the rest being the same.
   const mark = (kind, key, from, refs) => {
-    const [xs, ys, zs] = all.map((c) => c[kind] || []), bare = (o) => Object.assign({}, o, { [key]: 0 });
-    const list = ys.map((y) => [undefined, y, zs.find((z) => z[key] === y[key])]);
+    const [xs, ys, zs] = all.map((c) => c[kind] || []), list = ys.map((y) => [undefined, y]), left = new Set(zs);
+    const look = (fn) => new Map([...xs, ...ys, ...zs].map((o) => [o, fn(o)]));
+    const whole = look((o) => JSON.stringify(lean(Object.assign({}, o, { [key]: 0 }))));
+    const parts = look((o) => new Set(o.link || o.url ? [o.link || o.url] : condLines([o.destinations].concat(o.all_traffic_devices || []).join("\n")).map((l) => l.replace(/\s+#.*$/, "")).concat(o.lists || [], (o.rule_sets || []).map((r) => r.url))));
+    const named = (a, b) => a[key] === b[key], same = (a, b) => whole.get(a) === whole.get(b);
+    // how much of the addresses (a server: the link) is the same; near: more than half of them, or nothing
+    const size = (o) => parts.get(o).size, share = (a, b) => [...parts.get(a)].filter((v) => parts.get(b).has(v)).length * 2 / (size(a) + size(b) || 1);
+    const near = (a, b) => { const n = share(a, b); return n > 0.5 ? n + (named(a, b) ? 0.25 : 0) + (same(a, b) ? 0.2 : 0) : 0; };
+    const pair = (k, ok) => list.forEach((t) => { const z = t[k] && !t[2] && [...left].find((z) => ok(t[k], z)); if (z) { t[2] = z; left.delete(z); } });
+    // 0.8.1: untouched; renamed (the old name may be another one's by now); edited, maybe renamed too; the name alone
+    pair(1, (y, z) => named(y, z) && same(y, z)); const open = [...left];
+    list.filter((t) => !t[2]).flatMap((t) => [...left].map((z) => [near(t[1], z), t, z])).filter(([n]) => n).sort((a, b) => b[0] - a[0]).forEach(([, t, z]) => { if (!t[2] && left.delete(z)) t[2] = z; });
+    pair(1, same); pair(1, named);
+    // …and two of them may be it, or it is another one: under the old name with other addresses, and not only they; much like it
+    const rest = (o) => JSON.stringify(lean(Object.assign({}, o, { destinations: 0, lists: 0, rule_sets: 0 })));
+    const other = (y, z) => !same(y, z) && (!named(y, z) ? share(y, z) < 1 : kind === "sections" && size(y) && size(z) && !near(y, z) && rest(y) !== rest(z));
+    const unsure = new Set(list.filter(([, y, z]) => open.includes(z) && (other(y, z) || open.some((o) => o !== z && (near(y, o) || (named(y, o) && (!same(y, z) || share(y, o))))))));
     xs.forEach((x, i) => { const t = list[from(mine[kind][i], ys)]; if (t && !t[0]) t[0] = x; else list.push([x]); });
-    zs.forEach((z) => {
-      if (list.some((t) => t[2] === z)) return;
-      // added on both sides, word for word: one thing
-      const t = list.find((t) => !t[2] && (t[1] ? alike(bare(t[1]), bare(z)) : alike(t[0], z)));
-      if (t) t[2] = z; else list.push([undefined, undefined, z]);
-    });
+    pair(0, (x, z) => named(x, z) && same(x, z));  // added on both sides, word for word: one thing
+    left.forEach((z) => list.push([undefined, undefined, z]));
     const marks = [new Map(), new Map(), new Map()];
     list.forEach((sides, i) => {
       const m = "\u0001" + kind + i;
-      things.set(m, { kind, sides, names: sides.map((o) => o && o[key]), at: xs.indexOf(sides[0]), saved: zs.indexOf(sides[2]) });
+      things.set(m, { kind, sides, names: sides.map((o) => o && o[key]), at: xs.indexOf(sides[0]), saved: zs.indexOf(sides[2]), unsure: unsure.has(sides) });
       sides.forEach((o, k) => { if (o) { marks[k].set(o[key], m); o[key] = m; } });
     });
     all.forEach((c, k) => refs(c, marks[k]));
@@ -836,14 +859,24 @@ function mergeDraft(mine, was, now, renamed = new Map()) {
   mark("servers", "name", (x, ys) => { const old = renamed.get(x.name) || ([...renamed.values()].includes(x.name) ? null : x.name); return ys.findIndex((y) => y.name === old); }, serverRefs);
   mark("entries", "id", (x, ys) => ys.findIndex((y) => y.id === x.id), entryRefs);
   mark("sections", "name", (x) => (/^saved:/.test(x._uid) ? +x._uid.slice(6) : -1), sectionRefs);
+  // 0.8.1: the lists of entry points that are empty because those were deleted, and the section switched off with it (keepEntries)
+  const orphans = new Set();
+  things.forEach(({ kind, sides: [x, y, z] }) => [[x, all[0]], [z, all[2]]].forEach(([s, c]) => {
+    if (kind === "sections" && s && s.entries && y && (y.entries || []).length && s.enabled === false && y.entries.every((id) => !(c.entries || []).some((e) => e.id === id))) orphans.add(s.entries);
+  }));
 
   const pick = (k, x, y, z, what) => {
     if (eq(x, y) || eq(x, z)) return z;
     if (eq(y, z)) return x;
-    if (k === "destinations" || k === "static_hosts") return list(...[x, y, z].map((t) => (t ? String(t).split("\n") : []))).join("\n");
-    if (Array.isArray(x) && Array.isArray(z) && k !== "dns_servers" && k !== "bootstrap_dns") {  // those two are one choice
-      const l = list(x, y || [], z);
-      if (l.length || !x.length || !z.length) return l;  // each took away the other's last one: with no devices the section would catch everybody's traffic
+    const text = k === "destinations" || k === "static_hosts";
+    if (text || (Array.isArray(x) && Array.isArray(z) && k !== "dns_servers" && k !== "bootstrap_dns")) {  // those two are one choice
+      const [a, b, c] = [x, y, z].map((v) => (text ? (v ? String(v).split("\n") : []) : v || [])), l = list(a, b, c, k === "connections" && what);
+      const some = (v) => condLines(v.join("\n")).length > 0;
+      // 0.8.1: no devices means everybody: «для всех» here and one more device there came out as «only that one»
+      const apart = ["devices", "entries", "dns_devices"].includes(k) && some(a) !== some(c) && !orphans.has(some(a) ? z : x);
+      // each took away the other's last one: with no devices the section would catch everybody's traffic
+      const none = some(a) && some(c) && !some(l) && k !== "static_hosts";
+      if (!apart && !none) return text ? l.join("\n") : l;
     }
     if (k !== "color") clash.add(what);
     return x;
@@ -855,20 +888,38 @@ function mergeDraft(mine, was, now, renamed = new Map()) {
   };
   // In the router's order with mine woven in after their neighbours, or the other way round when they were moved here.
   // A device with its name («192.168.0.20 # ТВ») is known by its address.
-  const list = (x, y, z, both = (a, b, c) => (eq(a, b) ? c : a)) => {
+  // 0.8.1: order: whose name goes into clash when both sides moved things
+  const list = (x, y, z, order, both = (a, b, c) => (eq(a, b) ? c : a)) => {
     const keyed = (l) => { const n = new Map(); return new Map(l.map((v) => { const k = v && typeof v === "object" ? v.id || v.name || v.url || canon(v) : String(v).replace(/(\S)\s+#.*$/, "$1"), i = n.get(k) || 0; n.set(k, i + 1); return [i ? k + "\u0001" + i : k, v]; })); };
     const [mx, my, mz] = [x, y, z].map(keyed), common = (a, b) => [...a.keys()].filter((k) => b.has(k)).join("\n");
     const gone = (k) => { const t = things.get(k); return eq(mx.get(k), my.get(k)) && !(t && t.names[0] !== t.names[1]); };  // deleted there, as it was here
     const stays = (k) => (need.has(k) && things.has(k)) || (mx.has(k) ? mz.has(k) || !my.has(k) || !gone(k) : !my.has(k));
-    const [first, other] = (common(mx, my) === common(my, mx) ? [mz, mx] : [mx, mz]).map((m) => [...m.keys()].filter(stays));
+    const moved = (m) => common(m, my) !== common(my, m);
+    if (order && moved(mx) && moved(mz) && common(mx, mz) !== common(mz, mx)) clash.add(order);
+    const [first, other] = (moved(mx) ? [mx, mz] : [mz, mx]).map((m) => [...m.keys()].filter(stays));
     other.forEach((k, i) => { if (!first.includes(k)) first.splice(i ? first.indexOf(other[i - 1]) + 1 : 0, 0, k); });
     return first.map((k) => (!mx.has(k) ? mz.get(k) : !mz.has(k) ? mx.get(k) : both(mx.get(k), my.has(k) ? my.get(k) : mx.get(k), mz.get(k))));
   };
   // What the result points at stays, whoever deleted it: a section or a server gone from under it stops «Применить».
-  const thing = (x, y, z) => { if (x.type === z.type || eq(x, y) || eq(y, z)) return fields(x, y, z, () => x.id || x.name); clash.add(x.name); return x; };
+  const thing = (kind) => (x, y, z) => {
+    if (x.type !== z.type && !eq(x, y) && !eq(y, z)) { clash.add(x.name); return x; }
+    const r = fields(x, y, z, () => x.id || x.name);
+    if (kind !== "sections") return r;
+    // 0.8.1: two edits, each narrow by itself, may add up to a section that takes everybody's traffic: the last address removed
+    // here, the last list there, and «порты 443» is left alone. What it catches is then as it is here
+    const wide = (s) => s.enabled !== false && (s.all_traffic || (hasPorts(s) && !hasAddresses(s))), has = (s, k) => (s[k] || []).length > 0;
+    const sites = wide(r) && ![x, z].some((s) => wide(s) && ["devices", "entries"].every((k) => has(r, k) || !has(s, k)));
+    // …or switched on here while its only entry point was deleted there (keepEntries switches it off)
+    const entry = r.enabled !== false && !has(r, "entries") && (orphans.has(x.entries) || orphans.has(z.entries)) && ![x, z].some((s) => s.enabled !== false && !has(s, "entries"));
+    if (sites || entry) {
+      ["enabled", "destinations", "lists", "rule_sets", "ports", "devices", "entries", "all_traffic"].forEach((k) => { if (k in x) r[k] = x[k]; else delete r[k]; });
+      clash.add(x.name);
+    }
+    return r;
+  };
   const put = (kind, value) => all.forEach((c) => { if (all[0][kind] || all[2][kind]) c[kind] = value; });
   const merge = (kind) => {
-    const l = list(...all.map((c) => c[kind] || []), thing);
+    const l = list(...all.map((c) => c[kind] || []), kind === "sections" && T("Порядок секций"), thing(kind));
     if (kind === "entries" && !l.length) l.push(...(all[0].entries || []));  // each deleted the other's last one: there must be one
     put(kind, l); return l;
   };
@@ -882,9 +933,10 @@ function mergeDraft(mine, was, now, renamed = new Map()) {
 
   // The names again: the router's, or the one given here; one the router has for something else gets a number.
   const back = new Map(), kept = { servers: servers.map((c) => c.name), entries: entries.map((e) => e.id), sections: sections.map((s) => s.name) };
-  things.forEach(({ kind, sides: [x, y, z], names }, m) => {
-    back.set(m, names.find(Boolean));
+  things.forEach(({ kind, sides: [x, y, z], names, unsure }, m) => {
+    back.set(m, names[0] || names[2] || names[1]);
     if (kept[kind].includes(m) ? x && y && (!z || new Set(names).size === 3) : y && z && (!eq(y, z) || names[1] !== names[2])) clash.add(m);
+    if (unsure && x && !(eq(x, y) && names[0] === names[1])) clash.add(m);  // 0.8.1: edited here, and it may be another one there
   });
   for (const [kind, marks] of Object.entries(kept)) {
     const own = (m) => { const { sides: [x, y, z], names } = things.get(m); return !!x && (!z || (!!y && names[0] !== names[1])); }, used = new Set();
@@ -896,14 +948,20 @@ function mergeDraft(mine, was, now, renamed = new Map()) {
       back.set(m, free); used.add(free);
     });
   }
-  const ports = new Set(entries.filter((e) => { const z = things.get(e.id).sides[2]; return z && z.port === e.port; }).map((e) => e.port));
-  entries.forEach((e) => { const z = things.get(e.id).sides[2]; if (z && z.port === e.port) return; while (ports.has(e.port)) e.port++; ports.add(e.port); });
+  const theirs = (e) => { const z = things.get(e.id).sides[2]; return !!z && z.port === e.port; }, ports = new Map(entries.filter(theirs).map((e) => [e.port, e])), bumped = [];
+  entries.filter((e) => !theirs(e)).forEach((e) => {
+    const was = e.port;
+    while (ports.has(e.port)) e.port++;
+    if (e.port !== was && things.get(e.id).sides[1]) bumped.push([was, ports.get(was), e]);  // 0.8.1: UniFi's VPN Client knows it by the port; a new one is not there yet
+    ports.set(e.port, e);
+  });
   const say = [...clash].map((m) => { const t = things.get(m); return t && t.kind === "entries" ? (t.sides[0] || t.sides[2]).name || back.get(m) : back.get(m) || m; });
   serverRefs(cfg, back); entryRefs(cfg, back); sectionRefs(cfg, back);
   servers.forEach((c) => { c.name = back.get(c.name); }); entries.forEach((e) => { e.id = back.get(e.id); }); sections.forEach((s) => { s.name = back.get(s.name); });
   const of = (kind) => kept[kind].map((m) => things.get(m));
   return { cfg, at: { sections: of("sections").map((t) => t.at), servers: of("servers").map((t) => t.at), entries: of("entries").map((t) => t.at) },
     uids: of("sections").map((t) => (t.saved < 0 ? undefined : "saved:" + t.saved)), clash: say,
+    ports: bumped.map(([port, by, e]) => ({ port, by: by.name || by.id, name: e.name || e.id, now: e.port })),
     renamed: new Map(kept.servers.filter((m) => things.get(m).saved >= 0 && back.get(m) !== things.get(m).names[2]).map((m) => [back.get(m), things.get(m).names[2]])) };
 }
 // The draft goes over to what the router has now (S.saved) from the configuration it was made on; its objects stay the
@@ -927,21 +985,26 @@ function rebase(draft, base, say = (t) => toast(t, "warn")) {
     if (S.notice && S.notice.preflight) S.notice = null;  // its buttons open the sections as they were
     [...$("toasts").children].forEach((t) => { if (t._cfg && !t._whole) t.remove(); });  // a deleted section's «Вернуть» holds its old number
     if (m.clash.length) say(T("Изменено и на роутере, и в черновике: ") + m.clash.join(", ") + T(". В черновике остался ваш вариант."));
+    m.ports.forEach((p) => say(T("Порт ") + p.port + T(" на роутере уже занят точкой входа ") + q(p.by) + T(": в черновике у ") + q(p.name) + T(" теперь порт ") + p.now + T(". Укажите его и в VPN Client.")));
   }
   if (dirty() && !topDrawer() && !changes().length) { S.cfg = JSON.parse(S.saved); tagSections(); }  // down to the colours: nothing is left to apply
   [...$("toasts").children].forEach((t) => { if (t._whole) t._cfg = S.cfg; });
 }
 // The way back stays at hand for a while after an apply: the overview offers it for 15 minutes, also
 // after a reload (kept in this tab).
+// 0.8.1: and only while the router has what that apply wrote: a phone's «Применить» after it was undone too, without a
+// word. The language and the core are switched at once and stay as they are now (openConfig).
 const UNDO_KEY = "unikop.lastApply", UNDO_MIN = 15;
+const wrote = () => { const { core, settings, ...c } = JSON.parse(S.saved); return hashText(canon([c, Object.assign({}, settings, { language: 0 })])); };
+const undoable = () => !!S.lastApply && S.lastApply.of === wrote();
 function rememberApply(snapshot) {
-  S.lastApply = snapshot ? { snapshot, at: Date.now() / 1000 } : null;
+  S.lastApply = snapshot ? { snapshot, at: Date.now() / 1000, of: wrote() } : null;
   try { if (S.lastApply) sessionStorage.setItem(UNDO_KEY, JSON.stringify(S.lastApply)); else sessionStorage.removeItem(UNDO_KEY); } catch (_) { /* private mode */ }
 }
 function recentApply() {
   if (S.lastApply === undefined) { try { S.lastApply = JSON.parse(sessionStorage.getItem(UNDO_KEY) || "null"); } catch (_) { S.lastApply = null; } }
   const a = S.lastApply;
-  return a && Date.now() / 1000 - a.at < UNDO_MIN * 60 ? a : null;
+  return a && Date.now() / 1000 - a.at < UNDO_MIN * 60 && undoable() ? a : null;
 }
 // «Вернуть как было» does what it says: asked once, then the config that ran before is applied again.
 // Opening it as a draft (to look first) stays one click away.
@@ -961,12 +1024,14 @@ function undoButton(snapshot, at, key = "undo-apply") {
 async function applyFailed(e, draft, base, baseRev, sent) {
   S.cfg = draft;
   if (e.status === 409) {  // changed elsewhere: load what is there now, keep this draft on top of it
-    let lines = [T("После того как вы начали правки, конфигурацию на роутере сохранили из другой вкладки или по SSH. Ваши правки остались в черновике — откройте «Черновик», проверьте список изменений относительно новой конфигурации и примените снова.")];
+    const said = [];
+    let left = true;
     try {
-      await load(); keepOn({ cfg: draft, base, rev: baseRev }, topDrawer(), (t) => lines.push(t));
-      if (!dirty()) lines = [T("На роутере уже сохранено то же самое: правок в черновике не осталось.")];
+      await load(); keepOn({ cfg: draft, base, rev: baseRev }, topDrawer(), (t) => said.push(t)); left = dirty();
     } catch (_) { Object.assign(S, { cfg: draft, saved: base, revision: baseRev }); }
-    S.notice = { kind: "warn", title: T("Не применено: конфигурацию изменили в другом месте"), lines };
+    S.notice = { kind: "warn", title: T("Не применено: конфигурацию изменили в другом месте"),  // 0.8.1: after load(): the other tab may have switched the language
+      lines: left ? [T("После того как вы начали правки, конфигурацию на роутере сохранили из другой вкладки или по SSH. Ваши правки остались в черновике — откройте «Черновик», проверьте список изменений относительно новой конфигурации и примените снова."), ...said]
+        : [T("На роутере уже сохранено то же самое: правок в черновике не осталось.")] };
     return;
   }
   if (e.status === 0 || e.status >= 500) {  // the answer was lost: ask the router what runs now
@@ -1144,7 +1209,7 @@ function probeView(n) {
 async function openSnapshot(id, at, apply) {
   let cfg;
   try { cfg = (await api("snapshots/" + encodeURIComponent(id))).config; } catch (e) { toast(plainError(e.message).text, "err"); return; }
-  openConfig(cfg, T("Конфигурация, работавшая до ") + fmtTime(at) + T(", открыта как черновик: проверьте изменения и нажмите «Применить»."), apply);
+  openConfig(cfg, T("Конфигурация, работавшая до ") + fmtTime(at) + T(", открыта как черновик: проверьте изменения и нажмите «Применить»."), apply && undoable());  // 0.8.1: another one's «Применить» came meanwhile: look first
 }
 // A whole configuration as the draft: a snapshot from the router or a file saved earlier (0.4.6).
 function openConfig(cfg, opened, apply) {
@@ -1933,6 +1998,7 @@ function noticeBanner() {
   const sec = n.section && S.cfg.sections.find((s) => s.name === n.section);
   const open = (s, step, err) => () => { if (S.page !== "sections") go("sections"); editSection(s, null, undefined, step, { err }); };
   const btn = (label, onclick, cls) => h("button", { class: "btn small" + (cls ? " " + cls : ""), type: "button", onclick }, label);
+  const back = n.snapshot && !S.busy && undoable();
   let body = [];
   if (n.mini) {
     // 0.5.9: read once on the page it came to; on the next pages one line, and what needs an action
@@ -1973,8 +2039,8 @@ function noticeBanner() {
             srv ? [" ", h("button", { class: "btn link-btn", type: "button", onclick: () => { if (S.page !== "servers") go("servers"); editSharedServer(srv, render); } }, T("Открыть сервер"))] : null);
         }))) : null,
       n.applyErr ? h("div", { class: "hint" }, T("Почему не запустилось — в журнале:"), " ", cmd("journalctl -u unikop -n 50")) : null,
-      sec || n.applyErr || n.reload || (n.snapshot && !S.busy) ? h("div", { class: "toolbar" },
-        n.snapshot && !S.busy ? undoButton(n.snapshot, n.snapshotAt) : null,
+      sec || n.applyErr || n.reload || back ? h("div", { class: "toolbar" },
+        back ? undoButton(n.snapshot, n.snapshotAt) : null,
         sec ? btn(T("Открыть секцию ") + q(sec.name), open(sec, undefined, n.kind === "err" && n.secWas === JSON.stringify(sec) ? n.warnings[0] : null)) : null,
         n.reload ? btn(T("Обновить состояние"), reloadState, "primary") : null,
         n.applyErr ? btn(T("Применить"), () => saveAndApply(true)) : null) : null];
@@ -2039,7 +2105,7 @@ async function setStatus(st, was = S.status) {
 // The router's configuration read again under a draft (or a card open on it), which stays on top of it.
 // 0.8.1: only what was edited here goes on top. The old draft whole over the new revision made another device's change
 // an edit of this one, and one «Применить» took it back without a word.
-async function loadKeeping() { const had = await load(); keepOn(had, topDrawer() || sending); }
+async function loadKeeping(also) { const had = await load(); keepOn(had, topDrawer() || sending || (also && also())); }
 // While a card is open (it works on the objects it was opened on) or an «Применить» is under way, all three stay the
 // old ones, the draft, its configuration and the revision: an «Применить» meanwhile is refused, not wrong.
 let sending = false, heldFor = null;  // {saved, rev}: the router's newer one, waiting for that; clean: the draft untouched since, if known
@@ -2123,6 +2189,7 @@ function render() {
   const samePage = render.page === S.page, wasH = bannerH();
   fill($("content"), cfgErrorBanner(), noticeBanner(), applyCheckBanner(), ...[].concat(VIEWS[S.page]()), pageFoot());
   render.page = S.page; renderOwed = false;
+  if (S.undoAsk && !$("content").querySelector(".undo-ask")) S.undoAsk = null;  // 0.8.1: the question went with its button: the page is calm again
   const dh = bannerH() - wasH;
   if (samePage && dh && window.scrollY > 0) window.scrollBy(0, dh);
   keepDraft();
