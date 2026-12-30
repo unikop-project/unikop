@@ -1,9 +1,10 @@
 """0.8.1: an open panel learns that config.json was saved elsewhere (the rest: tests/e2e/v081_draft.js)."""
 import os
 import unittest
+from unittest import mock
 
 from tests.test_071_core import Router as _Router, config
-from unikop import core
+from unikop import api, core
 
 
 class Revision(_Router):
@@ -24,6 +25,24 @@ class Revision(_Router):
         self.assertNotIn(core.status()["revision"], (first, second, None))
         os.unlink(core.P.config)
         self.assertIsNone(core.status()["revision"])
+
+    def test_saved_while_the_state_was_read(self):
+        """The old configuration went out with the revision of the new one: the save made from it passed the check
+        and put the other tab's changes back."""
+        core.save_config(config())
+        load, sent = core.load_config, []
+
+        def saved_meanwhile():
+            cfg = load()
+            with open(core.P.config, "a", encoding="utf-8") as f:
+                f.write("\n")
+            return cfg
+        page = mock.Mock(spec=["send", "_status"], _status=lambda: {}, send=lambda code, data: sent.append(data))
+        with mock.patch.object(core, "load_config", saved_meanwhile):
+            api.Handler.h_get_state(page, "")
+        self.assertNotEqual(sent[0]["revision"], core.config_revision())
+        with self.assertRaises(core.Conflict):
+            core._check_base(sent[0]["revision"])
 
 
 if __name__ == "__main__":

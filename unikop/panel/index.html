@@ -186,7 +186,9 @@ span.order{display:inline-flex;gap:2px}
 .icon{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
 .row-link{border:0;background:none;padding:2px 0;min-width:24px;margin:0;color:inherit;text-align:left;cursor:pointer;border-radius:var(--r-xs)}
 .row-link:hover,tr.clickable:hover .row-link{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
-.table-wrap{overflow-x:auto;overscroll-behavior-x:contain}
+.long-name{overflow-wrap:anywhere}
+/* 0.8.1: position: a heading for screen readers alone (absolute) stood outside the box that scrolls and made the page wider */
+.table-wrap{position:relative;overflow-x:auto;overscroll-behavior-x:contain}
 .show-sm{display:none}.show-sm-inline{display:none}
 @media (max-width:600px){.hide-sm-inline{display:none}.show-sm-inline{display:inline}.sec-table:not(.selecting) .tick,.sec-table:not(.ordering) .order,.sec-table.filtered .order{display:none}.sec-table td.idx{padding-left:14px}.sec-table.ordering .order button{min-width:44px;min-height:44px}.sec-table.ordering:not(.filtered) td.actions,.sec-table.ordering:not(.filtered) thead th:last-child{display:none}}
 @media (max-width:600px){.top h1{font-size:var(--fs-2xl)}}
@@ -404,6 +406,7 @@ body.drawer-open .toasts{bottom:84px}
 .flow-issues .chip{white-space:normal;text-align:left;max-width:100%}
 .flow-name,.dbg-trail .flow-name{overflow-wrap:anywhere;min-width:0}
 .svc-line{display:flex;align-items:flex-start;flex-wrap:nowrap}
+.svc-line,.flow-src,.flow-issue,.cat-legend{overflow-wrap:anywhere}
 .svc-line .dot{margin-top:.5em}
 .link-btn.go{color:var(--blue);text-decoration:none;white-space:nowrap}
 .link-btn.go:hover{text-decoration:underline;text-underline-offset:3px}
@@ -517,7 +520,8 @@ body.embed .nav hr{display:none}
 body.embed .nav .nav-i{white-space:nowrap;width:auto;gap:6px}
 body.embed .top{position:static;background:transparent;padding:6px 0 6px 12px;border:0;border-bottom:1px solid var(--border);justify-content:flex-end;grid-column:2;grid-row:1}
 body.embed .main{display:contents}body.embed .side{grid-column:1;grid-row:1}body.embed .content{grid-column:1/-1;grid-row:2}
-body.embed .top h1{display:none}
+/* 0.8.1: out of sight, not display:none: the focus goes to the heading when a page opens, and fell to the document */
+body.embed .top h1{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 body.embed .content{padding:16px 0 40px;max-width:none}
 body.embed .app{padding:0 16px}
 @media (max-width:820px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}.side{position:static;height:auto;display:flex;align-items:center;overflow-x:auto;padding:8px;border-right:0;border-bottom:1px solid var(--border)}.brand{display:none}.nav{display:flex;align-items:center;gap:4px}.nav hr{display:none}.nav .nav-i{white-space:nowrap;width:auto;gap:6px}.content,.top{padding-left:14px;padding-right:14px}.card table:not(.fit){display:block;overflow-x:auto;white-space:nowrap}.card-head{flex-wrap:wrap}.top{position:static;flex-wrap:wrap}}
@@ -586,6 +590,8 @@ details.view-pop>summary::after{content:"";width:12px;height:12px;background:cur
 details.view-pop[open]>summary::after{transform:rotate(-90deg)}
 .view-pop-body{position:absolute;left:0;top:calc(100% + 6px);z-index:8;display:grid;gap:12px;padding:12px;min-width:260px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
 .view-pop-body .inline-field{display:grid;gap:6px}
+/* 0.8.1: on a phone the box opened from the middle of the row past the right edge: it is as wide as the row */
+@media (max-width:600px){.conn-bar{position:relative}details.view-pop{position:static}.view-pop-body{left:12px;right:12px;min-width:0}}
 .fail-line{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;margin:0 0 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--warn-soft);color:var(--text);text-align:left;font:inherit;cursor:pointer;min-height:48px}
 .fail-line.sev-high{background:var(--red-soft)}
 .fail-line .icon{color:var(--orange)}.fail-line.sev-high .icon{color:var(--red)}
@@ -937,7 +943,9 @@ table.connlog col.c-route{width:22%}
   .seg.small.states button{padding:6px 4px;font-size:var(--fs-m);white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:0;line-height:1.2}
   .seg.small.states .count{margin-left:0}
   .conn-bar.collapsed>.states{display:grid}
-  .mon-switch{flex-wrap:nowrap}.mon-switch .seg{flex:1 1 auto;min-width:0}.mon-switch .seg button{flex:1;white-space:nowrap}.mon-switch>.btn{flex:none}.mon-switch>.btn .pause-l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .mon-switch{flex-wrap:nowrap}.mon-switch .seg{flex:1 1 auto;min-width:0}.mon-switch>.btn{flex:none}.mon-switch>.btn .pause-l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  /* 0.8.1: with errors in it «Соединения» stood out of the switch, its end under «Пауза»: the count goes to a second line, whole */
+  .mon-switch .seg button{flex:1 1 auto;padding-left:10px;padding-right:10px;white-space:normal;line-height:1.25}.mon-switch .count{display:inline-block;white-space:nowrap}
   .mon-tools{width:100%}.mon-tools input[type=search]{flex:1 1 160px;min-width:140px}
   /* Segments of three keep each label on one line; four go two by two. */
   .seg>button{white-space:nowrap}
@@ -962,6 +970,12 @@ table.devices td.num{white-space:nowrap}
 @media (max-width:600px){
   table.devices .err-badge{display:flex;width:fit-content}
   table.devices .err-badge,table.devices .idle-since{margin-right:-150px}
+}
+/* 0.8.1: phones of 360 and 375 px: the last column went past the edge */
+@media (max-width:389px){
+  :is(table.devices,table.servers,table.events) :is(td,th){padding-right:8px}
+  :is(table.devices,table.servers,table.events) :is(td,th)+:is(td,th){padding-left:8px}
+  table.devices .row-ico{display:none}
 }
 .count-sub{font-size:var(--fs-xs);color:var(--muted);margin-left:5px;font-weight:400}
 /* «Отладка» */
@@ -1068,7 +1082,7 @@ body.nav-tight .nav-more .nav-i{display:flex;align-items:center;gap:10px;width:1
 body.nav-tight .nav-more .nav-i[aria-current=page]{color:var(--blue);background:var(--blue-soft)}
 body.nav-tight .nav-more{max-width:calc(100vw - 16px)}
 /* the narrowest UniFi frame: fewer pages move to «Ещё» with tighter items */
-@media (max-width:360px){body.nav-tight .side .nav>.nav-i{padding-left:4px;padding-right:4px;gap:3px}body.nav-tight .nav{gap:0}body.nav-tight .nav>.nav-i .count:not(.bad){display:none}body.nav-tight .nav-more-btn .nav-l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}body.nav-tight .nav-more-btn{min-width:36px;justify-content:center}.mon-switch .seg button{white-space:normal;line-height:1.25}}
+@media (max-width:360px){body.nav-tight .side .nav>.nav-i{padding-left:4px;padding-right:4px;gap:3px}body.nav-tight .nav{gap:0}body.nav-tight .nav>.nav-i .count:not(.bad){display:none}body.nav-tight .nav-more-btn .nav-l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}body.nav-tight .nav-more-btn{min-width:36px;justify-content:center}}
 /* Windows high contrast: switches and status dots keep their meaning without the palette */
 @media (forced-colors:active){
   .switch span{border:1px solid CanvasText;background:Canvas}
@@ -1163,7 +1177,7 @@ ol.marks li:before{content:counter(m);display:inline-grid;place-items:center;fle
 @media (max-width:900px){.setup-cols{grid-template-columns:minmax(0,1fr)}.wz-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:480px){.setup-head{flex-direction:column;gap:8px}.setup-head>.btn.ghost{margin-left:-10px}.wz-step{padding:6px 10px;font-size:var(--fs-m)}.sch{overflow-x:auto;overscroll-behavior-x:contain}.sch-svg{min-width:0}.sch figcaption{position:sticky;left:0}}
 .sch-svg{max-width:560px}.sch-svg.narrow{max-width:400px}
-@media (max-width:900px){body.embed.top-quiet .top{display:none}body.embed .app{grid-template-columns:minmax(0,1fr)}body.embed .side{grid-column:1;grid-row:1}body.embed .top{grid-column:1;grid-row:2;padding:6px 0}body.embed .content{grid-row:3}body.embed .nav{gap:0}body.embed .nav .nav-i{padding:7px 6px;gap:5px}}
+@media (max-width:900px){body.embed.top-quiet .top{position:absolute;padding:0;border:0}body.embed.top-quiet .top-actions{display:none}body.embed .app{grid-template-columns:minmax(0,1fr)}body.embed .side{grid-column:1;grid-row:1}body.embed .top{grid-column:1;grid-row:2;padding:6px 0}body.embed .content{grid-row:3}body.embed .nav{gap:0}body.embed .nav .nav-i{padding:7px 6px;gap:5px}}
 @media (max-width:600px){.banner{gap:6px}td.tunnel{white-space:normal}.cell-main{gap:8px}.row-ico{width:26px;height:26px}}
 
 html:has(body.embed){scrollbar-gutter:stable}
@@ -1418,10 +1432,13 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 ", последняя ": ", last at ",
 ", рукопожатие ": ", handshake ",
 ", рукопожатия пока нет — подождите полминуты": ", no handshake yet — give it half a minute",
+", с ": ", since ",
 ", сейчас ↓ ": ", now ↓ ",
 ", соединение за ": ", connected in ",
 ", точка входа": ", entry point",
+". В черновике остался ваш вариант.": ". The draft keeps your version.",
 ". Возможно, провайдер их переименовал — выберите заново.": ". The provider may have renamed them: choose them again.",
+". Их видно при поиске по адресу и на уровне «Всё и отладка».": ". To see them, search for the address or choose the level \"Everything and debug\".",
 ". Конфигурация изменилась после запуска? Примените её.": ". Did the configuration change since it started? Apply it.",
 ". Конфигурация применена — всё готово.": ". The configuration is applied — all done.",
 ". Они хранятся только в этом браузере.": ". They are kept only in this browser.",
@@ -1843,6 +1860,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Из файла — архив релиза (.tar.gz) или тестовая сборка (.zip). Ключи, секции и настройки при обновлении сохраняются.": "From a file: a release archive (.tar.gz) or a test build (.zip). Keys, sections and settings are kept by an update.",
 "Изменена секция ": "Changed section ",
 "Изменения в этой панели не сохранятся.": "Changes in this panel will be lost.",
+"Изменено и на роутере, и в черновике: ": "Changed both on the router and in the draft: ",
 "Изменить": "Edit",
 "Изменить серверы": "Change servers",
 "Изменён порядок секций": "Section order changed",
@@ -1929,6 +1947,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Многие сайты не отвечают на такую проверку, хотя открываются: проверьте ещё «Порт».": "Many sites do not answer this check and still open: try \"Port\" as well.",
 "На роутере нет этой команды": "The router does not have this command",
 "На роутере сохранена конфигурация, которая не запущена: правка по SSH или неудачное применение. Работает прежняя.": "The router holds a saved configuration that isn't running: an edit over SSH or a failed apply. The previous one is running.",
+"На роутере уже сохранено то же самое: правок в черновике не осталось.": "The router already has the same saved: no edits are left in the draft.",
 "На роутере: ": "On the router: ",
 "На странице — то, что было до ": "This page shows what there was before ",
 "На этой прошивке unikop не возвращается сам после её обновления. После обновления выполните по SSH:": "On this firmware unikop does not come back by itself after a firmware update. After an update, run over SSH:",
@@ -2012,7 +2031,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Нет рукопожатия": "No handshake",
 "Нет связи с Telegram: роутер не достучался ни напрямую, ни через серверы секций. Проверьте страницу «Серверы» или задайте свой адрес Bot API (внизу карточки).": "Cannot reach Telegram: neither directly nor through the sections' servers. Check the \"Servers\" page or set your own Bot API address (at the bottom of the card).",
 "Нет связи с роутером": "No connection to the router",
-"Нет связи с роутером. Проверьте сеть и нажмите «Повторить».": "No connection to the router. Check the network and click \"Retry\".",
+"Нет связи с роутером. Проверьте сеть и повторите.": "No connection to the router. Check the network and try again.",
 "Нет связи с этой сетью: проверьте подключение роутера или IPv6.": "That network is unreachable: check the router's uplink or IPv6.",
 "Нечего добавлять: отметьте адреса, которых ещё нет в секции": "Nothing to add: tick addresses that are not in the section yet",
 "Ни один VPN Client в UniFi не смотрит на unikop, поэтому трафик устройств сюда не попадает.": "No UniFi VPN Client points at unikop, so no device traffic reaches it.",
@@ -2226,6 +2245,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "Получено за 6 ч": "Received in 6 h",
 "Помогает после смены провайдера или WAN: туннель «Нет VPN Client», устройства под одним адресом. Все соединения через роутер прервутся на пару секунд.": "Helps after an ISP or WAN change: a tunnel showing \"No VPN Client\", devices under one address. Every connection through the router drops for a couple of seconds.",
 "Понятно": "Got it",
+"Попытки торрентов, на которые никто не ответил, здесь не показаны: ": "A torrent's attempts that nobody answered are not shown here: ",
 "Попытки торрентов, на которые никто не ответил, сюда не входят: их число — вверху страницы. ": "A torrent's attempts that nobody answered are not here: their number is at the top of the page. ",
 "Порт": "Port",
 "Порт на 127.0.0.1": "Port on 127.0.0.1",
@@ -2894,6 +2914,7 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "не видно в истории соединений": "not seen in the connection history",
 "не дошло": "not reached",
 "не заданы — для всех": "not set — for all",
+"не меньше ": "at least ",
 "не настроено": "not set up",
 "не обновляется": "not updating",
 "не ответил": "did not answer",
@@ -3084,6 +3105,9 @@ textarea.ta-1{min-height:40px}textarea.ta-2{min-height:56px}textarea.ta-3{min-he
 "срок истёк ": "expired ",
 "ссылка": "link",
 "старейший обновлён ": "oldest updated ",
+"строк": "lines",
+"строка": "line",
+"строки": "lines",
 "суббота": "Saturday",
 "текущий выбор": "current choice",
 "только ": "only ",
@@ -3214,7 +3238,7 @@ const byFocusKey = (key) => {
   const all = [...document.querySelectorAll('[data-focus-key="' + CSS.escape(key) + '"]')].filter((el) => !el.closest("[inert]"));
   return all.find((el) => el.offsetParent || el.getClientRects().length) || null;
 };
-const focusTitle = () => { const a = document.activeElement; if ((!a || a === document.body) && !topDrawer()) $("title").focus({ preventScroll: true }); };
+const focusTitle = () => { const a = document.activeElement, card = topDrawer(); if (!a || a === document.body) (card ? card.querySelector("header h3") : $("title")).focus({ preventScroll: true }); };
 let pressedKey = null;
 addEventListener("click", (e) => { const k = e.target.closest && e.target.closest("[data-focus-key]"); pressedKey = k ? k.dataset.focusKey : null; }, true);
 const focusEl = (el, quiet) => {
@@ -3240,7 +3264,7 @@ const selecting = () => !!String(window.getSelection() || "");
 const focusSoon = (key, n = 12) => setTimeout(() => { const el = byFocusKey(key); if (el) focusEl(el); else if (n > 0) focusSoon(key, n - 1); }, 100);
 
 function httpMessage(status) {
-  if (!status) return T("Нет связи с роутером. Проверьте сеть и нажмите «Повторить».");
+  if (!status) return T("Нет связи с роутером. Проверьте сеть и повторите.");
   if (status === 401 || status === 403) return T("Сессия UniFi истекла — обновите страницу и войдите снова");
   if (status === 404) return T("Роутер не знает адрес панели (HTTP 404). Включите её снова по SSH: unikop web enable");
   if (status === 413) return T("Запрос слишком большой (HTTP 413)");
@@ -3269,11 +3293,32 @@ async function beat() {
   if (!st || S.status !== was || linkExcused()) return;  // something newer came meanwhile
   S.status = st;
   await acTurn(was.apply_check || null, st.apply_check);
+  await takeSaved(st);
   if ((st.direct_until || null) !== (was.direct_until || null)) renderSoon();
   if (st.service !== was.service) { await Promise.all([loadRuntime(), loadConnlog()]); renderSoon(); }
   else if (st.service === "active" && !["overview", "monitor"].includes(S.page)) await loadConnlog();
   refreshTop(); refreshNav();
   if (renderOwed) renderSoon();
+}
+let revSeen = null;  // what still differed after a load: not asked again on every beat
+async function takeSaved(st) {
+  const news = () => (st.revision !== S.revision || (!st.config_changed && S.applied !== S.saved) ? [st.revision, S.revision, st.config_changed].join() : null);
+  const calm = () => !dirty() && calmPage() && !typing();
+  if (!st.revision || !news() || news() === revSeen || !calm()) return;
+  let drawn;
+  try { await loadRuntime(); if (!calm()) return; drawn = S.cfg.sections.slice(); await loadKeeping(); } catch (_) { return; }  // the next beat asks again
+  revSeen = news();
+  if (heldFor) return;  // a card opened meanwhile
+  if (S.notice && S.notice.pending && !pendingOnRouter()) S.notice = null;
+  const act = document.activeElement, rows = [...document.querySelectorAll("#content tr[data-i]")];
+  const row = act && act.closest("#content tr[data-i]") || rows.find((r) => r.getBoundingClientRect().top >= 0);
+  const sec = row && drawn[+row.dataset.i], nth = row ? [...row.querySelectorAll(FOCUSABLE)].indexOf(act) : -1, top = row && row.getBoundingClientRect().top;
+  render();
+  const now = sec && document.querySelector('#content tr[data-i="' + S.cfg.sections.indexOf(sec) + '"]');
+  if (!now) return;
+  const el = now.querySelectorAll(FOCUSABLE)[nth];
+  if (el) el.focus({ preventScroll: true });
+  if (window.scrollY > 0) window.scrollBy(0, now.getBoundingClientRect().top - top);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) beatIn(1000); });  // a phone waking up needs a moment for its network
 function linkMissed(status, beaten) {
@@ -3368,10 +3413,10 @@ const TOAST_KINDS = { ok: "ok", warn: "warn", err: "err" };
 function toast(msg, kind = "", action = null) {
   const el = h("div", { class: "toast " + kind, role: kind === "err" ? "alert" : null, "data-toast": action && action.key || null },
     h("span", { class: "dot " + (TOAST_KINDS[kind] || ""), "aria-hidden": "true" }), h("span", {}, msg),
-    action ? h("button", { class: "btn small", type: "button", onclick: () => { el.remove(); action.run(); } }, action.label) : null,
-    kind === "err" ? h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: () => el.remove() }, icon("close")) : null);
+    action ? h("button", { class: "btn small", type: "button", onclick: () => { el.remove(); action.run(); setTimeout(focusTitle); } }, action.label) : null,
+    kind === "err" ? h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: () => { el.remove(); focusTitle(); } }, icon("close")) : null);
   const box = $("toasts");
-  if (action && action.draft) el._cfg = S.cfg;
+  if (action && action.draft) { el._cfg = S.cfg; el._whole = action.whole; }  // 0.8.1: whole — a draft with its base (draftBack): good over any configuration
   while (box.children.length >= 2) box.firstElementChild.remove();
   box.append(el);
   if (kind === "err") return;
@@ -3494,7 +3539,8 @@ async function load() {
   let st = await api("state");
   const lang = st.config.settings && st.config.settings.language;
   if (lang && lang !== LANG && await useLang(lang)) st = await api("state");
-  const had = { cfg: S.cfg, base: S.saved };  // as it is now, edits made while the router was answering included
+  const had = { cfg: S.cfg, base: S.saved, rev: S.revision };  // as it is now, edits made while the router was answering included
+  heldFor = null;  // 0.8.1: older than this answer
   S.saved = JSON.stringify(st.config);
   S.revision = st.revision || null;  // sent back with a save: the router refuses it if config.json changed since
   S.applied = st.applied ? JSON.stringify(st.applied) : null;
@@ -3586,7 +3632,7 @@ function storedDraft() {
     const own = sessionStorage.getItem(DRAFT_KEY), text = own || localStorage.getItem(DRAFT_KEY);
     const d = JSON.parse(text || "null");
     if (d && d.base === hashText(S.saved || "")) {
-      d.text = text; d.own = !!own;
+      d.text = text; d.own = !!own; d.saved = S.saved;
       d.cfg = unredactDraft(d.cfg);
       if (JSON.stringify(d.cfg) !== S.saved) return d;
     }
@@ -3596,10 +3642,9 @@ function storedDraft() {
 }
 function restoreDraft(d) {
   const n = changes().length, was = S.cfg, base = S.saved;
-  S.cfg = d.cfg;
-  S.cfg.sections.forEach((s, i) => tagUid(s, String(d.uids[i] || "").startsWith("saved:") ? d.uids[i] : undefined));
-  S.notice = null; render();
-  if (n) toast(T("Сброшено: ") + plural(n, "правка", "правки", "правок") + ".", "", { label: T("Вернуть"), draft: true, run: () => draftBack(was, base) });
+  d.cfg.sections.forEach((s, i) => tagUid(s, String(d.uids[i] || "").startsWith("saved:") ? d.uids[i] : undefined));
+  S.notice = null; rebase(d.cfg, d.saved); render();  // 0.8.1: the router's may have moved on while the offer stood there
+  if (n) toast(T("Сброшено: ") + plural(n, "правка", "правки", "правок") + ".", "", { label: T("Вернуть"), draft: true, whole: true, run: () => draftBack(was, base) });
 }
 
 async function loadConnlog() {
@@ -3716,10 +3761,13 @@ async function saveAndApply(force, back) {
   let res;
   const sent = { json: JSON.stringify(S.cfg), uids: S.cfg.sections.map((s) => s._uid) };
   try {
+    sending = true;
     res = await api("apply", { method: "POST", body: { config: send, base: S.revision } });
+    sending = false;
   } catch (e) {
+    sending = false;
     await applyFailed(e, draft, base, baseRev, sent);
-    S.busy = false; render(); focusKey("notice");
+    S.busy = false; dropHeld(); render(); focusKey("notice");
     return;
   }
   const at = T("Применено в ") + fmtClock(Date.now() / 1000);
@@ -3755,7 +3803,7 @@ function keepSince(had, sent) {
   retagSent(S.cfg, sent);
   S.cfg.sections.forEach((s) => { const j = /^saved:/.test(s._uid) ? +s._uid.slice(6) : -1; if (now[j]) adopt(s, was[j], now[j]); });
   adopt(S.cfg, wasRest, nowRest);
-  heldFor = edited ? null : { cfg: S.cfg, base: JSON.stringify(S.cfg) };
+  heldFor = edited ? null : { saved: S.saved, rev: S.revision, clean: JSON.stringify(S.cfg) };
 }
 function adopt(mine, was, now) {
   const obj = (v) => v && typeof v === "object", same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -3765,6 +3813,128 @@ function adopt(mine, was, now) {
     if (obj(a) && obj(b) && obj(c) && (Array.isArray(a) ? same(a, b) && Array.isArray(c) && a.length === c.length : !Array.isArray(b) && !Array.isArray(c))) adopt(a, b, c);
     else if (same(a, b)) { if (c === undefined) delete mine[k]; else mine[k] = c; }
   }
+}
+const lean = (v) => (Array.isArray(v) ? v.map(lean) : !v || typeof v !== "object" ? v : Object.fromEntries(Object.keys(v).sort()
+  .filter((k) => k !== "color" && !(k === "tolerance" && v[k] === 50)).map((k) => [k, lean(v[k])]).filter(([, x]) => (x && typeof x === "object" ? Object.keys(x).length : x || x === 0))));
+const alike = (a, b) => JSON.stringify(lean(a)) === JSON.stringify(lean(b));
+const canon = (v) => JSON.stringify(v, (_, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
+function mergeDraft(mine, was, now, renamed = new Map()) {
+  const all = [mine, was, now].map(clone), things = new Map(), clash = new Set(), need = new Set();
+  const eq = (a, b) => canon(a) === canon(b), refKeys = ["dns_detour_section", "lists_via_section"];
+  const mark = (kind, key, from, refs) => {
+    const [xs, ys, zs] = all.map((c) => c[kind] || []), bare = (o) => Object.assign({}, o, { [key]: 0 });
+    const list = ys.map((y) => [undefined, y, zs.find((z) => z[key] === y[key])]);
+    xs.forEach((x, i) => { const t = list[from(mine[kind][i], ys)]; if (t && !t[0]) t[0] = x; else list.push([x]); });
+    zs.forEach((z) => {
+      if (list.some((t) => t[2] === z)) return;
+      const t = list.find((t) => !t[2] && (t[1] ? alike(bare(t[1]), bare(z)) : alike(t[0], z)));
+      if (t) t[2] = z; else list.push([undefined, undefined, z]);
+    });
+    const marks = [new Map(), new Map(), new Map()];
+    list.forEach((sides, i) => {
+      const m = "\u0001" + kind + i;
+      things.set(m, { kind, sides, names: sides.map((o) => o && o[key]), at: xs.indexOf(sides[0]), saved: zs.indexOf(sides[2]) });
+      sides.forEach((o, k) => { if (o) { marks[k].set(o[key], m); o[key] = m; } });
+    });
+    all.forEach((c, k) => refs(c, marks[k]));
+  };
+  const serverRefs = (c, to) => {
+    const nodes = new Map([...to].filter(([, m]) => !(c.servers || []).some((x) => x.name === m && x.type === "subscription")));
+    (c.sections || []).forEach((s) => renameServerRefs(s, to, nodes));
+  };
+  const entryRefs = (c, to) => (c.sections || []).forEach((s) => { if (s.entries) s.entries = s.entries.map((x) => to.get(x) || x); });
+  const sectionRefs = (c, to) => refKeys.forEach((k) => { if (c.settings && to.has(c.settings[k])) c.settings[k] = to.get(c.settings[k]); });
+  mark("servers", "name", (x, ys) => { const old = renamed.get(x.name) || ([...renamed.values()].includes(x.name) ? null : x.name); return ys.findIndex((y) => y.name === old); }, serverRefs);
+  mark("entries", "id", (x, ys) => ys.findIndex((y) => y.id === x.id), entryRefs);
+  mark("sections", "name", (x) => (/^saved:/.test(x._uid) ? +x._uid.slice(6) : -1), sectionRefs);
+
+  const pick = (k, x, y, z, what) => {
+    if (eq(x, y) || eq(x, z)) return z;
+    if (eq(y, z)) return x;
+    if (k === "destinations" || k === "static_hosts") return list(...[x, y, z].map((t) => (t ? String(t).split("\n") : []))).join("\n");
+    if (Array.isArray(x) && Array.isArray(z) && k !== "dns_servers" && k !== "bootstrap_dns") {  // those two are one choice
+      const l = list(x, y || [], z);
+      if (l.length || !x.length || !z.length) return l;  // each took away the other's last one: with no devices the section would catch everybody's traffic
+    }
+    if (k !== "color") clash.add(what);
+    return x;
+  };
+  const fields = (x, y, z, what) => {
+    const out = {};
+    for (const k of new Set([...Object.keys(z), ...Object.keys(x)])) { const v = pick(k, x[k], y[k], z[k], what(k)); if (v !== undefined) out[k] = v; }
+    return out;
+  };
+  const list = (x, y, z, both = (a, b, c) => (eq(a, b) ? c : a)) => {
+    const keyed = (l) => { const n = new Map(); return new Map(l.map((v) => { const k = v && typeof v === "object" ? v.id || v.name || v.url || canon(v) : String(v).replace(/(\S)\s+#.*$/, "$1"), i = n.get(k) || 0; n.set(k, i + 1); return [i ? k + "\u0001" + i : k, v]; })); };
+    const [mx, my, mz] = [x, y, z].map(keyed), common = (a, b) => [...a.keys()].filter((k) => b.has(k)).join("\n");
+    const gone = (k) => { const t = things.get(k); return eq(mx.get(k), my.get(k)) && !(t && t.names[0] !== t.names[1]); };  // deleted there, as it was here
+    const stays = (k) => (need.has(k) && things.has(k)) || (mx.has(k) ? mz.has(k) || !my.has(k) || !gone(k) : !my.has(k));
+    const [first, other] = (common(mx, my) === common(my, mx) ? [mz, mx] : [mx, mz]).map((m) => [...m.keys()].filter(stays));
+    other.forEach((k, i) => { if (!first.includes(k)) first.splice(i ? first.indexOf(other[i - 1]) + 1 : 0, 0, k); });
+    return first.map((k) => (!mx.has(k) ? mz.get(k) : !mz.has(k) ? mx.get(k) : both(mx.get(k), my.has(k) ? my.get(k) : mx.get(k), mz.get(k))));
+  };
+  const thing = (x, y, z) => { if (x.type === z.type || eq(x, y) || eq(y, z)) return fields(x, y, z, () => x.id || x.name); clash.add(x.name); return x; };
+  const put = (kind, value) => all.forEach((c) => { if (all[0][kind] || all[2][kind]) c[kind] = value; });
+  const merge = (kind) => {
+    const l = list(...all.map((c) => c[kind] || []), thing);
+    if (kind === "entries" && !l.length) l.push(...(all[0].entries || []));  // each deleted the other's last one: there must be one
+    put(kind, l); return l;
+  };
+  const settings = fields(...all.map((c) => c.settings || {}), (k) => T(SETTING_LABELS[k] || k));
+  refKeys.forEach((k) => need.add(settings[k]));
+  const sections = merge("sections");
+  sections.forEach((s) => { (s.connections || []).forEach((c) => need.add(c.name)); (s.entries || []).forEach((x) => need.add(x)); });
+  const servers = merge("servers"), entries = merge("entries");
+  put("settings", settings);
+  const cfg = fields(...all, (k) => k);
+
+  const back = new Map(), kept = { servers: servers.map((c) => c.name), entries: entries.map((e) => e.id), sections: sections.map((s) => s.name) };
+  things.forEach(({ kind, sides: [x, y, z], names }, m) => {
+    back.set(m, names.find(Boolean));
+    if (kept[kind].includes(m) ? x && y && (!z || new Set(names).size === 3) : y && z && (!eq(y, z) || names[1] !== names[2])) clash.add(m);
+  });
+  for (const [kind, marks] of Object.entries(kept)) {
+    const own = (m) => { const { sides: [x, y, z], names } = things.get(m); return !!x && (!z || (!!y && names[0] !== names[1])); }, used = new Set();
+    marks.filter((m) => !own(m)).forEach((m) => { const n = things.get(m).names[2]; back.set(m, n); used.add(n); });
+    marks.filter(own).forEach((m) => {
+      const n = things.get(m).names[0];
+      let free = n;
+      for (let i = 2; used.has(free); i++) free = kind === "entries" ? n.slice(0, 13) + "-" + i : n + " " + i;
+      back.set(m, free); used.add(free);
+    });
+  }
+  const ports = new Set(entries.filter((e) => { const z = things.get(e.id).sides[2]; return z && z.port === e.port; }).map((e) => e.port));
+  entries.forEach((e) => { const z = things.get(e.id).sides[2]; if (z && z.port === e.port) return; while (ports.has(e.port)) e.port++; ports.add(e.port); });
+  const say = [...clash].map((m) => { const t = things.get(m); return t && t.kind === "entries" ? (t.sides[0] || t.sides[2]).name || back.get(m) : back.get(m) || m; });
+  serverRefs(cfg, back); entryRefs(cfg, back); sectionRefs(cfg, back);
+  servers.forEach((c) => { c.name = back.get(c.name); }); entries.forEach((e) => { e.id = back.get(e.id); }); sections.forEach((s) => { s.name = back.get(s.name); });
+  const of = (kind) => kept[kind].map((m) => things.get(m));
+  return { cfg, at: { sections: of("sections").map((t) => t.at), servers: of("servers").map((t) => t.at), entries: of("entries").map((t) => t.at) },
+    uids: of("sections").map((t) => (t.saved < 0 ? undefined : "saved:" + t.saved)), clash: say,
+    renamed: new Map(kept.servers.filter((m) => things.get(m).saved >= 0 && back.get(m) !== things.get(m).names[2]).map((m) => [back.get(m), things.get(m).names[2]])) };
+}
+let lostSent = null;  // {cfg, base, json, uids}: what an «Применить» without an answer sent; the router has it — the draft is made on that
+function rebase(draft, base, say = (t) => toast(t, "warn")) {
+  S.cfg = draft;
+  if (base !== S.saved) {
+    let renamed = renamedServers.get(draft);
+    if (lostSent && lostSent.cfg === draft && lostSent.base === base && alike(JSON.parse(lostSent.json), JSON.parse(S.saved))) {
+      retagSent(draft, lostSent); base = lostSent.json; renamed = undefined;
+    }
+    const m = mergeDraft(draft, JSON.parse(base), JSON.parse(S.saved), renamed);
+    const into = (o, v) => { if (!o) return v; Object.keys(o).forEach((k) => delete o[k]); return Object.assign(o, v); };
+    const picked = draft.sections.filter((s) => S.secSel && S.secSel.has(s._uid));
+    for (const k of Object.keys(m.at)) if (draft[k] && m.cfg[k]) { const old = draft[k].splice(0); draft[k].push(...m.cfg[k].map((v, i) => into(old[m.at[k][i]], v))); m.cfg[k] = draft[k]; }
+    if (m.cfg.settings) m.cfg.settings = into(draft.settings, m.cfg.settings);
+    into(draft, m.cfg).sections.forEach((s, i) => tagUid(s, m.uids[i]));
+    renamedServers.set(draft, m.renamed);
+    if (S.secSel) { S.secSel.clear(); picked.forEach((s) => { if (draft.sections.includes(s)) S.secSel.add(s._uid); }); }
+    if (S.notice && S.notice.preflight) S.notice = null;  // its buttons open the sections as they were
+    [...$("toasts").children].forEach((t) => { if (t._cfg && !t._whole) t.remove(); });  // a deleted section's «Вернуть» holds its old number
+    if (m.clash.length) say(T("Изменено и на роутере, и в черновике: ") + m.clash.join(", ") + T(". В черновике остался ваш вариант."));
+  }
+  if (dirty() && !topDrawer() && !changes().length) { S.cfg = JSON.parse(S.saved); tagSections(); }  // down to the colours: nothing is left to apply
+  [...$("toasts").children].forEach((t) => { if (t._whole) t._cfg = S.cfg; });
 }
 const UNDO_KEY = "unikop.lastApply", UNDO_MIN = 15;
 function rememberApply(snapshot) {
@@ -3792,21 +3962,25 @@ function undoButton(snapshot, at, key = "undo-apply") {
 async function applyFailed(e, draft, base, baseRev, sent) {
   S.cfg = draft;
   if (e.status === 409) {  // changed elsewhere: load what is there now, keep this draft on top of it
-    try { await load(); S.cfg = draft; retag(base); } catch (_) { S.cfg = draft; }
-    S.notice = { kind: "warn", title: T("Не применено: конфигурацию изменили в другом месте"),
-      lines: [T("После того как вы начали правки, конфигурацию на роутере сохранили из другой вкладки или по SSH. Ваши правки остались в черновике — откройте «Черновик», проверьте список изменений относительно новой конфигурации и примените снова.")] };
+    let lines = [T("После того как вы начали правки, конфигурацию на роутере сохранили из другой вкладки или по SSH. Ваши правки остались в черновике — откройте «Черновик», проверьте список изменений относительно новой конфигурации и примените снова.")];
+    try {
+      await load(); keepOn({ cfg: draft, base, rev: baseRev }, topDrawer(), (t) => lines.push(t));
+      if (!dirty()) lines = [T("На роутере уже сохранено то же самое: правок в черновике не осталось.")];
+    } catch (_) { Object.assign(S, { cfg: draft, saved: base, revision: baseRev }); }
+    S.notice = { kind: "warn", title: T("Не применено: конфигурацию изменили в другом месте"), lines };
     return;
   }
   if (e.status === 0 || e.status >= 500) {  // the answer was lost: ask the router what runs now
     try {
       const had = await load();
-      if (S.revision !== baseRev && !S.status.config_changed) {  // config.json moved on and is what runs
+      if (S.revision !== baseRev && !S.status.config_changed && alike(JSON.parse(sent.json), JSON.parse(S.saved))) {  // config.json moved on and is what runs (0.8.1: this draft, not another tab's)
         keepSince(had, sent);
         S.notice = { kind: "warn", title: T("Связь прервалась, но конфигурация применена"), lines: [T("Роутер работает с новой конфигурацией. Проверьте «Трафик», что всё идёт как ожидалось.")] };
         return;
       }
-      S.cfg = draft; retag(base);
-    } catch (_) { S.cfg = draft; }
+      Object.assign(S, { saved: base, revision: baseRev });
+    } catch (_) { /* what is here is the one from before */ }
+    S.cfg = draft; lostSent = Object.assign({ cfg: draft, base }, sent);
     S.notice = { kind: "err", title: T("Результат неизвестен: нет ответа от роутера"), lines: [T("Правки остались в черновике. Обновите состояние, прежде чем применять снова.")], reload: true, warnings: [e.message] };
     return;
   }
@@ -3818,7 +3992,7 @@ async function applyFailed(e, draft, base, baseRev, sent) {
   try {
     await load();
     if (pendingOnRouter()) { await runningBack(draft, base); kept = true; }  // an older router left the failed one saved
-    else { S.cfg = draft; retag(base); kept = JSON.stringify(draft) !== S.saved; }
+    else { keepOn({ cfg: draft, base, rev: baseRev }, topDrawer()); kept = dirty(); }
   } catch (_) { S.cfg = draft; }
   const checked = e.stage === "apply";  // the core was tried (and the previous config runs again)
   S.notice = { kind: "err", title: checked ? T("Не применено: работает прежняя конфигурация") : T("Не сохранено: конфигурация не прошла проверку"),
@@ -3830,7 +4004,6 @@ async function applyFailed(e, draft, base, baseRev, sent) {
 async function reloadState() {
   try {
     await loadKeeping();  // 0.7.1: the draft stays, as the banner with this button says
-    if (dirty() && !changes().length && !topDrawer()) { S.cfg = JSON.parse(S.saved); tagSections(); }
     await loadRuntime(); S.notice = null;
   } catch (e) { toast(plainError(e.message).text, "err"); }
   render();
@@ -3976,17 +4149,16 @@ function openConfig(cfg, opened, apply) {
   }
   if (apply) {  // it ran before: no preflight between the owner and the way back
     saveAndApply(true, true).then((ok) => { if (lost) toast(ok ? T("Черновик сброшен. Если вернуть его, в нём будет и то, что вы сейчас отменили.") : T("Черновик сброшен."), "",
-      { label: T("Вернуть правки"), draft: true, run: () => { S.cfg = was; retag(base); render(); } }); });
+      { label: T("Вернуть правки"), draft: true, run: () => { if (!ok) return draftBack(was, base); S.cfg = was; retag(base); render(); } }); });
     return;
   }
   showChanges(true);
   toast(opened, "",
-    { label: T("Отменить"), draft: true, run: () => draftBack(was, base) });
+    { label: T("Отменить"), draft: true, whole: true, run: () => draftBack(was, base) });
 }
 
 function draftBack(was, base) {
-  S.cfg = was;
-  if (S.saved !== base) retag(base);
+  rebase(was, base);
   render();
 }
 function discard() {
@@ -3994,7 +4166,7 @@ function discard() {
   S.cfg = JSON.parse(base); tagSections(); showChanges(false);
   if (S.notice && S.notice.preflight) S.notice = null;
   render();
-  toast(T("Сброшено: ") + plural(n, "правка", "правки", "правок") + ".", "", { label: T("Вернуть"), draft: true, run: () => draftBack(was, base) });
+  toast(T("Сброшено: ") + plural(n, "правка", "правки", "правок") + ".", "", { label: T("Вернуть"), draft: true, whole: true, run: () => draftBack(was, base) });
   focusKey("apply");
 }
 
@@ -4261,7 +4433,7 @@ function routeSummary(s) {
   return (names.length <= 2 ? names.join(", ") : names.slice(0, 2).join(", ") + " +" + (names.length - 2)) + (mode ? " · " + mode.toLowerCase() : "");
 }
 const ACTION_ICON = { connection: "globe", direct: "direct", block: "block" };
-const actionChip = (s, text) => h("span", { class: "chip act" }, icon(ACTION_ICON[s.action] || "direct"), text == null ? routeSummary(s) : text);
+const actionChip = (s, text) => h("span", { class: "chip act" }, icon(ACTION_ICON[s.action] || "direct"), longName(text == null ? routeSummary(s) : text));
 const hasPorts = (s) => !!String(s.ports || "").trim();
 const hasAddresses = (s) => !!((s.lists || []).length || condLines(s.destinations).length || (s.rule_sets || []).length);
 const hasConditions = (s) => !!(s.all_traffic || hasAddresses(s) || hasPorts(s) || (s.all_traffic_devices || []).length);
@@ -4410,9 +4582,7 @@ async function installCore(btn) {
   try {
     const r = await postCore(c.name);
     (r.warnings || []).forEach((w) => toast(w, "warn"));
-    const draft = dirty() ? S.cfg : null, base = S.saved;
-    await load();
-    if (draft) { S.cfg = draft; retag(base); }
+    await loadKeeping();
     await loadRuntime();
     if (S.notice && S.notice.core) S.notice = null;
     toast(T("Ядро установлено"), "ok");
@@ -4645,7 +4815,8 @@ function renderTop() {
 function noticeBanner() {
   const n = S.notice;
   if (!n || (S.offline && n.kind === "ok")) return null;  // not «служба работает» over a router that does not answer
-  const close = h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: () => { S.notice = null; render(); } }, icon("close"));
+  const leave = (run) => (e) => { e.currentTarget.blur(); S.notice = null; run(); focusTitle(); };
+  const close = h("button", { class: "btn small ghost icon-only", type: "button", "aria-label": T("Скрыть сообщение"), onclick: leave(render) }, icon("close"));
   const sec = n.section && S.cfg.sections.find((s) => s.name === n.section);
   const open = (s, step, err) => () => { if (S.page !== "sections") go("sections"); editSection(s, null, undefined, step, { err }); };
   const btn = (label, onclick, cls) => h("button", { class: "btn small" + (cls ? " " + cls : ""), type: "button", onclick }, label);
@@ -4657,8 +4828,8 @@ function noticeBanner() {
   }
   if (n.draft) {
     body = [h("div", {}, T("Правки из прошлого раза не применены: ") + plural(n.draft.count, "изменение", "изменения", "изменений") + T(". Они хранятся только в этом браузере.")),
-      h("div", { class: "toolbar" }, btn(T("Восстановить"), () => restoreDraft(n.draft.data), "primary"),
-        btn(T("Удалить черновик"), () => { dropDraft(); S.notice = null; render(); }))];
+      h("div", { class: "toolbar" }, btn(T("Восстановить"), leave(() => restoreDraft(n.draft.data)), "primary"),
+        btn(T("Удалить черновик"), leave(() => { dropDraft(); render(); })))];
   } else if (n.pending) {
     body = [h("div", {}, T("На роутере сохранена конфигурация, которая не запущена: правка по SSH или неудачное применение. Работает прежняя.")),
       h("div", { class: "toolbar" }, btn(T("Применить"), () => { S.notice = null; saveAndApply(); }, "primary"),
@@ -4668,10 +4839,10 @@ function noticeBanner() {
         }))];
   } else if (n.core) {
     body = [h("div", {}, T("Без файла ядра служба не перезапустится. Установите его — правки останутся в черновике, затем нажмите «Применить».")),
-      h("div", { class: "toolbar" }, installCoreButton("primary"), btn(T("Отмена"), () => { S.notice = null; render(); }))];
+      h("div", { class: "toolbar" }, installCoreButton("primary"), btn(T("Отмена"), leave(render)))];
   } else if (n.preflight) {
     body = [h("ul", { class: "pre" }, n.preflight.map((p) => h("li", {}, h("b", {}, p.section.name), ": ", p.text, " ",
-        p.fix ? btn(p.fix.label, () => { p.fix.run(); S.notice = null; render(); }) : btn(T("Открыть"), open(p.section, p.tab))))),
+        p.fix ? btn(p.fix.label, leave(() => { p.fix.run(); render(); })) : btn(T("Открыть"), open(p.section, p.tab))))),
       h("div", { class: "toolbar" }, btn(T("Вернуться к правке"), () => { S.notice = null; render(); focusKey("changes"); }, "primary"), btn(T("Применить"), () => saveAndApply(true)))];
   } else {
     body = [n.probe ? probeLead(n) : null,
@@ -4735,19 +4906,19 @@ async function setStatus(st, was = S.status) {
   S.status = st;
   await acTurn((was && was.apply_check) || null, st.apply_check);
 }
-let heldFor = null;  // {cfg, base}
-async function loadKeeping() {
-  const { cfg, base } = await load(), edited = JSON.stringify(cfg) !== base;
-  if (!edited && !topDrawer()) return;
-  S.cfg = cfg; retag(base);
-  heldFor = edited ? null : { cfg, base };
+async function loadKeeping() { const had = await load(); keepOn(had, topDrawer() || sending); }
+let sending = false, heldFor = null;  // {saved, rev}: the router's newer one, waiting for that; clean: the draft untouched since, if known
+function keepOn({ cfg, base, rev }, wait, say) {
+  if (wait && base !== S.saved) { heldFor = { saved: S.saved, rev: S.revision }; Object.assign(S, { cfg, saved: base, revision: rev }); }
+  else rebase(cfg, base, say);
 }
 function dropHeld() {
-  if (!heldFor || topDrawer()) return;
-  const mine = S.cfg === heldFor.cfg && JSON.stringify(S.cfg) === heldFor.base;
+  if (!heldFor || topDrawer() || sending) return;
+  const { saved, rev, clean } = heldFor, cfg = S.cfg, base = S.saved;
   heldFor = null;
-  if (!mine) return;
-  S.cfg = JSON.parse(S.saved); tagSections(); render();
+  Object.assign(S, { saved, revision: rev });
+  if (JSON.stringify(cfg) === clean) { S.cfg = JSON.parse(saved); tagSections(); } else rebase(cfg, base);
+  render();
 }
 async function acAction(what) {
   S.acBusy = what; render();
@@ -4908,6 +5079,7 @@ function go(page, replace, also) {
   if (!S.connlog && !["monitor", "overview", "servers"].includes(page) && S.status && S.status.service === "active") loadConnlog().then(renderNav);
   if (page === "logs") { S.logs.ask = false; monitorTimer = logsPoll(); ready.push(loadLogs().then(() => S.page === "logs" && render())); }
   if (page === "servers" && S.status && S.status.service === "active") ready.push(Promise.all([loadRuntime(), loadConnlog()]).then(() => S.page === "servers" && !topDrawer() && render()));
+  if (page === "entries" && S.status && S.status.service === "active" && !S.status.tunnels_known) ready.push(loadRuntime().then(() => S.page === "entries" && calmPage() && render()));
   if (page === "setup") {
     S.setupStep = null; S.setupPicked = false; monitorTimer = setupPoll();
     ready.push(loadRuntime().then(() => { if (S.page !== "setup") return; if (!S.setupPicked) S.setupStep = null; render(); }));
@@ -5072,7 +5244,7 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
   const foot = h("footer", { class: draft ? "has-hint" : null },
     draft ? h("p", { class: "drawer-hint muted small" }, T("«Готово» сохранит правку в черновик, заработает она после «Применить».")) : null,
     h("div", { class: "toolbar" },
-      onDelete ? side("danger", "trash", T("Удалить"), () => { onDelete(); closeDrawer(); if (level === 1) render(); }) : null,
+      onDelete ? side("danger", "trash", T("Удалить"), () => { onDelete(); closeDrawer(); if (level === 1) render(); setTimeout(focusTitle); }) : null,
       onDuplicate ? side("", "copy", T("Дублировать"), onDuplicate) : null),
     h("div", { class: "toolbar end" }, readOnly ? h("button", { class: "btn", type: "button", onclick: save }, T("Закрыть")) : [
       h("button", { class: "btn", type: "button", onclick: () => cancelDrawer(el) }, T("Отмена")),
@@ -5330,7 +5502,7 @@ function orderButtons(list, i, after, name) {
   }
   return h("span", { class: "order", onclick: (e) => e.stopPropagation() }, up, down);
 }
-const rowLink = (text, onclick, key, onkeydown) => h("button", { type: "button", class: "row-link", "data-focus-key": key, onkeydown, onclick: (e) => { e.stopPropagation(); onclick(); } }, text);
+const rowLink = (text, onclick, key, onkeydown) => h("button", { type: "button", class: "row-link", "data-focus-key": key, onkeydown, onclick: (e) => { e.stopPropagation(); onclick(); } }, longName(text));
 function secret(o, k, placeholder, key, after) {
   const inp = h("input", { type: "password", value: o[k] || "", placeholder, autocomplete: "off", spellcheck: "false", "data-field": key, oninput: (e) => { o[k] = e.target.value; if (after) after(e); } });
   return h("div", { class: "secret" }, inp, h("button", { class: "btn small", type: "button", "aria-pressed": "false", onclick: (e) => {
@@ -5414,8 +5586,8 @@ function picker(title, intro, items, chosen, onPick) {
     onSave: () => onPick(picked()),
   });
 }
-function devicesField(o, k, label, hint, key) {
-  const ta = bList(o, k, { class: "ta-3", placeholder: T("напр. 192.168.0.20 # Apple TV") + "\n192.168.10.0/24", "data-field": key });
+function devicesField(o, k, label, hint, key, changed = () => {}) {
+  const ta = bList(o, k, { class: "ta-3", oninput: (e) => { o[k] = textLines(e.target.value); changed(); }, placeholder: T("напр. 192.168.0.20 # Apple TV") + "\n192.168.10.0/24", "data-field": key });
   const pick = async (ev) => {
     const btn = ev.currentTarget;
     let clients;
@@ -5428,7 +5600,7 @@ function devicesField(o, k, label, hint, key) {
       chosen, (ips) => {
         const keep = (o[k] || []).filter((v) => !clients.some((c) => c.ip === v.split("#")[0].trim()));
         o[k] = [...keep, ...ips.map((ip) => ip + " # " + clients.find((x) => x.ip === ip).name)];
-        ta.value = o[k].join("\n");
+        ta.value = o[k].join("\n"); changed();
       });
   };
   return field(label, h("div", { class: "dev-list" }, ta, h("button", { class: "btn small mt-6", type: "button", onclick: pick }, T("Выбрать из клиентов UniFi"))), hint);
@@ -5531,7 +5703,10 @@ function shotSet(on) {
     for (const [el, kids] of shot.els) if (el.isConnected) el.replaceChildren(...kids);
     shot.nodes.clear(); shot.els.clear();
   }
-  if (typeof renderTop === "function" && S.cfg) renderTop();
+  if (typeof renderTop !== "function" || !S.cfg) return;
+  const act = document.activeElement, had = act && act.dataset.focusKey === "shot";
+  renderTop();
+  if (had) focusKey("shot");
 }
 const shotToggle = () => { shotSet(!shot.on); announce(shot.on ? T("Режим скриншота: адреса, сайты и устройства скрыты. Выключить — Alt+Shift+S.") : T("Режим скриншота выключен.")); };
 function shotButton() {
@@ -5584,7 +5759,7 @@ VIEWS.overview = () => {
   if (st.service === "active" || ((S.history && S.history.events) || []).length) out.push(eventsCard());
   const entries = h("table", { class: "fit" }, h("thead", {}, h("tr", {}, h("th", {}, T("Точка входа")), h("th", {}, T("VPN Client в UniFi")), h("th", { class: "hide-sm" }, T("Адрес")), h("th", { class: "num" }, h("span", { class: "visually-hidden" }, T("Действия"))))),
     h("tbody", {}, st.entries.map((e) => h("tr", {},
-      h("td", {}, h("div", { class: "cell-main" }, rowIco("vpn", tunnelOf(e.id).state === "up" ? "blue" : ""), h("div", { class: "cell-text" }, h("div", {}, e.name || e.id), h("div", { class: "muted mono small" }, e.id)))),
+      h("td", {}, h("div", { class: "cell-main" }, rowIco("vpn", tunnelOf(e.id).state === "up" ? "blue" : ""), h("div", { class: "cell-text" }, h("div", {}, longName(e.name || e.id)), h("div", { class: "muted mono small" }, e.id)))),
       h("td", { class: "tunnel" }, tunnelCell(e.id)),
       h("td", { class: "mono hide-sm" }, "127.0.0.1:" + e.port),
       h("td", { class: "actions" }, h("a", { class: "btn small", href: "api/entries/" + encodeURIComponent(e.id) + "/conf", download: "unikop-" + e.id + ".conf", title: T("Скачать .conf"), "aria-label": T("Скачать .conf") + ": " + (e.name || e.id) },
@@ -5846,11 +6021,11 @@ function groupsRuntimeCard() {
     const nd = memberDelay(now);
     const pick = g.type === "selector"
       ? select(g.now, g.members.map((m) => ({ v: m.tag, t: memberLabel(g, m.tag) + (m.delay ? " · " + m.delay + T(" мс") : "") })), { "aria-label": T("Сервер секции") + " " + g.section, onchange: (e) => selectMember(g, e.target.value) })
-      : h("span", { class: "grp-now" }, memberLabel(g, g.now || ""));
+      : h("span", { class: "grp-now" }, longName(memberLabel(g, g.now || "")));
     const gridId = "srv-grid-" + i;
     return h("div", { class: "grp" + (open ? " open" : "") },
       h("div", { class: "grp-row" },
-        h("span", { class: "grp-name" }, g.section, " ", h("span", { class: "chip" }, T(MODES[g.type]))),
+        h("span", { class: "grp-name" }, longName(g.section), " ", h("span", { class: "chip" }, T(MODES[g.type]))),
         h("span", { class: "grp-pick" }, h("span", { class: "grp-lbl muted", "aria-hidden": "true" }, T("Сейчас:")), pick),
         h("span", { class: "num grp-delay" }, now.tag ? delayBadge(nd.d, nd.failed) : "—"),
         h("span", { class: "hide-sm" }, sparkMisses(sparkline(S.history && S.history.series ? S.history.series[g.tag] : null))),
@@ -5875,11 +6050,11 @@ function eventsCard() {
     if (g && g.now && g.now !== e.to) now.push({ group: e.group, to: g.now });
   }
   const row = (e, cur) => h("tr", { class: cur ? "ev-now" : null },
-    h("td", { class: "muted" }, cur ? T("сейчас") : fmtTime(e.ts)), h("td", {}, tagSection(e.group) || tagLabel(e.group)),
-    h("td", { class: "ev-switch" }, cur ? null : [tagLabel(e.from), h("span", { class: "muted" }, " → ")], tagLabel(e.to),
+    h("td", { class: "muted" }, cur ? T("сейчас") : fmtTime(e.ts)), h("td", {}, longName(tagSection(e.group) || tagLabel(e.group))),
+    h("td", { class: "ev-switch" }, cur ? null : [longName(tagLabel(e.from)), h("span", { class: "muted" }, " → ")], longName(tagLabel(e.to)),
       !cur && e.reason ? h("div", { class: "muted show-sm" }, e.reason) : null),
     h("td", { class: "muted hide-sm" }, cur ? T("текущий выбор") : e.reason));
-  const body = ev.length ? h("table", { class: "fit" }, h("thead", {}, h("tr", {}, h("th", {}, T("Когда")), h("th", {}, T("Секция")), h("th", {}, T("Переключение")), h("th", { class: "hide-sm" }, T("Причина")))),
+  const body = ev.length ? h("table", { class: "fit events" }, h("thead", {}, h("tr", {}, h("th", {}, T("Когда")), h("th", {}, T("Секция")), h("th", {}, T("Переключение")), h("th", { class: "hide-sm" }, T("Причина")))),
     h("tbody", {}, now.map((e) => row(e, true)), ev.slice(0, 20).map((e) => row(e, false))))
     : h("div", { class: "empty" }, T("Переключений пока нет. История пишется раз в минуту, пока работает панель."));
   return card(T("Переключения серверов"), null, null, h("div", { class: "table-wrap" }, body));
@@ -6161,7 +6336,7 @@ function editSection(orig, preset, at, step, { onCancel, focus, err } = {}) {
   let bodyEl, initial;
   const sig = () => JSON.stringify(isNew ? w : settle(clone(w), orig));
   st.fresh = () => st.isNew && (initial === undefined || sig() === initial);
-  st.setStep = (k, focus) => { st.open = k; paint(); if (focus) focusKey("step:" + k); };
+  st.setStep = (k) => { st.open = k; paint(); };
   st.onRename = (names, inFilters) => {
     const fix = (o) => renameServerRefs(o, names, inFilters);
     fix(w);
@@ -6178,10 +6353,10 @@ function editSection(orig, preset, at, step, { onCancel, focus, err } = {}) {
   const paint = () => { recheck(); fill(bodyEl, ...sectionBody(w, st, paint)); };
   st.refresh = () => {
     const el = bodyEl.querySelector(".sentence"); if (el) el.replaceWith(sectionSentence(w, st));
-    const was = st.errs;
+    const fold = bodyEl.querySelector(".limits"); if (fold) fold.textContent = limitsText(w) || T("не заданы — для всех");
     recheck();
     STEPS.filter(([k]) => k !== "place" || st.others.length).forEach(([k], n) => {
-      const head = was[k] !== st.errs[k] && bodyEl.querySelector("#step-h-" + k);
+      const head = bodyEl.querySelector("#step-h-" + k);
       if (!head) return;
       head.parentNode.classList.toggle("err", !!st.errs[k]);
       head.querySelector(".step-n").textContent = st.errs[k] ? "!" : n + 1;
@@ -6357,6 +6532,15 @@ function stepSummary(w, st, k) {
   const pos = Math.min(st.place(), st.others.length);
   return (pos + 1) + (pos === 0 ? T(" — первой") : " — " + T("после ") + q(st.others[pos - 1].name));
 }
+function limitsText(w) {
+  const set = [];
+  if (w.schedule) set.push(schedText(w.schedule));
+  if (String(w.ports || "").trim()) set.push(T("порты ") + w.ports);
+  if ((w.devices || []).length) set.push(plural(w.devices.length, "устройство", "устройства", "устройств"));
+  if ((w.all_traffic_devices || []).length) set.push(T("весь трафик ") + plural(w.all_traffic_devices.length, "устройства", "устройств", "устройств"));
+  if ((w.entries || []).length || w.all_traffic) set.push(T("точки входа"));
+  return set.join(" · ");
+}
 function conditionCount(w) {
   return (w.all_traffic ? 1 : 0) + (w.lists || []).length + condLines(w.destinations).length + (w.rule_sets || []).length +
     (String(w.ports || "").trim() ? 1 : 0) + (w.devices || []).length + (w.all_traffic_devices || []).length;
@@ -6369,7 +6553,7 @@ function sectionBody(w, st, paint) {
       k === "cond" ? condStep(w, st, paint) : k === "route" ? routeStep(w, st, paint) : placeStep(w, st, paint));
     return h("section", { class: "step" + (open ? " open" : "") + (err ? " err" : "") },
       h("button", { type: "button", class: "step-h", id: "step-h-" + k, "data-focus-key": "step:" + k, "aria-expanded": String(open), "aria-controls": open ? "step-" + k : null,
-        onclick: () => st.setStep(open ? null : k, true) },
+        onclick: () => { st.setStep(open ? null : k); focusKey("step:" + k); } },
         h("span", { class: "step-n", "aria-hidden": "true" }, err ? "!" : n + 1),
         h("span", { class: "step-t" }, h("b", {}, T(title)), h("span", {}, err || stepSummary(w, st, k))),
         h("span", { class: "step-act", "aria-hidden": "true" }, open ? T("Свернуть") : T("Изменить"))),
@@ -6651,28 +6835,22 @@ function condStep(w, st, paint) {
     h("button", { class: "btn small", type: "button", onclick: () => { w.rule_sets.push({ url: "", with_ips: false }); paint(); focusKey("rs:" + (w.rule_sets.length - 1)); } }, T("+ Набор"))),
     w.rule_sets.length ? null : T("Свои списки: sing-box .srs или .json, или текст — по домену или подсети на строку.")));
 
-  const set = [];
-  if (w.schedule) set.push(schedText(w.schedule));  // the first one: kept up below
-  if (String(w.ports || "").trim()) set.push(T("порты ") + w.ports);
-  if ((w.devices || []).length) set.push(plural(w.devices.length, "устройство", "устройства", "устройств"));
-  if ((w.all_traffic_devices || []).length) set.push(T("весь трафик ") + plural(w.all_traffic_devices.length, "устройства", "устройств", "устройств"));
-  if ((w.entries || []).length || w.all_traffic) set.push(T("точки входа"));
-  const setText = h("span", {}, set.length ? set.join(" · ") : T("не заданы — для всех"));
+  const limits = limitsText(w);
   const showEntries = S.cfg.entries.length > 1 || w.all_traffic || (w.entries || []).length;
   const inner = [
-    field(T("Порты"), bText(w, "ports", { placeholder: "443, 50000-65535", "data-field": "ports", inputmode: "numeric", oninput: (e) => { w.ports = e.target.value; st.refresh(); } }), T("Пусто — любые. На «Весь трафик» не действуют.")),
+    field(T("Порты"), bText(w, "ports", { placeholder: "443, 50000-65535", "data-field": "ports", oninput: (e) => { w.ports = e.target.value; st.refresh(); } }), T("Пусто — любые. На «Весь трафик» не действуют.")),
     srcipNote(paint, w),
-    devicesField(w, "devices", T("Только для устройств"), T("Условия выше действуют только для этих устройств."), "devices"),
-    devicesField(w, "all_traffic_devices", T("Весь трафик устройств"), T("Всё от этих устройств идёт по действию секции, без других условий."), "all-devices"),
-    scheduleField(w, paint, () => { set[0] = schedText(w.schedule); setText.textContent = set.join(" · "); st.refresh(); }),
+    devicesField(w, "devices", T("Только для устройств"), T("Условия выше действуют только для этих устройств."), "devices", st.refresh),
+    devicesField(w, "all_traffic_devices", T("Весь трафик устройств"), T("Всё от этих устройств идёт по действию секции, без других условий."), "all-devices", st.refresh),
+    scheduleField(w, paint, st.refresh),
   ];
   if (showEntries) {
     const box = h("div", { class: "checks mb-10" }, S.cfg.entries.map((e) => h("label", {},
-      h("input", { type: "checkbox", checked: (w.entries || []).includes(e.id), onchange: (ev) => { w.entries = (w.entries || []).filter((x) => x !== e.id); if (ev.target.checked) w.entries.push(e.id); } }), e.name || e.id)));
+      h("input", { type: "checkbox", checked: (w.entries || []).includes(e.id), onchange: (ev) => { w.entries = (w.entries || []).filter((x) => x !== e.id); if (ev.target.checked) w.entries.push(e.id); st.refresh(); } }), e.name || e.id)));
     inner.push(field(T("Только для точек входа"), box, T("Точка входа — VPN Client в UniFi. Пусто — для всех.")), bCheck(w, "all_traffic", T("Весь трафик этих точек входа (без условий)"), paint));
   }
-  out.push(h("details", { class: "fold", open: st.foldMore || (st.foldMore === null && set.length) ? true : null, ontoggle: (e) => { st.foldMore = e.target.open; } },
-    h("summary", {}, showEntries ? T("Уточнить: порты, устройства, точки входа, расписание") : T("Уточнить: порты, устройства, расписание"), setText),
+  out.push(h("details", { class: "fold", open: st.foldMore || (st.foldMore === null && limits) ? true : null, ontoggle: (e) => { st.foldMore = e.target.open; } },
+    h("summary", {}, showEntries ? T("Уточнить: порты, устройства, точки входа, расписание") : T("Уточнить: порты, устройства, расписание"), h("span", { class: "limits" }, limits || T("не заданы — для всех"))),
     h("div", { class: "in" }, inner)));
   return out;
 }
@@ -6738,7 +6916,7 @@ function tunnelCell(id) {
     case "unknown": {
       const n = entryConns().filter((c) => String(c.inbound || "").split("/").pop() === "in-" + id).length;  // "wireguard/in-main"
       return n ? [h("span", { class: "dot ok", "aria-hidden": "true" }), T("Работает"), h("div", { class: "muted small" }, T("идёт трафик: ") + plural(n, "соединение", "соединения", "соединений"))]
-        : [h("span", { class: "dot", "aria-hidden": "true" }), T("Трафика пока нет"), h("div", { class: "muted small" }, T("подключение видно по трафику устройств"))];
+        : [h("span", { class: "dot", "aria-hidden": "true" }), serviceUp() && (!S.runtime || S.runtime.error) ? T("Нет данных") : T("Трафика пока нет"), h("div", { class: "muted small" }, T("подключение видно по трафику устройств"))];
     }
     default: return h("span", { class: "muted", title: T("Точка входа ещё не применена: её файл и состояние появятся после «Применить».") }, T("после «Применить»"));
   }
@@ -7416,10 +7594,11 @@ const LOG_LEVELS = [["error", "Ошибки"], ["warning", "Предупрежд
 const LOG_LEVEL_WORD = { error: "Ошибка", warning: "Предупреждение" };
 if (!S.logs) S.logs = { data: null, source: "", level: "info", q: "", paused: false, ask: false, busy: false };
 
-let logsSeq = 0, logsPending = 0;
+let logsSeq = 0, logsPending = 0, logsFindTimer = 0;
+const logsFind = () => (/^\d+\.\d+\.[\d.:]*$/.exec(S.logs.q.trim()) || [""])[0];
 async function loadLogs() {
-  const L = S.logs, seq = ++logsSeq;
-  const qs = "level=" + L.level + "&lines=500" + (L.source ? "&source=" + L.source : "");
+  const L = S.logs, seq = ++logsSeq, find = L.find = logsFind();
+  const qs = "level=" + L.level + "&lines=500" + (L.source ? "&source=" + L.source : "") + (find ? "&find=" + find : "");
   let data;
   logsPending++;
   try { data = await api("logs?" + qs); } catch (e) { data = { error: e.message, entries: [] }; }
@@ -7435,7 +7614,7 @@ function logsPoll() {
     const was = logsKey(S.logs.data);
     loadLogs().then(() => {
       if (S.page !== "logs") return;
-      if (logsKey(S.logs.data) === was) { const n = $("logs-count"); if (n) n.textContent = logCount(); return; }
+      if (logsKey(S.logs.data) === was) { const n = $("logs-count"); if (n) n.textContent = logCount(); paintLogPeers(); return; }
       paintLogs();
     }).finally(() => { inFlight = false; });
   }, 5000);
@@ -7475,6 +7654,17 @@ function logItems(rows, kept) {
     return li;
   });
 }
+function logPeers() {
+  const p = S.logs.data && !S.logs.data.error && S.logs.data.peers;
+  if (!p) return "";
+  const many = p.more && LANG !== "en" ? plural(p.lines, "строки", "строк", "строк") : plural(p.lines, "строка", "строки", "строк");
+  return T("Попытки торрентов, на которые никто не ответил, здесь не показаны: ") + (p.more ? T("не меньше ") : "") + many + T(", с ") + logTime(p.since)
+    + T(". Их видно при поиске по адресу и на уровне «Всё и отладка».");
+}
+function paintLogPeers() {
+  const el = $("logs-peers");
+  if (el) { el.textContent = logPeers(); el.hidden = !el.textContent; }
+}
 function logLines() {
   const L = S.logs, d = L.data;
   if (!d) return [h("div", { class: "loading" }, T("Загрузка…"))];
@@ -7509,6 +7699,7 @@ function paintLogs() {
   if (S.logs.stale) body.setAttribute("aria-busy", "true"); else body.removeAttribute("aria-busy");
   const n = $("logs-count");
   if (n) n.textContent = logCount();
+  paintLogPeers();
   const mark = seenAt.find(([li]) => li.isConnected);
   if (!mark) { if (inBox && !reading) body.scrollTop = 0; return; }
   const moved = mark[0].getBoundingClientRect().top - mark[1];
@@ -7524,7 +7715,7 @@ function logCount() {
 function downloadLogs() {
   const d = S.logs.data;
   if (!d || !d.entries) return;
-  const text = d.entries.map((e) => new Date(e.ts * 1000).toISOString() + " " + e.source + " " + e.level + " " + e.text).join("\n") + "\n";
+  const text = (logPeers() ? logPeers() + "\n" : "") + d.entries.map((e) => new Date(e.ts * 1000).toISOString() + " " + e.source + " " + e.level + " " + e.text).join("\n") + "\n";
   const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: "unikop-" + (S.version || "") + "-logs.txt" });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -7550,7 +7741,10 @@ VIEWS.logs = () => {
   const levelSel = select(L.level, LOG_LEVELS.map(([v, t]) => ({ v, t: T(t) })), { id: "log-level", "data-focus-key": "log-level", onchange: (e) => { L.level = e.target.value; reload(); focusKey("log-level"); } });
   const level = h("span", { class: "log-level" }, h("label", { for: "log-level", class: "muted" }, T("Уровень:")), levelSel);
   const search = h("input", { type: "search", value: L.q, placeholder: T("Поиск по тексту"), "aria-label": T("Поиск по тексту"), "data-focus-key": "log-q",
-    oninput: (e) => { L.q = e.target.value; paintLogs(); } });
+    oninput: (e) => {
+      L.q = e.target.value; paintLogs(); clearTimeout(logsFindTimer);
+      if (logsFind() !== (L.find || "") && L.data && (L.find || L.data.peers)) logsFindTimer = setTimeout(() => loadLogs().then(() => S.page === "logs" && paintLogs()), 400);
+    } });
   const tools = h("div", { class: "toolbar wrap log-acts" },
     h("button", { class: "btn", type: "button", "data-focus-key": "log-pause", onclick: () => { L.paused = !L.paused; if (!L.paused) loadLogs().then(paintLogs); render(); } }, L.paused ? T("Продолжить") : T("Пауза")),
     L.paused ? h("button", { class: "btn", type: "button", onclick: reload }, icon("restart"), T("Обновить")) : null,
@@ -7574,6 +7768,7 @@ VIEWS.logs = () => {
   return [
     card(T("Логи служб"), h("span", { id: "logs-count" }, logCount()), null, h("div", { class: "card-body" },
       h("div", { class: "log-tools" }, src, srcSel, level, search), tools, ask, quiet,
+      h("p", { id: "logs-peers", class: "hint muted", hidden: !logPeers() }, logPeers()),
       h("div", { id: "logs-body", class: "logs-body" + (L.stale ? " stale" : ""), "aria-busy": L.stale ? "true" : null, "aria-live": "off", tabindex: "0", role: "region", "aria-label": T("Записи логов") }, logLines()))),
     h("p", { class: "muted fine" }, T("Ошибки соединений по устройствам — на странице"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => go("monitor/conns?state=error") }, T("Трафик")), ". ",
       T("Для отчёта об ошибке — диагностический архив в карточке"), " ", h("button", { class: "btn link-btn", type: "button", onclick: () => { go("settings/system"); focusSoon("diag"); } }, T("Сообщить об ошибке")), ".")];
@@ -8537,6 +8732,7 @@ VIEWS.servers = () => {
       h("span", { class: "dot warn", "aria-hidden": "true" }), plural(errs.length, "ошибка", "ошибки", "ошибок") + T(" за 15 мин")));
   };
   let recentAll = null;
+  const usedIn = (users) => users.map((x, i) => [i ? ", " : null, longName(x.name)]);
   const body = h("table", { class: "fit servers" }, h("thead", {}, h("tr", {}, h("th", {}, T("Сервер")), h("th", {}, T("Состояние")), h("th", { class: "hide-sm c-fmt" }, T("Формат")), h("th", { class: "hide-sm" }, T("Где используется")))),
     h("tbody", {}, list.map((c, i) => {
       const users = serverUsers(c.name), r = Object.assign({}, c, { shared: true });
@@ -8545,10 +8741,10 @@ VIEWS.servers = () => {
         h("td", {}, h("div", { class: "cell-main" }, rowIco("server", users.length ? "blue" : ""), h("div", { class: "cell-text" },
           rowLink(c.name, () => editSharedServer(c, render), "server:" + i),
           h("div", { class: "muted small conn-addr" }, T(CONN_TYPES[c.type]) + " · " + sum),
-          h("div", { class: "muted small show-sm" }, users.length ? T("в секциях: ") + users.map((x) => x.name).join(", ") : T("ни в одной секции"))))),
+          h("div", { class: "muted small show-sm" }, users.length ? [T("в секциях: "), usedIn(users)] : T("ни в одной секции"))))),
         h("td", { class: "srv-state-cell" }, state(c, users, i)),
         h("td", { class: "hide-sm c-fmt" }, h("div", { class: "conn-meta" }, connFormats(null, r).map((f) => h("span", { class: "chip fmt" }, f)))),
-        h("td", { class: "hide-sm" }, users.length ? users.map((x) => x.name).join(", ") : h("span", { class: "muted" }, T("ни в одной секции"))));
+        h("td", { class: "hide-sm" }, users.length ? usedIn(users) : h("span", { class: "muted" }, T("ни в одной секции"))));
     })));
   const unused = list.filter((c) => !serverUsers(c.name).length);
   const filter = (q) => { q = q.trim().toLowerCase(); body.querySelectorAll("tbody tr").forEach((tr) => { tr.hidden = !!q && !tr.dataset.q.includes(q); }); };
@@ -8959,8 +9155,8 @@ function uiCard() {
           if (!hold(e.currentTarget)) return;
           try { await api("ui", { method: "POST", body: { enable: !on } }); toast(on ? T("Встраивание убрано") : T("Встроено. Откройте ссылку «Сбросить кеш», чтобы увидеть карточку."), "ok"); }
           catch (er) { toast(plainError(er.message).text, "err"); }
-          S.uiEmbed = null; loadUi(true);  // asked again: what the router did, not what was asked of it
-          render();
+          await loadUi(true);
+          if (S.uiEmbed && S.uiEmbed.error) focusKey("ui-retry");
         } }, on ? T("Убрать из интерфейса UniFi") : T("Встроить в интерфейс UniFi")),
         on ? h("a", { class: "btn", href: "refresh", target: "_top" }, T("Сбросить кеш и открыть")) : null));
   }
@@ -9769,7 +9965,7 @@ function devicesTable(devs) {
         T("Неактивные"), h("span", { class: "muted" }, " · " + T("без трафика больше ") + Math.round(((S.clients && S.clients.active_seconds) || 600) / 60) + T(" мин")))) : null,
       h("tr", { class: "clickable" + (d.active ? "" : " idle"), "data-row": d.ip, onclick: (e) => { if (!e.target.closest("button")) deviceDrawer(d.ip); } },
       h("td", {}, h("div", { class: "cell-main" }, rowIco(deviceIcon(d.name)), h("div", { class: "cell-text" },
-        h("button", { type: "button", class: "row-link", "data-focus-key": "dev:" + d.ip, onclick: () => deviceDrawer(d.ip) }, d.name || d.ip),
+        h("button", { type: "button", class: "row-link", "data-focus-key": "dev:" + d.ip, onclick: () => deviceDrawer(d.ip) }, longName(d.name || d.ip)),
         d.name ? h("div", { class: "dev-ip mono" }, d.ip) : null, errBadge(d.ip),
         d.active ? null : h("div", { class: "idle-since muted" }, d.lastAt ? T("последний трафик ") + fmtAgo(d.lastAt) : T("нет трафика")),
         h("div", { class: "show-sm" }, segBar(d.cats))))),
@@ -9988,7 +10184,8 @@ function devButton(ip, focusable) {
   return h("button", { type: "button", class: "link-btn dev", tabindex: focusable ? null : "-1", title: T("Карточка устройства"), onclick: (e) => { e.stopPropagation(); deviceDrawer(ip); } },
     name ? [h("span", {}, name), h("span", { class: "dev-ip mono" }, ip)] : h("span", { class: "mono" }, ip));
 }
-const breakable = (name) => h("span", { class: "brk", "data-shot": String(name) }, String(name).split(/(?<=[.\-:])/).flatMap((part, i) => (i ? [h("wbr"), part] : [part])));
+const breakable = (name, cls = "brk") => h("span", { class: cls, "data-shot": String(name) }, String(name).split(/(?<=[.\-:_])/).flatMap((part, i) => (i ? [h("wbr"), part] : [part])));
+const longName = (name) => (/[^\s-]{16,}/.test(name) ? breakable(name, "long-name") : name);
 function destCell(c) {
   const addr = c.ip && c.ip !== c.host ? c.ip : "";
   const where = addr ? (c.port && addr.includes(":") ? "[" + addr + "]" : addr) + (c.port ? ":" + c.port : "") : c.port ? T("порт ") + c.port : "";

@@ -254,7 +254,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def h_get_state(self, rest):
         # 0.7.1: a config.json with a typo was shown as an empty one, and saving over it lost every section:
         # the panel now gets what runs, and why the file is not what it sees.
-        broken = None
+        broken, revision = None, core.config_revision()  # 0.8.1: before the file: saved in between, a draft of the old one passed for one of the new
         try:
             cfg = core.load_config()
         except UnikopError as exc:
@@ -271,7 +271,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         sources = {k: dict(v, note=tr(v["note"])) for k, v in catalog.SOURCES.items()}
         # applied: what runs now, so the panel can tell saved-but-not-running edits from the running config.
         from .update import build_info
-        self.send(200, {"version": __version__, "build": build_info(), "config": cfg, "revision": core.config_revision(),
+        self.send(200, {"version": __version__, "build": build_info(), "config": cfg, "revision": revision,
                         "config_error": broken, "applied": core.applied_config(),
                         "status": self._status(), "lists": lists, "list_sources": sources,
                         "core": {"current": core.current_core(), "available": cores, "busy": _core_job.locked(),

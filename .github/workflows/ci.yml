@@ -90,11 +90,11 @@ jobs:
       matrix:
         include:
           - part: 1
-            suites: smoke ux v047 v048 v050 v052 v056 v057 v081_path v081_gen
+            suites: smoke ux v047 v048 v050 v052 v056 v057 v081_path v081_gen v081_logs
           - part: 2
-            suites: v059 v0510 v0511 v060 v070 a11y layout logic v081_hist
+            suites: v059 v0510 v0511 v060 v070 a11y layout logic v081_hist v081_ui
           - part: 3
-            suites: v071_api v071_core v071_health v071_links v071_panela v071_panelb v071_telegram v080 v081_panel
+            suites: v071_api v071_core v071_health v071_links v071_panela v071_panelb v071_telegram v080 v081_panel v081_draft
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
