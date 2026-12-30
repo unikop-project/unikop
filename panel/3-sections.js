@@ -1037,7 +1037,7 @@ function routeStep(w, st, paint) {
         c.type === "missing" ? null : h("button", { class: "btn small", type: "button", "aria-label": T("Изменить") + ": " + c.name, "data-focus-key": "conn:" + i, onclick: () => editSharedServer(sharedServer(ref.name), paint, undefined, undefined, st.onRename) }, T("Изменить")),
         h("button", { class: "btn small", type: "button", "aria-label": T("Убрать из секции") + ": " + c.name, "data-focus-key": "unref:" + i, onclick: () => {
           w.connections.splice(i, 1); paint(); focusKey("add-conn");
-          toast(T("Сервер ") + q(c.name) + T(" убран из секции; в «Серверах» он остался."), "", { label: T("Вернуть"), run: () => { w.connections.splice(Math.min(i, w.connections.length), 0, ref); paint(); } });
+          toast(T("Сервер ") + q(c.name) + T(" убран из секции; в «Серверах» он остался."), "", { label: T("Вернуть"), draft: true, run: () => { w.connections.splice(Math.min(i, w.connections.length), 0, ref); paint(); } });
         } }, T("Убрать"))));
   }) : h("div", { class: "empty" }, T("В секции пока нет серверов. Добавьте хотя бы один — или выберите «Напрямую»."))));
   // The servers not in the section yet go in with one click; a new one lands in «Серверы» and here.

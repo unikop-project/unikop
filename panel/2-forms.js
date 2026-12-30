@@ -476,7 +476,7 @@ async function srcipRun(after) {
     else if (r.verdict === "preserved") {
       ST().preserve_source_ip = true;
       toast(T("Адреса устройств доходят (") + r.sources.slice(0, 3).map((x) => x[0]).join(", ") + T("): «Сохранять IP устройств» включится после «Применить»."), "ok",
-        { label: T("Применить"), run: () => { render(); focusKey("apply"); } });
+        { label: T("Применить"), draft: true, run: () => { render(); focusKey("apply"); } });
     } else if (r.verdict === "masqueraded") toast(T("Все соединения пришли с адреса туннеля: UniFi подменяет адреса иначе, включать бесполезно. Условия по устройствам здесь не сработают."), "err");
     else if (r.verdict === "no-entry") toast(T("VPN Client UniFi, подключённый к точке входа, не найден: сначала пройдите «Подключение к UniFi»."), "warn");
     else toast(T("Новых соединений через точку входа не было. Откройте сайт на устройстве из правила и проверьте снова."), "warn");

@@ -543,12 +543,12 @@ function storedDraft() {
   return null;
 }
 function restoreDraft(d) {
-  const n = changes().length, was = S.cfg;
+  const n = changes().length, was = S.cfg, base = S.saved;
   S.cfg = d.cfg;
   S.cfg.sections.forEach((s, i) => tagUid(s, String(d.uids[i] || "").startsWith("saved:") ? d.uids[i] : undefined));
   S.notice = null; render();
   // 0.7.1: edits made while the offer stood there give way to it: said, with the way back
-  if (n) toast(T("Сброшено: ") + plural(n, "правка", "правки", "правок") + ".", "", { label: T("Вернуть"), draft: true, run: () => { S.cfg = was; render(); } });
+  if (n) toast(T("Сброшено: ") + plural(n, "правка", "правки", "правок") + ".", "", { label: T("Вернуть"), draft: true, run: () => draftBack(was, base) });
 }
 
 async function loadConnlog() {
@@ -959,7 +959,7 @@ async function openSnapshot(id, at, apply) {
 }
 // A whole configuration as the draft: a snapshot from the router or a file saved earlier (0.4.6).
 function openConfig(cfg, opened, apply) {
-  const was = S.cfg, uids = S.cfg.sections.map((s) => s._uid), base = S.saved, saved = JSON.parse(base), used = new Set();
+  const was = S.cfg, base = S.saved, saved = JSON.parse(base), used = new Set();
   const lost = changes().length;
   cfg.settings = Object.assign({}, cfg.settings);
   if ((S.cfg.settings || {}).language !== undefined) cfg.settings.language = S.cfg.settings.language; else delete cfg.settings.language;
@@ -982,18 +982,23 @@ function openConfig(cfg, opened, apply) {
   }
   showChanges(true);
   toast(opened, "",
-    { label: T("Отменить"), run: () => { S.cfg = was; S.cfg.sections.forEach((s, i) => tagUid(s, uids[i])); render(); } });
+    { label: T("Отменить"), draft: true, run: () => draftBack(was, base) });
 }
 
+// 0.8.1: the draft that was, back from its toast. Its sections are numbered by the saved configuration of then
+// (base): one changed meanwhile in another tab, the numbers pointed past the new one and every page broke.
+function draftBack(was, base) {
+  S.cfg = was;
+  if (S.saved !== base) retag(base);
+  render();
+}
 // Throws the draft away (asked first in the change list), with a way back while the toast is up.
 function discard() {
-  const n = changes().length, was = S.cfg, uids = S.cfg.sections.map((s) => s._uid);
-  S.cfg = JSON.parse(S.saved); tagSections(); showChanges(false);
+  const n = changes().length, was = S.cfg, base = S.saved;
+  S.cfg = JSON.parse(base); tagSections(); showChanges(false);
   if (S.notice && S.notice.preflight) S.notice = null;
   render();
-  toast(T("Сброшено: ") + plural(n, "правка", "правки", "правок") + ".", "", { label: T("Вернуть"), run: () => {
-    S.cfg = was; S.cfg.sections.forEach((s, i) => tagUid(s, uids[i])); render();
-  } });
+  toast(T("Сброшено: ") + plural(n, "правка", "правки", "правок") + ".", "", { label: T("Вернуть"), draft: true, run: () => draftBack(was, base) });
   focusKey("apply");
 }
 

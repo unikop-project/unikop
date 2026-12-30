@@ -180,7 +180,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
         if (isNew && e.inputType === "insertFromPaste" && ["url", "app"].includes(linkKind(c.link))) {
           const url = String(c.link).trim(), name = c.name;
           closeDrawer(); editConnection(w, null, "subscription", paint, st, name, { url }); focusKey("url");
-          toast(T("Это адрес подписки — открыт тип «Подписка»."), "", { label: T("Оставить ссылкой"), run: () => { closeDrawer(); editConnection(w, null, "link", paint, st, name, { link: url }); } });
+          toast(T("Это адрес подписки — открыт тип «Подписка»."), "", { label: T("Оставить ссылкой"), draft: true, run: () => { closeDrawer(); editConnection(w, null, "link", paint, st, name, { link: url }); } });
           return;
         }
         kindNote(); if (!linkKind(c.link)) autoCheck(c.link);
@@ -273,7 +273,7 @@ function editConnection(w, orig, type, paint, st, keepName, carry) {
     onDelete: isNew || users.length ? null : () => {
       const i = w.connections.indexOf(orig);
       w.connections.splice(i, 1); paint();
-      toast(T("Сервер ") + q(orig.name) + T(" удалён."), "", { label: T("Вернуть"), run: () => { w.connections.splice(Math.min(i, w.connections.length), 0, orig); paint(); render(); } });
+      toast(T("Сервер ") + q(orig.name) + T(" удалён."), "", { label: T("Вернуть"), draft: true, run: () => { w.connections.splice(Math.min(i, w.connections.length), 0, orig); paint(); render(); } });
     },
     onSave: async () => {
       c.name = String(c.name || "").trim();
@@ -418,7 +418,7 @@ function hwidRow(c, after) {
     set(newHwid());
     if (after) after();
     toast(was ? T("Создан новый HWID: для провайдера это новое устройство.") : T("HWID создан — сохраните сервер."), "ok",
-      was ? { label: T("Вернуть прежний"), run: () => { set(was); if (after) after(); } } : null);
+      was ? { label: T("Вернуть прежний"), draft: true, run: () => { set(was); if (after) after(); } } : null);
   } }, c.hwid ? T("Создать новый") : T("Создать"));
   return h("div", { class: "hwid-row" }, input, btn);
 }
@@ -524,7 +524,9 @@ VIEWS.servers = () => {
           if (r.warnings.length) {
             // The reason stays in the row until the next try: a toast alone is gone before it is read.
             S.subErr[key] = r.warnings.join("; ");
-            toast(noteParts(r.warnings[0]).lead, "err", { label: T("Открыть сервер"), key: "server:" + c.name, run: () => editSharedServer(c, render) });
+            toast(noteParts(r.warnings[0]).lead, "err", { label: T("Открыть сервер"), key: "server:" + c.name,
+              // 0.8.1: the server as it is now: after «Применить» this row's one is of the draft that was, an edit of it was lost
+              run: () => { const now = sharedServer(c.name); if (now) editSharedServer(now, render); } });
           } else {
             delete S.subErr[key];
             toast(r.auto ? subLoadedText(r) : users.length ? T("Подписка скачана — нажмите «Применить», чтобы секции получили её серверы.")
