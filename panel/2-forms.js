@@ -204,6 +204,24 @@ function drawer(title, body, { onSave, onDelete, onDuplicate, onCancel, isDirty,
 document.addEventListener("pointerdown", () => { document.documentElement.dataset.input = "pointer"; }, true);
 document.addEventListener("keydown", (e) => { if (!e.ctrlKey && !e.metaKey) document.documentElement.dataset.input = "key"; }, true);
 
+// 0.8.1: a field that redraws its page when left is left by pressing something else: the button was replaced
+// under the pointer and its click never came, «Применить» included. The redraw waits for the release, on the
+// keyboard for the focus to come to the next control.
+let pressed = false;
+const redraws = [];
+function afterPress(redraw) {
+  if (pressed) { redraws.push(redraw); return; }
+  setTimeout(() => {
+    const a = document.activeElement;
+    // a phone's own picker goes with its select
+    if (a && a.tagName === "SELECT" && !ddFine()) a.addEventListener("blur", () => afterPress(redraw), { once: true });
+    else if (calmPage()) redraw(); else renderSoon();  // the press opened a help or a card: once it is closed
+  });
+}
+addEventListener("mousedown", () => { pressed = true; }, true);
+// a press may end without a mouseup: in the browser's own menu or a drag
+["mouseup", "contextmenu", "dragend"].forEach((ev) => addEventListener(ev, () => { pressed = false; redraws.splice(0).forEach(afterPress); }, true));
+
 // ------------------------------------------------------------------ form helpers, bound to an object
 let fieldSeq = 0;
 function field(label, control, hint) {
@@ -357,6 +375,7 @@ const testUrlBad = (v) => { v = testUrlFix(v); return v && !/^https:\/\/(\[[0-9a
 function testUrlField(o, k, { inherit = null, focusKey: fk = null, after = null, field: key = null } = {}) {
   const known = (v) => TEST_URLS.some(([u]) => u === v);
   let custom = !!o[k] && !known(o[k]);
+  const was = o[k] || "";
   const box = h("div", { class: "url-preset" });
   const say = (el) => { const bad = testUrlBad(o[k]); if (bad) markField(el, bad); };
   const draw = () => {
@@ -370,7 +389,7 @@ function testUrlField(o, k, { inherit = null, focusKey: fk = null, after = null,
     const own = custom ? h("input", { type: "url", value: known(o[k]) ? "" : (o[k] || ""), placeholder: "https://…", "aria-label": T("Свой адрес проверки"),
       "data-field": key, "data-focus-key": fk && fk + "-own",
       oninput: (e) => { o[k] = e.target.value.trim(); },
-      onblur: (e) => { const v = testUrlFix(o[k]); if (v !== (o[k] || "")) { o[k] = v; e.target.value = v; } if (after) after(); else say(e.target); } }) : null;
+      onblur: (e) => { const v = testUrlFix(o[k]); if (v !== (o[k] || "")) { o[k] = v; e.target.value = v; } if (after && (v !== was || known(v))) afterPress(after); else say(e.target); } }) : null;
     fill(box, pick, own);
     if (own) setTimeout(() => { if (own.isConnected) say(own); });
   };

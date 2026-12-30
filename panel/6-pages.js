@@ -680,7 +680,7 @@ VIEWS.settings = () => {
   const sectionOpts = (empty, key) => [{ v: "", t: empty }, ...S.cfg.sections
     .filter((s) => s.action === "connection" && (s.enabled !== false || s.name === st[key]))
     .map((s) => ({ v: s.name, t: s.enabled === false ? s.name + T(" — выключена") : s.name }))];
-  const onBlur = (el) => { el.addEventListener("change", rerender); return el; };
+  const onBlur = (el) => { el.addEventListener("change", () => afterPress(rerender)); return el; };
   const system = S.setTab === "system";
   const draftHere = changes().some((c) => c.go === "settings");
   const tabOn = (k) => S.setTab === k || (k === "routing" && !system);
@@ -734,7 +734,7 @@ VIEWS.settings = () => {
           || st.dns_detour_section || (st.dns_mode === "singbox" ? st.dns_fallback === "none" : (st.dns_servers || []).some((x) => (x = String(x).trim()) && x !== "https://1.1.1.1/dns-query")) ? true : null },
         // the reader's own open/close survives a re-render (a select here redraws the page); not «toggle»:
         // it also fires for the open set at creation
-        h("summary", { onclick: (e) => { S.dnsMore = !e.currentTarget.parentElement.open; } }, T("Дополнительно")),
+        h("summary", { "data-focus-key": "dns-more", onclick: (e) => { S.dnsMore = !e.currentTarget.parentElement.open; } }, T("Дополнительно")),
         st.dns_mode === "singbox" ? null : field(T("DNS-серверы"), onBlur(bList(st, "dns_servers", { class: "ta-3", placeholder: "https://1.1.1.1/dns-query\ntls://dns.google\n8.8.8.8" })), T("Используется первый сервер из списка. Пусто — резолвер самого роутера: надёжнее, не зависит от внешнего DNS.")),
         field(T("DNS через секцию"), bSelect(st, "dns_detour_section", sectionOpts(T("Напрямую"), "dns_detour_section"), rerender)),
         st.dns_mode === "singbox" ? field(T("Если DNS через sing-box не отвечает"), bSelect(st, "dns_fallback", [
